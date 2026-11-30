@@ -75,7 +75,7 @@ Append-only. Add new entries at the end. Never edit or remove an earlier entry.
 ## Review 2026-11-30-180000 follow-up
 - **Fixed:** issues 1 (fixture built at runtime), 2 (CREATE on public granted then revoked; still untested on Postgres),
   3 (`eslint.config.js`; TS parsing needs `@typescript-eslint/parser` after install), 4 (reserved log fields win),
-  5 X, 6 (redteam needs `{ leak: boolean }`), 7 (pull_request, read-only
+  5 (allowlist for idempotency_key and key id fields), 6 (redteam needs `{ leak: boolean }`), 7 (pull_request, read-only
   permissions), 8 (e2e job gated on a Playwright config), 9 (expired buckets evicted, IP refusal short-circuits).
 - **Not fixed:** the rate limiter stays per process; sharing state across instances needs a store chosen later.
   Eviction scans all buckets per hit, acceptable at current scale. `name` stays masked as personal data (fails closed).
