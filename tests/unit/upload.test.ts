@@ -1,5 +1,5 @@
 // Upload_Service: one test per refusal and per rule. AC-R29.1, AC-R29.2, AC-R29.3, AC-R29.4, AC-R29.5a, AC-R29.7, AC-R29.8, AC-R41.2
-import { S3ObjectTooLarge } from "../../src/platform/storage/s3.ts";
+import { S3ObjectTooLarge } from "../../src/platform/ports/index.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";

@@ -29,6 +29,16 @@ export interface AiVisionPort {
   read(req: AiVisionRequest): Promise<AiTextResponse>;
 }
 
+/** Thrown by a StoragePort.get with maxBytes when the object is larger. Any adapter that honours maxBytes throws this class. */
+export class S3ObjectTooLarge extends Error {
+  readonly maxBytes: number;
+  constructor(maxBytes: number) {
+    super(`S3 object is larger than ${maxBytes} bytes`);
+    this.name = "S3ObjectTooLarge";
+    this.maxBytes = maxBytes;
+  }
+}
+
 export interface StoragePort {
   readonly kind: "simulator" | "s3";
   presignPut(key: string, contentType: string, expiresSeconds: number): Promise<string>;

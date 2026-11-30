@@ -34,7 +34,7 @@ export interface Composition {
   schedules: Schedule[];
 }
 
-/** Builds the S3 adapter, or returns undefined (so selectPorts keeps the simulator) when bucket, region or credentials are missing. */
+/** Builds the S3 adapter, or returns undefined when bucket, region or credentials are missing. `compose` keeps the simulator outside production and throws in production. */
 export function s3Factory(o: CompositionOptions): (() => ReturnType<typeof createS3Storage>) | undefined {
   const bucket = o.config.get("S3_BUCKET");
   const region = o.config.get("AWS_REGION");
@@ -46,6 +46,10 @@ export function s3Factory(o: CompositionOptions): (() => ReturnType<typeof creat
 
 export function compose(o: CompositionOptions): Composition {
   const storage = s3Factory(o);
+  // Fail closed: a production deploy missing bucket, region or credentials must not keep uploads in process memory.
+  if (!storage && o.config.get("NODE_ENV") === "production") {
+    throw new Error("production needs S3_BUCKET, AWS_REGION and S3 credentials (ecsCredentialsUri or s3Credentials); refusing to start with simulated storage");
+  }
   const ports = selectPorts(o.config, { ...o.live, ...(storage ? { storage } : {}) });
   const handlers: Record<string, Handler> = {};
   const register = (queue: string, h: Handler): void => {

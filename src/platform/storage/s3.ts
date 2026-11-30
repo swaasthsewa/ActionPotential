@@ -2,7 +2,7 @@
 // SigV4 is done with node:crypto. Not run against real S3 (no network here); the presign path is checked against the
 // AWS documented example in tests/unit/s3-storage.test.ts.
 import { createHash, createHmac } from "node:crypto";
-import type { StoragePort } from "../ports/index.ts";
+import { S3ObjectTooLarge, type StoragePort } from "../ports/index.ts";
 
 export const MAX_PRESIGN_SECONDS = 300; // matches URL_TTL_SECONDS in the upload module
 
@@ -36,14 +36,8 @@ export class S3Error extends Error {
   }
 }
 
-export class S3ObjectTooLarge extends Error {
-  readonly maxBytes: number;
-  constructor(maxBytes: number) {
-    super(`S3 object is larger than ${maxBytes} bytes`);
-    this.name = "S3ObjectTooLarge";
-    this.maxBytes = maxBytes;
-  }
-}
+// Defined beside StoragePort so callers depend on the port only; re-exported for existing importers.
+export { S3ObjectTooLarge };
 
 const sha256 = (s: string | Uint8Array): string => createHash("sha256").update(s).digest("hex");
 const hmac = (key: string | Buffer, data: string): Buffer => createHmac("sha256", key).update(data).digest();

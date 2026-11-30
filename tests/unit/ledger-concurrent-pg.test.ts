@@ -1,6 +1,8 @@
 // Property 14 (AC-P13) against a real Postgres, task 14.3. Validates AC-R12.2b, AC-R37.7.
-// SKIPPED unless AP_TEST_DATABASE_URL is set (a database with migrations 0001 to 0008 applied, and a role that may insert
+// SKIPPED unless AP_TEST_DATABASE_URL is set (a database with migrations 0001 to 0009 applied, and a role that may insert
 // workspaces, members and people and use the ap_app grants). It also needs the `pg` package, which is not installed here.
+// DATA LEFT BEHIND: every iteration inserts a workspace, members and people and nothing removes them (the ledger is append-only,
+// so the workspace cannot be deleted either). Point AP_TEST_DATABASE_URL at a disposable database, never a shared one.
 // UNVERIFIED: this file has never run against Postgres. Task 14.3 stays unticked until it has. Seeded PRNG; set FAST_CHECK_SEED to replay.
 import { test } from "node:test";
 import assert from "node:assert/strict";

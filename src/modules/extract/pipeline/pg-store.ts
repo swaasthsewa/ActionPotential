@@ -61,7 +61,7 @@ export function createPgFactStore(client: TxClient): FactStore {
       withWorkspace(client, ws, async (tx) =>
         rowsOf(
           await tx.query(
-            `SELECT ${FACT_COLS} FROM facts WHERE workspace_id = $1::uuid AND confidence_label IS NOT NULL AND confidence_label <> 'low' ORDER BY created_at, id`,
+            `SELECT ${FACT_COLS} FROM facts WHERE workspace_id = $1::uuid AND confidence_label IS NOT NULL AND confidence_label <> 'low' ORDER BY ord`,
             [ws],
           ),
         ).map(toFact),
@@ -89,7 +89,7 @@ export function createPgReviewQueue(client: TxClient): ReviewQueuePort {
     },
     list: (ws) =>
       withWorkspace(client, ws, async (tx) =>
-        rowsOf(await tx.query(`SELECT ${REVIEW_COLS} FROM review_items WHERE workspace_id = $1::uuid ORDER BY created_at, id`, [ws])).map(toItem),
+        rowsOf(await tx.query(`SELECT ${REVIEW_COLS} FROM review_items WHERE workspace_id = $1::uuid ORDER BY ord`, [ws])).map(toItem),
       ),
   };
 }

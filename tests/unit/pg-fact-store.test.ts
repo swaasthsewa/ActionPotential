@@ -72,7 +72,7 @@ test("review queue upserts by id with the fact link, and lists in creation order
   assert.deepEqual(ins[0].params, [item.id, WS, "imp1", "low_confidence", "Check it", "s2", FACT_ID]);
   assert.equal(ins[1].params[6], null);
   assert.deepEqual(await q.list(WS), [item]);
-  assert.match(body(log).at(-1)!.sql, /ORDER BY created_at, id$/);
+  assert.match(body(log).at(-1)!.sql, /ORDER BY ord$/);
 });
 
 test("saves inside one runner.run share one transaction, and a throw rolls both back", async () => {

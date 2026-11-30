@@ -35,8 +35,14 @@ export interface RevivalJobDeps {
 }
 
 /** Aggregates per-item failures so one bad item does not stop the rest, then fails the job so it retries. */
+/** Pages per cleanup run. Each page widens the query by the skip list, so the cap bounds the cost; the next hourly run continues. */
+export const MAX_CLEANUP_PAGES = 50;
+export const MAX_REPORTED_FAILURES = 5;
 function failIfAny(what: string, failures: string[]): void {
-  if (failures.length > 0) throw new Error(`${what} failed for ${failures.length} item(s): ${failures.join("; ")}`);
+  if (failures.length === 0) return;
+  const shown = failures.slice(0, MAX_REPORTED_FAILURES).join("; ");
+  const more = failures.length > MAX_REPORTED_FAILURES ? `; and ${failures.length - MAX_REPORTED_FAILURES} more` : "";
+  throw new Error(`${what} failed for ${failures.length} item(s): ${shown}${more}`);
 }
 
 /** AC-R32.6, AC-R10.1, AC-R10.3a: finds stalled open Opportunities, reads the stall reason, scores and saves. */
@@ -93,7 +99,7 @@ export function demoCleanupHandler(deps: DemoCleanupDeps): Handler {
     const failures: string[] = [];
     const skip = new Set<string>([job.workspaceId]);
     const at = deps.now();
-    for (;;) {
+    for (let pages = 0; pages < MAX_CLEANUP_PAGES; pages++) {
       const page = (await deps.store.listExpired(at, [...skip])).filter((id) => !skip.has(id));
       if (page.length === 0) break;
       for (const id of page) {

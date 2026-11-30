@@ -8,8 +8,8 @@ const dir = "db/migrations";
 const files = readdirSync(dir).filter((f) => f.endsWith(".sql")).sort();
 const all = files.map((f) => readFileSync(`${dir}/${f}`, "utf8")).join("\n").replace(/--[^\n]*/g, "");
 
-test("migrations are numbered 0001 to 0008 in order", () => {
-  assert.deepEqual(files.map((f) => f.slice(0, 4)), ["0001", "0002", "0003", "0004", "0005", "0006", "0007", "0008"]);
+test("migrations are numbered 0001 to 0009 in order", () => {
+  assert.deepEqual(files.map((f) => f.slice(0, 4)), ["0001", "0002", "0003", "0004", "0005", "0006", "0007", "0008", "0009"]);
 });
 
 test("every tenant table has workspace_id, forced RLS and a policy; append-only triggers exist", () => {
@@ -76,4 +76,12 @@ test("0008 adds the pipeline columns to facts and a review_items table with forc
   assert.match(sql, /CREATE TABLE review_items[\s\S]*workspace_id uuid NOT NULL REFERENCES workspaces \(id\)[\s\S]*fact_id uuid REFERENCES facts \(id\)/);
   assert.match(sql, /ALTER TABLE review_items FORCE ROW LEVEL SECURITY/);
   assert.deepEqual(rls(sql), []);
+});
+
+test("0009 gives facts and review_items an insertion ordinal that the pg stores order by", () => {
+  const sql = readFileSync(`${dir}/0009_pipeline_read_order.sql`, "utf8").replace(/--[^\n]*/g, "");
+  for (const t of ["facts", "review_items"]) assert.ok(sql.includes(`ALTER TABLE ${t} ADD COLUMN ord bigint GENERATED ALWAYS AS IDENTITY`), t);
+  const store = readFileSync("src/modules/extract/pipeline/pg-store.ts", "utf8");
+  assert.ok(!/ORDER BY created_at/.test(store));
+  assert.equal((store.match(/ORDER BY ord/g) ?? []).length, 2);
 });

@@ -6,6 +6,7 @@ import type { ClaimedJob } from "../../src/platform/jobs/index.ts";
 import type { Gateway } from "../../src/platform/ai-gateway/index.ts";
 import {
   DEMO_CLEANUP_QUEUE, REVIVAL_QUEUE, DemoCopyGone, demoCleanupHandler, revivalDailyHandler, schedulerJobSchedules, type DemoCopyStore, type RevivalJobStore,
+  MAX_CLEANUP_PAGES,
 } from "../../src/modules/scheduler-jobs/index.ts";
 import { createPgDemoCopyStore } from "../../src/modules/scheduler-jobs/pg-store.ts";
 import type { Opportunity } from "../../src/modules/revival/index.ts";
@@ -167,4 +168,23 @@ test("daily job: a failing opportunity does not stop the rest", async () => {
   const { store, saved } = revivalStore([opp("a"), opp("b"), opp("c")], ["a"]);
   await assert.rejects(() => revivalDailyHandler({ store, gateway, system })(job(REVIVAL_QUEUE), tx), /revival scoring failed for 1 item/);
   assert.deepEqual(Object.keys(saved), ["b", "c"]);
+});
+
+test("the failure message is capped, with the full count", async () => {
+  const old = "2026-12-01T00:00:00Z";
+  const ids = Array.from({ length: 30 }, (_, i) => `f${String(i).padStart(2, "0")}`);
+  const { store } = demoStore(Object.fromEntries(ids.map((i) => [i, old])), ids, 100);
+  const err = await demoCleanupHandler({ store, now: () => new Date("2026-12-02T00:00:00Z") })(job(DEMO_CLEANUP_QUEUE), tx).then(() => null, (e: Error) => e);
+  assert.ok(err);
+  assert.match(err.message, /failed for 30 item\(s\)/);
+  assert.match(err.message, /and 25 more$/);
+  assert.ok(err.message.length < 400);
+});
+
+test("one run stops after MAX_CLEANUP_PAGES pages", async () => {
+  let calls = 0;
+  let n = 0;
+  const store: DemoCopyStore = { listExpired: async () => { calls++; return [`x${n++}`]; }, delete: async () => {} };
+  await demoCleanupHandler({ store, now: () => new Date("2026-12-02T00:00:00Z") })(job(DEMO_CLEANUP_QUEUE), tx);
+  assert.equal(calls, MAX_CLEANUP_PAGES);
 });

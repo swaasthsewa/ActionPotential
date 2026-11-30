@@ -340,3 +340,6 @@ Append-only. Add new entries at the end. Never edit or remove an earlier entry (
 - **Property 14 (task 14.3):** the Postgres test runs 100 iterations of 2 to 12 parallel `recordCardGiven` calls in a fresh workspace and checks `seq` 1..N, the `prev_hash` chain from the genesis value and each recomputed hash. It skips unless `AP_TEST_DATABASE_URL` is set and imports `pg`, which is not installed. It has never run. **14.3 stays unticked** because the property has not run against a real Postgres.
 - **Verified:** the fake-client tests and composition tests pass; the property test reports as skipped.
 - **Not verified:** migration 0008, both pg stores, the property test, the composition root against real S3 and the ECS endpoint, `tsc`, ESLint, CI. Revival persistence (pg-store) exists; the Worker is not started anywhere, so nothing calls `compose` yet.
+
+## Review fixes round 2 (task-review-fixes-pg-fact-store)
+- Production compose refuses simulated storage; pg stores order by a new identity column (migration 0009); cleanup failures capped and pages bounded; `S3ObjectTooLarge` moved to the ports module. Decisions recorded in docs/decisions.md. Postgres paths remain unverified.

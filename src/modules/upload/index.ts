@@ -4,7 +4,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import type { WorkspaceContext } from "../../platform/clock/index.ts";
 import type { StoragePort } from "../../platform/ports/index.ts";
-import { S3ObjectTooLarge } from "../../platform/storage/s3.ts";
+import { S3ObjectTooLarge } from "../../platform/ports/index.ts";
 import { MAX_TXT_BYTES } from "../import-whatsapp/index.ts";
 
 export type UploadKind = "whatsapp" | "mbox" | "image";

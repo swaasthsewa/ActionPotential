@@ -35,11 +35,17 @@ test("production with a bucket gets the S3 adapter from selectPorts", () => {
   assert.equal(c.ports.storage.kind, "s3");
 });
 
+test("production without bucket, region or credentials refuses to start instead of using the simulator", () => {
+  assert.throws(() => compose(opts({ S3_BUCKET: "" })), /refusing to start with simulated storage/);
+  assert.throws(() => compose(opts({ AWS_REGION: "" })), /refusing to start/);
+  assert.throws(() => compose(opts({}, { s3Credentials: undefined })), /refusing to start/);
+});
+
 test("outside production, or without bucket, region or credentials, storage stays the simulator", () => {
   assert.equal(compose(opts({ NODE_ENV: "development" })).ports.storage.kind, "simulator");
-  assert.equal(compose(opts({ S3_BUCKET: "" })).ports.storage.kind, "simulator");
-  assert.equal(compose(opts({ AWS_REGION: "" })).ports.storage.kind, "simulator");
-  assert.equal(compose(opts({}, { s3Credentials: undefined })).ports.storage.kind, "simulator");
+  assert.equal(compose(opts({ NODE_ENV: "development", S3_BUCKET: "" })).ports.storage.kind, "simulator");
+  assert.equal(compose(opts({ NODE_ENV: "development", AWS_REGION: "" })).ports.storage.kind, "simulator");
+  assert.equal(compose(opts({ NODE_ENV: "development" }, { s3Credentials: undefined })).ports.storage.kind, "simulator");
   assert.equal(s3Factory(opts({}, { s3Credentials: undefined })), undefined);
 });
 
