@@ -60,7 +60,8 @@ test("changing any field changes the digest (AC-R37.3)", () => {
 
 test("digest does not depend on salts or plain values, so erasure keeps it (AC-R37.3)", () => {
   const r = signer().buildAndSign(input(), CTX);
-  assert.equal(computeDigest({ ...r, fieldSalts: null }), r.payloadDigest);
+  const withoutSalts = { ...r, fieldSalts: null };
+  assert.equal(computeDigest(withoutSalts), r.payloadDigest);
 });
 
 test("signature verifies with the public key, stores the key id, and fails after change (AC-R12.2a, AC-R37.4)", () => {

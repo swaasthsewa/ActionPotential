@@ -17,8 +17,8 @@ jobs:
       # the seeded property test reads this; set a fixed value to replay a failure
       FAST_CHECK_SEED: ${{ github.run_id }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
       # Use a clean install and the npm cache again once package-lock.json exists.
@@ -43,13 +43,13 @@ jobs:
       matrix:
         project: [desktop-1440, mobile-360, narrow-320]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       # Steps are skipped until a Playwright config exists (hashFiles is not available in a job-level if).
       - id: pw
         run: |
           if ls playwright.config.* >/dev/null 2>&1; then echo "present=true" >> "$GITHUB_OUTPUT"; else echo "present=false" >> "$GITHUB_OUTPUT"; fi
       - if: steps.pw.outputs.present == 'true'
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
           node-version: 22
       - if: steps.pw.outputs.present == 'true'

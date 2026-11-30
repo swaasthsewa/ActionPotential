@@ -63,7 +63,7 @@ export interface ExtractedFact {
 
 /** Schema for `{ facts: [{kind, value, quote, sourceId, confidence}] }`, shared by chat_extract and email_extract. */
 export function factsSchema(kinds: readonly string[]): Schema<{ facts: ExtractedFact[] }> {
-  return defineSchema((value, fail) => {
+  return defineSchema<{ facts: ExtractedFact[] }>((value, fail) => {
     const o = strictObject(value, "output", ["facts"], [], fail);
     if (!o || !array(o.facts, "output.facts", fail)) return;
     o.facts.forEach((f, i) => {

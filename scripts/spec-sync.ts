@@ -55,7 +55,7 @@ export function report(opts: {
   const tests: Record<string, string[]> = {};
   for (const id of opts.changed) {
     tasks[id] = Object.entries(cites).filter(([, ids]) => ids.includes(id)).map(([t]) => t);
-    tests[id] = Object.entries(opts.tests).filter(([, text]) => (text.match(ID) ?? []).includes(id)).map(([f]) => f);
+    tests[id] = Object.entries(opts.tests).filter(([, text]) => (text.match(ID) ?? ([] as string[])).includes(id)).map(([f]) => f);
   }
   return { changed: opts.changed, tasks, tests, uncovered: definedIds(opts.requirements).filter((id) => !citedAll.has(id)) };
 }
