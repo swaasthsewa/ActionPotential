@@ -59,3 +59,32 @@ export async function loadToday(workspaceId: string): Promise<TodaySummary> {
   const client = await dataClient();
   return todaySummary(createPgTodayStore(client), await loadWorkspaceContext(client, workspaceId));
 }
+
+import { createDraftService } from "./modules/drafts/index.ts";
+import { createPgDraftStore } from "./modules/drafts/pg-store.ts";
+import { createPgPersonDirectory } from "./modules/identity/pg-store.ts";
+import { createConsentGate } from "./modules/consent/gate/index.ts";
+import { createPgConsentStore } from "./modules/consent/ledger/pg-store.ts";
+import type { ApprovalActionDeps } from "./views/approvals.ts";
+
+/**
+ * Approve, skip, edit and hand over need no sender identity or receipt link (create does, and the Web process does not create
+ * Drafts). Edit asks for a receipt link only for a Draft with no footer, which the service never writes; the stand-in throws, and
+ * approvalAction answers "could not be done right now" (docs/decisions.md).
+ */
+export async function approvalDeps(session: SessionInfo): Promise<ApprovalActionDeps> {
+  const client = await dataClient();
+  const consent = createPgConsentStore(client);
+  return {
+    memberId: session.memberId,
+    ctx: await loadWorkspaceContext(client, session.workspaceId),
+    service: createDraftService({
+      gate: createConsentGate({ store: consent }),
+      store: createPgDraftStore(client),
+      people: createPgPersonDirectory(client),
+      consent,
+      senderIdentity: () => Promise.reject(new Error("sender identity is not wired in the Web process")),
+      receiptLink: () => Promise.reject(new Error("receipt link is not wired in the Web process")),
+    }),
+  };
+}
