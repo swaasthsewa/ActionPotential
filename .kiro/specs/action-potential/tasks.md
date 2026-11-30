@@ -1081,6 +1081,7 @@ Conventions (AC-R15.2):
     - _Requirements: AC-R14.4a_
     - _Depends on: 11.3, 8.2_
     - Done when: tests pass
+    - Remaining: built (`src/modules/mcp-key`, migration 0016, `tests/unit/mcp-key.test.ts`, `tests/unit/pg-mcp-key.test.ts`). Tick once the CI `postgres` job passes `pg-mcp-key` and `tsc` and `next build` pass on the new files.
 
   - [ ] 26.2 [GP] Implement the MCP_Server and its tools
     - `mcp/`: tools `today`, `search_people`, `get_timeline`, `import_status`, `explain_consent`,

@@ -1,6 +1,6 @@
 // Postgres tests for tasks 8.2, 8.5 and 11.1: claim_job, lease renewal, the idempotency key, backoff, the Scheduler tick,
 // sign-up creating a workspace and an owner member, the keep-newest-10 session cap and purge_expired_sessions.
-// SKIPPED unless AP_TEST_DATABASE_URL is set (migrations 0001 to 0015 applied, a role that may SET ROLE ap_app and ap_web_login).
+// SKIPPED unless AP_TEST_DATABASE_URL is set (migrations 0001 to 0016 applied, a role that may SET ROLE ap_app and ap_web_login).
 // UNVERIFIED: not yet seen passing against Postgres; the CI `postgres` job is its first run. Ticks in tasks.md wait for that run.
 import { test } from "node:test";
 import assert from "node:assert/strict";

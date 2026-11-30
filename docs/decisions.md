@@ -737,3 +737,14 @@ Provisional, pending owner confirmation.
 - Option B: send the whole batch in one call. Pros: fewer calls. Cons: one refusal loses every card, and the prompt describes one card. Reject.
 - Option C: let the extractor call the Vision port itself. Pros: single entry point. Cons: the Vision port has no card reader yet, so it could not be tested meaningfully. Revisit with 21.3.
 - Recommendation: A. Owner may change the "is a card" rule; it is the `looksLikeCard` function.
+
+
+## 2026-12-13 | Where the MCP_Key hash lives (task 26.1, OI-6)
+
+- **Decision: store the hash in `public_tokens` with a new kind `mcp_key` (migration 0016), `target_id` = the workspace id, one row per workspace.**
+- Option A (taken, recommended): widen the `kind` CHECK on `public_tokens` and add a partial unique index on `(workspace_id) WHERE kind = 'mcp_key'`. Pros: no new table, so no new RLS policy or grants; forced RLS, the SHA-256 hash column and `resolve_public_token(hash, 'mcp_key')` already exist, so the MCP_Server finds the Workspace from a key without a workspace scope. Replacement is a DELETE and an INSERT in one transaction. Cons: a key shares a table with visitor links; `target_id` repeats the workspace id. Impact: `db/migrations/0016_mcp_key.sql`, `src/modules/mcp-key`.
+- Option B: a new `mcp_keys` table with its own policy and a definer lookup. Pros: clearer schema, room for a label and last-used time. Cons: a new table to protect, another definer function, the purge list and tests to extend. Revisit when revoke (backlog 2) needs a key id or status.
+- Option C: keep the key in an environment value. Pros: no schema change. Cons: one key for every Workspace, and no owner-created key. Reject.
+- **Key format:** `apmcp_` plus 128 random bits (base64url) from `newToken()`; only the SHA-256 hash is stored. The key is returned once in the POST response with `Cache-Control: no-store`, never in a URL. The Audit_Log row records `created` and `replaced`, not the key or hash.
+- Recommendation: A.
+

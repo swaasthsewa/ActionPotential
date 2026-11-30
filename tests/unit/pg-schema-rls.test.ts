@@ -3,7 +3,7 @@
 //  - every table that carries workspace_id, and `workspaces`, has row level security enabled AND forced, with a policy;
 //  - Property 1, tenant isolation (AC-P1): two workspaces seeded with random people, identities, facts, receipts and events,
 //    random read queries as ap_app, including the public-token and job-claim paths, never cross the boundary.
-// SKIPPED unless AP_TEST_DATABASE_URL is set (migrations 0001 to 0015 applied, a role that may SET ROLE ap_app and ap_migrator).
+// SKIPPED unless AP_TEST_DATABASE_URL is set (migrations 0001 to 0016 applied, a role that may SET ROLE ap_app and ap_migrator).
 // Seeded PRNG: set FAST_CHECK_SEED to replay. UNVERIFIED: not yet seen passing against Postgres; the CI `postgres` job is its
 // first run. DATA LEFT BEHIND: workspaces and ledger rows stay (append-only tables block deletes); use a disposable database.
 import { test } from "node:test";

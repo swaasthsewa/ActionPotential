@@ -509,3 +509,11 @@ Append-only. Add new entries at the end. Never edit or remove an earlier entry (
 - **Input shape:** the module takes region text and boxes (`CardRegion`). Turning an image into regions is the Vision port's job and is not wired, so no caller exists yet.
 - **Other text:** a region none of whose text contains an extracted value is kept as other text with its region. It has no confidence because the model gives none for it.
 - **Left unticked:** 21.1 depends on 10.3, which is not done. No page renders the review view (no analogous page exists), so browser rendering is unverified. `tsc` and eslint have not run on the new files; CI is the first run.
+
+
+## Task 26.1 MCP_Key creation on the Settings_Page (branch feat/batch4-pg-tests)
+
+- **Built:** migration `0016_mcp_key.sql` (kind `mcp_key` on `public_tokens`, one key per workspace index), `src/modules/mcp-key` (`createMcpKey`, `verifyMcpKey`, Postgres store), `POST /api/settings/mcp-key`, a create button on `/settings`, tests in `tests/unit/mcp-key.test.ts` and `tests/unit/pg-mcp-key.test.ts`. Migration counts in `migrations.test.ts`, `migrate-script.test.ts` and the pg test headers now say 0016. Table choice is in `docs/decisions.md`.
+- **Behaviour:** owner only; the key is shown once on the response page; only its SHA-256 hash is stored; a new key deletes the old one in the same transaction; one `mcp_key.create` Audit_Log row with no key material.
+- **Left unticked:** 26.1 added a migration, so it waits for the CI `postgres` job to pass `pg-mcp-key`. `tsc`, eslint and `next build` have not run on the new files, and the route response page is unverified in a browser.
+
