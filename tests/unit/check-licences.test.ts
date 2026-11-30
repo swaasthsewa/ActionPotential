@@ -24,11 +24,10 @@ test("depsFromLock reads package-lock shape", () => {
   assert.deepEqual(deps, [{ name: "x", license: "MIT" }, { name: "y", license: undefined }]);
 });
 
-test("only the optional sharp libvips binaries are exempt from the LGPL ban", () => {
-  const bad = checkLicences([
-    { name: "@img/sharp-libvips-linux-x64", license: "LGPL-3.0-or-later" },
-    { name: "@img/sharp-linux-x64", license: "LGPL-3.0-or-later" },
-    { name: "libvips-other", license: "LGPL-3.0-or-later" },
-  ]);
-  assert.deepEqual(bad.map((d) => d.name), ["@img/sharp-linux-x64", "libvips-other"]);
+test("only the optional sharp platform and libvips binaries are exempt from the LGPL ban", () => {
+  const lgpl = "Apache-2.0 AND LGPL-3.0-or-later";
+  const exempt = ["@img/sharp-libvips-linux-x64", "@img/sharp-libvips-linuxmusl-arm64", "@img/sharp-linux-x64", "@img/sharp-darwin-arm64", "@img/sharp-win32-x64", "@img/sharp-win32-arm64", "@img/sharp-win32-ia32", "@img/sharp-wasm32"];
+  assert.deepEqual(checkLicences(exempt.map((name) => ({ name, license: lgpl }))), []);
+  const bad = checkLicences(["@img/sharp", "@img/sharp-other-x64", "@img/sharp-win32-x64-extra", "libvips-other", "sharp-linux-x64"].map((name) => ({ name, license: "LGPL-3.0-or-later" })));
+  assert.deepEqual(bad.map((d) => d.name), ["@img/sharp", "@img/sharp-other-x64", "@img/sharp-win32-x64-extra", "libvips-other", "sharp-linux-x64"]);
 });

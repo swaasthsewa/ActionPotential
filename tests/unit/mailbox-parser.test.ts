@@ -37,7 +37,8 @@ test("decodes encoded subjects, quoted-printable and base64 bodies, multipart pi
 
 // ---------- header classification (each skip reason) ----------
 test("List-Unsubscribe skips as newsletter; so does Precedence bulk, list and junk", () => {
-  for (const h of [{ "List-Unsubscribe": "<mailto:u@example.com>" }, { Precedence: "bulk" }, { Precedence: "list" }, { Precedence: "Junk" }]) {
+  const headers: Record<string, string>[] = [{ "List-Unsubscribe": "<mailto:u@example.com>" }, { Precedence: "bulk" }, { Precedence: "list" }, { Precedence: "Junk" }];
+  for (const h of headers) {
     const r = parseMailbox(mail(h));
     assert.equal(r.kept.length, 0);
     assert.equal(r.skipped[0].reason, "newsletter");

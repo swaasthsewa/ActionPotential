@@ -446,3 +446,9 @@ Append-only. Add new entries at the end. Never edit or remove an earlier entry (
 - **Verification:** `npm test` 694 pass, 0 fail, 7 skipped; check scripts pass. Next.js, tsc, ESLint and Postgres are not available, so pages, routes and the new SQL (including `FOR UPDATE`) are unrun.
 - **Parked for review:** (1) re-activation of a withdrawn person from an unverified contact (recommend A in `docs/decisions.md`); (2) receipt tokens have no expiry and are not deleted on erasure; (3) proof of work shares `CONSENT_MASTER_KEY`; (4) the new SQL and the `createPgTx` join need a run against Postgres, including a rollback case for a failed submit; (5) withdrawal buttons do not say that a withdrawal reaches all forms.
 
+
+## CI typecheck fix (branch fix/ci-typecheck)
+
+- **Why:** the GitHub CI `checks` job failed at `npm run typecheck`. This fix was made from the CI annotations without a local `tsc` (typescript is not installed and there is no registry access), so it is unverified by tsc until CI reruns.
+- **Changes:** `.d.ts` files for the three `eslint-rules/*.js` rules; `defineSchema<...>` type argument in `factsSchema`; `[] as string[]` fallback in `scripts/spec-sync.ts` (a `never[]` union made `includes` take `never`); typed test fixtures in `mailbox-parser`, `auth`, and `consent-receipt` tests; `actions/checkout` and `actions/setup-node` bumped to v5.
+- **Verification:** `npm test` run locally. More type errors may remain beyond the 10 annotations GitHub shows.

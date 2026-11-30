@@ -141,7 +141,7 @@ test("sign-up uses a default workspace name and refuses bad input with a reason"
   const f = fakeStore();
   await signUp(deps(f.store), { email: "a@b.co", password: "0123456789" });
   assert.equal(f.workspaces[0].name, "My workspace");
-  const cases: [Record<string, unknown>, string][] = [
+  const cases: [{ email: unknown; password: unknown; workspaceName?: unknown }, string][] = [
     [{ email: "nope", password: "0123456789" }, "email"],
     [{ email: "a@b.co", password: "short" }, "password_short"],
     [{ email: "a@b.co", password: "x".repeat(129) }, "password_long"],
