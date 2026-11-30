@@ -706,3 +706,11 @@ Provisional, pending owner confirmation.
 
 **Open: proof of work shares `CONSENT_MASTER_KEY`.** The `pow:v1:` prefix separates domains, so this is hygiene. Options: (A, recommended) add `POW_SECRET` as its own env value; (B) derive a subkey with HKDF from the master key and a label. B needs no new secret to manage. Recommendation: B if a new env value is unwelcome, otherwise A. Provisional: shared key.
 
+
+### Sharp binaries in the licence gate
+
+**Decision: exempt the optional `@img/sharp-<platform>` binaries, not only `@img/sharp-libvips-*`.** CI failed on `@img/sharp-wasm32`, `@img/sharp-win32-arm64`, `-ia32` and `-x64` (`Apache-2.0 AND LGPL-3.0-or-later`). Next lists `sharp` as an optional dependency, and these packages bundle libvips (LGPL). The gate splits `AND` terms and rejects any LGPL term, so they fail.
+- Option A (taken, recommended for now): widen the regex to `@img/sharp-(libvips-)?(linux|linuxmusl|darwin|win32|wasm32)(-<arch>)?`. Pros: small, explicit, tested; `@img/sharp` and every other package stay checked. Cons: a new platform name needs a regex edit; an exemption in a legal gate. Impact: `scripts/check-licences.ts`, `tests/unit/check-licences.test.ts`.
+- Option B: set `images.unoptimized: true` in `next.config` and drop sharp (for example `npm install --omit=optional` is not suitable, it also drops Next's SWC binaries). Pros: no LGPL code in the install tree and no exemption. Cons: needs a Next config change and a way to keep sharp out of the lockfile (overrides), and may break if `next/image` is used later. Impact: build config and lockfile.
+- Option C: allow LGPL for all packages. Pros: nothing to maintain. Cons: removes the protection against LGPL code in the product. Reject.
+- Recommendation: A now. Owner may prefer B; it would let the exemption be removed. The product does not use `next/image`, so no libvips code is shipped. `THIRD_PARTY_NOTICES.md` notes libvips (LGPL-3.0-or-later) as a build-time optional dependency.

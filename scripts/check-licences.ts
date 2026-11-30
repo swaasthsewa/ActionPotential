@@ -23,9 +23,10 @@ export function licenceAllowed(licence: string | undefined): boolean {
 }
 
 // Next.js lists sharp as an optional dependency, and npm then installs the prebuilt libvips binaries, which are LGPL-3.0.
-// This project never uses next/image, so the binaries are not shipped in the product. This is the only exemption;
-// see docs/decisions.md ("CI dependency set", provisional).
-const EXEMPT = /^@img\/sharp-libvips-[a-z0-9-]+$/;
+// The platform packages @img/sharp-<platform>-<arch> bundle libvips too (Apache-2.0 AND LGPL-3.0-or-later). This project
+// never uses next/image, so none of them is shipped in the product. These are the only exemptions, limited to the named
+// platforms; @img/sharp itself and any other package stay checked. See docs/decisions.md ("Sharp binaries in the licence gate").
+const EXEMPT = /^@img\/sharp-(libvips-)?(linux|linuxmusl|darwin|win32|wasm32)(-[a-z0-9]+)?$/;
 
 export function checkLicences(deps: Dep[]): Dep[] {
   return deps.filter((d) => !EXEMPT.test(d.name) && !licenceAllowed(d.license));
