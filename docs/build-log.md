@@ -329,3 +329,8 @@ Append-only. Add new entries at the end. Never edit or remove an earlier entry (
 - **Changed:** added `src/modules/scheduler-jobs/{index,pg-store}.ts`, `db/migrations/0007_expired_demo_workspaces.sql`, `tests/unit/scheduler-jobs.test.ts` (8 tests); `tests/unit/migrations.test.ts` updated for 0007 and 7 definer functions. Requirement ids: AC-R32.6, AC-R13.2b, AC-R10.1. tasks.md 23.6 left open (pg delete missing, see decisions.md).
 - **Verified:** `npm test` 473 passing (466 before); check:migrations, check:copy, scan:secrets, spec:sync exit 0.
 - **Not verified:** Postgres (migration 0007, pg store), `tsc`, ESLint, CI.
+
+## Review fixes: S3 adapter, upload size, scheduler cleanup (FEAT-001 of task-review-fixes-pg-fact-store)
+- **Changed:** `src/platform/storage/s3.ts`, `src/platform/ports/index.ts`, `src/modules/upload/index.ts`, `src/modules/scheduler-jobs/{index,pg-store}.ts`; 9 new tests in s3-storage, upload and scheduler-jobs tests, and the pg demo store test updated for the new query. Requirement ids: AC-R29.1, AC-R29.5a, AC-R13.2b, AC-R32.6. tasks.md unchanged (18.1 and 23.6 stay open).
+- **Verified:** every new test fails with `src` stashed. check:copy, scan:secrets, spec:sync exit 0. `npm test`: only `migrations are numbered 0001 to 0007` fails, because an untracked `db/migrations/0008_pipeline_facts_review_items.sql` from other work is in the tree; not part of this commit.
+- **Not verified:** real S3, ECS endpoint, Postgres, `tsc`, ESLint, CI.

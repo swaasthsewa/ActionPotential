@@ -32,7 +32,8 @@ export interface AiVisionPort {
 export interface StoragePort {
   readonly kind: "simulator" | "s3";
   presignPut(key: string, contentType: string, expiresSeconds: number): Promise<string>;
-  get(key: string): Promise<Uint8Array | null>;
+  /** With maxBytes, the S3 adapter throws S3ObjectTooLarge instead of reading an oversize object. The simulator ignores it. */
+  get(key: string, opts?: { maxBytes?: number }): Promise<Uint8Array | null>;
   delete(key: string): Promise<void>;
 }
 

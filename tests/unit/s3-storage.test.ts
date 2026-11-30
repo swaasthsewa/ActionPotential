@@ -109,3 +109,63 @@ test("selectPorts accepts createS3Storage via LiveAdapters.storage", () => {
   const ports = selectPorts(config as never, live);
   assert.equal(ports.storage.kind, "s3");
 });
+
+test("GET and DELETE carry an abort signal that fires after timeoutMs", async () => {
+  let seen: AbortSignal | undefined;
+  const hang = (_u: string, i?: { signal?: AbortSignal }) =>
+    new Promise<Response>((_res, rej) => {
+      seen = i?.signal;
+      i?.signal?.addEventListener("abort", () => rej(new Error("aborted")));
+    });
+  const s = createS3Storage({ region: "us-east-1", bucket: "b", host: "b.example", credentials: CREDS, now: () => AT, fetch: hang, timeoutMs: 20 });
+  const keepAlive = setTimeout(() => {}, 2000); // AbortSignal.timeout does not hold the event loop open
+  await assert.rejects(s.get("k"), /aborted/);
+  assert.ok(seen instanceof AbortSignal && seen.aborted);
+  await assert.rejects(s.delete("k"), /aborted/);
+  clearTimeout(keepAlive);
+});
+
+test("keys with . or .. segments are refused before any request", async () => {
+  let calls = 0;
+  const s = store(async () => (calls++, new Response("x")));
+  for (const k of ["ws/../other/x", "./x", "ws/./x", ".."]) {
+    await assert.rejects(s.get(k), /invalid storage key/);
+    await assert.rejects(s.delete(k), /invalid storage key/);
+    await assert.rejects(s.presignPut(k, "a/b", 60), /invalid storage key/);
+  }
+  assert.equal(calls, 0);
+  await s.get("ws/.hidden/..name"); // dots inside a segment are fine
+  assert.equal(calls, 1);
+});
+
+test("ECS credential fetch has a timeout signal and rejects a malformed response without echoing it", async () => {
+  let signal: AbortSignal | undefined;
+  const bad = async (_u: string, i?: { signal?: AbortSignal }) => {
+    signal = i?.signal;
+    return new Response(JSON.stringify({ AccessKeyId: "A", SecretAccessKey: 5, Token: "tok-secret" }));
+  };
+  await assert.rejects(ecsTaskRoleCredentials("/c", bad)(), (e: Error) => /malformed/.test(e.message) && !e.message.includes("tok-secret"));
+  assert.ok(signal instanceof AbortSignal);
+  for (const body of [{}, { AccessKeyId: "", SecretAccessKey: "S" }, { AccessKeyId: "A", SecretAccessKey: "S", Expiration: "not a date" }, { AccessKeyId: "A", SecretAccessKey: "S", Token: 1 }]) {
+    await assert.rejects(ecsTaskRoleCredentials("/c", async () => new Response(JSON.stringify(body)))(), /malformed/);
+  }
+  await assert.rejects(ecsTaskRoleCredentials("/c", async () => new Response("null"))(), /malformed/);
+});
+
+test("concurrent ECS credential callers share one refresh, and a failure is not cached", async () => {
+  let calls = 0;
+  let fail = true;
+  const fetchFn = async () => {
+    calls++;
+    await new Promise((r) => setTimeout(r, 10));
+    return fail ? new Response("no", { status: 500 }) : new Response(JSON.stringify({ AccessKeyId: "A", SecretAccessKey: "S" }));
+  };
+  const get = ecsTaskRoleCredentials("/c", fetchFn, () => AT);
+  const first = await Promise.allSettled([get(), get(), get()]);
+  assert.equal(calls, 1);
+  assert.ok(first.every((r) => r.status === "rejected"));
+  fail = false;
+  const second = await Promise.all([get(), get(), get()]);
+  assert.equal(calls, 2);
+  assert.ok(second.every((c) => c.accessKeyId === "A"));
+});

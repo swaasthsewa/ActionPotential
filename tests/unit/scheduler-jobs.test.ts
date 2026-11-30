@@ -5,7 +5,7 @@ import { tick } from "../../src/scheduler.ts";
 import type { ClaimedJob } from "../../src/platform/jobs/index.ts";
 import type { Gateway } from "../../src/platform/ai-gateway/index.ts";
 import {
-  DEMO_CLEANUP_QUEUE, REVIVAL_QUEUE, demoCleanupHandler, revivalDailyHandler, schedulerJobSchedules, type DemoCopyStore, type RevivalJobStore,
+  DEMO_CLEANUP_QUEUE, REVIVAL_QUEUE, DemoCopyGone, demoCleanupHandler, revivalDailyHandler, schedulerJobSchedules, type DemoCopyStore, type RevivalJobStore,
 } from "../../src/modules/scheduler-jobs/index.ts";
 import { createPgDemoCopyStore } from "../../src/modules/scheduler-jobs/pg-store.ts";
 import type { Opportunity } from "../../src/modules/revival/index.ts";
@@ -44,13 +44,15 @@ test("tick enqueues the daily and hourly jobs once per period", async () => {
 const job = (queue: string, workspaceId = WS): ClaimedJob => ({ id: "j", workspaceId, queue, payload: {}, idempotencyKey: "k", attempts: 1, leaseToken: "t" });
 const tx = { query: async () => ({ rows: [] }) };
 
-function demoStore(expiry: Record<string, string>, failOn: string[] = []) {
+function demoStore(expiry: Record<string, string>, failOn: string[] = [], page = Infinity) {
   const deleted: string[] = [];
   const store: DemoCopyStore = {
     // Mirrors expired_demo_workspaces(): expiry at or before `at`.
-    listExpired: async (at) => Object.entries(expiry).filter(([, e]) => new Date(e).getTime() <= at.getTime()).map(([id]) => id),
+    listExpired: async (at, skip = []) =>
+      Object.entries(expiry).filter(([id, e]) => new Date(e).getTime() <= at.getTime() && !skip.includes(id)).map(([id]) => id).slice(0, page),
     delete: async (id) => {
       if (failOn.includes(id)) throw new Error("boom");
+      if (!(id in expiry)) throw new DemoCopyGone();
       deleted.push(id);
       delete expiry[id];
     },
@@ -87,12 +89,43 @@ test("cleanup skips the workspace that owns the running job", async () => {
   assert.deepEqual(deleted, ["other"]);
 });
 
+test("cleanup run for two workspaces over the same list is idempotent", async () => {
+  const expiry = { a: "2026-12-01T00:00:00Z", b: "2026-12-01T00:00:00Z" };
+  const { store, deleted } = demoStore(expiry);
+  // A stale list: both runs saw a and b before either deleted them.
+  const stale = ["a", "b"];
+  const racing: DemoCopyStore = { ...store, listExpired: async (at, skip = []) => (Object.keys(expiry).length ? stale.filter((i) => !skip.includes(i)) : []) };
+  const h = demoCleanupHandler({ store: racing, now: () => new Date("2026-12-02T00:00:00Z") });
+  await h(job(DEMO_CLEANUP_QUEUE, "w1"), tx);
+  await h(job(DEMO_CLEANUP_QUEUE, "w2"), tx); // a and b are gone: DemoCopyGone, not a failure
+  assert.deepEqual(deleted, ["a", "b"]);
+});
+
+test("failed ids are skipped so a full page of failures cannot starve later copies", async () => {
+  const old = "2026-12-01T00:00:00Z";
+  const { store, deleted } = demoStore({ f1: old, f2: old, g1: "2026-12-01T01:00:00Z", g2: "2026-12-01T02:00:00Z" }, ["f1", "f2"], 2);
+  await assert.rejects(() => demoCleanupHandler({ store, now: () => new Date("2026-12-02T00:00:00Z") })(job(DEMO_CLEANUP_QUEUE), tx), /demo cleanup failed for 2 item/);
+  assert.deepEqual(deleted, ["g1", "g2"]);
+});
+
+test("a lone expired copy whose own workspace runs the job is left, then removed by another workspace's job", async () => {
+  const { store, deleted } = demoStore({ [WS]: "2026-12-01T00:00:00Z" });
+  const h = demoCleanupHandler({ store, now: () => new Date("2026-12-02T00:00:00Z") });
+  await h(job(DEMO_CLEANUP_QUEUE), tx); // no failure, no deletion
+  assert.deepEqual(deleted, []);
+  await h(job(DEMO_CLEANUP_QUEUE, "other"), tx);
+  assert.deepEqual(deleted, [WS]);
+});
+
 test("pg demo store lists through the definer function and refuses to delete", async () => {
   const calls: { sql: string; params: unknown[] }[] = [];
   const store = createPgDemoCopyStore({ query: async (sql: string, params: unknown[] = []) => (calls.push({ sql, params }), { rows: [{ id: "x" }] }) });
   assert.deepEqual(await store.listExpired(new Date("2026-12-02T00:00:00Z")), ["x"]);
-  assert.match(calls[0].sql, /expired_demo_workspaces\(\$1::timestamptz\)/);
-  assert.deepEqual(calls[0].params, ["2026-12-02T00:00:00.000Z"]);
+  assert.match(calls[0].sql, /expired_demo_workspaces\(\$1::timestamptz, \$2::integer\)/);
+  assert.deepEqual(calls[0].params, ["2026-12-02T00:00:00.000Z", 100]);
+  // Skipped ids widen the page and are dropped, so later ids stay reachable.
+  assert.deepEqual(await store.listExpired(new Date("2026-12-02T00:00:00Z"), ["x"]), []);
+  assert.deepEqual(calls[1].params, ["2026-12-02T00:00:00.000Z", 101]);
   await assert.rejects(() => store.delete("x"), /not implemented/);
 });
 

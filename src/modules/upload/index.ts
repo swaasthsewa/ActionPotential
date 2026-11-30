@@ -4,6 +4,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import type { WorkspaceContext } from "../../platform/clock/index.ts";
 import type { StoragePort } from "../../platform/ports/index.ts";
+import { S3ObjectTooLarge } from "../../platform/storage/s3.ts";
 import { MAX_TXT_BYTES } from "../import-whatsapp/index.ts";
 
 export type UploadKind = "whatsapp" | "mbox" | "image";
@@ -263,7 +264,13 @@ export function createUploadService(deps: UploadDeps): UploadService {
       if (!key.startsWith(prefix(ctx.workspaceId))) return refuse("unknown_file", "That upload does not belong to this Workspace.");
       let marked: string | null = null;
       try {
-        const bytes = await deps.storage.get(key);
+        let bytes: Uint8Array | null;
+        try {
+          bytes = await deps.storage.get(key, { maxBytes: SIZE_LIMITS[kind] });
+        } catch (e) {
+          if (e instanceof S3ObjectTooLarge) return tooLarge(kind);
+          throw e;
+        }
         if (!bytes) return refuse("unknown_file", "The uploaded file was not found. Upload it again.");
         const checked = inspect(kind, bytes);
         if (!checked.ok) return checked;

@@ -2,6 +2,7 @@
 import { withWorkspace, type TxClient } from "../../platform/tenancy/index.ts";
 import type { DemoCopyStore } from "./index.ts";
 
+const PAGE = 100;
 type Row = Record<string, unknown>;
 const rowsOf = (r: unknown): Row[] => ((r as { rows?: Row[] })?.rows ?? []) as Row[];
 
@@ -13,8 +14,13 @@ const rowsOf = (r: unknown): Row[] => ((r as { rows?: Row[] })?.rows ?? []) as R
  */
 export function createPgDemoCopyStore(client: Pick<TxClient, "query">): DemoCopyStore {
   return {
-    listExpired: async (at) =>
-      rowsOf(await client.query("SELECT id FROM expired_demo_workspaces($1::timestamptz)", [at.toISOString()])).map((r) => String(r.id)),
+    // The function pages oldest first (default 100). Ids to skip are fetched too, so the limit is widened by their count and
+    // they are dropped here; later ids are then reachable even when the oldest ones keep failing.
+    listExpired: async (at, skip = []) =>
+      rowsOf(await client.query("SELECT id FROM expired_demo_workspaces($1::timestamptz, $2::integer)", [at.toISOString(), PAGE + skip.length]))
+        .map((r) => String(r.id))
+        .filter((id) => !skip.includes(id))
+        .slice(0, PAGE),
     delete: async () => {
       throw new Error("demo copy deletion is not implemented: append-only ledgers need the erasure design");
     },
