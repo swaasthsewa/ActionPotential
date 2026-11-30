@@ -217,3 +217,31 @@ Append-only. Add new entries at the end. Never edit or remove an earlier entry.
   index + 1. Dropping the newest events is still not detected (OI-2, checkpoints are Post-GP).
 - **Async ports:** the design shows sync signatures; the gate, ledger and exporter are async because the store is a port.
 - **Task 14.3 left open:** needs real Postgres; the in-memory model proves the logic, not the advisory lock.
+
+## Drafts, withdrawal and consent gap fixes (FEAT-001)
+- **Lease renewal:** `RunDeps` takes an optional `scheduler` (`every(ms, fn)` returning a stop function) and a separate `renewClient`.
+  While a handler runs, `runJob` calls `renewLease` every `renewEveryMs` (default one third of the lease). The timer stops when the
+  handler ends or a renewal returns false (reported through `onError`; the handler is not cancelled, and its outcome UPDATE then
+  matches no row). A renewal error is reported and renewal continues. `drain` uses `systemScheduler` when only `renewClient` is set.
+  The real worker entry point must still pass a pooled `renewClient`; there is none yet.
+- **Atomic self_qr:** `ledger.appendMany` appends every receipt and event inside one `store.withLock`, which is one transaction in
+  Postgres, so no separate TxRunner is needed there. The `ConsentStore.withLock` contract now says a throwing `fn` keeps nothing, and the
+  in-memory fake rolls back to match. Not verified against Postgres.
+- **Verifier keys:** `verify` returns `{ ok: true, keysTrusted }`. `keysTrusted` is true only with `trustedPublicKeys` (and for
+  `verifyStored`, which derives keys locally). An unpinned export still passes but the UI must say its keys are untrusted.
+- **TxRunner port:** `TxRunner.run(workspaceId, fn)` in `src/platform/tenancy`. `withdraw` spans the ledger, drafts and people stores,
+  which have separate ports, so it needs one ambient transaction. No Postgres adapter exists yet; the Postgres `DraftStore`,
+  `PersonDirectory` and `TxRunner` (binding the transaction per call chain) are unwritten and unverified.
+- **Draft text:** `body` holds the editable text, then `\n\n---\n`, then the footer: `Sent by <identity>.` (email only), a receipt
+  line for the first draft of a person with a `staff_verbal` receipt, and the stop line linking to the Receipt_Page. `edit` rebuilds
+  the footer, so it cannot be removed. The copy is mine: the spec fixes the content, not the wording.
+- **Statuses:** `waiting`, `approved`, `handed_over`, `blocked`, `skipped`. `edit` sends a draft back to `waiting` after a gate check.
+  Migration 0003 has `status` as free text with default `draft`, so no migration is needed.
+- **wa.me number:** the link uses the E.164 digits without the plus (`https://wa.me/919876543210`), which is what WhatsApp accepts.
+- **Withdrawal:** one `withdrawn` event per purpose the person holds a receipt for; a purpose with no receipt records no event but its
+  drafts are still blocked. Only `all` sets `people.status = 'withdrawn'`, because a one-purpose withdrawal leaves other purposes live.
+  The reason uses India time (`Asia/Kolkata`), for example "Withdrawn on 2 Dec at 14:05 through their receipt link".
+- **Handed over, not sent:** `handOver` builds the link and records `handed_over` with the Clock time. Nothing is sent, and the module
+  has no network import (tested).
+- **Minor flag:** the Consent_Gate does not read `minor_flag`; drafts block only erased people beyond the gate. Left for the revival work.
+

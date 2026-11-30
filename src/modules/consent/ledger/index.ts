@@ -12,7 +12,10 @@ export interface LedgerTx {
   insert(event: ConsentEvent): Promise<void>;
 }
 
-/** Port for ledger storage. `withLock` must serialise callers per workspace (pg_advisory_xact_lock in Postgres). */
+/**
+ * Port for ledger storage. `withLock` must serialise callers per workspace (pg_advisory_xact_lock in Postgres) and run `fn`
+ * as one transaction: if `fn` throws, nothing it inserted is kept.
+ */
 export interface ConsentStore {
   withLock<T>(workspaceId: string, fn: (tx: LedgerTx) => Promise<T>): Promise<T>;
   allEvents(workspaceId: string): Promise<ConsentEvent[]>;
@@ -61,31 +64,39 @@ export interface LedgerDeps {
 
 export interface ConsentLedger {
   append(input: AppendInput, ctx: WorkspaceContext): Promise<ConsentEvent>;
+  /** Appends every input inside one locked transaction: all of them are stored or, on any failure, none. */
+  appendMany(inputs: AppendInput[], ctx: WorkspaceContext): Promise<ConsentEvent[]>;
 }
 
 export function createLedger(deps: LedgerDeps): ConsentLedger {
   const newId = deps.newId ?? randomUUID;
+  async function appendIn(tx: LedgerTx, input: AppendInput, ctx: WorkspaceContext): Promise<ConsentEvent> {
+    if (input.receipt && (input.receipt.id !== input.receiptId || input.receipt.payloadDigest !== input.payloadDigest)) {
+      throw new Error("receipt does not match the event");
+    }
+    const head = await tx.head();
+    const fields: HashedFields = {
+      workspaceId: ctx.workspaceId,
+      receiptId: input.receiptId,
+      seq: head ? head.seq + 1 : 1,
+      kind: input.kind,
+      at: now(ctx, deps.system).toISOString(),
+      actor: input.actor,
+      payloadDigest: input.payloadDigest,
+    };
+    const prevHash = head ? head.hash : genesisHash(ctx.workspaceId);
+    const event: ConsentEvent = { id: newId(), ...fields, prevHash, hash: eventHash(prevHash, fields) };
+    if (input.receipt) await tx.insertReceipt(input.receipt);
+    await tx.insert(event);
+    return event;
+  }
   return {
-    append: (input, ctx) =>
+    append: (input, ctx) => deps.store.withLock(ctx.workspaceId, (tx) => appendIn(tx, input, ctx)),
+    appendMany: (inputs, ctx) =>
       deps.store.withLock(ctx.workspaceId, async (tx) => {
-        if (input.receipt && (input.receipt.id !== input.receiptId || input.receipt.payloadDigest !== input.payloadDigest)) {
-          throw new Error("receipt does not match the event");
-        }
-        const head = await tx.head();
-        const fields: HashedFields = {
-          workspaceId: ctx.workspaceId,
-          receiptId: input.receiptId,
-          seq: head ? head.seq + 1 : 1,
-          kind: input.kind,
-          at: now(ctx, deps.system).toISOString(),
-          actor: input.actor,
-          payloadDigest: input.payloadDigest,
-        };
-        const prevHash = head ? head.hash : genesisHash(ctx.workspaceId);
-        const event: ConsentEvent = { id: newId(), ...fields, prevHash, hash: eventHash(prevHash, fields) };
-        if (input.receipt) await tx.insertReceipt(input.receipt);
-        await tx.insert(event);
-        return event;
+        const out: ConsentEvent[] = [];
+        for (const input of inputs) out.push(await appendIn(tx, input, ctx));
+        return out;
       }),
   };
 }

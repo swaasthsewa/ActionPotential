@@ -38,9 +38,9 @@ test(`single-change tamper is detected at that event, stored and exported (${ITE
     const where = `seed ${seed}, iteration ${i}, mutation ${kind}, event ${idx + 1} of ${events.length}`;
     try {
       // Untouched ledger verifies, stored and exported.
-      assert.deepEqual(await b.verifier.verifyStored(CTX), { ok: true });
+      assert.deepEqual(await b.verifier.verifyStored(CTX), { ok: true, keysTrusted: true });
       const exp: LedgerExport = JSON.parse(JSON.stringify(await b.exporter.export(CTX)));
-      assert.deepEqual(verifyLedger(exp), { ok: true });
+      assert.deepEqual(verifyLedger(exp), { ok: true, keysTrusted: false });
 
       const at = int(64);
       const apply = (evs: typeof events, rcs: { id: string; payloadDigest?: string; signature: string }[]) => {
@@ -98,7 +98,7 @@ test(`concurrent appends form one gap-free chain per workspace (model, ${ITERATI
         assert.equal(e.seq, k + 1, where);
         assert.equal(e.prevHash, k === 0 ? genesisHash(ws) : evs[k - 1].hash, where);
       });
-      assert.deepEqual(await b.verifier.verifyStored({ workspaceId: ws }), { ok: true }, where);
+      assert.deepEqual(await b.verifier.verifyStored({ workspaceId: ws }), { ok: true, keysTrusted: true }, where);
     }
   }
 });

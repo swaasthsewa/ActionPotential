@@ -18,3 +18,11 @@ export async function withWorkspace<T>(client: TxClient, workspaceId: string, fn
     throw e;
   }
 }
+
+/**
+ * Runs `fn` as one transaction for the workspace: if it throws, every write made through the stores it uses is rolled back.
+ * Stores called inside `fn` join the ambient transaction (the Postgres adapter binds it per call chain).
+ */
+export interface TxRunner {
+  run<T>(workspaceId: string, fn: () => Promise<T>): Promise<T>;
+}

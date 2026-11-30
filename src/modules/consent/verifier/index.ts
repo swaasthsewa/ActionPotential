@@ -25,10 +25,14 @@ export interface LedgerExport {
   publicKeys: Record<string, string>;
 }
 
-export type VerifyResult = { ok: true } | { ok: false; firstBreakSeq: number; reason: string };
+/**
+ * `keysTrusted` is true only when the caller pinned the keys (`trustedPublicKeys`). An unpinned export is checked against
+ * the keys it carries, so a pass proves internal consistency only: whoever made the file could have re-signed it.
+ */
+export type VerifyResult = { ok: true; keysTrusted: boolean } | { ok: false; firstBreakSeq: number; reason: string };
 
 export interface VerifyOptions {
-  /** Keys the caller trusts, by key id. Without it an export is checked against the keys it carries. */
+  /** Keys the caller trusts, by key id. Without it an export is checked against the keys it carries and the result says keysTrusted: false. */
   trustedPublicKeys?: Record<string, string>;
 }
 
@@ -51,6 +55,7 @@ export function verifyLedger(source: LedgerExport, opts: VerifyOptions = {}): Ve
   const events = Array.isArray(source?.events) ? source.events : [];
   const receipts = new Map<string, ExportedReceipt>();
   for (const r of Array.isArray(source?.receipts) ? source.receipts : []) if (r && isStr(r.id)) receipts.set(r.id, r);
+  const keysTrusted = opts.trustedPublicKeys !== undefined;
   const pems = opts.trustedPublicKeys ?? source?.publicKeys ?? {};
   const keys = new Map<string, KeyObject | null>();
   const keyFor = (id: string): KeyObject | null => {
@@ -82,7 +87,7 @@ export function verifyLedger(source: LedgerExport, opts: VerifyOptions = {}): Ve
     if (!verifyDigestSignature(r.payloadDigest, r.signature, key)) return fail("signature is invalid");
     prev = e.hash;
   }
-  return { ok: true };
+  return { ok: true, keysTrusted };
 }
 
 export interface LedgerExporter {

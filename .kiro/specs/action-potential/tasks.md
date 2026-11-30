@@ -584,7 +584,7 @@ Conventions (AC-R15.2):
     - Done when: tests pass
 
 - [ ] 16. [GP] Build drafts, the Approval_Desk and hand-over
-  - [ ] 16.1 [GP] Implement the DraftService
+  - [x] 16.1 [GP] Implement the DraftService
     - `create` calls the Consent_Gate (`waiting` or `blocked` with reason); `approve` checks the gate again;
       `handOver` builds `https://wa.me/<E.164>?text=<encoded>` or `mailto:`, records `handed_over` with the time and
       calls it handed over, not sent; the App sends nothing
@@ -597,7 +597,7 @@ Conventions (AC-R15.2):
     - _Depends on: 14.6, 8.4_
     - Done when: tests pass
 
-  - [ ] 16.2 [GP] Implement withdrawal with draft blocking
+  - [x] 16.2 [GP] Implement withdrawal with draft blocking
     - `withdraw(personId, purpose | all)`: append a `withdrawn` Consent_Event, set the Person status, and mark every
       `waiting` or `approved` Draft for that purpose `blocked` with the reason (for example "Withdrawn on 2 Dec at
       14:05 through their receipt link"), all in one transaction
@@ -605,7 +605,7 @@ Conventions (AC-R15.2):
     - _Depends on: 16.1, 14.2_
     - Done when: tests pass
 
-  - [ ] 16.3 [GP] Write the property test for consent-gate authority
+  - [x] 16.3 [GP] Write the property test for consent-gate authority
     - **Property 5: Consent gate authority over every draft (AC-P5)**
     - Random consent states and sequences of create, approve and hand-over attempts; every non-blocked Draft had an
       allowing gate decision at that transition
@@ -613,7 +613,7 @@ Conventions (AC-R15.2):
     - _Depends on: 16.1_
     - Done when: the property runs at least 100 iterations; tests pass
 
-  - [ ] 16.4 [GP] Write the property test for withdrawal blocking drafts
+  - [x] 16.4 [GP] Write the property test for withdrawal blocking drafts
     - **Property 10: Withdrawal blocks drafts (AC-P9)**
     - A person with random Drafts across purposes and channels; withdraw a random purpose; every `waiting` or
       `approved` Draft for it is `blocked` and new creates for it block

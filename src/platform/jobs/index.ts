@@ -88,6 +88,19 @@ export function backoffMs(attempt: number, opts: BackoffOptions = {}): number {
   return Math.min(cap, Math.round(exp * (1 + 0.2 * rnd())));
 }
 
+/** Timer port so tests drive renewal with a fake clock. `every` returns a function that stops the timer. */
+export interface Scheduler {
+  every(ms: number, fn: () => void): () => void;
+}
+
+export const systemScheduler: Scheduler = {
+  every(ms, fn) {
+    const t = setInterval(fn, ms);
+    t.unref?.();
+    return () => clearInterval(t);
+  },
+};
+
 export type Handler = (job: ClaimedJob, tx: TxClient) => Promise<void>;
 
 export interface RunDeps {
@@ -96,6 +109,14 @@ export interface RunDeps {
   maxAttempts?: number;
   leaseSeconds?: number;
   now: () => Date;
+  /**
+   * Lease renewal while a handler runs. Enabled when both are set. `renewClient` must be a separate pooled client, not the
+   * handler's transaction connection. Renews every `leaseSeconds / 3` seconds (see renewEveryMs) and stops when the handler
+   * finishes or a renewal reports the lease lost.
+   */
+  scheduler?: Scheduler;
+  renewClient?: SqlClient;
+  renewEveryMs?: number;
   backoff?: BackoffOptions;
   /** Called with the handler error, or with a bookkeeping error. Wire it to the structured logger. */
   onError?: (job: ClaimedJob, error: unknown) => void;
@@ -114,6 +135,37 @@ export function describeError(e: unknown): string {
   return masked.slice(0, MAX_ERROR_CHARS);
 }
 
+/** Starts the renewal timer if configured. The returned function stops it and waits for a renewal still in flight. */
+function startRenewal(job: ClaimedJob, deps: RunDeps): () => Promise<void> {
+  const { scheduler, renewClient } = deps;
+  if (!scheduler || !renewClient) return async () => {};
+  const seconds = deps.leaseSeconds ?? DEFAULT_LEASE_SECONDS;
+  let stopped = false;
+  let inFlight: Promise<void> | null = null;
+  let stop = (): void => {};
+  const tickOnce = (): void => {
+    if (stopped || inFlight) return;
+    inFlight = renewLease(renewClient, job, seconds)
+      .then((renewed) => {
+        if (!renewed) {
+          stopped = true;
+          stop();
+          deps.onError?.(job, new Error("job lease lost while the handler was running"));
+        }
+      })
+      .catch((e) => deps.onError?.(job, e))
+      .finally(() => {
+        inFlight = null;
+      });
+  };
+  stop = scheduler.every(deps.renewEveryMs ?? Math.max(1, Math.floor((seconds * 1000) / 3)), tickOnce);
+  return async () => {
+    stopped = true;
+    stop();
+    await inFlight;
+  };
+}
+
 /**
  * Runs a claimed job inside its own workspace, then records the outcome. A throwing handler schedules a retry and
  * stores the reason in last_error. If the bookkeeping itself throws, the error is reported and the job stays
@@ -130,12 +182,15 @@ export async function runJob(client: TxClient, job: ClaimedJob, deps: RunDeps): 
     return "unsettled" as const;
   };
   let failure: unknown;
+  const stopRenewing = startRenewal(job, deps);
   try {
     if (!handler) throw new Error(`no handler for queue ${job.queue}`);
     await withWorkspace(client, job.workspaceId, (tx) => handler(job, tx));
   } catch (e) {
     failure = e ?? new Error("job failed");
     deps.onError?.(job, failure);
+  } finally {
+    await stopRenewing();
   }
   try {
     if (failure === undefined) {
