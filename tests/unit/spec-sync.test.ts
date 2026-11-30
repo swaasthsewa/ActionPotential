@@ -37,3 +37,17 @@ test("report lists citing tasks, citing tests and uncovered requirements", () =>
   assert.deepEqual(r.uncovered, ["AC-R1.2"]);
   assert.match(format(r), /Requirements with no task \(1\): AC-R1\.2/);
 });
+
+test("taskCitations also reads Validates lines of property tasks, including wrapped ones", () => {
+  const t = `
+- [ ] 8.6 [GP] Property test
+  - **Property 1: Tenant isolation (AC-P1)**
+  - **Validates: Requirements AC-R1.3, AC-R25.7**
+  - _Depends on: 8.3_
+- [ ] 9.1 [GP] Other
+  - **Validates: Requirements AC-R2.1a,
+    AC-R1.2**
+  - Done when: tests pass AC-R1.1
+`;
+  assert.deepEqual(taskCitations(t), { "8.6": ["AC-R1.3", "AC-R25.7"], "9.1": ["AC-R2.1a", "AC-R1.2"] });
+});

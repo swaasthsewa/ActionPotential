@@ -20,7 +20,10 @@ export function definedIds(requirements: string): string[] {
   return [...new Set([...requirements.matchAll(/\*\*(AC-[RP]\d+(?:\.\d+[a-z]?)?)\*\*/g)].map((m) => m[1]))];
 }
 
-/** Map task number -> ids in its `_Requirements:_` lines (which may wrap onto following lines). */
+/**
+ * Map task number -> ids in its `_Requirements:_` lines (which may wrap onto following lines)
+ * and in its `**Validates: Requirements ...**` lines (property tasks).
+ */
 export function taskCitations(tasks: string): Record<string, string[]> {
   const out: Record<string, string[]> = {};
   let task = "";
@@ -31,10 +34,10 @@ export function taskCitations(tasks: string): Record<string, string[]> {
       task = h[1];
       collecting = false;
     }
-    if (line.includes("_Requirements:")) collecting = true;
+    if (line.includes("_Requirements:") || line.includes("**Validates: Requirements")) collecting = true;
     if (collecting && task) {
       out[task] = [...new Set([...(out[task] ?? []), ...(line.match(ID) ?? [])])];
-      if (line.trimEnd().endsWith("_")) collecting = false;
+      if (line.trimEnd().endsWith("_") || line.trimEnd().endsWith("**")) collecting = false;
     }
   }
   return out;

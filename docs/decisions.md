@@ -324,3 +324,10 @@ Append-only. Add new entries at the end. Never edit or remove an earlier entry.
 - **Transaction contract:** the `DraftStore.saveIf` comment now says an adapter must join the withdrawal transaction. No test with a
   second joining store was added; the in-memory test store already shares the transaction.
 - **Not tested:** `maxOutputLength` overflow, since it needs a 64 MiB fixture.
+
+## Parser refusals and spec-sync citations
+- **Validates lines count as task citations.** Property tasks cite requirements only on `**Validates:**` lines, so spec-sync reads both.
+- **Distinct parser reasons.** An unexpected failure returns `internal_error`, never a result that looks like an empty file. A caller
+  `dateOrder` that is not one of the two values is ignored with `invalid_date_order`. Dates that fit neither order give
+  `dateOrder.reason = "no_order_fits"`.
+- **50 MB text cap.** Applies to plain text and to the unzipped `.txt`; the result carries a `refusal` string naming the limit.

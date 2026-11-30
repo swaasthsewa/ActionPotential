@@ -235,3 +235,12 @@ Append-only. Add new entries at the end. Never edit or remove an earlier entry (
   (last-attempt `handed_over` reported, `saveIf` transaction note). Tests added in withdrawal, identity and whatsapp-parser tests.
 - **Verified:** `npm test` 327 passing; the four new fix tests fail with the src changes stashed.
 - **Not verified:** a Postgres adapter joining the withdrawal transaction.
+
+## spec:sync Validates lines and parser notes (FEAT-001 of task-spec-sync-parser-mailbox)
+- **Changed:** `scripts/spec-sync.ts` now counts ids on `**Validates: Requirements ...**` lines of property tasks, so AC-R1.3,
+  AC-R25.7, AC-R5.14, AC-R8.4 and AC-R40.7 map to tasks 8.6, 17.2, 19.2 and the post-GP erasure task. Parser
+  (`src/modules/import-whatsapp/index.ts`): `issue` gains `invalid_date_order`, `internal_error`, `too_large`; new `refusal` text
+  and `dateOrder.reason` (`no_order_fits`); plain text and zip entries over 50 MB are refused (cap was 64 MiB for zip entries only).
+- **Verified:** `npm test` 332 passing; with the src and scripts changes stashed the new tests fail; `spec:sync` reports no
+  uncovered requirements; check:copy and scan:secrets exit 0.
+- **Not verified:** `tsc`, ESLint, CI. The deflate over-cap path (`ERR_BUFFER_TOO_LARGE`) is not tested, since it needs a 50 MB fixture.
