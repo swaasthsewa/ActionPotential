@@ -3,7 +3,7 @@
 // It also needs the `pg` package, which is not installed here.
 // DATA LEFT BEHIND: workspaces that are not purged (non-demo, unexpired demo) stay in the database, and the ap_app direct
 // DELETE case leaves its workspace too. Point AP_TEST_DATABASE_URL at a disposable database, never a shared one.
-// UNVERIFIED: this file has never run against Postgres. Task 23.6 rests on the unit tests until it has.
+// UNVERIFIED: this file has not been seen passing against Postgres yet; the CI `postgres` job is its first run. Checked by reading against migrations 0001 to 0015.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";

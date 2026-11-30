@@ -3,7 +3,8 @@
 // workspaces, members and people and use the ap_app grants). It also needs the `pg` package, which is not installed here.
 // DATA LEFT BEHIND: every iteration inserts a workspace, members and people and nothing removes them (the ledger is append-only,
 // so the workspace cannot be deleted either). Point AP_TEST_DATABASE_URL at a disposable database, never a shared one.
-// UNVERIFIED: this file has never run against Postgres. Task 14.3 stays unticked until it has. Seeded PRNG; set FAST_CHECK_SEED to replay.
+// The pool sets the session role to ap_app (options -c role=ap_app), so forced RLS applies even when the URL is a superuser's.
+// UNVERIFIED: this file has not been seen passing against Postgres yet; the CI `postgres` job is its first run. Task 14.3 stays unticked until it has passed. Seeded PRNG; set FAST_CHECK_SEED to replay.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -24,8 +25,8 @@ const seed = Number(process.env.FAST_CHECK_SEED ?? 20261203) >>> 0;
 type Rows = { rows: Record<string, unknown>[] };
 
 test(`concurrent appends in one workspace form one gap-free hash chain (${ITERATIONS} iterations, seed ${seed})`, { skip: URL ? false : "AP_TEST_DATABASE_URL is not set; needs a real Postgres" }, async () => {
-  const pg = (await import("pg" as string)) as { default: { Pool: new (o: { connectionString: string; max: number }) => PgPool & { end(): Promise<void> } } };
-  const pool = new pg.default.Pool({ connectionString: URL!, max: MAX_PARALLEL + 2 });
+  const pg = (await import("pg" as string)) as { default: { Pool: new (o: { connectionString: string; max: number; options?: string }) => PgPool & { end(): Promise<void> } } };
+  const pool = new pg.default.Pool({ connectionString: URL!, max: MAX_PARALLEL + 2, options: "-c role=ap_app" });
   try {
     const { client } = createPgTx(pool);
     const store = createPgConsentStore(client);
