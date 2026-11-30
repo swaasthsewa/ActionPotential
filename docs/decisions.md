@@ -331,3 +331,13 @@ Append-only. Add new entries at the end. Never edit or remove an earlier entry.
   `dateOrder` that is not one of the two values is ignored with `invalid_date_order`. Dates that fit neither order give
   `dateOrder.reason = "no_order_fits"`.
 - **50 MB text cap.** Applies to plain text and to the unzipped `.txt`; the result carries a `refusal` string naming the limit.
+
+## Mailbox parsing rules
+- **Skip order and reasons.** `auto_reply` (Auto-Submitted other than `no`, Precedence `auto_reply`), then `newsletter`
+  (List-Unsubscribe, Precedence bulk, list, junk), then `no_reply` (sender local part), then `receipt` (sender billing, receipts,
+  invoices, payments, or a subject opening with receipt, invoice or order confirmation). Skipped mails never reach threading or AI.
+- **Threading.** Message-ID, In-Reply-To and References link mails, including two replies to the same missing parent. Fallback joins
+  same normalised subject within 7 days; empty subjects and undated mails never join by subject.
+- **Signature rules.** `needsSignatureParse` is true when a signature block exists and rules found fewer than two of title, phone,
+  organisation. A mail with no signature is not flagged.
+- **Total parser.** Arbitrary bytes never throw; an unexpected failure returns `issue: "internal_error"`.

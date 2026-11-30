@@ -244,3 +244,10 @@ Append-only. Add new entries at the end. Never edit or remove an earlier entry (
 - **Verified:** `npm test` 332 passing; with the src and scripts changes stashed the new tests fail; `spec:sync` reports no
   uncovered requirements; check:copy and scan:secrets exit 0.
 - **Not verified:** `tsc`, ESLint, CI. The deflate over-cap path (`ERR_BUFFER_TOO_LARGE`) is not tested, since it needs a 50 MB fixture.
+
+## Mailbox_Importer parsing, task 20.1 (FEAT-002 of task-spec-sync-parser-mailbox)
+- **Changed:** new `src/modules/import-mailbox/index.ts` (`parseMailbox`, `classifyHeaders`, `parseSignature`, `normaliseSubject`) and
+  `tests/unit/mailbox-parser.test.ts`. tasks.md 20.1 ticked. Requirement ids: AC-R6.1, AC-R6.2, AC-R6.3a, AC-R6.3b, AC-R6.4a.
+- **Verified:** `npm test` passes with the new tests (one test per skip reason, threading by ids and by subject, signature rules,
+  totality on random bytes); check:copy, scan:secrets, spec:sync exit 0.
+- **Not verified:** `tsc`, ESLint, CI, real mbox exports from mail clients, the H1 hook on save.

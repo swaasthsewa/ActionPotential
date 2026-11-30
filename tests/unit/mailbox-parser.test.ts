@@ -1,0 +1,209 @@
+// Mailbox_Importer parsing tests. AC-R6.1, AC-R6.2, AC-R6.3a, AC-R6.3b, AC-R6.4a.
+// All names, addresses and numbers are invented (reserved example domains).
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { normaliseSubject, parseMailbox } from "../../src/modules/import-mailbox/index.ts";
+
+function mail(headers: Record<string, string>, body = "Hello there"): string {
+  const base: Record<string, string> = { From: "Asha Test <asha@example.com>", Subject: "Hello", Date: "Mon, 25 Mar 2024 10:00:00 +0000" };
+  const all = { ...base, ...headers };
+  return Object.entries(all).map(([k, v]) => `${k}: ${v}`).join("\n") + "\n\n" + body + "\n";
+}
+const mbox = (...mails: string[]) => mails.map((m) => `From asha@example.com Mon Mar 25 10:00:00 2024\n${m}`).join("\n");
+
+// ---------- formats ----------
+test("accepts .eml (one message) and .mbox (several, with >From unescape)", () => {
+  const eml = parseMailbox(mail({}, "Hi"), { format: "eml" });
+  assert.equal(eml.kept.length, 1);
+  assert.equal(eml.kept[0].body, "Hi");
+  const box = parseMailbox(mbox(mail({ "Message-ID": "<a@x>" }, "one\n>From here"), mail({ "Message-ID": "<b@x>" }, "two")));
+  assert.equal(box.kept.length, 2);
+  assert.equal(box.kept[0].body, "one\nFrom here");
+});
+
+test("decodes encoded subjects, quoted-printable and base64 bodies, multipart picks text/plain", () => {
+  const r = parseMailbox(
+    mail({ Subject: "=?UTF-8?B?Q2Fmw6k=?=", "Content-Transfer-Encoding": "quoted-printable", "Content-Type": "text/plain; charset=utf-8" }, "caf=C3=A9"),
+  );
+  assert.equal(r.kept[0].subject, "Café");
+  assert.equal(r.kept[0].body, "café");
+  const b64 = parseMailbox(mail({ "Content-Transfer-Encoding": "base64" }, btoa("plain text")));
+  assert.equal(b64.kept[0].body, "plain text");
+  const multi = parseMailbox(
+    mail({ "Content-Type": 'multipart/alternative; boundary="BB"' }, "--BB\nContent-Type: text/html\n\n<p>html</p>\n--BB\nContent-Type: text/plain\n\nthe text\n--BB--"),
+  );
+  assert.equal(multi.kept[0].body, "the text");
+});
+
+// ---------- header classification (each skip reason) ----------
+test("List-Unsubscribe skips as newsletter; so does Precedence bulk, list and junk", () => {
+  for (const h of [{ "List-Unsubscribe": "<mailto:u@example.com>" }, { Precedence: "bulk" }, { Precedence: "list" }, { Precedence: "Junk" }]) {
+    const r = parseMailbox(mail(h));
+    assert.equal(r.kept.length, 0);
+    assert.equal(r.skipped[0].reason, "newsletter");
+  }
+});
+
+test("Auto-Submitted other than no, and Precedence auto_reply, skip as auto_reply; Auto-Submitted no is kept", () => {
+  assert.equal(parseMailbox(mail({ "Auto-Submitted": "auto-replied" })).skipped[0].reason, "auto_reply");
+  assert.equal(parseMailbox(mail({ "Auto-Submitted": "auto-generated" })).skipped[0].reason, "auto_reply");
+  assert.equal(parseMailbox(mail({ Precedence: "auto_reply" })).skipped[0].reason, "auto_reply");
+  assert.equal(parseMailbox(mail({ "Auto-Submitted": "no" })).kept.length, 1);
+});
+
+test("no-reply senders skip as no_reply", () => {
+  for (const from of ["noreply@example.com", "No-Reply <no-reply@example.com>", "donotreply@example.com", "MAILER-DAEMON@example.com"]) {
+    assert.equal(parseMailbox(mail({ From: from })).skipped[0].reason, "no_reply", from);
+  }
+});
+
+test("receipts skip by sender or subject", () => {
+  assert.equal(parseMailbox(mail({ From: "billing@example.com" })).skipped[0].reason, "receipt");
+  assert.equal(parseMailbox(mail({ Subject: "Your receipt from Example Shop" })).skipped[0].reason, "receipt");
+  assert.equal(parseMailbox(mail({ Subject: "Order confirmation #123" })).skipped[0].reason, "receipt");
+});
+
+test("a normal mail is kept and nothing is skipped; the skipped record keeps id, sender and subject", () => {
+  const r = parseMailbox(mail({ "Message-ID": "<k@x>" }));
+  assert.equal(r.kept.length, 1);
+  assert.equal(r.skipped.length, 0);
+  const s = parseMailbox(mail({ "Message-ID": "<s@x>", "List-Unsubscribe": "<u>" })).skipped[0];
+  assert.deepEqual([s.messageId, s.subject, s.from], ["<s@x>", "Hello", "Asha Test <asha@example.com>"]);
+});
+
+test("auto reply wins over newsletter when both headers are present", () => {
+  assert.equal(parseMailbox(mail({ "Auto-Submitted": "auto-replied", "List-Unsubscribe": "<u>" })).skipped[0].reason, "auto_reply");
+});
+
+// ---------- threading ----------
+test("threads by Message-ID, In-Reply-To and References", () => {
+  const r = parseMailbox(
+    mbox(
+      mail({ "Message-ID": "<1@x>", Subject: "Quote", Date: "Mon, 25 Mar 2024 10:00:00 +0000" }),
+      mail({ "Message-ID": "<2@x>", "In-Reply-To": "<1@x>", Subject: "Totally different", Date: "Tue, 26 Mar 2024 10:00:00 +0000" }),
+      mail({ "Message-ID": "<3@x>", References: "<1@x> <2@x>", Subject: "Other again", Date: "Wed, 27 Mar 2024 10:00:00 +0000" }),
+      mail({ "Message-ID": "<4@x>", Subject: "Unrelated", Date: "Wed, 27 Mar 2024 11:00:00 +0000" }),
+    ),
+  );
+  assert.equal(r.threads.length, 2);
+  assert.deepEqual(r.threads[0].mailIndexes, [0, 1, 2]);
+  assert.equal(r.threads[0].basis, "headers");
+  assert.equal(r.threads[1].basis, "single");
+});
+
+test("two replies to the same missing parent share a thread", () => {
+  const r = parseMailbox(
+    mbox(mail({ "Message-ID": "<a@x>", "In-Reply-To": "<gone@x>", Subject: "A" }), mail({ "Message-ID": "<b@x>", "In-Reply-To": "<gone@x>", Subject: "B" })),
+  );
+  assert.equal(r.threads.length, 1);
+});
+
+test("falls back to normalised subject within the time window, not beyond it", () => {
+  const r = parseMailbox(
+    mbox(
+      mail({ Subject: "Price list", Date: "Mon, 25 Mar 2024 10:00:00 +0000" }),
+      mail({ Subject: "RE: price  list", Date: "Tue, 26 Mar 2024 10:00:00 +0000" }),
+      mail({ Subject: "Re: Fwd: Price list", Date: "Tue, 21 May 2024 10:00:00 +0000" }),
+    ),
+  );
+  assert.equal(r.threads.length, 2);
+  assert.deepEqual(r.threads[0].mailIndexes, [0, 1]);
+  assert.equal(r.threads[0].basis, "subject");
+  assert.deepEqual(r.threads[1].mailIndexes, [2]);
+});
+
+test("empty subjects and undated mails never join by subject", () => {
+  const r = parseMailbox(mbox(mail({ Subject: "" }), mail({ Subject: "" }), mail({ Subject: "Same", Date: "garbage" }), mail({ Subject: "Same", Date: "garbage" })));
+  assert.equal(r.threads.length, 4);
+});
+
+test("skipped mails are not threaded", () => {
+  const r = parseMailbox(mbox(mail({ "Message-ID": "<1@x>" }), mail({ "Message-ID": "<2@x>", "In-Reply-To": "<1@x>", Precedence: "bulk" })));
+  assert.equal(r.threads.length, 1);
+  assert.deepEqual(r.threads[0].mailIndexes, [0]);
+});
+
+test("normaliseSubject strips stacked prefixes", () => {
+  assert.equal(normaliseSubject("Re: RE: Fwd: Hello  World"), "hello world");
+  assert.equal(normaliseSubject("Re[2]: Hi"), "hi");
+});
+
+// ---------- quotes and signatures ----------
+test("strips quoted lines, 'On ... wrote:' (single and wrapped) and Original Message blocks", () => {
+  const one = parseMailbox(mail({}, "Sounds good.\n\nOn Mon, 25 Mar 2024 at 10:00, Ravi Sample <r@example.com> wrote:\n> earlier text\n> more"));
+  assert.equal(one.kept[0].body, "Sounds good.");
+  const wrapped = parseMailbox(mail({}, "Yes.\n\nOn Mon, 25 Mar 2024 at 10:00 AM, Ravi Sample <ravi@example.com>\nwrote:\n> q"));
+  assert.equal(wrapped.kept[0].body, "Yes.");
+  const orig = parseMailbox(mail({}, "Reply\n\n-----Original Message-----\nFrom: Ravi\nSent: today\nbody"));
+  assert.equal(orig.kept[0].body, "Reply");
+  const inline = parseMailbox(mail({}, "> quoted\nanswer"));
+  assert.equal(inline.kept[0].body, "answer");
+});
+
+test("signature after '-- ' is removed from the body and kept separately", () => {
+  const r = parseMailbox(mail({}, "Body text\n-- \nRavi Sample\nDirector, Example Traders Pvt Ltd\n+91 98765 43210"));
+  assert.equal(r.kept[0].body, "Body text");
+  assert.match(r.kept[0].signature.raw, /Director/);
+});
+
+test("signature after a closing phrase is removed; a long tail after the phrase is not treated as signature", () => {
+  const r = parseMailbox(mail({}, "Please send the quote.\n\nRegards,\nRavi Sample\nManager"));
+  assert.equal(r.kept[0].body, "Please send the quote.\n\nRegards,");
+  assert.equal(r.kept[0].signature.title, "Manager");
+  const long = parseMailbox(mail({}, ["Thanks", ...Array.from({ length: 12 }, (_, i) => `line ${i}`)].join("\n")));
+  assert.equal(long.kept[0].signature.raw, "");
+});
+
+// ---------- signature rules ----------
+test("rules read title, phone and organisation; no AI flag when two or more are found", () => {
+  const r = parseMailbox(mail({}, "Hi\n-- \nRavi Sample\nDirector, Example Traders Pvt Ltd\nM: +91 98765 43210\nravi@example.com\nwww.example.com"));
+  const s = r.kept[0].signature;
+  assert.equal(s.title, "Director");
+  assert.equal(s.organisation, "Example Traders Pvt Ltd");
+  assert.equal(s.phone, "+91 98765 43210");
+  assert.equal(s.needsSignatureParse, false);
+});
+
+test("title and organisation on separate lines are found", () => {
+  const s = parseMailbox(mail({}, "Hi\n-- \nPriya Nair\nHead of Sales\nSample Foods LLP")).kept[0].signature;
+  assert.equal(s.title, "Head of Sales");
+  assert.equal(s.organisation, "Sample Foods LLP");
+  assert.equal(s.needsSignatureParse, false);
+});
+
+test("flags needs signature_parse when the rules find fewer than two fields", () => {
+  const phoneOnly = parseMailbox(mail({}, "Hi\n-- \nRavi\n98765 43210")).kept[0].signature;
+  assert.equal(phoneOnly.phone, "98765 43210");
+  assert.equal(phoneOnly.needsSignatureParse, true);
+  const nothing = parseMailbox(mail({}, "Hi\n-- \nRavi S.\nSent from the stall")).kept[0].signature;
+  assert.deepEqual([nothing.title, nothing.phone, nothing.organisation], [null, null, null]);
+  assert.equal(nothing.needsSignatureParse, true);
+});
+
+test("no signature gives no flag and null fields; short digit runs are not phones", () => {
+  const none = parseMailbox(mail({}, "Just text")).kept[0].signature;
+  assert.deepEqual(none, { title: null, phone: null, organisation: null, needsSignatureParse: false, raw: "" });
+  const order = parseMailbox(mail({}, "Hi\n-- \nOrder 12345 678")).kept[0].signature;
+  assert.equal(order.phone, null);
+});
+
+// ---------- totality ----------
+test("never throws on arbitrary bytes, empty input, truncated and hostile input", () => {
+  let seed = 7;
+  const rnd = () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
+  for (let i = 0; i < 200; i++) {
+    const bytes = Uint8Array.from({ length: Math.floor(rnd() * 400) }, () => Math.floor(rnd() * 256));
+    for (const format of [undefined, "mbox", "eml"] as const) {
+      const r = parseMailbox(bytes, { format });
+      assert.ok(Array.isArray(r.kept) && Array.isArray(r.threads));
+    }
+  }
+  for (const s of ["", "\n\n", "From ", "From x\n", "Subject: =?utf-8?B?!!!?=\n\n", "Content-Type: multipart/mixed; boundary=\"\"\n\n--", "References: <<>>\n\n"]) {
+    assert.equal(parseMailbox(s).issue, null);
+  }
+  assert.deepEqual(parseMailbox("").kept, []);
+  assert.equal(parseMailbox(mail({ Date: "not a date" })).kept[0].at, null);
+  assert.equal(parseMailbox(mail({})).kept[0].at, "2024-03-25T10:00:00.000Z");
+  // An unsupported option value falls back to guessing.
+  assert.equal(parseMailbox(mail({}), { format: "pst" as never }).kept.length, 1);
+});
