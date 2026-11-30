@@ -1,0 +1,47 @@
+// Structured JSON logging (AC-R32.1, AC-R32.2, AC-R27.2): request ids, masked keys and personal fields,
+// query strings masked in URLs.
+import { randomUUID } from "node:crypto";
+import { systemNow } from "../clock/index.ts";
+
+const SECRET_KEY = /(key|secret|token|password|authorization|cookie|signature|seed|pepper)/i;
+const PERSONAL_KEY = /^(email|phone|name|display_name|displayName|text|body|address|contact|guardian)$/i;
+const MASK = "[masked]";
+
+export function maskUrl(value: string): string {
+  return value.replace(/\?[^\s#"']*/g, "?[masked]");
+}
+
+export function mask(value: unknown, depth = 0): unknown {
+  if (typeof value === "string") return maskUrl(value);
+  if (value === null || typeof value !== "object") return value;
+  if (depth > 6) return MASK;
+  if (Array.isArray(value)) return value.map((v) => mask(v, depth + 1));
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+    out[k] = SECRET_KEY.test(k) || PERSONAL_KEY.test(k) ? MASK : mask(v, depth + 1);
+  }
+  return out;
+}
+
+export type Level = "debug" | "info" | "warn" | "error";
+export type Sink = (line: string) => void;
+
+export interface Logger {
+  requestId: string;
+  child(requestId: string): Logger;
+  log(level: Level, msg: string, fields?: Record<string, unknown>): void;
+}
+
+export function newRequestId(): string {
+  return randomUUID();
+}
+
+export function createLogger(sink: Sink, requestId: string = newRequestId(), time: () => string = () => systemNow().toISOString()): Logger {
+  return {
+    requestId,
+    child: (id) => createLogger(sink, id, time),
+    log(level, msg, fields = {}) {
+      sink(JSON.stringify({ time: time(), level, request_id: requestId, msg: maskUrl(msg), ...(mask(fields) as object) }));
+    },
+  };
+}

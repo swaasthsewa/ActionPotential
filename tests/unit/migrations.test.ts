@@ -1,0 +1,41 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync, readdirSync } from "node:fs";
+import { check as rls } from "../../scripts/check-migration-rls.ts";
+import { check as appendOnly } from "../../scripts/check-append-only.ts";
+
+const dir = "db/migrations";
+const files = readdirSync(dir).filter((f) => f.endsWith(".sql")).sort();
+const all = files.map((f) => readFileSync(`${dir}/${f}`, "utf8")).join("\n").replace(/--[^\n]*/g, "");
+
+test("migrations are numbered 0001 to 0003 in order", () => {
+  assert.deepEqual(files.map((f) => f.slice(0, 4)), ["0001", "0002", "0003"]);
+});
+
+test("every tenant table has workspace_id, forced RLS and a policy; append-only triggers exist", () => {
+  for (const f of files) {
+    const sql = readFileSync(`${dir}/${f}`, "utf8");
+    assert.deepEqual(rls(sql), [], f);
+    assert.deepEqual(appendOnly(sql), [], f);
+  }
+});
+
+test("the app role has no BYPASSRLS and the definer functions are narrow", () => {
+  assert.match(all, /CREATE ROLE ap_app NOLOGIN NOBYPASSRLS/);
+  assert.match(all, /CREATE FUNCTION resolve_public_token[\s\S]*?RETURNS TABLE \(workspace_id uuid, target_id uuid\)/);
+  assert.match(all, /CREATE FUNCTION claim_job/);
+  assert.equal((all.match(/SECURITY DEFINER/g) ?? []).length, 2);
+  assert.doesNotMatch(all, /GRANT[^;]*(UPDATE|DELETE)[^;]* ON (audit_log|consent_receipts|consent_events|ledger_checkpoints)\b/);
+});
+
+test("the design's columns and uniques are present", () => {
+  assert.match(all, /stall_window_days integer NOT NULL DEFAULT 45/);
+  assert.match(all, /clock_offset_days integer NOT NULL DEFAULT 0/);
+  assert.match(all, /timezone text NOT NULL DEFAULT 'Asia\/Kolkata'/);
+  assert.match(all, /UNIQUE \(workspace_id, source, file_hash\)/);
+  assert.match(all, /UNIQUE \(workspace_id, kind, value_normalised\)/);
+  assert.match(all, /UNIQUE \(workspace_id, seq\)/);
+  assert.match(all, /client_capture_id text/);
+  assert.match(all, /field_hashes jsonb NOT NULL/);
+  assert.match(all, /field_salts jsonb/);
+});

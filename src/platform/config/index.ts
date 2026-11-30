@@ -1,0 +1,100 @@
+// Config_Module (AC-R27.1, AC-R27.3, AC-R33.3, AC-R49.5): the only reader of process.env.
+// Zod is not installed yet, so parseEnv is a small dependency-free validator behind the final interface.
+// Swap the body for a Zod schema after npm install (see docs/decisions.md).
+export interface EnvShape {
+  NODE_ENV: "development" | "test" | "production";
+  APP_BASE_URL: string;
+  SANDBOX_MODE: boolean;
+  DATABASE_URL: string;
+  DATABASE_MIGRATION_URL: string | undefined;
+  AUTH_SECRET: string;
+  CONSENT_MASTER_KEY: string;
+  AWS_REGION: string | undefined;
+  S3_BUCKET: string | undefined;
+  AI_MODE: "simulator" | "live";
+  AI_TEXT_API_KEY: string | undefined;
+  AI_VISION_API_KEY: string | undefined;
+  AI_SPEECH_API_KEY: string | undefined;
+  AI_DAILY_TOKEN_BUDGET: number;
+  DEMO_ENABLED: boolean;
+  MCP_KEY_PEPPER: string | undefined;
+}
+
+export interface Config {
+  get<K extends keyof EnvShape>(key: K): EnvShape[K];
+}
+
+export class ConfigError extends Error {
+  readonly problems: string[];
+  constructor(problems: string[]) {
+    super(`invalid environment: ${problems.join("; ")}`);
+    this.name = "ConfigError";
+    this.problems = problems;
+  }
+}
+
+type Env = Record<string, string | undefined>;
+
+export function parseEnv(env: Env): Config {
+  const problems: string[] = [];
+  const val = (k: string): string | undefined => (env[k] === undefined || env[k] === "" ? undefined : env[k]);
+  const required = (k: string, min = 1): string => {
+    const v = val(k);
+    if (v === undefined) problems.push(`${k} is required`);
+    else if (v.length < min) problems.push(`${k} must be at least ${min} characters`);
+    return v ?? "";
+  };
+  const oneOf = <T extends string>(k: string, allowed: readonly T[], dflt?: T): T => {
+    const v = val(k);
+    if (v === undefined) {
+      if (dflt === undefined) problems.push(`${k} is required`);
+      return dflt as T;
+    }
+    if (!(allowed as readonly string[]).includes(v)) problems.push(`${k} must be one of ${allowed.join(", ")}`);
+    return v as T;
+  };
+  const bool = (k: string, dflt: boolean): boolean => {
+    const v = val(k);
+    if (v === undefined) return dflt;
+    if (v !== "true" && v !== "false") problems.push(`${k} must be true or false`);
+    return v === "true";
+  };
+  const url = (k: string): string => {
+    const v = required(k);
+    if (v) {
+      try {
+        new URL(v);
+      } catch {
+        problems.push(`${k} must be a URL`);
+      }
+    }
+    return v;
+  };
+
+  const nodeEnv = oneOf("NODE_ENV", ["development", "test", "production"] as const);
+  const budgetRaw = val("AI_DAILY_TOKEN_BUDGET");
+  const budget = budgetRaw === undefined ? 100_000 : Number(budgetRaw);
+  if (!Number.isInteger(budget) || budget < 0) problems.push("AI_DAILY_TOKEN_BUDGET must be a non-negative integer");
+
+  const shape: EnvShape = {
+    NODE_ENV: nodeEnv,
+    APP_BASE_URL: url("APP_BASE_URL"),
+    SANDBOX_MODE: bool("SANDBOX_MODE", true),
+    DATABASE_URL: url("DATABASE_URL"),
+    DATABASE_MIGRATION_URL: val("DATABASE_MIGRATION_URL"),
+    AUTH_SECRET: required("AUTH_SECRET", 32),
+    CONSENT_MASTER_KEY: required("CONSENT_MASTER_KEY", 32),
+    AWS_REGION: val("AWS_REGION"),
+    S3_BUCKET: val("S3_BUCKET"),
+    AI_MODE: oneOf("AI_MODE", ["simulator", "live"] as const, "simulator"),
+    AI_TEXT_API_KEY: val("AI_TEXT_API_KEY"),
+    AI_VISION_API_KEY: val("AI_VISION_API_KEY"),
+    AI_SPEECH_API_KEY: val("AI_SPEECH_API_KEY"),
+    AI_DAILY_TOKEN_BUDGET: budget,
+    DEMO_ENABLED: bool("DEMO_ENABLED", false),
+    MCP_KEY_PEPPER: val("MCP_KEY_PEPPER"),
+  };
+  if (shape.AI_MODE === "live" && !shape.AI_TEXT_API_KEY) problems.push("AI_TEXT_API_KEY is required when AI_MODE is live");
+  if (problems.length) throw new ConfigError(problems);
+  return { get: (key) => shape[key] };
+}

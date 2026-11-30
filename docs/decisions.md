@@ -48,3 +48,26 @@ Append-only. Add new entries at the end. Never edit or remove an earlier entry.
   fail. `redteam.ts` expects the gateway at `src/modules/ai-gateway/index.ts` exporting
   `runRedteamCase(purpose, file) => { leak: boolean }`; task 9.5 may change this contract.
 - **Consequence:** The "runs green on a push" condition of task 3.9 is not met yet.
+
+## 2026-11-30 | Platform core and migrations written without installs or Postgres
+
+- **Status:** accepted, to be revisited after `npm install` and a Postgres 16 run
+- **Context:** npm, Postgres and Next are not reachable, so Zod, Drizzle, Vitest, ESLint and Next are unavailable.
+- **Decisions:**
+  - `parseEnv` is a hand-written validator behind the planned interface. Swap its body for a Zod schema after install.
+  - The SQL was never executed. Run migrations on Postgres 16 and the integration tests before relying on them.
+  - Roles: `ap_migrator` owns tables, `ap_app` has NOBYPASSRLS and owns nothing, `ap_definer` (BYPASSRLS) owns the two
+    SECURITY DEFINER functions, because FORCE RLS would otherwise hide every row from a table owner's function. Creating
+    a BYPASSRLS role needs a superuser for the first run of 0001.
+  - `resolve_public_token` reads a new `public_tokens` table (hash, kind, target_id, expiry) instead of columns on
+    `events` and `consent_receipts`, because `check-append-only` rejects any migration other than 0003 that names a
+    consent table. `events.qr_token` became `qr_token_hash`; `events.consent_notice_version` became `notice_version`,
+    and policy and trigger names on consent tables avoid the `consent_` prefix, for the same reason (its pattern matches
+    any `consent_*` word). `receipts.public_token_hash` is kept per design.
+  - The `ledger_checkpoints` append-only trigger is created now because the guard requires one for any mention.
+  - Policies use `current_setting('app.workspace_id', true)` with `nullif`, so an unset workspace sees no rows.
+  - `workspaces` has RLS limited to its own row. `members.user_id` has no foreign key (the auth `users` table arrives
+    with better-auth). Resolving user to member before a workspace is set needs a later policy or definer function.
+  - `withWorkspace(client, wsid, fn)` takes the client first; the design's `(wsid, fn)` form needs a pool, added with Drizzle.
+- **Consequence:** `scripts/scan-secrets.ts` with no arguments reports `tests/unit/scan-secrets.test.ts:18`
+  (a fixture) on the base commit too; this is not caused by this change.

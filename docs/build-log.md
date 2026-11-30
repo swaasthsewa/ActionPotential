@@ -94,3 +94,25 @@ Append-only. Add new entries at the end. Never edit or remove an earlier entry (
 - **Tests run:** 65 `node:test` cases pass (3 new); `redteam.ts` prints "no purposes yet" and exits 0 on the real tree;
   every `npm run` script named in the workflow exists in `package.json`. **Not run:** the workflow on GitHub, `npm ci`,
   lint, typecheck, Vitest, Playwright. The YAML was reviewed by eye (no PyYAML here).
+
+### 2026-11-30 | Tasks 7.1 to 7.5: platform core
+
+- **What it produced:** `src/platform/config` (`parseEnv`, dependency-free validator), `src/platform/clock`,
+  `src/platform/keys` (HKDF-SHA-256 to Ed25519 PKCS#8), `src/platform/log`, `src/platform/security/headers.ts`,
+  `rate-limit.ts`, `tokens.ts`, `eslint-rules/no-process-env.js` and `no-raw-date.js`, and `.env.example` notes.
+- **Requirement ids served:** AC-R27.1, AC-R27.2, AC-R27.3, AC-R27.5, AC-R27.6, AC-R27.7, AC-R27.8, AC-R33.3,
+  AC-R49.5, AC-R32.1, AC-R32.2, AC-R30.1, AC-R30.3, AC-R30.4, AC-R30.5
+- **Tests run:** `node:test` cases for clock, keys (determinism, per-key difference, sign/verify, no key in logs), log
+  masking, each security header, rate limit reached and reset, config parsing, and both lint rules through a fake rule
+  context. **Not run:** Vitest, ESLint itself with the rules, `middleware.ts` (Next not installed, not written),
+  `app/api/health/route.ts` (task 7.4 health route needs Next and a database), Zod schema.
+
+### 2026-11-30 | Tasks 8.1 to 8.3: migrations 0001 to 0003 and tenancy
+
+- **What it produced:** `db/migrations/0001_roles_workspaces_jobs.sql`, `0002_definer_functions_public_tokens.sql`,
+  `0003_core_schema_append_only.sql`, and `src/platform/tenancy` (`withWorkspace` over a minimal client).
+- **Requirement ids served:** AC-R25.1 to AC-R25.6, AC-R26.1a, AC-R26.2, AC-R33.4, AC-R33.9, AC-R14.5, AC-R37.12
+- **Tests run:** `check-migration-rls.ts` and `check-append-only.ts` exit 0 on the tree; unit tests read the SQL and
+  check roles, definer functions, grants, uniques and columns; `withWorkspace` tested with a fake client.
+  **Not run:** the SQL on Postgres 16 (none available), Drizzle wiring, integration tests for unknown tokens, function
+  column limits, append-only rejection and AC-P1 (tasks 8.2, 8.3, 8.6 "Done when" is not met).
