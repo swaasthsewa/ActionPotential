@@ -10,5 +10,5 @@
     "skipLibCheck": true,
     "types": ["node"]
   },
-  "include": ["src", "tests", "scripts", "app", "components", "middleware.ts", "playwright.config.ts", "instrumentation.ts", "next-env.d.ts"]
+  "include": ["src", "mcp", "seed", "tests", "scripts", "app", "components", "middleware.ts", "playwright.config.ts", "instrumentation.ts", "next-env.d.ts"]
 }
