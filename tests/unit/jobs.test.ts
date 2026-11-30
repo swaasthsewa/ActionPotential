@@ -1,13 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { DEFAULT_MAX_ATTEMPTS, backoffMs, claim, describeError, enqueue, runJob, type ClaimedJob } from "../../src/platform/jobs/index.ts";
+import { DEFAULT_MAX_ATTEMPTS, backoffMs, claim, describeError, enqueue, renewLease, runJob, type ClaimedJob, type Handler } from "../../src/platform/jobs/index.ts";
 import { drain } from "../../src/worker.ts";
 import { tick } from "../../src/scheduler.ts";
 
 const WS = "11111111-1111-4111-8111-111111111111";
 
 // Fake client emulating the unique key and a claim queue.
-function fake() {
+function fake(opts: { leaseLost?: boolean } = {}) {
   const log: { sql: string; params: unknown[] }[] = [];
   const keys = new Set<string>();
   const queue: Record<string, unknown>[] = [];
@@ -21,13 +21,14 @@ function fake() {
         return { rows: [{ id: "j" }] };
       }
       if (sql.includes("claim_job")) return { rows: queue.splice(0, 1) };
+      if (sql.startsWith("UPDATE jobs")) return { rows: opts.leaseLost ? [] : [{ id: "j1" }] };
       return { rows: [] };
     },
   };
   return { client, log, queue };
 }
 
-const job = (attempts: number): ClaimedJob => ({ id: "j1", workspaceId: WS, queue: "q", payload: {}, idempotencyKey: "k", attempts });
+const job = (attempts: number): ClaimedJob => ({ id: "j1", workspaceId: WS, queue: "q", payload: {}, idempotencyKey: "k", attempts, leaseToken: "tok" });
 
 test("a repeated idempotency key enqueues once", async () => {
   const { client, log } = fake();
@@ -80,8 +81,8 @@ test("a job runs in its own workspace and is marked done", async () => {
 test("claim maps columns and returns null when empty; worker drains the queue", async () => {
   const { client, queue } = fake();
   assert.equal(await claim(client), null);
-  queue.push({ id: "a", workspace_id: WS, queue: "q", payload: { x: 1 }, idempotency_key: "k", attempts: 1 });
-  queue.push({ id: "b", workspace_id: WS, queue: "q", payload: {}, idempotency_key: "k2", attempts: 1 });
+  queue.push({ id: "a", workspace_id: WS, queue: "q", payload: { x: 1 }, idempotency_key: "k", attempts: 1, lease_token: "t1" });
+  queue.push({ id: "b", workspace_id: WS, queue: "q", payload: {}, idempotency_key: "k2", attempts: 1, lease_token: "t2" });
   let ran = 0;
   const n = await drain(client, { handlers: { q: async () => void ran++ }, now: () => new Date(0) });
   assert.equal(n, 2);
@@ -136,12 +137,57 @@ test("claim passes the attempt ceiling to claim_job", async () => {
   const calls: unknown[][] = [];
   const client = { query: async (_s: string, p: unknown[] = []) => { calls.push(p); return { rows: [] }; } };
   await claim(client);
-  await claim(client, 3);
-  assert.deepEqual(calls, [[DEFAULT_MAX_ATTEMPTS], [3]]);
+  await claim(client, { maxAttempts: 3, leaseSeconds: 60 });
+  assert.deepEqual(calls, [[DEFAULT_MAX_ATTEMPTS, 300], [3, 60]]);
 });
 
 test("describeError masks emails and long digit runs, and truncates", () => {
   const m = describeError(new Error("bad row for a.b@example.com phone +91 98765 43210 at https://x.test/p?token=abc"));
   assert.doesNotMatch(m, /example\.com|98765|abc/);
   assert.ok(describeError(new Error("x".repeat(900))).length <= 500);
+});
+
+test("outcome UPDATEs carry the lease token; a lost lease is unsettled and never reported done", async () => {
+  const ok = fake();
+  assert.equal(await runJob(ok.client, job(1), { handlers: { q: async () => {} }, now: () => new Date(0) }), "done");
+  const upd = ok.log.find((l) => l.sql.startsWith("UPDATE jobs"))!;
+  assert.match(upd.sql, /AND lease_token = \$2 RETURNING id/);
+  assert.equal(upd.params.at(-1), "tok");
+
+  const cases: [ClaimedJob, Record<string, Handler>][] = [
+    [job(1), { q: async () => {} }],
+    [job(1), { q: async () => { throw new Error("boom"); } }],
+    [job(5), { q: async () => { throw new Error("boom"); } }],
+  ];
+  for (const [j, handlers] of cases) {
+    const { client } = fake({ leaseLost: true });
+    const seen: unknown[] = [];
+    const r = await runJob(client, j, { handlers, now: () => new Date(0), onError: (_j, e) => void seen.push(e) });
+    assert.equal(r, "unsettled");
+    assert.ok(seen.some((e) => /lease lost/.test(String(e))));
+  }
+});
+
+test("renewLease calls renew_job_lease with job id, token and seconds", async () => {
+  const calls: { sql: string; params: unknown[] }[] = [];
+  const mk = (renewed: boolean) => ({ query: async (sql: string, params: unknown[] = []) => { calls.push({ sql, params }); return { rows: [{ renewed }] }; } });
+  assert.equal(await renewLease(mk(true), job(1), 120), true);
+  assert.match(calls[0].sql, /renew_job_lease\(\$1::uuid, \$2::uuid, \$3::integer\)/);
+  assert.deepEqual(calls[0].params, ["j1", "tok", 120]);
+  assert.equal(await renewLease(mk(false), job(1)), false);
+  assert.equal(calls[1].params[2], 300);
+});
+
+test("drain uses one maxAttempts for claim and runJob", async () => {
+  const calls: unknown[][] = [];
+  const rows = [{ id: "a", workspace_id: WS, queue: "q", payload: {}, idempotency_key: "k", attempts: 3, lease_token: "t" }];
+  const client = {
+    query: async (sql: string, p: unknown[] = []) => {
+      if (sql.includes("claim_job")) { calls.push(p); return { rows: rows.splice(0, 1) }; }
+      if (sql.startsWith("UPDATE jobs")) { calls.push([sql.match(/status = '(\w+)'/)![1]]); return { rows: [{ id: "a" }] }; }
+      return { rows: [] };
+    },
+  };
+  await drain(client, { handlers: { q: async () => { throw new Error("x"); } }, maxAttempts: 3, leaseSeconds: 90, now: () => new Date(0) });
+  assert.deepEqual(calls, [[3, 90], ["failed"], [3, 90]]);
 });

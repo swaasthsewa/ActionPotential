@@ -186,3 +186,16 @@ Append-only. Add new entries at the end. Never edit or remove an earlier entry.
 - **`last_error` text (reduced):** `describeError` also masks email addresses and digit runs of six or more. Free text
   that quotes a name still passes. Handlers must not put customer text in error messages; recheck when handlers exist.
 - **`$1` type inference (fixed):** both `ai_usage` statements cast `$1::uuid`. Still unrun against Postgres.
+
+## Job lease token and renewal (supersedes "Lease not renewed")
+- **Lease token:** migration 0006 adds `jobs.lease_token`. `claim_job(p_max_attempts, p_lease_seconds)` stamps a new token per
+  claim and returns it. Every outcome `UPDATE` in `runJob` has `AND lease_token = $n RETURNING id`; zero rows means the lease was
+  lost, so the result is `unsettled`, `onError` is told, and the new owner's state is not overwritten.
+- **Renewal:** `renew_job_lease(job_id, token, seconds)` extends `locked_until` and returns false when the token is stale.
+  `renewLease(client, job, seconds)` must be called with a separate pooled client, because the handler's transaction connection
+  is busy. The handler (or a timer the worker entry point starts) is responsible for calling it; nothing renews automatically.
+- **One attempt ceiling:** `claim(client, { maxAttempts, leaseSeconds })` and `runJob` read the same `RunDeps.maxAttempts`;
+  `drain` passes it to both, both default to `DEFAULT_MAX_ATTEMPTS`.
+- **Steering fix:** `.kiro/steering/tech.md` now says node:test with a seeded property helper. The wording in `.kiro/specs`
+  design and tasks that mentions Vitest or fast-check is left as written and is superseded by this note.
+- **Not verified:** migration 0006 and the renewal SQL on Postgres 16.

@@ -6,7 +6,7 @@ import type { TxClient } from "./platform/tenancy/index.ts";
 export async function drain(client: TxClient, deps: RunDeps, limit = 100): Promise<number> {
   let n = 0;
   while (n < limit) {
-    const job = await claim(client);
+    const job = await claim(client, { maxAttempts: deps.maxAttempts, leaseSeconds: deps.leaseSeconds });
     if (!job) break;
     await runJob(client, job, deps);
     n++;

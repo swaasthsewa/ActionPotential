@@ -13,6 +13,8 @@ One entry per feature (AC-R32.12). Newest first.
 
 ## Unreleased
 
+- Job outcomes are guarded by a lease token, leases are renewable and configurable, and one attempt ceiling is shared by claim and run. Migration 0006. Requirement ids: AC-R33.4.
+
 ## Kiro showcase scaffolding (2026-11-30)
 
 - Added the repository scaffold, steering files, hooks H1 to H10, build-time MCP configuration, custom agents and the

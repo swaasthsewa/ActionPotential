@@ -15,7 +15,7 @@ Source: PRD sections 4.1, 4.2 and 6.4. Requirements: AC-R16.1, AC-R16.2.
 | Validation | Zod | Every input boundary (HTTP, form, file import, AI output, environment) is parsed by a Zod schema |
 | Database | PostgreSQL 16 with Drizzle | Migrations are SQL files, numbered and forward-only |
 | Jobs | Postgres-backed queue in a separate worker process | Every job is idempotent |
-| Tests | Vitest with fast-check, Playwright with axe | Property tests for every invariant |
+| Tests | node:test with a seeded property helper, Playwright with axe | Property tests for every invariant |
 | Offline | Service worker and IndexedDB for Expo Mode | Captures survive no network and a browser restart |
 | Auth | Email and password with better-auth (MIT) and its Drizzle adapter | No magic link: the App sends no email |
 | Time | One clock port | Direct reads of system time outside the clock module are blocked by lint |

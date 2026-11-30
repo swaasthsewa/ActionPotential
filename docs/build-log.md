@@ -171,3 +171,9 @@ Append-only. Add new entries at the end. Never edit or remove an earlier entry (
   Lease renewal was not added (see `docs/decisions.md`).
 - **Verified:** 214 `node:test` cases pass.
 - **Not verified:** migrations 0004 and 0005 on Postgres 16, the SQL in `createSqlBudgetStore`, CI, ESLint, `tsc`.
+
+## Golden path platform gaps (FEAT-001)
+- **Changed:** migration `0006_job_lease_token.sql`, `src/platform/jobs/index.ts` (lease token guard, `renewLease`, `claim` options),
+  `src/worker.ts`, `.kiro/steering/tech.md`, tests in `jobs.test.ts` and `migrations.test.ts`.
+- **Verified:** 218 `node:test` cases pass; check:migrations, check:append-only, scan:secrets and check:copy exit 0.
+- **Not verified:** migration 0006 on Postgres 16, `renew_job_lease` against a real pool, `tsc`, ESLint, CI.
