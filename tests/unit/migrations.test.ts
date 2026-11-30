@@ -8,8 +8,8 @@ const dir = "db/migrations";
 const files = readdirSync(dir).filter((f) => f.endsWith(".sql")).sort();
 const all = files.map((f) => readFileSync(`${dir}/${f}`, "utf8")).join("\n").replace(/--[^\n]*/g, "");
 
-test("migrations are numbered 0001 to 0007 in order", () => {
-  assert.deepEqual(files.map((f) => f.slice(0, 4)), ["0001", "0002", "0003", "0004", "0005", "0006", "0007"]);
+test("migrations are numbered 0001 to 0008 in order", () => {
+  assert.deepEqual(files.map((f) => f.slice(0, 4)), ["0001", "0002", "0003", "0004", "0005", "0006", "0007", "0008"]);
 });
 
 test("every tenant table has workspace_id, forced RLS and a policy; append-only triggers exist", () => {
@@ -68,4 +68,12 @@ test("0006 adds the lease token, a renewal function, and restores owner and gran
   assert.match(sql, /REVOKE ALL ON FUNCTION renew_job_lease\(uuid, uuid, integer\) FROM PUBLIC/);
   assert.match(sql, /GRANT EXECUTE ON FUNCTION renew_job_lease\(uuid, uuid, integer\) TO ap_app/);
   assert.match(sql, /GRANT EXECUTE ON FUNCTION claim_job\(integer, integer\) TO ap_app/);
+});
+
+test("0008 adds the pipeline columns to facts and a review_items table with forced RLS", () => {
+  const sql = readFileSync(`${dir}/0008_pipeline_facts_review_items.sql`, "utf8").replace(/--[^\n]*/g, "");
+  for (const col of ["import_ref text", "source_ref text", "quote text", "confidence_label text CHECK"]) assert.ok(sql.includes(`ALTER TABLE facts ADD COLUMN ${col}`), col);
+  assert.match(sql, /CREATE TABLE review_items[\s\S]*workspace_id uuid NOT NULL REFERENCES workspaces \(id\)[\s\S]*fact_id uuid REFERENCES facts \(id\)/);
+  assert.match(sql, /ALTER TABLE review_items FORCE ROW LEVEL SECURITY/);
+  assert.deepEqual(rls(sql), []);
 });
