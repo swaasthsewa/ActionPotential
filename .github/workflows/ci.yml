@@ -37,6 +37,56 @@ jobs:
       - run: npm run spec:sync
       - run: npm run redteam
 
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      # Use a clean install and the npm cache again once package-lock.json exists.
+      - run: npm install --no-audit --no-fund
+      - name: next build
+        run: npm run build
+        env:
+          NEXT_TELEMETRY_DISABLED: "1"
+
+  postgres:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          # Throwaway service container, reachable only from this job. Not a secret.
+          POSTGRES_PASSWORD: ci_only_postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgres://postgres:ci_only_postgres@localhost:5432/postgres
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      # Use a clean install and the npm cache again once package-lock.json exists.
+      - run: npm install --no-audit --no-fund
+      - name: Apply migrations 0001 to 0015
+        run: npm run db:migrate -- "$DATABASE_URL"
+      - name: Second run applies nothing (idempotent)
+        run: |
+          set -o pipefail
+          npm run db:migrate -- "$DATABASE_URL" | tee /tmp/second-run.txt
+          grep -q "^0 applied" /tmp/second-run.txt
+      - name: Tests with the Postgres-guarded files enabled
+        run: npm test
+        env:
+          AP_TEST_DATABASE_URL: ${{ env.DATABASE_URL }}
+
   e2e:
     runs-on: ubuntu-latest
     strategy:

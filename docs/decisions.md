@@ -714,3 +714,17 @@ Provisional, pending owner confirmation.
 - Option B: set `images.unoptimized: true` in `next.config` and drop sharp (for example `npm install --omit=optional` is not suitable, it also drops Next's SWC binaries). Pros: no LGPL code in the install tree and no exemption. Cons: needs a Next config change and a way to keep sharp out of the lockfile (overrides), and may break if `next/image` is used later. Impact: build config and lockfile.
 - Option C: allow LGPL for all packages. Pros: nothing to maintain. Cons: removes the protection against LGPL code in the product. Reject.
 - Recommendation: A now. Owner may prefer B; it would let the exemption be removed. The product does not use `next/image`, so no libvips code is shipped. `THIRD_PARTY_NOTICES.md` notes libvips (LGPL-3.0-or-later) as a build-time optional dependency.
+
+## Review fixes (task-ci-build-postgres, review 2026-11-30-224308)
+- **Fixed, issues 1 and 2:** 0001 now runs `GRANT USAGE, CREATE ON SCHEMA public TO ap_migrator WITH GRANT OPTION`. Later migrations run `GRANT CREATE ON SCHEMA public TO <owner role>` as `ap_migrator` before `ALTER FUNCTION ... OWNER TO`; without the grant option that grant would be a no-op and the ownership transfer would fail. 0001 was edited in place because no environment has applied it. The first `postgres` CI run is still the confirmation; record its result here.
+- **Not fixed, issue 3:** the pg tests leave rows behind by design (append-only tables). Header comments say to use a disposable database; CI uses a throwaway service container. No URL guard was added.
+- **Not fixed, issue 4:** the `expired_demo_workspaces(now(), 1000)` assertion only matters on a reused database with more than 1000 expired copies, which the CI container never has.
+- **Not fixed, issue 5:** tests for `claim_job`, lease renewal, `purge_expired_sessions` and the session cap stay parked, as listed in the build-log.
+
+
+## 2026-12-11 | First CI run on Postgres 16 and Next build (PR #18)
+
+- **Status:** accepted; supersedes the "unrun against Postgres" notes in the 2026-11-30 platform core entry (migrations, Migration 0002 grants, 0006 renewal SQL), the 14.3 "left open" note, and the Postgres adapter and withdrawal-atomicity notes that `pg-integration` now covers.
+- **Result:** `next build` passes in CI. Migrations 0001 to 0015 applied on postgres:16, a re-run applied 0, and 712 tests pass with `AP_TEST_DATABASE_URL`, 0 skipped. The `createPgTx` rollback, settings `FOR UPDATE` and `resolve_public_token` SQL ran for the first time and passed.
+- **Still unrun on Postgres:** `claim_job`, lease renewal (0006 renewal SQL), `purge_expired_sessions`, keep-newest-10 sessions, UPDATE/DELETE rejection on `consent_receipts` and `consent_events`, the budget store, and the tenant isolation property (8.6).
+- **Typecheck:** the one remaining `checks` error was a test passing `"withdrawal"` where `TokenKind` is `"visitor_form" | "receipt"`; fixed to `"visitor_form"`, keeping the assertion that a mismatched kind returns null.
