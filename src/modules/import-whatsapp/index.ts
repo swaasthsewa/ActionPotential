@@ -29,14 +29,23 @@ export interface DateOrderResult {
   status: "resolved" | "ambiguous" | "none";
   order: DateOrder | null;
   possible: DateOrder[];
+  /** Why no order was chosen: "no_order_fits" when dated lines exist but neither order fits all of them. */
+  reason: "no_order_fits" | null;
 }
 
 export interface ParseResult {
   messages: ParsedMessage[];
   unparsed: UnparsedLine[];
   dateOrder: DateOrderResult;
-  /** Set when a .zip could not be read or holds no .txt entry. */
-  issue: "zip_unreadable" | "zip_no_txt" | null;
+  /**
+   * zip_unreadable / zip_no_txt: the .zip could not be read or holds no .txt entry.
+   * too_large: the text is over the size cap (see refusal).
+   * invalid_date_order: the caller's dateOrder was not "dayFirst" or "monthFirst" and was ignored.
+   * internal_error: the parser failed unexpectedly; the empty result does not mean an empty file.
+   */
+  issue: "zip_unreadable" | "zip_no_txt" | "too_large" | "invalid_date_order" | "internal_error" | null;
+  /** User-facing refusal text when the file was not parsed (too_large). */
+  refusal: string | null;
 }
 
 export interface ParseOptions {
@@ -44,7 +53,9 @@ export interface ParseOptions {
   dateOrder?: DateOrder;
 }
 
-const MAX_TXT_BYTES = 64 * 1024 * 1024;
+export const MAX_TXT_BYTES = 50 * 1024 * 1024;
+const TOO_LARGE = "This chat file is larger than 50 MB. Export the chat again without media or for a shorter period.";
+const NO_DATES = (): DateOrderResult => ({ status: "none", order: null, possible: [], reason: null });
 
 // ---------- input ----------
 
@@ -52,12 +63,19 @@ export function parse(input: string | Uint8Array | ArrayBuffer, options: ParseOp
   try {
     let text: string;
     let issue: ParseResult["issue"] = null;
+    if (options.dateOrder !== undefined && options.dateOrder !== "dayFirst" && options.dateOrder !== "monthFirst") {
+      issue = "invalid_date_order";
+      options = { ...options, dateOrder: undefined };
+    }
+    const tooLarge = (): ParseResult => ({ messages: [], unparsed: [], dateOrder: NO_DATES(), issue: "too_large", refusal: TOO_LARGE });
     if (typeof input === "string") {
+      if (Buffer.byteLength(input, "utf8") > MAX_TXT_BYTES) return tooLarge();
       text = input;
     } else {
       const bytes = input instanceof Uint8Array ? input : new Uint8Array(input);
       if (isZip(bytes)) {
         const entry = readZipText(bytes);
+        if (entry === "too_large") return tooLarge();
         if (entry === "unreadable" || entry === "no_txt") {
           issue = entry === "unreadable" ? "zip_unreadable" : "zip_no_txt";
           text = "";
@@ -65,12 +83,13 @@ export function parse(input: string | Uint8Array | ArrayBuffer, options: ParseOp
           text = decode(entry);
         }
       } else {
+        if (bytes.length > MAX_TXT_BYTES) return tooLarge();
         text = decode(bytes);
       }
     }
-    return { ...parseText(text, options), issue };
+    return { ...parseText(text, options), issue, refusal: null };
   } catch {
-    return { messages: [], unparsed: [], dateOrder: { status: "none", order: null, possible: [] }, issue: null };
+    return { messages: [], unparsed: [], dateOrder: NO_DATES(), issue: "internal_error", refusal: null };
   }
 }
 
@@ -84,7 +103,7 @@ function isZip(b: Uint8Array): boolean {
   return b.length >= 4 && b[0] === 0x50 && b[1] === 0x4b && b[2] === 0x03 && b[3] === 0x04;
 }
 
-function readZipText(b: Uint8Array): Uint8Array | "unreadable" | "no_txt" {
+function readZipText(b: Uint8Array): Uint8Array | "unreadable" | "no_txt" | "too_large" {
   const v = new DataView(b.buffer, b.byteOffset, b.byteLength);
   let eocd = -1;
   for (let i = b.length - 22; i >= Math.max(0, b.length - 22 - 65535); i--) {
@@ -118,7 +137,7 @@ function readZipText(b: Uint8Array): Uint8Array | "unreadable" | "no_txt" {
   }
   if (best === null) return "no_txt";
   if ((best.flags & 1) !== 0) return "unreadable";
-  if (best.usize > MAX_TXT_BYTES) return "unreadable";
+  if (best.usize > MAX_TXT_BYTES) return "too_large";
   const l = best.local;
   if (l + 30 > b.length || v.getUint32(l, true) !== 0x04034b50) return "unreadable";
   const start = l + 30 + v.getUint16(l + 26, true) + v.getUint16(l + 28, true);
@@ -127,8 +146,8 @@ function readZipText(b: Uint8Array): Uint8Array | "unreadable" | "no_txt" {
   try {
     if (best.method === 0) return data;
     if (best.method === 8) return new Uint8Array(inflateRawSync(data, { maxOutputLength: MAX_TXT_BYTES }));
-  } catch {
-    return "unreadable";
+  } catch (e) {
+    return (e as { code?: string }).code === "ERR_BUFFER_TOO_LARGE" ? "too_large" : "unreadable";
   }
   return "unreadable";
 }
@@ -187,7 +206,7 @@ function sortKey(e: Entry, order: DateOrder): number {
   return ((((e.year * 13 + month) * 32 + day) * 24 + e.hour) * 60 + e.minute) * 60 + e.sec;
 }
 
-function parseText(text: string, options: ParseOptions): Omit<ParseResult, "issue"> {
+function parseText(text: string, options: ParseOptions): Omit<ParseResult, "issue" | "refusal"> {
   const unparsed: UnparsedLine[] = [];
   const entries: Entry[] = [];
   let cur: Entry | null = null;
@@ -276,7 +295,7 @@ function classify(sender: string | null, body: string): MessageKind {
 }
 
 function chooseOrder(dated: Entry[], forced: DateOrder | undefined): DateOrderResult {
-  if (dated.length === 0) return { status: "none", order: null, possible: [] };
+  if (dated.length === 0) return NO_DATES();
   const orders: DateOrder[] = ["dayFirst", "monthFirst"];
   const valid = orders.filter((o) => dated.every((e) => fitsOrder(e, o)));
   // Validity decides first. Ordering only separates two orders that are both valid.
@@ -291,12 +310,12 @@ function chooseOrder(dated: Entry[], forced: DateOrder | undefined): DateOrderRe
   };
   if (forced !== undefined) {
     const sorted = valid.filter(ordered);
-    return { status: "resolved", order: forced, possible: sorted.length > 0 ? sorted : valid };
+    return { status: "resolved", order: forced, possible: sorted.length > 0 ? sorted : valid, reason: null };
   }
-  if (valid.length === 1) return { status: "resolved", order: valid[0], possible: valid };
+  if (valid.length === 1) return { status: "resolved", order: valid[0], possible: valid, reason: null };
   if (valid.length === 2) {
     const sorted = valid.filter(ordered);
-    if (sorted.length === 1) return { status: "resolved", order: sorted[0], possible: sorted };
+    if (sorted.length === 1) return { status: "resolved", order: sorted[0], possible: sorted, reason: null };
   }
-  return { status: "ambiguous", order: null, possible: valid };
+  return { status: "ambiguous", order: null, possible: valid, reason: valid.length === 0 ? "no_order_fits" : null };
 }

@@ -735,7 +735,7 @@ Conventions (AC-R15.2):
     - Done when: tests pass
 
 - [ ] 20. [GP] Build the Email Dump to Pipeline import
-  - [ ] 20.1 [GP] Implement the Mailbox_Importer parsing
+  - [x] 20.1 [GP] Implement the Mailbox_Importer parsing
     - Parse `.mbox` and `.eml`; rebuild threads from `Message-ID`, `In-Reply-To` and `References`, falling back to the
       normalised subject with time proximity; skip newsletters, automatic replies, receipts and no-reply senders using
       `List-Unsubscribe`, `Auto-Submitted` and `Precedence` before any AI call; strip quoted replies and signatures;

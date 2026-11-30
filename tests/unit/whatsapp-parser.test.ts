@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { deflateRawSync } from "node:zlib";
-import { parse } from "../../src/modules/import-whatsapp/index.ts";
+import { MAX_TXT_BYTES, parse } from "../../src/modules/import-whatsapp/index.ts";
 
 const enc = (s: string) => new TextEncoder().encode(s);
 
@@ -209,4 +209,47 @@ test("possible lists only orders whose dates are valid", () => {
   assert.deepEqual(r.dateOrder.possible, ["dayFirst"]);
   const none = parse(enc("13/13/2024, 10:00 - A: one"));
   assert.deepEqual(none.dateOrder.possible, []);
+});
+
+test("a caller date order that is not dayFirst or monthFirst is ignored and flagged", () => {
+  const chat = "01/02/2024, 10:00 - A: x\n03/02/2024, 10:01 - A: y";
+  const r = parse(chat, { dateOrder: "yearFirst" as never });
+  assert.equal(r.issue, "invalid_date_order");
+  assert.equal(r.dateOrder.status, "ambiguous");
+  assert.equal(r.messages.length, 2);
+  assert.equal(parse(chat, { dateOrder: "dayFirst" }).issue, null);
+});
+
+test("an internal failure reports internal_error, not an empty file", () => {
+  const boom = new Proxy(new Uint8Array(4), {
+    get(t, k) {
+      if (k === "length") throw new Error("boom");
+      return Reflect.get(t, k);
+    },
+  });
+  const r = parse(boom);
+  assert.equal(r.issue, "internal_error");
+  assert.equal(r.messages.length, 0);
+  assert.equal(parse("").issue, null);
+});
+
+test("dates that fit neither order report a reason", () => {
+  const r = parse("13/01/2024, 10:00 - A: x\n01/13/2024, 10:01 - A: y");
+  assert.equal(r.dateOrder.status, "ambiguous");
+  assert.deepEqual(r.dateOrder.possible, []);
+  assert.equal(r.dateOrder.reason, "no_order_fits");
+  assert.equal(parse("01/02/2024, 10:00 - A: x").dateOrder.reason, null);
+});
+
+test("plain text over 50 MB is refused with the limit stated, at the boundary", () => {
+  const line = "01/02/2024, 10:00 - A: ";
+  const big = new Uint8Array(MAX_TXT_BYTES + 1).fill(0x61);
+  const r = parse(big);
+  assert.equal(r.issue, "too_large");
+  assert.match(r.refusal ?? "", /50 MB/);
+  assert.equal(r.messages.length, 0);
+  const ok = parse(new TextEncoder().encode(line + "x"));
+  assert.equal(ok.issue, null);
+  assert.equal(ok.refusal, null);
+  assert.equal(parse(new Uint8Array(MAX_TXT_BYTES).fill(0x61)).issue, null);
 });

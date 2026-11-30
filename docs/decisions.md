@@ -324,3 +324,36 @@ Append-only. Add new entries at the end. Never edit or remove an earlier entry.
 - **Transaction contract:** the `DraftStore.saveIf` comment now says an adapter must join the withdrawal transaction. No test with a
   second joining store was added; the in-memory test store already shares the transaction.
 - **Not tested:** `maxOutputLength` overflow, since it needs a 64 MiB fixture.
+
+## Parser refusals and spec-sync citations
+- **Validates lines count as task citations.** Property tasks cite requirements only on `**Validates:**` lines, so spec-sync reads both.
+- **Distinct parser reasons.** An unexpected failure returns `internal_error`, never a result that looks like an empty file. A caller
+  `dateOrder` that is not one of the two values is ignored with `invalid_date_order`. Dates that fit neither order give
+  `dateOrder.reason = "no_order_fits"`.
+- **50 MB text cap.** Applies to plain text and to the unzipped `.txt`; the result carries a `refusal` string naming the limit.
+
+## Mailbox parsing rules
+- **Skip order and reasons.** `auto_reply` (Auto-Submitted other than `no`, Precedence `auto_reply`), then `newsletter`
+  (List-Unsubscribe, Precedence bulk, list, junk), then `no_reply` (sender local part), then `receipt` (sender billing, receipts,
+  invoices, payments, or a subject opening with receipt, invoice or order confirmation). Skipped mails never reach threading or AI.
+- **Threading.** Message-ID, In-Reply-To and References link mails, including two replies to the same missing parent. Fallback joins
+  same normalised subject within 7 days; empty subjects and undated mails never join by subject.
+- **Signature rules.** `needsSignatureParse` is true when a signature block exists and rules found fewer than two of title, phone,
+  organisation. A mail with no signature is not flagged.
+- **Total parser.** Arbitrary bytes never throw; an unexpected failure returns `issue: "internal_error"`.
+
+## Mailbox parser review fixes
+- **Receipt rule needs an automation marker.** A `billing@` sender or invoice subject alone keeps the mail. The mail is skipped as
+  `receipt` only with a bulk-sender header (Feedback-ID, List-Id, X-SES-*, X-Mailgun-*, X-SG-*, X-Campaign*, X-Mailchimp*,
+  X-Postmark*, X-Mandrill*, X-Auto-Response-Suppress). Mail from a sender with no such header is a false negative we accept; losing a
+  real invoice thread is worse than one extra receipt reaching the AI step.
+- **200 MB input cap.** Larger input returns `issue: "too_large"` with a `refusal` text. The `MailboxResult` shape gains `failed`.
+- **Per-mail isolation.** An exception in one mail adds its index to `failed`; other mails are kept. `internal_error` now covers
+  only whole-file failures.
+- **Closing phrase.** Text after "Thanks" is a signature only if it starts with a name-like line (every word capitalised, at most four words) or holds a phone, title or
+  organisation. Otherwise it stays in the body.
+- **Charset.** An unknown charset decodes as UTF-8. Bytes that are not valid UTF-8 are read as windows-1252.
+- **Not changed:** `Precedence: list` still skips as newsletter (stated rule). The mbox separator is still any `From ` line after a
+  blank line, and `Date` headers without a zone are read as UTC (not the host zone). A `Validates` line without a closing `**` is not tested.
+- **Threading safety.** Union-find `find` is iterative, so a 30,000-mail newest-first chain threads. If threading throws anyway, every
+  kept mail is returned as a single-mail thread with issue `threading_error`. That path has no test because no input reaches it.

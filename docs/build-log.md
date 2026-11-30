@@ -235,3 +235,34 @@ Append-only. Add new entries at the end. Never edit or remove an earlier entry (
   (last-attempt `handed_over` reported, `saveIf` transaction note). Tests added in withdrawal, identity and whatsapp-parser tests.
 - **Verified:** `npm test` 327 passing; the four new fix tests fail with the src changes stashed.
 - **Not verified:** a Postgres adapter joining the withdrawal transaction.
+
+## spec:sync Validates lines and parser notes (FEAT-001 of task-spec-sync-parser-mailbox)
+- **Changed:** `scripts/spec-sync.ts` now counts ids on `**Validates: Requirements ...**` lines of property tasks, so AC-R1.3,
+  AC-R25.7, AC-R5.14, AC-R8.4 and AC-R40.7 map to tasks 8.6, 17.2, 19.2 and the post-GP erasure task. Parser
+  (`src/modules/import-whatsapp/index.ts`): `issue` gains `invalid_date_order`, `internal_error`, `too_large`; new `refusal` text
+  and `dateOrder.reason` (`no_order_fits`); plain text and zip entries over 50 MB are refused (cap was 64 MiB for zip entries only).
+- **Verified:** `npm test` 332 passing; with the src and scripts changes stashed the new tests fail; `spec:sync` reports no
+  uncovered requirements; check:copy and scan:secrets exit 0.
+- **Not verified:** `tsc`, ESLint, CI. The deflate over-cap path (`ERR_BUFFER_TOO_LARGE`) is not tested, since it needs a 50 MB fixture.
+
+## Mailbox_Importer parsing, task 20.1 (FEAT-002 of task-spec-sync-parser-mailbox)
+- **Changed:** new `src/modules/import-mailbox/index.ts` (`parseMailbox`, `classifyHeaders`, `parseSignature`, `normaliseSubject`) and
+  `tests/unit/mailbox-parser.test.ts`. tasks.md 20.1 ticked. Requirement ids: AC-R6.1, AC-R6.2, AC-R6.3a, AC-R6.3b, AC-R6.4a.
+- **Verified:** `npm test` passes with the new tests (one test per skip reason, threading by ids and by subject, signature rules,
+  totality on random bytes); check:copy, scan:secrets, spec:sync exit 0.
+- **Not verified:** `tsc`, ESLint, CI, real mbox exports from mail clients, the H1 hook on save.
+
+## Mailbox parser review fixes (task-spec-sync-parser-mailbox)
+- **Changed:** `src/modules/import-mailbox/index.ts` (receipt automation marker, linear subject threading, per-mail `failed`, 200 MB
+  `too_large` cap, signature check after closing phrases, UTF-8 fallback and windows-1252 input) and `tests/unit/mailbox-parser.test.ts`.
+- **Verified:** `npm test` 361 passing, including 20000-mail threading, a nested-multipart failure isolated to one mail, and the
+  200 MB refusal; check:copy, scan:secrets, spec:sync exit 0.
+- **Not verified:** `tsc` (`@types/node` missing, `Buffer` is used for the size check), ESLint, CI, real mail-client mbox exports,
+  and the Latin-1 fallback against a real export.
+
+
+## Mailbox parser review fixes v2 (task-spec-sync-parser-mailbox)
+- **Changed:** iterative union-find, `threading_error` fallback around `buildThreads`, every-word-capitalised name check for the
+  signature guard, zone-less `Date` read as UTC. Tests added for a 30,000-mail reversed chain, short closing sentences and zone-less dates.
+- **Verified:** `npm test` 364 passing (also under `TZ=Asia/Kolkata`); check:copy, scan:secrets, spec:sync exit 0.
+- **Not verified:** `tsc`, ESLint, CI, real mbox exports. The `threading_error` fallback is untested (no input triggers it).
