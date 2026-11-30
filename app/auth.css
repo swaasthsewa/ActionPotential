@@ -72,3 +72,75 @@ body {
 .auth-page a {
   color: var(--color-accent);
 }
+
+/* Product pages (tasks 18.3, 23.5). Tokens only. */
+.app-page {
+  max-width: 48rem;
+  margin: 0 auto;
+  padding: var(--space-6) var(--space-4);
+}
+.app-page h1 {
+  font-size: var(--type-size-xl);
+  margin: 0 0 var(--space-2);
+}
+.app-lede {
+  color: var(--color-text-muted);
+  margin: 0 0 var(--space-6);
+}
+.app-muted {
+  color: var(--color-text-muted);
+  font-size: var(--type-size-sm);
+}
+.app-list {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: var(--space-4);
+}
+.app-card {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  padding: var(--space-4);
+}
+.app-card h2 {
+  font-size: var(--type-size-base);
+  margin: 0 0 var(--space-2);
+}
+.app-status {
+  font-weight: 600;
+  margin: 0 0 var(--space-2);
+}
+.app-error {
+  border: 1px solid var(--color-danger);
+  border-radius: var(--radius-md);
+  padding: var(--space-3);
+  color: var(--color-danger);
+}
+.app-button,
+.app-card button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 var(--space-4);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: var(--color-accent);
+  color: var(--color-accent-text);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+.app-page a:focus-visible,
+.app-card button:focus-visible,
+.app-card input:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+}
+.app-skeleton {
+  min-height: 6rem;
+}
+.app-factors {
+  padding-left: var(--space-4);
+}

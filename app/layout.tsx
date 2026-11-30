@@ -1,17 +1,20 @@
 // Root layout (task 11.1, minimal). UNVERIFIED: Next.js is not installed here.
-// Applies the remembered theme before first paint with the hashed script that middleware.ts allows (AC-R34).
+// Applies the remembered theme before first paint with an inline script that carries the per-request nonce from middleware.ts (AC-R34).
+// Reading headers() makes every page dynamic, which the nonce needs anyway.
 import type { ReactNode } from "react";
+import { headers } from "next/headers";
 import "../styles/tokens.css";
 import "./auth.css";
 import { INIT_SCRIPT } from "../src/platform/theme/init-script.ts";
 
 export const metadata = { title: "ActionPotential" };
 
-export default function RootLayout({ children }: { children: ReactNode }) {
+export default async function RootLayout({ children }: { children: ReactNode }) {
+  const nonce = (await headers()).get("x-nonce") ?? undefined;
   return (
     <html lang="en" data-theme="system">
       <head>
-        <script dangerouslySetInnerHTML={{ __html: INIT_SCRIPT }} />
+        <script nonce={nonce} dangerouslySetInnerHTML={{ __html: INIT_SCRIPT }} />
       </head>
       <body>{children}</body>
     </html>

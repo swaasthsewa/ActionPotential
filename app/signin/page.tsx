@@ -1,15 +1,22 @@
 // /signin (task 11.1). UNVERIFIED: Next.js is not installed here. Posts to /api/auth/signin, which redirects back with ?error=<code>.
-import { messageForCode } from "../../src/platform/auth/handlers.ts";
+import { messageForCode, noticeForCode } from "../../src/platform/auth/handlers.ts";
 
-type Search = { error?: string | string[] };
+type Search = { error?: string | string[]; notice?: string | string[] };
 
 export default async function SignInPage({ searchParams }: { searchParams?: Promise<Search> }) {
-  const raw = (await searchParams)?.error;
-  const error = messageForCode(Array.isArray(raw) ? raw[0] : raw);
+  const params = await searchParams;
+  const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
+  const error = messageForCode(first(params?.error));
+  const notice = noticeForCode(first(params?.notice));
   return (
     <main className="auth-page">
       <h1>Sign in</h1>
       <p className="auth-lede">Sign in with your email and password. There is no email link, because ActionPotential sends no email.</p>
+      {notice ? (
+        <p className="auth-lede" role="status">
+          {notice}
+        </p>
+      ) : null}
       {error ? (
         <p className="auth-error" role="alert">
           {error}

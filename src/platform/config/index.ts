@@ -7,6 +7,8 @@ export interface EnvShape {
   SANDBOX_MODE: boolean;
   DATABASE_URL: string;
   DATABASE_MIGRATION_URL: string | undefined;
+  /** Connection string for the Web process's auth pool, as role ap_web_login. Required by the Web process, unused by the Worker. */
+  AUTH_DATABASE_URL: string | undefined;
   AUTH_SECRET: string;
   CONSENT_MASTER_KEY: string;
   AWS_REGION: string | undefined;
@@ -82,6 +84,7 @@ export function parseEnv(env: Env): Config {
     SANDBOX_MODE: bool("SANDBOX_MODE", true),
     DATABASE_URL: url("DATABASE_URL"),
     DATABASE_MIGRATION_URL: val("DATABASE_MIGRATION_URL"),
+    AUTH_DATABASE_URL: val("AUTH_DATABASE_URL"),
     AUTH_SECRET: required("AUTH_SECRET", 32),
     CONSENT_MASTER_KEY: required("CONSENT_MASTER_KEY", 32),
     AWS_REGION: val("AWS_REGION"),
@@ -99,10 +102,23 @@ export function parseEnv(env: Env): Config {
   return { get: (key) => shape[key] };
 }
 
+/** The Web process signs people in through the ap_web_login pool, so it cannot run without AUTH_DATABASE_URL (the Worker does not need it). */
+export function assertWebConfig(config: Config): void {
+  const problems: string[] = [];
+  if (!config.get("AUTH_DATABASE_URL")) problems.push("AUTH_DATABASE_URL is required for the Web process");
+  if (!config.get("DATABASE_URL")) problems.push("DATABASE_URL is required for the Web process");
+  if (problems.length) throw new ConfigError(problems);
+}
+
 /** The one place the process environment is read (AC-R27.1). Entry points call this and pass the result down. */
 export function loadConfig(): Config {
   return parseEnv(process.env);
 }
+
+/** NODE_ENV alone, for the Next.js middleware, which must not parse (or require) the whole environment. */
+export const nodeEnvFromEnv = (): string | undefined => process.env.NODE_ENV;
+/** True in the Next.js Node.js runtime (not the edge runtime). */
+export const isNodeRuntime = (): boolean => process.env.NEXT_RUNTIME === "nodejs";
 
 /** ECS injects this path for task-role credentials; S3 credentials resolve from it in composition. */
 export function ecsCredentialsUriFromEnv(): string | undefined {

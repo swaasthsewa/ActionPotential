@@ -8,8 +8,8 @@ const dir = "db/migrations";
 const files = readdirSync(dir).filter((f) => f.endsWith(".sql")).sort();
 const all = files.map((f) => readFileSync(`${dir}/${f}`, "utf8")).join("\n").replace(/--[^\n]*/g, "");
 
-test("migrations are numbered 0001 to 0011 in order", () => {
-  assert.deepEqual(files.map((f) => f.slice(0, 4)), ["0001", "0002", "0003", "0004", "0005", "0006", "0007", "0008", "0009", "0010", "0011"]);
+test("migrations are numbered 0001 to 0013 in order", () => {
+  assert.deepEqual(files.map((f) => f.slice(0, 4)), ["0001", "0002", "0003", "0004", "0005", "0006", "0007", "0008", "0009", "0010", "0011", "0012", "0013"]);
 });
 
 test("every tenant table has workspace_id, forced RLS and a policy; append-only triggers exist", () => {
@@ -30,7 +30,9 @@ test("the app role has no BYPASSRLS and the definer functions are narrow", () =>
   // Plus expired_demo_workspaces (0007, ids only).
   // Plus purge_demo_workspace (0010, owned by ap_demo_purger).
   // Plus six auth_* functions (0011).
-  assert.equal((all.match(/SECURITY DEFINER/g) ?? []).length, 14);
+  // Plus a new auth_create_account, the auth_create_session replacement and purge_expired_sessions (0012).
+  // Plus list_workspace_ids (0013, ids only).
+  assert.equal((all.match(/SECURITY DEFINER/g) ?? []).length, 18);
   assert.match(all, /CREATE OR REPLACE FUNCTION claim_job[\s\S]*?locked_until/);
   assert.doesNotMatch(all, /GRANT[^;]*(UPDATE|DELETE)[^;]* ON (audit_log|consent_receipts|consent_events|ledger_checkpoints)\b/);
 });
@@ -183,4 +185,15 @@ test("0010 makes workspaces.demo_expires_at immutable after insert", () => {
   assert.match(fn, /NEW\.demo_expires_at IS DISTINCT FROM OLD\.demo_expires_at/);
   assert.match(fn, /RAISE EXCEPTION/);
   assert.match(purgeSql, /CREATE TRIGGER workspaces_demo_expiry_immutable BEFORE UPDATE ON workspaces\s+FOR EACH ROW/);
+});
+
+test("0013 list_workspace_ids returns ids only, is owned by the definer and is granted to the app role alone", () => {
+  const sql = readFileSync(`${dir}/0013_list_workspace_ids.sql`, "utf8").replace(/--[^\n]*/g, "");
+  assert.match(sql, /CREATE FUNCTION list_workspace_ids\(p_after uuid DEFAULT NULL, p_limit integer DEFAULT 500\)\s+RETURNS TABLE \(id uuid\)/);
+  assert.match(sql, /SECURITY DEFINER SET search_path = pg_catalog, public/);
+  assert.match(sql, /demo_expires_at IS NULL OR w\.demo_expires_at > now\(\)/);
+  assert.match(sql, /ALTER FUNCTION list_workspace_ids\(uuid, integer\) OWNER TO ap_definer/);
+  assert.match(sql, /REVOKE ALL ON FUNCTION list_workspace_ids\(uuid, integer\) FROM PUBLIC/);
+  assert.match(sql, /GRANT EXECUTE ON FUNCTION list_workspace_ids\(uuid, integer\) TO ap_app;/);
+  assert.doesNotMatch(sql, /TO ap_web_login/);
 });

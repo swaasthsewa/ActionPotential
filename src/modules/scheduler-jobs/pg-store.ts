@@ -48,3 +48,25 @@ export async function loadWorkspaceContext(client: TxClient, workspaceId: string
     return { workspaceId, clockOffsetDays: Number(row.clock_offset_days), stallWindowDays: Number(row.stall_window_days) };
   });
 }
+
+const LIST_PAGE = 500;
+const MAX_LIST_PAGES = 1000;
+
+/**
+ * Every workspace id the Scheduler should tick, through list_workspace_ids() (migration 0013, SECURITY DEFINER, ids only).
+ * Pages by id until a short page. `client` is the Scheduler's plain autocommitting client, not inside a workspace.
+ * UNVERIFIED: written without a database.
+ */
+export function createPgWorkspaceLister(client: Pick<TxClient, "query">): () => Promise<string[]> {
+  return async () => {
+    const ids: string[] = [];
+    let after: string | null = null;
+    for (let page = 0; page < MAX_LIST_PAGES; page++) {
+      const rows = rowsOf(await client.query("SELECT id FROM list_workspace_ids($1::uuid, $2::integer)", [after, LIST_PAGE]));
+      for (const r of rows) ids.push(String(r.id));
+      if (rows.length < LIST_PAGE) break;
+      after = String(rows[rows.length - 1].id);
+    }
+    return ids;
+  };
+}

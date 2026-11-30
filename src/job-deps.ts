@@ -1,0 +1,176 @@
+// Job dependencies for the Worker entry (task 8.5): the Postgres ImportSources and RevivalJobStore adapters, and the stand-in
+// Gateway used while no live AI adapter exists. UNVERIFIED: written without a database.
+import type { Gateway, SourceItem } from "./platform/ai-gateway/index.ts";
+import type { StoragePort } from "./platform/ports/index.ts";
+import { withWorkspace, type TxClient } from "./platform/tenancy/index.ts";
+import type { PipelineDeps, ImportSources } from "./modules/extract/pipeline/index.ts";
+import { createPgFactStore, createPgReviewQueue } from "./modules/extract/pipeline/pg-store.ts";
+import { createIdentityResolver } from "./modules/identity/index.ts";
+import { createPgIdentityStore, createPgPersonDirectory } from "./modules/identity/pg-store.ts";
+import { createConsentGate } from "./modules/consent/gate/index.ts";
+import { createPgConsentStore } from "./modules/consent/ledger/pg-store.ts";
+import { STAGES, type Opportunity } from "./modules/revival/index.ts";
+import { createPgOpportunityStore } from "./modules/revival/pg-store.ts";
+import { loadWorkspaceContext } from "./modules/scheduler-jobs/pg-store.ts";
+import type { RevivalJobDeps, RevivalJobStore } from "./modules/scheduler-jobs/index.ts";
+
+type Row = Record<string, unknown>;
+const rowsOf = (r: unknown): Row[] => ((r as { rows?: Row[] })?.rows ?? []) as Row[];
+const iso = (v: unknown): string => (v instanceof Date ? v.toISOString() : String(v));
+
+/** Thrown by the stand-in Gateway. It is not a GatewayError, so the pipeline and the revival job both let it fail the job, and the job retries. */
+export class GatewayUnavailableError extends Error {
+  constructor() {
+    super("AI gateway is not configured in this process (no live text adapter); this job will retry and succeed once one is wired");
+    this.name = "GatewayUnavailableError";
+  }
+}
+
+/** Fails every run with a clear, retryable error. Jobs that never call the gateway are unaffected. */
+export function createUnavailableGateway(): Gateway {
+  return {
+    run: async () => {
+      throw new GatewayUnavailableError();
+    },
+    estimateBatchCost: () => null,
+  };
+}
+
+/** imports.source value to the AI purpose that reads it. Unknown sources fail the job instead of guessing. */
+const PURPOSE_BY_SOURCE: Record<string, string> = {
+  whatsapp: "chat_extract",
+  mbox: "email_extract",
+  mailbox: "email_extract",
+  email: "email_extract",
+  image: "card_extract",
+  card: "card_extract",
+};
+
+/**
+ * Reads an import's Source_Items. Text comes from source_items.text; when only a raw_ref is stored, the object is read through
+ * the storage port and decoded as UTF-8. `storage` is a getter because the S3 adapter is built by compose, after these deps.
+ */
+export function createPgImportSources(client: TxClient, storage: () => StoragePort | undefined): ImportSources {
+  return {
+    load: (ws, importId) =>
+      withWorkspace(client, ws, async (tx) => {
+        const imp = rowsOf(await tx.query("SELECT source FROM imports WHERE id = $1::uuid AND workspace_id = $2::uuid", [importId, ws]))[0];
+        if (!imp) throw new Error("import not found");
+        const purpose = PURPOSE_BY_SOURCE[String(imp.source)];
+        if (!purpose) throw new Error(`no AI purpose for import source ${String(imp.source)}`);
+        const rows = rowsOf(
+          await tx.query("SELECT id, text, raw_ref FROM source_items WHERE import_id = $1::uuid AND workspace_id = $2::uuid ORDER BY occurred_at NULLS LAST, id", [importId, ws]),
+        );
+        const sources: SourceItem[] = [];
+        for (const r of rows) {
+          let text = r.text == null ? "" : String(r.text);
+          if (!text && r.raw_ref != null) {
+            const port = storage();
+            if (!port) throw new Error("storage port is not ready");
+            const bytes = await port.get(String(r.raw_ref));
+            text = bytes ? new TextDecoder().decode(bytes) : "";
+          }
+          if (text.trim()) sources.push({ id: String(r.id).replace(/-/g, ""), text });
+        }
+        return { purpose, sources };
+      }),
+  };
+}
+
+/**
+ * Nothing stores whether a person's last message was a clear "no" yet (AC-R10.1). Until the importers do, the answer is unknown and
+ * revival fails closed: every Opportunity counts as declined, so none is listed, scored or drafted. Set this to false only in the change
+ * that reads the real value.
+ */
+export const CLEAR_NO_UNKNOWN = true;
+
+/**
+ * Open Opportunities with the interaction facts revival needs, at most MAX_OPEN_OPPORTUNITIES, in two queries however many there
+ * are. Assumptions, to confirm against the importers: direction 'outbound' means we wrote last; a clear no is not stored, so it
+ * reads as true (CLEAR_NO_UNKNOWN) and nothing is listed.
+ */
+export const MAX_OPEN_OPPORTUNITIES = 500;
+export function createPgRevivalStore(client: TxClient): RevivalJobStore {
+  const opps = createPgOpportunityStore(client);
+  return {
+    context: (ws) => loadWorkspaceContext(client, ws),
+    saveAssessment: (ws, id, a) => opps.saveAssessment(ws, id, a),
+    listOpen: (ws) =>
+      withWorkspace(client, ws, async (tx): Promise<Opportunity[]> => {
+        const base = rowsOf(
+          await tx.query(
+            "SELECT o.id, o.person_id, o.stage, o.value_minor, o.last_activity_at, " +
+              "(SELECT count(*) FROM interactions i WHERE i.person_id = o.person_id AND i.workspace_id = o.workspace_id AND i.channel <> 'meeting') AS messages, " +
+              "(SELECT count(*) FROM interactions i WHERE i.person_id = o.person_id AND i.workspace_id = o.workspace_id AND i.channel = 'meeting') AS meetings, " +
+              "(SELECT max(i.occurred_at) FROM interactions i WHERE i.person_id = o.person_id AND i.workspace_id = o.workspace_id) AS last_at, " +
+              "(SELECT i.direction FROM interactions i WHERE i.person_id = o.person_id AND i.workspace_id = o.workspace_id ORDER BY i.occurred_at DESC, i.id DESC LIMIT 1) AS last_dir " +
+              "FROM opportunities o WHERE o.workspace_id = $1::uuid AND o.stage = ANY($2::text[]) ORDER BY o.id LIMIT $3::int",
+            [ws, [...STAGES], MAX_OPEN_OPPORTUNITIES],
+          ),
+        );
+        const personIds = [...new Set(base.map((r) => String(r.person_id)))];
+        const recentByPerson = new Map<string, Array<{ id: string; text: string }>>();
+        if (personIds.length > 0) {
+          const recentRows = rowsOf(
+            await tx.query(
+              "SELECT person_id, id, summary FROM (SELECT person_id, id, summary, " +
+                "row_number() OVER (PARTITION BY person_id ORDER BY occurred_at DESC, id DESC) AS rn FROM interactions " +
+                "WHERE workspace_id = $1::uuid AND person_id = ANY($2::uuid[]) AND summary IS NOT NULL) t WHERE rn <= 5 ORDER BY person_id, rn",
+              [ws, personIds],
+            ),
+          );
+          for (const x of recentRows) {
+            const list = recentByPerson.get(String(x.person_id)) ?? [];
+            list.push({ id: String(x.id).replace(/-/g, ""), text: String(x.summary) });
+            recentByPerson.set(String(x.person_id), list);
+          }
+        }
+        const out: Opportunity[] = [];
+        for (const r of base) {
+          const last = r.last_at ?? r.last_activity_at;
+          if (last == null) continue; // no recorded activity: nothing to measure a stall against
+          out.push({
+            id: String(r.id),
+            personId: String(r.person_id),
+            status: "open",
+            stage: r.stage as Opportunity["stage"],
+            lastInteractionAt: iso(last),
+            lastMessageFrom: r.last_dir === "outbound" ? "us" : "them",
+            lastMessageClearNo: CLEAR_NO_UNKNOWN,
+            messageCount: Number(r.messages),
+            meetingCount: Number(r.meetings),
+            valueQuoted: r.value_minor == null ? null : Number(r.value_minor) / 100,
+            recent: recentByPerson.get(String(r.person_id)) ?? [],
+          });
+        }
+        return out;
+      }),
+  };
+}
+
+export interface JobDepsInput {
+  client: TxClient;
+  /** Late-bound: the storage port that compose selects. */
+  storage: () => StoragePort | undefined;
+  /** A live Gateway when one exists. Defaults to the stand-in that fails each run with a retryable error. */
+  gateway?: Gateway;
+}
+
+/** Everything compose needs for the pipeline and revival queues, built from existing Postgres adapters. */
+export function buildJobDeps(i: JobDepsInput): { pipeline: PipelineDeps; revival: RevivalJobDeps } {
+  const gateway = i.gateway ?? createUnavailableGateway();
+  const identityStore = createPgIdentityStore(i.client);
+  return {
+    pipeline: {
+      gateway,
+      sources: createPgImportSources(i.client, i.storage),
+      facts: createPgFactStore(i.client),
+      review: createPgReviewQueue(i.client),
+      identity: createIdentityResolver({ store: identityStore }),
+      identityStore,
+      gate: createConsentGate({ store: createPgConsentStore(i.client) }),
+      people: createPgPersonDirectory(i.client),
+    },
+    revival: { store: createPgRevivalStore(i.client), gateway },
+  };
+}

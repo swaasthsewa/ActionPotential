@@ -362,3 +362,37 @@ Append-only. Add new entries at the end. Never edit or remove an earlier entry (
 - **Changed:** `src/platform/auth/{password,session,signup,handlers,pg-store}.ts`, `src/auth-server.ts`, migration `0011_auth.sql` (users, sessions, six `auth_*` definer functions), `app/{layout.tsx,auth.css,signin/page.tsx,signup/page.tsx}`, `app/api/auth/{signin,signup,signout}/route.ts`, `tests/unit/auth.test.ts`; `migrations.test.ts` updated for 0011 (14 definer functions, purge guard scans files before 0010).
 - **Verified:** `npm test` 550 passing, 7 skipped, 0 failed (the new tests fail when the credential check is removed); check:copy, scan:secrets, spec:sync, check:migrations, check:append-only exit 0.
 - **Not verified:** migration 0011 and the pg store against Postgres, pages and routes under Next.js, `tsc`, ESLint, axe, CI. Task 11.1 stays unticked: better-auth is not used (AC-R33.7). Owner decision in docs/decisions.md.
+
+## Auth hardening (task-auth-hardening-entry-pages FEAT-001, review of PR #12)
+- **Changed:** migration `0012_auth_login_role.sql` (role `ap_web_login`; the three credential functions revoked from `ap_app`; new four-argument `auth_create_account`; session cap in `auth_create_session`; `purge_expired_sessions()`); `AUTH_DATABASE_URL` in config, `.env.example` and `createPgClient({ urlKey })`; per-email sign-in limiter, fail-closed missing address (`clientIp` returns null), ASCII-only email, uniform sign-up response with `/signin?notice=account_ready`, `sessionGate` and `requireSession`, `purgeExpiredSessions`; middleware nonce CSP, `x-nonce`, 303 to `/signin` without a session cookie, 400 for a public route without an address; `app/layout.tsx` uses the nonce; `src/platform/auth/cookie.ts` split from `session.ts`. Tests added in `auth.test.ts`, `edge-guard.test.ts`; `migrations.test.ts` and `config.test.ts` updated.
+- **Verified:** `npm test` 563 passing, 7 skipped, 0 failed (reverting the ASCII lowercase, the null client address or the REVOKE makes tests fail); check:migrations, check:append-only, check:copy, scan:secrets, spec:sync exit 0.
+- **Not verified:** migration 0012 against Postgres, the second pool, middleware and layout under Next.js, `tsc`, ESLint, CI. Provisional defaults are marked in docs/decisions.md.
+
+## Worker and Scheduler entry (task-auth-hardening-entry-pages FEAT-002, task 8.5)
+- **Changed:** migration `0013_list_workspace_ids.sql`; `createPgWorkspaceLister` in `src/modules/scheduler-jobs/pg-store.ts`; `src/processes.ts` (`runProcesses`); `src/main-worker.ts` and `npm run start:worker`; `tests/unit/processes.test.ts`; `migrations.test.ts` updated (0013, 18 definer functions). Decisions in docs/decisions.md (provisional, pending owner confirmation).
+- **Verified:** `npm test` 569 passing, 7 skipped, 0 failed; check:migrations, check:append-only, check:copy, scan:secrets, spec:sync exit 0.
+- **Not verified:** migration 0013 and the lister against Postgres, the entry under real signals and `pg`, `tsc`, ESLint, CI. The entry throws at start-up until pipeline and revival adapters exist (`jobDeps`). Task 8.5 stays unticked.
+
+## Worker entry job wiring (task-auth-hardening-entry-pages FEAT-002 follow-up, task 8.5)
+- **Changed:** `src/job-deps.ts` (`buildJobDeps`, `createPgImportSources`, `createPgRevivalStore`, stand-in gateway `createUnavailableGateway` / `GatewayUnavailableError`); `src/main-worker.ts` no longer throws in `jobDeps()` and starts both loops with workspace ids from `list_workspace_ids()`; `tests/unit/job-deps.test.ts` (new), `processes.test.ts` updated. Decisions in docs/decisions.md.
+- **Verified:** with fakes, start-up composes all five queues; the extract and revival jobs fail per job with the retryable gateway error while demo cleanup finishes; both loops start. `npm test`, check:migrations, check:append-only, check:copy, scan:secrets, spec:sync run (see commit).
+- **Not verified:** every new SQL statement against Postgres, the entry against `pg`, S3 and real signals, `tsc`, ESLint, CI. Gap: no live AI Gateway (Bedrock text adapter and pg budget assembly), so extract and revival jobs retry until one exists. Task 8.5 stays unticked: its integration tests against Postgres have not run and the AI-backed queues cannot complete.
+
+### 2026-12-09 | Tasks 18.3 and 23.5 (partial): Imports and Revival pages
+
+- **What it produced:** Pure view-models and handlers `src/views/{imports,imports-store,revival,revival-store}.ts`; server wiring `src/web-data.ts`; pages `app/imports/{page,loading}.tsx`, `app/imports/[id]/page.tsx`, `app/revival/{page,loading}.tsx`, route `app/api/revival/revive/route.ts`; page styles appended to `app/auth.css`. Pages call `requireSession` and redirect to `/signin`. Not built: Today (no Postgres `TodayStore`), Approval_Desk, Review_Queue, People/Pipeline, public pages, Settings, shell.
+- **Requirement ids served:** AC-R32.10, AC-R34.11, AC-R35.1, AC-R10.3c, AC-R46.7 (view-model level only)
+- **Tests run:** `npm test` 592 passing, 7 skipped, 0 failed (`tests/unit/views-imports.test.ts`, `tests/unit/views-revival.test.ts`). **Not run, unverified:** the pages and route under Next.js, the SQL against Postgres, `tsc`, ESLint, axe, e2e. Tasks 18.3 and 23.5 stay unticked because they also require e2e and a11y suite entries.
+
+### 2026-12-09 | Tasks 39, 16.5, 17.4, 23.3 and 18.3 (partial): Today, Approvals, Review, People, Pipeline, New import
+
+- **What it produced:** View-models, handlers and Postgres readers in `src/views/{today,today-store,approvals,approvals-store,review,review-store,people,people-store,imports-new}.ts`; wiring in `src/web-data.ts` (`loadToday`, `approvalDeps`); pages `app/page.tsx` (Today), `app/approvals`, `app/review`, `app/pipeline`, `app/people`, `app/people/[id]`, `app/imports/new` with `loading.tsx` files; route `app/api/approvals/route.ts` (same-origin and session checked). Fixes the dead links to `/approvals`, `/pipeline` and `/imports/new`. Today needed a new reader for per-Person next-action facts (`loadPersonFacts`).
+- **Requirement ids served:** AC-R9.1, AC-R9.3, AC-R9.4b, AC-R9.4c, AC-R11.1, AC-R11.2b, AC-R11.6, AC-R11.7, AC-R11.8, AC-R7.4, AC-R46.4, AC-R46.5, AC-R46.6, AC-R35.1 (view-model level only)
+- **Tests run:** `npm test` 627 tests, 620 passing, 7 skipped, 0 failed (new: `views-today`, `views-approvals`, `views-review`, `views-people`, `views-imports-new`); check:migrations, check:append-only, check:copy, scan:secrets, spec:sync exit 0. **Not run, unverified:** pages and route under Next.js, every new SQL statement against Postgres, `tsc`, ESLint, axe, e2e. Tasks 16.5, 17.4, 23.3, 18.3 and 39 stay unticked: they need e2e and a11y entries, and 17.4 lacks confirm, edit, reject and merge; `/imports/new` cannot upload.
+
+### 2026-12-09 | Review follow-up: auth hardening and entry pages
+
+- **What it produced:** coded error flash on `/approvals` and `/revival`; `logFailure` in `src/web-log.ts` used by pages and POST routes; `devFallbackIp`; `assertWebConfig` with `instrumentation.ts`; static-asset exclusion in the middleware matcher; batched recent-interaction query, a 500 row cap and fail-closed clear no (`CLEAR_NO_UNKNOWN`) in `src/job-deps.ts`.
+- **Tests run:** `npm test`; check:migrations, check:append-only, check:copy, scan:secrets, spec:sync. Tests changed in `views-approvals`, `views-revival`, `edge-guard`, `config`, `job-deps`.
+- **Unverified:** Next.js, Postgres SQL (including the new window query), tsc, ESLint.
+- **Decisions:** see "Review follow-up for auth hardening and entry pages" in `docs/decisions.md`.

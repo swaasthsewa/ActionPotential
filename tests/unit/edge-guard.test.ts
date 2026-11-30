@@ -1,11 +1,15 @@
 // Logic behind middleware.ts (AC-R30.1, AC-R30.3 to AC-R30.5).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { clientIp, createEdgeGuard, publicRouteToken } from "../../src/platform/security/edge-guard.ts";
+import { readFileSync } from "node:fs";
+import { newNonce } from "../../src/platform/security/headers.ts";
+import { clientIp, createEdgeGuard, devFallbackIp, needsSession, publicRouteToken } from "../../src/platform/security/edge-guard.ts";
+
+const SESSION = `ap_session=${"a".repeat(43)}`;
 
 test("every response carries the security headers, hashed inline scripts included", () => {
   const g = createEdgeGuard({ now: () => 0, scriptHashes: ["abc="] });
-  const d = g({ path: "/people", forwardedFor: "1.2.3.4" });
+  const d = g({ path: "/people", forwardedFor: "1.2.3.4", cookie: SESSION });
   assert.equal(d.allowed, true);
   assert.match(d.headers["Content-Security-Policy"], /'sha256-abc='/);
   assert.ok(d.headers["Strict-Transport-Security"]);
@@ -21,7 +25,7 @@ test("camera and microphone are allowed only under /capture", () => {
 
 test("non-public routes are never rate limited", () => {
   const g = createEdgeGuard({ now: () => 0, ipLimit: 1 });
-  for (let i = 0; i < 10; i++) assert.equal(g({ path: "/people", forwardedFor: "1.2.3.4" }).allowed, true);
+  for (let i = 0; i < 10; i++) assert.equal(g({ path: "/people", forwardedFor: "1.2.3.4", cookie: SESSION }).allowed, true);
 });
 
 test("a public route over the per-IP limit is refused with 429, Retry-After and the headers; the window then resets", () => {
@@ -46,10 +50,11 @@ test("the per-receipt limit applies across different IPs", () => {
   assert.equal(g({ path: "/r/other", forwardedFor: "3.3.3.3" }).allowed, true);
 });
 
-test("clientIp takes the last forwarded entry, then the remote address, then unknown", () => {
+test("clientIp takes the last forwarded entry, then the remote address, then null (no shared bucket)", () => {
   assert.equal(clientIp({ forwardedFor: "9.9.9.9, 1.2.3.4" }), "1.2.3.4");
   assert.equal(clientIp({ forwardedFor: "", remoteIp: "7.7.7.7" }), "7.7.7.7");
-  assert.equal(clientIp({}), "unknown");
+  assert.equal(clientIp({}), null);
+  assert.equal(clientIp({ forwardedFor: " , ", remoteIp: " " }), null);
 });
 
 test("publicRouteToken reads the second segment and ignores other paths", () => {
@@ -57,4 +62,66 @@ test("publicRouteToken reads the second segment and ignores other paths", () => 
   assert.equal(publicRouteToken("/w/"), "");
   assert.equal(publicRouteToken("/api/health"), null);
   assert.equal(publicRouteToken("/rx/abc"), null);
+});
+
+test("a public route with no client address is refused with 400 and does not share a bucket", () => {
+  const g = createEdgeGuard({ now: () => 0, ipLimit: 1 });
+  for (let i = 0; i < 5; i++) {
+    const d = g({ path: "/r/tok" });
+    assert.equal(d.allowed, false);
+    assert.equal(d.status, 400);
+    assert.ok(d.headers["Content-Security-Policy"]);
+  }
+  assert.equal(g({ path: "/r/tok", forwardedFor: "1.1.1.1" }).allowed, true, "a request with an address is not affected");
+  assert.equal(g({ path: "/r/tok", remoteIp: "2.2.2.2" }).allowed, true, "the remote address is the fallback");
+});
+
+test("pages need a session cookie; sign-in, sign-up, auth and health routes and public token routes do not", () => {
+  for (const p of ["/", "/people", "/capture/e1", "/api/other", "/signinx"]) assert.equal(needsSession(p), true, p);
+  for (const p of ["/signin", "/signup", "/api/auth/signin", "/api/health", "/r/tok", "/v/tok", "/w/tok"]) assert.equal(needsSession(p), false, p);
+  const g = createEdgeGuard({ now: () => 0 });
+  const d = g({ path: "/people", forwardedFor: "1.1.1.1" });
+  assert.equal(d.status, 303);
+  assert.equal(d.location, "/signin");
+  assert.equal(d.allowed, false);
+  assert.ok(d.headers["Content-Security-Policy"]);
+  assert.equal(g({ path: "/people", cookie: "ap_session=short" }).status, 303, "a malformed cookie is no session");
+  assert.equal(g({ path: "/people", cookie: SESSION }).allowed, true);
+  assert.equal(g({ path: "/signin" }).allowed, true);
+});
+
+test("the guard puts the request nonce in the Content-Security-Policy", () => {
+  const g = createEdgeGuard({ now: () => 0 });
+  const n = newNonce();
+  assert.match(n, /^[A-Za-z0-9+/]{22}==$/);
+  assert.notEqual(n, newNonce());
+  const csp = g({ path: "/signin", nonce: n }).headers["Content-Security-Policy"];
+  assert.ok(csp.includes(`script-src 'self' 'nonce-${n}'`));
+  assert.ok(!/unsafe-inline/.test(csp));
+  assert.throws(() => g({ path: "/signin", nonce: "x'; script-src *" }));
+});
+
+test("middleware.ts and the layout wire the nonce through x-nonce and the request CSP header", () => {
+  const mw = readFileSync("middleware.ts", "utf8");
+  assert.match(mw, /newNonce\(\)/);
+  assert.match(mw, /forward\.set\("x-nonce", nonce\)/);
+  assert.match(mw, /forward\.set\("Content-Security-Policy"/);
+  assert.match(mw, /NextResponse\.next\(\{ request: \{ headers: forward \} \}\)/);
+  assert.match(mw, /status === 303/);
+  assert.doesNotMatch(mw, /INIT_SCRIPT_HASH/);
+  const layout = readFileSync("app/layout.tsx", "utf8");
+  assert.match(layout, /get\("x-nonce"\)/);
+  assert.match(layout, /<script nonce=\{nonce\}/);
+  // Edge runtime: the guard and what it imports must not pull in node: modules.
+  for (const f of ["src/platform/security/edge-guard.ts", "src/platform/security/headers.ts", "src/platform/security/rate-limit.ts", "src/platform/auth/cookie.ts"]) {
+    assert.doesNotMatch(readFileSync(f, "utf8"), /from "node:/, f);
+  }
+});
+
+test("only development gets a fallback client address", () => {
+  assert.equal(devFallbackIp("development"), "127.0.0.1");
+  assert.equal(devFallbackIp("production"), undefined);
+  assert.equal(devFallbackIp(undefined), undefined);
+  assert.equal(clientIp({ remoteIp: devFallbackIp("production") }), null);
+  assert.equal(clientIp({ remoteIp: devFallbackIp("development") }), "127.0.0.1");
 });

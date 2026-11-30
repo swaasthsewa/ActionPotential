@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { parseEnv, ConfigError } from "../../src/platform/config/index.ts";
+import { parseEnv, assertWebConfig, ConfigError } from "../../src/platform/config/index.ts";
 import noEnv from "../../eslint-rules/no-process-env.js";
 import noRawDate from "../../eslint-rules/no-raw-date.js";
 
@@ -36,9 +36,14 @@ test("bad values are reported together", () => {
   }
 });
 
+test("the Web process refuses to start without AUTH_DATABASE_URL", () => {
+  assert.throws(() => assertWebConfig(parseEnv(good)), (e: unknown) => e instanceof ConfigError && e.problems.includes("AUTH_DATABASE_URL is required for the Web process"));
+  assert.doesNotThrow(() => assertWebConfig(parseEnv({ ...good, AUTH_DATABASE_URL: "postgres://web@localhost:5432/ap" })));
+});
+
 test(".env.example lists every variable the schema reads", () => {
   const example = readFileSync(".env.example", "utf8");
-  const keys = ["NODE_ENV", "APP_BASE_URL", "SANDBOX_MODE", "DATABASE_URL", "DATABASE_MIGRATION_URL", "AUTH_SECRET", "CONSENT_MASTER_KEY", "AWS_REGION", "S3_BUCKET", "AI_MODE", "AI_TEXT_API_KEY", "AI_VISION_API_KEY", "AI_SPEECH_API_KEY", "AI_DAILY_TOKEN_BUDGET", "DEMO_ENABLED", "MCP_KEY_PEPPER"];
+  const keys = ["NODE_ENV", "APP_BASE_URL", "SANDBOX_MODE", "DATABASE_URL", "DATABASE_MIGRATION_URL", "AUTH_DATABASE_URL", "AUTH_SECRET", "CONSENT_MASTER_KEY", "AWS_REGION", "S3_BUCKET", "AI_MODE", "AI_TEXT_API_KEY", "AI_VISION_API_KEY", "AI_SPEECH_API_KEY", "AI_DAILY_TOKEN_BUDGET", "DEMO_ENABLED", "MCP_KEY_PEPPER"];
   for (const k of keys) assert.match(example, new RegExp(`^${k}=`, "m"));
 });
 
