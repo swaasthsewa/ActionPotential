@@ -51,8 +51,11 @@ LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, public AS $
   RETURNING j.id, j.workspace_id, j.queue, j.payload, j.idempotency_key, j.attempts
 $$;
 
+-- The new owner needs CREATE on the schema for the duration of the ownership change.
+GRANT CREATE ON SCHEMA public TO ap_definer;
 ALTER FUNCTION resolve_public_token(bytea, text) OWNER TO ap_definer;
 ALTER FUNCTION claim_job() OWNER TO ap_definer;
+REVOKE CREATE ON SCHEMA public FROM ap_definer;
 REVOKE ALL ON FUNCTION resolve_public_token(bytea, text), claim_job() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION resolve_public_token(bytea, text), claim_job() TO ap_app;
 

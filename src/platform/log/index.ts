@@ -4,6 +4,8 @@ import { randomUUID } from "node:crypto";
 import { systemNow } from "../clock/index.ts";
 
 const SECRET_KEY = /(key|secret|token|password|authorization|cookie|signature|seed|pepper)/i;
+// Identifiers that name a key or token without holding it.
+const SAFE_KEY = /^(idempotency_?key|(signing_?)?key_?id|signing_?key_?id)$/i;
 const PERSONAL_KEY = /^(email|phone|name|display_name|displayName|text|body|address|contact|guardian)$/i;
 const MASK = "[masked]";
 
@@ -18,7 +20,7 @@ export function mask(value: unknown, depth = 0): unknown {
   if (Array.isArray(value)) return value.map((v) => mask(v, depth + 1));
   const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
-    out[k] = SECRET_KEY.test(k) || PERSONAL_KEY.test(k) ? MASK : mask(v, depth + 1);
+    out[k] = (SECRET_KEY.test(k) && !SAFE_KEY.test(k)) || PERSONAL_KEY.test(k) ? MASK : mask(v, depth + 1);
   }
   return out;
 }
@@ -41,7 +43,7 @@ export function createLogger(sink: Sink, requestId: string = newRequestId(), tim
     requestId,
     child: (id) => createLogger(sink, id, time),
     log(level, msg, fields = {}) {
-      sink(JSON.stringify({ time: time(), level, request_id: requestId, msg: maskUrl(msg), ...(mask(fields) as object) }));
+      sink(JSON.stringify({ ...(mask(fields) as object), time: time(), level, request_id: requestId, msg: maskUrl(msg) }));
     },
   };
 }

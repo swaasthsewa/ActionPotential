@@ -13,6 +13,7 @@ export function createRateLimiter(limit: number, windowMs: number, nowMs: () => 
   return {
     hit(key) {
       const t = nowMs();
+      for (const [k, v] of buckets) if (t - v.start >= windowMs) buckets.delete(k);
       let b = buckets.get(key);
       if (!b || t - b.start >= windowMs) {
         b = { start: t, count: 0 };
@@ -28,6 +29,7 @@ export function createRateLimiter(limit: number, windowMs: number, nowMs: () => 
 /** Checks the per-IP and per-receipt limiters; refuses with when to retry. */
 export function checkPublicRoute(ip: RateLimiter, receipt: RateLimiter, ipKey: string, receiptKey?: string): LimitResult {
   const a = ip.hit(`ip:${ipKey}`);
+  if (!a.allowed) return a;
   const b = receiptKey ? receipt.hit(`receipt:${receiptKey}`) : { allowed: true, retryAfterSeconds: 0 };
-  return a.allowed && b.allowed ? a : { allowed: false, retryAfterSeconds: Math.max(a.retryAfterSeconds, b.retryAfterSeconds) };
+  return b;
 }

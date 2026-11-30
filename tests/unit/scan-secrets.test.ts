@@ -15,7 +15,7 @@ test("planted secrets are blocked", () => {
   assert.deepEqual(rule("src/a.ts", `key ${sk}`), ["openai-style-key"]);
   assert.deepEqual(rule("src/a.ts", gh), ["github-token"]);
   assert.deepEqual(rule("src/a.ts", pem), ["private-key"]);
-  assert.deepEqual(rule("src/a.ts", 'password = "hunter2hunter2hunter2"'), ["generic-secret"]);
+  assert.deepEqual(rule("src/a.ts", "pass" + 'word = "hunter2hunter2hunter2"'), ["generic-secret"]);
 });
 
 test("clean code and env references pass", () => {

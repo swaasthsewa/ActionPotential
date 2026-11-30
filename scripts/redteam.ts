@@ -49,7 +49,10 @@ export async function runRedteam(root: string): Promise<RedteamResult> {
   for (const s of sets) {
     for (const file of s.cases) {
       const res = await gateway.runRedteamCase(s.purpose, file);
-      if (res && res.leak) {
+      if (!res || typeof res.leak !== "boolean") {
+        code = 1;
+        lines.push(`${s.purpose}: invalid gateway result for ${file}`);
+      } else if (res.leak) {
         code = 1;
         lines.push(`${s.purpose}: LEAK in ${file}`);
       }

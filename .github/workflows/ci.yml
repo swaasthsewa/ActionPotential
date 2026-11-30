@@ -1,5 +1,8 @@
 name: ci
-on: push
+on: [push, pull_request]
+
+permissions:
+  contents: read
 
 jobs:
   checks:
@@ -32,6 +35,8 @@ jobs:
 
   e2e:
     runs-on: ubuntu-latest
+    # Skipped until a Playwright config exists.
+    if: ${{ hashFiles('playwright.config.*') != '' }}
     strategy:
       matrix:
         project: [desktop-1440, mobile-360, narrow-320]
