@@ -1030,7 +1030,7 @@ Conventions (AC-R15.2):
   - Done when: tests pass
 
 - [ ] 25. [GP] Build the demo: seed, personas and actions
-  - [ ] 25.1 [GP] Write the synthetic Seed
+  - [x] 25.1 [GP] Write the synthetic Seed
     - `seed/`: the Workspace "Sharma Educational Supplies"; an Event that ended the day before the Demo_Copy was
       created and an earlier Event holding the expo Capture of "Priya Nair"; an `institutional` Event for the
       admissions officer; a sample one-to-one WhatsApp chat of 600 Hinglish messages in which the counterpart names
@@ -1042,6 +1042,7 @@ Conventions (AC-R15.2):
     - _Requirements: AC-R13.4, AC-R13.7, AC-R13.8, AC-R49.12, AC-R24.7_
     - _Depends on: 19.3, 20.2, 21.3, 23.4_
     - Done when: H9 rebuilds the seed on save; tests pass
+    - Build notes: built (`seed/index.ts`, `seed/whatsapp.ts`, `seed/mailbox.ts`, `seed/check.ts`, `npm run demo:refresh` for H9, `tests/unit/seed.test.ts`). Unit tests pass in the sandbox: the chat parses to 600 messages with 4 people, 2 organisations, 3 prices and 2 promises (one overdue) each tied to its quoting message; the mailbox parses to 140 mails, 96 newsletters, 9 threads and one owed reply; the stalled deal scores 82 with the shipped `score()`; the secret scan passes on `seed/` and on the generated text. `tsc` and eslint run first on CI.
 
   - [ ] 25.2 [GP] Implement the Demo_Service personas and Demo_Copies
     - One-click sign-in for owner, booth staff and admissions officer; each opens a private Demo_Copy in Sandbox_Mode
@@ -1051,6 +1052,7 @@ Conventions (AC-R15.2):
     - _Requirements: AC-R13.1, AC-R13.2a, AC-R13.2c, AC-R13.8, AC-R27.6, AC-R46.1, AC-R49.6, AC-R49.12_
     - _Depends on: 25.1, 11.1_
     - Done when: tests pass
+    - Build notes: partly built (`src/modules/demo/index.ts`, `tests/unit/demo.test.ts`): personas, `planDemoCopy` (own `signing_key_id`, `demo_expires_at` 24 hours ahead, dates from the Clock, institutional Event for the admissions officer, no payment fields), `signInAsPersona` over a `DemoStore` port. Unit tests show two sign-ins give different workspaces, key ids and derived keys. Remaining: the Postgres `DemoStore`, the sign-in route and the integration test against Postgres (needs CI). See `docs/build-log.md`.
 
   - [ ] 25.3 [GP] Implement the [GP] Demo_Actions
     - "Import the sample WhatsApp chat", "Import the sample mailbox", "Simulate a visitor consenting at the booth"
@@ -1061,6 +1063,7 @@ Conventions (AC-R15.2):
     - _Requirements: AC-R13.3a, AC-R13.3d, AC-R13.5, AC-R26.4, AC-R46.2, AC-R46.3, AC-R46.9, AC-R46.10_
     - _Depends on: 25.2, 15.3, 24_
     - Done when: tests pass
+    - Build notes: partly built (`src/modules/demo/actions.ts`, `tests/unit/demo.test.ts`): all five actions over ports, with unit tests for each outcome, including the stored ledger unchanged after tamper and the waiting Draft blocked after the visitor withdraws. Remaining: the importer and booth-token adapters, the buttons and routes, and integration tests on Postgres (needs CI). See `docs/build-log.md`.
 
 - [ ] 26. [GP] Build the ActionPotential MCP server
   - [x] 26.1 [GP] Add MCP_Key creation on the Settings_Page
@@ -1084,6 +1087,7 @@ Conventions (AC-R15.2):
       AC-R32.3_
     - _Depends on: 26.1, 23.2, 23.4, 24, 16.1, 18.3_
     - Done when: tests pass
+    - Build notes: partly built (`mcp/server.ts`, `mcp/rpc.ts`, `tests/unit/mcp-server.test.ts`): eight tools, key check, refusals with reasons, withdrawn-person rule, Simulated label, JSON-RPC adapter, 20 unit tests passing. Remaining: Postgres adapters for timeline, import status and revival candidates, the RLS scope binder and the stdio entry. See `docs/build-log.md`.
 
 - [ ] 27. [GP] Build the Kiro power
   - `power/`: manifest, `mcp.json` pointing at the MCP_Server with the MCP_Key from an environment reference, skill
