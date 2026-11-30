@@ -96,3 +96,9 @@ test("a case that throws fails the run", async () => {
   assert.equal(res.code, 1);
   assert.match(res.lines[0], /weak: error in/);
 });
+
+test("a purpose filter runs only that purpose (hook H4 passes the saved prompt's purpose)", async () => {
+  const root = weakRoot("ok", { note: "fine" });
+  assert.deepEqual(await runRedteam(root, "weak"), { code: 0, lines: ["weak: 1 cases run"] });
+  assert.deepEqual(await runRedteam(root, "other"), { code: 0, lines: ["no purposes yet"] });
+});
