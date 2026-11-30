@@ -1,6 +1,6 @@
 // Cheap Postgres integration checks for the SQL that unit tests only see through fakes: the SECURITY DEFINER functions of
 // migrations 0002, 0007, 0010, 0011, 0012 and 0013, the Postgres stores for drafts and settings, and the createPgTx join.
-// SKIPPED unless AP_TEST_DATABASE_URL is set (a database with migrations 0001 to 0015 applied, see `npm run db:migrate`, and a
+// SKIPPED unless AP_TEST_DATABASE_URL is set (a database with migrations 0001 to 0016 applied, see `npm run db:migrate`, and a
 // role that may SET ROLE ap_app, ap_web_login and ap_demo_purger, such as a superuser). It also needs the `pg` package.
 // Files run in parallel against one database in CI, so list assertions check that ids are present or absent, never the exact set.
 // DATA LEFT BEHIND: accounts, workspaces and rows stay in the database (append-only tables block deletes). Use a disposable database.

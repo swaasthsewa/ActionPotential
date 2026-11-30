@@ -196,7 +196,7 @@ Conventions (AC-R15.2):
       2026-12-10: the script now accepts a purpose name, because hook H4 passes one and the old code treated it
       as a directory and reported "no purposes yet". Audited 2026-12-10.
 
-  - [ ] 3.9 [GP] Wire the CI workflow and npm scripts
+  - [x] 3.9 [GP] Wire the CI workflow and npm scripts
     - Register `check:copy`, `scan:secrets`, `check:licences`, `check:kiro`, `check:contrast`, `check:migrations`,
       `spec:sync`, `redteam` in `package.json`; set `core.hooksPath` to `.githooks` in the `prepare` script
     - `.github/workflows/ci.yml` on every push: lint, type check, unit and property tests with a seed (printed on
@@ -206,11 +206,9 @@ Conventions (AC-R15.2):
       AC-R23.10, AC-R23.11, AC-R23.12, AC-R50.4_
     - _Depends on: 3.1, 3.2, 3.3, 3.4, 3.5, 3.6, 3.7, 3.8_
     - Done when: the workflow runs green on a push; tests pass
-    - Remaining: `.github/workflows/ci.yml` and every npm script exist and each script step exits 0 locally. The
-      `checks` job has failed on pull requests with unreadable logs (403); the likely cause was missing
-      dependencies for lint and typecheck, addressed in task-tasks-audit-ci-deps FEAT-002 and unverified. The
-      e2e job skips until a Playwright config exists; the 320 px check does not exist. Not ticked until the
-      workflow is green on a push.
+    - Build notes: `.github/workflows/ci.yml` and every npm script exist. The CI run on PR #18 is green for `checks`,
+      `build` and `postgres`. The e2e job skips until a Playwright config exists. Not yet present: the 320 px
+      horizontal-scroll check and the Playwright e2e and axe runs, which stay with their own tasks.
 
 - [ ] 4. [GP] Create agent hooks H1 to H10 in `.kiro/hooks/`
   - [ ] 4.1 [GP] Create hooks H1, H2 and H3
@@ -362,7 +360,8 @@ Conventions (AC-R15.2):
     - Remaining: migration 0002 and `src/platform/security/tokens.ts` exist. verified on CI postgres:16, PR #18: 15 migrations applied, re-run idempotent, 712 tests pass with AP_TEST_DATABASE_URL. Covered:
       `resolve_public_token` by kind and hash, an unknown hash returns nothing, and the result holds only
       `workspaceId` and `targetId` (`pg-integration`). Not covered, so not ticked: `claim_job()` has no pg test
-      (no check that it returns only `workspace_id`).
+      (no check that it returns only `workspace_id`). Update: the `claim_job` pg test now exists in
+      `tests/unit/pg-jobs-sessions.test.ts`; tick this once the CI postgres job passes it.
 
   - [ ] 8.3 [GP] Create the core schema and append-only triggers
     - Migration `0003`: `events`, `imports` (unique workspace_id, source, file_hash), `source_items` (with
@@ -377,7 +376,7 @@ Conventions (AC-R15.2):
     - _Requirements: AC-R25.1, AC-R26.1a, AC-R26.2, AC-R33.9, AC-R37.12_
     - _Depends on: 8.2_
     - Done when: H2 and H3 pass on the migration; tests pass
-    - Remaining: migration 0003 exists and H2 and H3 scripts pass on it; it applies on postgres:16 (verified on CI postgres:16, PR #18: 15 migrations applied, re-run idempotent, 712 tests pass with AP_TEST_DATABASE_URL).
+    - Remaining: migration 0003 exists and H2 and H3 scripts pass on it; it applies on postgres:16 (verified on CI postgres:16, PR #18: 15 migrations applied, re-run idempotent, 712 tests pass with AP_TEST_DATABASE_URL). The pg tests for UPDATE, DELETE and TRUNCATE rejection on `consent_receipts` and `consent_events` and for forced RLS on every tenant table now exist in `tests/unit/pg-schema-rls.test.ts`; tick this once the CI postgres job passes them.
       Covered: `audit_log` DELETE refused by grant and by the append-only trigger (`demo-purge-pg`). Not covered,
       so not ticked: UPDATE and DELETE rejection on `consent_receipts` and `consent_events`, and a test that every
       tenant table has forced RLS (only the static `check:migrations` script checks this).
@@ -403,7 +402,8 @@ Conventions (AC-R15.2):
     - Done when: tests pass
     - Remaining: `src/platform/jobs`, `src/worker.ts`, `src/scheduler.ts`, `src/main-worker.ts` and their fake-
       client tests pass. No pg test runs `claim_job`, lease renewal or the idempotency key and backoff against
-      Postgres, so this stays unticked. The AI-backed queues cannot complete until a live AI Gateway exists.
+      Postgres, so this stays unticked. Update: those pg tests now exist in `tests/unit/pg-jobs-sessions.test.ts`
+      (helpers in `tests/unit/pg-helpers.ts`); tick this once the CI postgres job passes them. The AI-backed queues cannot complete until a live AI Gateway exists.
 
   - [ ] 8.6 [GP] Write the property test for tenant isolation
     - **Property 1: Tenant isolation (AC-P1)**
@@ -412,7 +412,7 @@ Conventions (AC-R15.2):
     - **Validates: Requirements AC-R1.3, AC-R25.7**
     - _Depends on: 8.3, 8.2_
     - Done when: the property runs at least 100 iterations; tests pass
-    - Remaining: no tenant isolation property test exists. A real Postgres is now available in CI (postgres job), but the test is still unwritten.
+    - Remaining: the tenant isolation property test now exists in `tests/unit/pg-schema-rls.test.ts` (Property 1, random reads, public-token and job-claim paths). Tick this once the CI postgres job passes it.
 
 - [ ] 9. [GP] Build provider ports, Simulators and the AI gateway
   - [ ] 9.1 [GP] Implement the provider ports and Simulators
@@ -535,7 +535,7 @@ Conventions (AC-R15.2):
     - _Requirements: AC-R1.1a, AC-R1.1b, AC-R33.7, AC-R35.1_
     - _Depends on: 8.3, 10.2_
     - Done when: tests pass
-    - Remaining: `pg-integration` now runs the auth functions and `createPgAuthStore` on postgres:16 (PR #18, 712 tests pass). Not covered: sign-up creating the workspace and owner member, `purge_expired_sessions`, keep-newest-10 sessions. Sign-in and sign-up are built on our own scrypt, session and Postgres store
+    - Remaining: `pg-integration` now runs the auth functions and `createPgAuthStore` on postgres:16 (PR #18, 712 tests pass). The pg tests for sign-up creating the workspace and owner member, `purge_expired_sessions` and keep-newest-10 sessions now exist in `tests/unit/pg-jobs-sessions.test.ts`; tick this once the CI postgres job passes them. Sign-in and sign-up are built on our own scrypt, session and Postgres store
       (`src/platform/auth`, migrations 0011 and 0012, `tests/unit/auth.test.ts` with fakes), not better-auth
       with Drizzle (owner decision in docs/decisions.md). The integration tests against Postgres have not run.
 
@@ -904,6 +904,10 @@ Conventions (AC-R15.2):
     - _Requirements: AC-R4.3, AC-R4.4, AC-R4.5, AC-R34.13_
     - _Depends on: 9.4, 18.2, 10.3_
     - Done when: tests pass
+    - Remaining: `src/modules/cards` and `src/views/card-review.ts` are built and unit tested with Simulator fixtures (an
+      unreadable card, a non-card and a refused call do not stop later cards). Left unticked because 10.3 (a11y, contrast
+      and 320 px checks on key pages) is not done, no page renders the review view, and the Vision port that supplies
+      region text is not wired. Browser rendering is unverified.
 
   - [ ] 21.2 [GP] Build the Expo_Mode installable view
     - `/capture/[eventId]`: web app manifest, service worker, IndexedDB Offline_Queue surviving a browser restart; photo
@@ -1077,6 +1081,7 @@ Conventions (AC-R15.2):
     - _Requirements: AC-R14.4a_
     - _Depends on: 11.3, 8.2_
     - Done when: tests pass
+    - Remaining: built (`src/modules/mcp-key`, migration 0016, `tests/unit/mcp-key.test.ts`, `tests/unit/pg-mcp-key.test.ts`). Tick once the CI `postgres` job passes `pg-mcp-key` and `tsc` and `next build` pass on the new files.
 
   - [ ] 26.2 [GP] Implement the MCP_Server and its tools
     - `mcp/`: tools `today`, `search_people`, `get_timeline`, `import_status`, `explain_consent`,

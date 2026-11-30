@@ -36,6 +36,13 @@ export default async function SettingsPage({ searchParams }: { searchParams?: Pr
       ) : (
         <p role="alert" className="app-error">{view.sentence}</p>
       )}
+      <section aria-labelledby="mcp-key-heading">
+        <h2 id="mcp-key-heading">MCP key</h2>
+        <p>An MCP key lets Kiro read your workspace through the ActionPotential MCP server. The key is shown once and only its hash is stored. Creating a new key stops the old one working.</p>
+        <form method="post" action="/api/settings/mcp-key">
+          <button type="submit" className="app-button">Create MCP key</button>
+        </form>
+      </section>
       <LegalBanner />
     </main>
   );

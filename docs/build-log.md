@@ -479,3 +479,41 @@ Append-only. Add new entries at the end. Never edit or remove an earlier entry (
 - **Left unticked, coverage missing:** 8.2 (no `claim_job` test), 8.3 (UPDATE/DELETE rejection on `consent_receipts` and `consent_events`, forced RLS test), 8.5 (`claim_job`, lease renewal, idempotency key, backoff), 8.6 (no property test), 11.1 (sign-up creating workspace and owner, `purge_expired_sessions`, keep-newest-10 sessions).
 - **Local run:** `npm test` 696 pass, 0 fail, 16 skipped (no local Postgres). `tsc` is not installed locally, so the typecheck fix is confirmed by CI only.
 - **Parked:** write pg tests for `claim_job`, lease renewal, `purge_expired_sessions`, session cap, append-only on the consent tables, forced-RLS check, tenant isolation property (8.6).
+
+
+## Parked pg tests written (branch feat/batch4-pg-tests)
+
+- **Files:** `tests/unit/pg-helpers.ts`, `tests/unit/pg-jobs-sessions.test.ts`, `tests/unit/pg-schema-rls.test.ts`. All skip without `AP_TEST_DATABASE_URL`.
+- **What the CI `postgres` job must prove (tests by name):**
+  - Enqueue with a repeated idempotency key inserts once per workspace and queue (8.5).
+  - `claim_job` returns only the job columns and its workspace, and the app role cannot read the job without that workspace (8.2, 8.5).
+  - A failing job retries with backoff, then fails at the attempt ceiling, and a succeeding handler marks it done (8.5).
+  - Lease renewal extends the lease for the owner only, and an expired lease is re-claimed with a new token (8.5).
+  - A running job that used its attempts and lost its lease is failed by `claim_job` (8.5).
+  - The Scheduler tick enqueues each schedule once per key and a repeat enqueues nothing (8.5).
+  - Sign-up creates the workspace and an owner member, and a duplicate email creates nothing (11.1).
+  - `auth_create_session` keeps only the newest 10 sessions per user (11.1).
+  - `purge_expired_sessions` removes expired sessions and keeps live ones (11.1).
+  - `consent_receipts` and `consent_events` reject UPDATE, DELETE and TRUNCATE (8.3).
+  - Every table with a `workspace_id` column, and `workspaces`, has RLS enabled and forced, with a policy (8.3).
+  - Property 1: tenant isolation holds for random reads, the public-token path and the job-claim path over the configured iterations (8.6, at least 100).
+- **Ticked:** 3.9 (CI run on PR #18 green for checks, build and postgres; e2e skips; the 320 px check and Playwright are not present yet).
+- **Left unticked until the `postgres` job passes these tests:** 8.2, 8.3, 8.5, 8.6, 11.1. Their Remaining notes now name the test files.
+- **Unverified:** none of these tests has run against Postgres or under `tsc` and eslint from the sandbox. The first CI run is the first execution.
+
+
+## Task 21.1 Card_Extractor and card review (branch feat/batch4-pg-tests)
+
+- **Built:** `src/modules/cards/index.ts` (`extractCard`, `extractCards`), `src/views/card-review.ts` (`buildCardReview`, `buildBatchReview`), tests in `tests/unit/cards.test.ts` and `tests/unit/views-card-review.test.ts`. They use the real `card_extract` purpose with a Simulator text port.
+- **Outcomes per card:** `extracted`, `unreadable` (no text in any region, or the model sets `unreadable`), `not_a_card` (readable but no name, organisation, phone or email), `failed` (the gateway refused; the code is kept). Each card is one gateway call, so one card never stops the next.
+- **Input shape:** the module takes region text and boxes (`CardRegion`). Turning an image into regions is the Vision port's job and is not wired, so no caller exists yet.
+- **Other text:** a region none of whose text contains an extracted value is kept as other text with its region. It has no confidence because the model gives none for it.
+- **Left unticked:** 21.1 depends on 10.3, which is not done. No page renders the review view (no analogous page exists), so browser rendering is unverified. `tsc` and eslint have not run on the new files; CI is the first run.
+
+
+## Task 26.1 MCP_Key creation on the Settings_Page (branch feat/batch4-pg-tests)
+
+- **Built:** migration `0016_mcp_key.sql` (kind `mcp_key` on `public_tokens`, one key per workspace index), `src/modules/mcp-key` (`createMcpKey`, `verifyMcpKey`, Postgres store), `POST /api/settings/mcp-key`, a create button on `/settings`, tests in `tests/unit/mcp-key.test.ts` and `tests/unit/pg-mcp-key.test.ts`. Migration counts in `migrations.test.ts`, `migrate-script.test.ts` and the pg test headers now say 0016. Table choice is in `docs/decisions.md`.
+- **Behaviour:** owner only; the key is shown once on the response page; only its SHA-256 hash is stored; a new key deletes the old one in the same transaction; one `mcp_key.create` Audit_Log row with no key material.
+- **Left unticked:** 26.1 added a migration, so it waits for the CI `postgres` job to pass `pg-mcp-key`. `tsc`, eslint and `next build` have not run on the new files, and the route response page is unverified in a browser.
+

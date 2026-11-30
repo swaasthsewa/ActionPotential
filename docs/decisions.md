@@ -728,3 +728,33 @@ Provisional, pending owner confirmation.
 - **Result:** `next build` passes in CI. Migrations 0001 to 0015 applied on postgres:16, a re-run applied 0, and 712 tests pass with `AP_TEST_DATABASE_URL`, 0 skipped. The `createPgTx` rollback, settings `FOR UPDATE` and `resolve_public_token` SQL ran for the first time and passed.
 - **Still unrun on Postgres:** `claim_job`, lease renewal (0006 renewal SQL), `purge_expired_sessions`, keep-newest-10 sessions, UPDATE/DELETE rejection on `consent_receipts` and `consent_events`, the budget store, and the tenant isolation property (8.6).
 - **Typecheck:** the one remaining `checks` error was a test passing `"withdrawal"` where `TokenKind` is `"visitor_form" | "receipt"`; fixed to `"visitor_form"`, keeping the assertion that a mismatched kind returns null.
+
+
+## 2026-12-12 | Card_Extractor outcomes and input (task 21.1)
+
+- **Decision: the extractor takes region text and boxes, makes one gateway call per card, and reports four outcomes (`extracted`, `unreadable`, `not_a_card`, `failed`).** A card counts as a business card when it has a name, organisation, phone or email.
+- Option A (taken, recommended): per-card calls over pre-read regions. Pros: one bad card cannot fail the batch, matches the `card_extract` prompt (one source per region), testable without images. Cons: more calls than one batched call. Impact: `src/modules/cards`.
+- Option B: send the whole batch in one call. Pros: fewer calls. Cons: one refusal loses every card, and the prompt describes one card. Reject.
+- Option C: let the extractor call the Vision port itself. Pros: single entry point. Cons: the Vision port has no card reader yet, so it could not be tested meaningfully. Revisit with 21.3.
+- Recommendation: A. Owner may change the "is a card" rule; it is the `looksLikeCard` function.
+
+
+## 2026-12-13 | Where the MCP_Key hash lives (task 26.1, OI-6)
+
+- **Decision: store the hash in `public_tokens` with a new kind `mcp_key` (migration 0016), `target_id` = the workspace id, one row per workspace.**
+- Option A (taken, recommended): widen the `kind` CHECK on `public_tokens` and add a partial unique index on `(workspace_id) WHERE kind = 'mcp_key'`. Pros: no new table, so no new RLS policy or grants; forced RLS, the SHA-256 hash column and `resolve_public_token(hash, 'mcp_key')` already exist, so the MCP_Server finds the Workspace from a key without a workspace scope. Replacement is a DELETE and an INSERT in one transaction. Cons: a key shares a table with visitor links; `target_id` repeats the workspace id. Impact: `db/migrations/0016_mcp_key.sql`, `src/modules/mcp-key`.
+- Option B: a new `mcp_keys` table with its own policy and a definer lookup. Pros: clearer schema, room for a label and last-used time. Cons: a new table to protect, another definer function, the purge list and tests to extend. Revisit when revoke (backlog 2) needs a key id or status.
+- Option C: keep the key in an environment value. Pros: no schema change. Cons: one key for every Workspace, and no owner-created key. Reject.
+- **Key format:** `apmcp_` plus 128 random bits (base64url) from `newToken()`; only the SHA-256 hash is stored. The key is returned once in the POST response with `Cache-Control: no-store`, never in a URL. The Audit_Log row records `created` and `replaced`, not the key or hash.
+- Recommendation: A.
+
+
+## 2026-12-14 | Parallel Postgres test files and the global job queue (review fixes)
+
+- **Decision: Postgres tests that claim jobs use `claimMine` in `tests/unit/pg-helpers.ts`, which holds jobs it did not enqueue while it searches and then puts them back (status `queued`, `locked_until` null, `attempts` minus 1).**
+- Option A (taken, recommended): hold-then-restore, with a retry and short sleep when another file holds the job under test. Pros: files stay parallel and `claim_job` is tested as shipped. Cons: a foreign job is briefly `running`, so the other file retries; a foreign job that was a lease-expired re-claim comes back as `queued`.
+- Option B: run the pg files one at a time (`--test-concurrency=1`). Pros: no interference. Cons: slows all of `npm test` and hides the cross-file case.
+- Option C: put each foreign job back immediately. Reject: the next claim returns the same job, so the loop never reaches its own.
+- `purge_expired_sessions()` deletes every expired session. No other test file inserts an expired session and expects it to survive (checked `pg-integration`, `demo-purge-pg`), so the shared side effect is accepted.
+- Card_Extractor now validates model output (array `fields`, known field name, region that was sent, confidence 0 to 1) and returns `failed` with code `invalid_output` when `fields` is missing. A non-owner POST to the MCP key route now gets 403 with the refusal message.
+- Recommendation: A.
