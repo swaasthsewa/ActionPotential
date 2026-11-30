@@ -1,0 +1,14 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "H8 Spec sync",
+      "trigger": "PostFileSave",
+      "matcher": "\\.kiro/specs/action-potential/requirements\\.md$",
+      "action": {
+        "type": "command",
+        "command": "npm run --silent spec:sync"
+      }
+    }
+  ]
+}

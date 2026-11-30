@@ -1,0 +1,25 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { checkLicences, depsFromLock, licenceAllowed } from "../../scripts/check-licences.ts";
+
+for (const l of ["AGPL-3.0-only", "GPL-3.0", "LGPL-2.1", "SSPL-1.0", "BUSL-1.1", "MIT AND Commons Clause", "UNLICENSED", "Proprietary", "", undefined, "SEE LICENSE IN x"]) {
+  test(`banned licence fails: ${String(l)}`, () => {
+    assert.equal(licenceAllowed(l), false);
+  });
+}
+
+for (const l of ["MIT", "Apache-2.0", "ISC", "BSD-3-Clause", "(MIT OR GPL-3.0)", "0BSD"]) {
+  test(`allowed licence passes: ${l}`, () => {
+    assert.equal(licenceAllowed(l), true);
+  });
+}
+
+test("checkLicences returns only offenders", () => {
+  const bad = checkLicences([{ name: "a", license: "MIT" }, { name: "b", license: "GPL-3.0" }, { name: "c" }]);
+  assert.deepEqual(bad.map((d) => d.name), ["b", "c"]);
+});
+
+test("depsFromLock reads package-lock shape", () => {
+  const deps = depsFromLock({ packages: { "": {}, "node_modules/x": { license: "MIT" }, "node_modules/a/node_modules/y": {} } });
+  assert.deepEqual(deps, [{ name: "x", license: "MIT" }, { name: "y", license: undefined }]);
+});

@@ -1,0 +1,14 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "H6 Contrast and axe",
+      "trigger": "PostFileSave",
+      "matcher": "styles/.*",
+      "action": {
+        "type": "command",
+        "command": "npm run --silent check:contrast && npx playwright test --project=axe"
+      }
+    }
+  ]
+}

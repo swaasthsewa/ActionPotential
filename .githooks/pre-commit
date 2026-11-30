@@ -1,0 +1,3 @@
+#!/bin/sh
+# Runs the same secret and personal-data scan as Kiro hook H7, for commits made outside Kiro (AC-R17.9).
+exec node --experimental-strip-types scripts/scan-secrets.ts --staged

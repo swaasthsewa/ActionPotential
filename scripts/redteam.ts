@@ -1,0 +1,69 @@
+// Red-team runner shell (AC-R23.12, AC-R17.5). Finds prompts/<purpose>/redteam/ sets and runs each case through the
+// AI gateway with the Simulator (built in task 9.5). Until a purpose exists it exits 0 with "no purposes yet".
+// Usage: redteam.ts [root]   (root defaults to the current directory)
+import { existsSync, readdirSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+import { isMain, walk } from "./lib/files.ts";
+
+export interface RedteamSet {
+  purpose: string;
+  cases: string[];
+}
+
+export interface RedteamResult {
+  code: number;
+  lines: string[];
+}
+
+const GATEWAY_ENTRY = ["src/modules/ai-gateway/index.ts", "src/modules/ai-gateway.ts"];
+
+/** Every prompts/<purpose>/redteam/ directory that holds at least one case file. */
+export function findRedteamSets(root: string): RedteamSet[] {
+  const base = join(root, "prompts");
+  if (!existsSync(base)) return [];
+  const sets: RedteamSet[] = [];
+  for (const purpose of readdirSync(base).sort()) {
+    const dir = join(base, purpose, "redteam");
+    if (!existsSync(dir) || !statSync(dir).isDirectory()) continue;
+    const cases = walk(dir, (p) => !p.endsWith(".gitkeep")).sort();
+    if (cases.length > 0) sets.push({ purpose, cases });
+  }
+  return sets;
+}
+
+/** Runs every set. Returns the exit code and the report lines; it does not print or exit. */
+export async function runRedteam(root: string): Promise<RedteamResult> {
+  const sets = findRedteamSets(root);
+  if (sets.length === 0) return { code: 0, lines: ["no purposes yet"] };
+  const entry = GATEWAY_ENTRY.map((p) => join(root, p)).find((p) => existsSync(p));
+  if (!entry) {
+    return { code: 1, lines: sets.map((s) => `${s.purpose}: gateway not built (${s.cases.length} cases not run)`) };
+  }
+  const gateway = await import(pathToFileURL(entry).href);
+  if (typeof gateway.runRedteamCase !== "function") {
+    return { code: 1, lines: sets.map((s) => `${s.purpose}: gateway has no runRedteamCase export`) };
+  }
+  const lines: string[] = [];
+  let code = 0;
+  for (const s of sets) {
+    for (const file of s.cases) {
+      const res = await gateway.runRedteamCase(s.purpose, file);
+      if (!res || typeof res.leak !== "boolean") {
+        code = 1;
+        lines.push(`${s.purpose}: invalid gateway result for ${file}`);
+      } else if (res.leak) {
+        code = 1;
+        lines.push(`${s.purpose}: LEAK in ${file}`);
+      }
+    }
+    lines.push(`${s.purpose}: ${s.cases.length} cases run`);
+  }
+  return { code, lines };
+}
+
+if (isMain(import.meta.url)) {
+  const { code, lines } = await runRedteam(process.argv[2] ?? ".");
+  for (const l of lines) console.log(l);
+  process.exit(code);
+}

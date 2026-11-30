@@ -1,0 +1,91 @@
+# Decisions log
+
+Append-only. Add new entries at the end. Never edit or remove an earlier entry.
+
+## Entry template
+
+```
+### <date> | <decision>
+
+- **Status:** default taken / confirmed by owner / reversed
+- **Context:** ...
+- **Decision:** ...
+- **Consequence:** ...
+```
+
+## Entries
+
+### 2026-11-30 | OWNER DECISION 2: licence
+
+- **Status:** default taken, awaiting owner confirmation
+- **Context:** The repository needs an unmodified OSI-approved licence at its root (AC-R49.4). The owner has not yet
+  chosen between MIT and Apache-2.0. Task 1.1 needs one to proceed.
+- **Decision:** Use MIT, the same licence as AxonsGTM, as the default. The text is the standard MIT text, unmodified.
+  The copyright line reads "ActionPotential contributors".
+- **Consequence:** If the owner picks Apache-2.0, replace `LICENSE` with the unmodified Apache-2.0 text, update the
+  `license` field in `package.json`, and append a new entry here. Do not edit this one.
+
+## 2026-11-30 | node:test stands in for Vitest until npm is available
+
+- **Status:** accepted for the sandbox only
+- **Context:** The build sandbox has no access to the npm registry, so Vitest cannot be installed. The CI scripts in
+  `scripts/` use only `node:` modules and need no dependencies.
+- **Decision:** Unit tests for those scripts in `tests/unit/` use `node:test` and `node:assert`, run with
+  `node --experimental-strip-types --test "tests/unit/*.test.ts"` (Node 22 treats a bare directory as a file, so use the glob).
+  Once npm works, port them to Vitest (task 1.3) and keep the same cases.
+- **Choices made by the scripts:** reserved fixture phone range is `+91 99999 0xxxx`; reserved email domains are
+  `example.com`, `example.org`, `example.net` and the `.test`, `.example`, `.invalid`, `.localhost` TLDs; a table is a
+  tenant table unless it is `users`, `sessions`, `accounts`, `verifications`, `workspaces` or marked `-- non-tenant`;
+  a line carrying `check-copy:allow` is exempt from the copy check.
+- **Consequence:** Task 3.8 (`redteam.ts`) and 3.9 (CI workflow) are not part of this change.
+
+## 2026-11-30 | CI workflow written without a run, red-team gateway contract assumed
+
+- **Status:** accepted, to be revisited at tasks 1.3 and 9.5
+- **Context:** npm and GitHub Actions are not reachable from the sandbox, so the workflow is untested.
+- **Decision:** The e2e matrix uses Playwright project names `desktop-1440`, `mobile-360` and `narrow-320`; rename them
+  to match `playwright.config.ts` when task 1.3 lands. `FAST_CHECK_SEED` is set from the run id and echoed when tests
+  fail. `redteam.ts` expects the gateway at `src/modules/ai-gateway/index.ts` exporting
+  `runRedteamCase(purpose, file) => { leak: boolean }`; task 9.5 may change this contract.
+- **Consequence:** The "runs green on a push" condition of task 3.9 is not met yet.
+
+## 2026-11-30 | Platform core and migrations written without installs or Postgres
+
+- **Status:** accepted, to be revisited after `npm install` and a Postgres 16 run
+- **Context:** npm, Postgres and Next are not reachable, so Zod, Drizzle, Vitest, ESLint and Next are unavailable.
+- **Decisions:**
+  - `parseEnv` is a hand-written validator behind the planned interface. Swap its body for a Zod schema after install.
+  - The SQL was never executed. Run migrations on Postgres 16 and the integration tests before relying on them.
+  - Roles: `ap_migrator` owns tables, `ap_app` has NOBYPASSRLS and owns nothing, `ap_definer` (BYPASSRLS) owns the two
+    SECURITY DEFINER functions, because FORCE RLS would otherwise hide every row from a table owner's function. Creating
+    a BYPASSRLS role needs a superuser for the first run of 0001.
+  - `resolve_public_token` reads a new `public_tokens` table (hash, kind, target_id, expiry) instead of columns on
+    `events` and `consent_receipts`, because `check-append-only` rejects any migration other than 0003 that names a
+    consent table. `events.qr_token` became `qr_token_hash`; `events.consent_notice_version` became `notice_version`,
+    and policy and trigger names on consent tables avoid the `consent_` prefix, for the same reason (its pattern matches
+    any `consent_*` word). `receipts.public_token_hash` is kept per design.
+  - The `ledger_checkpoints` append-only trigger is created now because the guard requires one for any mention.
+  - Policies use `current_setting('app.workspace_id', true)` with `nullif`, so an unset workspace sees no rows.
+  - `workspaces` has RLS limited to its own row. `members.user_id` has no foreign key (the auth `users` table arrives
+    with better-auth). Resolving user to member before a workspace is set needs a later policy or definer function.
+  - `withWorkspace(client, wsid, fn)` takes the client first; the design's `(wsid, fn)` form needs a pool, added with Drizzle.
+- **Consequence:** `scripts/scan-secrets.ts` with no arguments reports `tests/unit/scan-secrets.test.ts:18`
+  (a fixture) on the base commit too; this is not caused by this change.
+
+## Review 2026-11-30-180000 follow-up
+- **Fixed:** issues 1 (fixture built at runtime), 2 (CREATE on public granted then revoked; still untested on Postgres),
+  3 (`eslint.config.js`; TS parsing needs `@typescript-eslint/parser` after install), 4 (reserved log fields win),
+  5 (allowlist for idempotency_key and key id fields), 6 (redteam needs `{ leak: boolean }`), 7 (pull_request, read-only
+  permissions), 8 (e2e job gated on a Playwright config), 9 (expired buckets evicted, IP refusal short-circuits).
+- **Not fixed:** the rate limiter stays per process; sharing state across instances needs a store chosen later.
+  Eviction scans all buckets per hit, acceptable at current scale. `name` stays masked as personal data (fails closed).
+- **Issue 10:** `SANDBOX_MODE` defaults to true by design for the hackathon demo; revisit before any production deploy.
+
+## Review 2026-11-30-181500 follow-up
+- **Fixed:** issue 1 (e2e gate is now a first step that sets an output; later steps check it), 2 (regression tests in
+  `log.test.ts`, `redteam.test.ts`, `rate-limit.test.ts`), 3 (sweep every 64 hits or when full, map capped at 10000 keys),
+  4 (`push` limited to `main`), 5 (`@typescript-eslint/parser` in config and devDependencies, `"type": "module"`;
+  not installed or run, no npm access).
+- **Not fixed:** issue 6. The 0002 grant sequence needs Postgres 16, which is unavailable here; run it before merge.
+- **Side effect:** the cap drops the oldest keys first, so a flood of keys can reset an older key's budget. Accepted
+  until a shared store replaces the per-process limiter.

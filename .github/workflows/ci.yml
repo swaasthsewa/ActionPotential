@@ -1,0 +1,61 @@
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    env:
+      # fast-check reads this; set a fixed value to replay a failure
+      FAST_CHECK_SEED: ${{ github.run_id }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - name: Unit and property tests
+        run: npm test || { echo "Tests failed. Replay with FAST_CHECK_SEED=$FAST_CHECK_SEED"; exit 1; }
+      - name: Script tests (node:test)
+        run: node --experimental-strip-types --test "tests/unit/*.test.ts"
+      - run: npm run check:contrast
+      - run: npm run check:licences
+      - run: npm run scan:secrets
+      - run: npm run check:copy
+      - run: npm run check:kiro
+      - run: npm run check:migrations
+      - run: npm run check:append-only
+      - run: npm run spec:sync
+      - run: npm run redteam
+
+  e2e:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        project: [desktop-1440, mobile-360, narrow-320]
+    steps:
+      - uses: actions/checkout@v4
+      # Steps are skipped until a Playwright config exists (hashFiles is not available in a job-level if).
+      - id: pw
+        run: |
+          if ls playwright.config.* >/dev/null 2>&1; then echo "present=true" >> "$GITHUB_OUTPUT"; else echo "present=false" >> "$GITHUB_OUTPUT"; fi
+      - if: steps.pw.outputs.present == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - if: steps.pw.outputs.present == 'true'
+        run: npm ci
+      - if: steps.pw.outputs.present == 'true'
+        run: npx playwright install --with-deps chromium
+      # axe runs in light, dark, kiroween and system via the theme fixture; the 320 px project checks horizontal scroll
+      - if: steps.pw.outputs.present == 'true'
+        run: npx playwright test --project=${{ matrix.project }}

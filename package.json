@@ -1,0 +1,29 @@
+{
+  "name": "action-potential",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "description": "Turns past conversations (cards, WhatsApp, email) into one consented pipeline.",
+  "devDependencies": { "@typescript-eslint/parser": "^8.0.0" },
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --passWithNoTests",
+    "test:e2e": "playwright test",
+    "check:copy": "node --experimental-strip-types scripts/check-copy.ts",
+    "scan:secrets": "node --experimental-strip-types scripts/scan-secrets.ts",
+    "check:licences": "node --experimental-strip-types scripts/check-licences.ts",
+    "check:kiro": "node --experimental-strip-types scripts/check-kiro-ignored.ts",
+    "check:contrast": "node --experimental-strip-types scripts/check-contrast.ts",
+    "check:migrations": "node --experimental-strip-types scripts/check-migration-rls.ts",
+    "check:append-only": "node --experimental-strip-types scripts/check-append-only.ts",
+    "spec:sync": "node --experimental-strip-types scripts/spec-sync.ts",
+    "redteam": "node --experimental-strip-types scripts/redteam.ts",
+    "prepare": "git config core.hooksPath .githooks || true"
+  }
+}
