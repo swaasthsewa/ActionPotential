@@ -366,3 +366,17 @@ Append-only. Add new entries at the end. Never edit or remove an earlier entry.
   (exactly 90 days allows it), or the Person said no or is flagged a minor. Withdrawn and no-basis are caught by earlier rules.
 - **Unparseable dates** in promises and hot events are ignored. An unparseable `lastRevivedAt` blocks revival (fail closed).
 - **Reason text** for rules 4 and 5 is ours ("You made a promise that is due", "Tagged hot at an event in the last 3 days"); the spec gives none.
+
+## Revival_Engine
+- **Score weights (ours, the spec gives none).** Depth 25 (messages up to 20, meetings up to 3), stage 20, who went quiet 10, stall reason 20,
+  time since last 15, value quoted 10; the sum is rounded and capped at 100. "Business went quiet" means the last message came from the Person and
+  we did not answer, so that scores 10; a last message from us scores 4. Budget, timing, our follow-up stopped and question unanswered
+  score 20; went quiet after price and decision-maker changed 10; unclear 5. Time scores in full from 60 to 365 days, ramps up before 60
+  and falls to a floor of 3 over the next year. Value uses a log scale that reaches 10 at 1,000,000 rupees.
+- **Stage list** is `new, contacted, quoted, negotiating` until the pipeline defines stages.
+- **Stall reason fails to `unclear`.** Any gateway refusal (bad quote, schema, budget) reads as `unclear` with no Evidence.
+- **Refusals run before any model call** and name the cause: withdrew or erased, said no, minor, revived under 90 days (exactly 90 allows;
+  an unreadable date refuses), then the Consent_Gate for `follow_up` on the chosen channel. The DraftService checks the gate again on create.
+- **Word limit twice.** The engine re-checks 70 words and "Re:" without a thread after the gateway guard, so a gateway without the guard cannot slip one through.
+  The stop line is added by the DraftService after the body and is not counted. An email subject is "Re: <thread subject>" only with a real thread.
+- **Purpose.** Revival drafts use the consent purpose `follow_up`.

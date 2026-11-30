@@ -273,3 +273,13 @@ Append-only. Add new entries at the end. Never edit or remove an earlier entry (
   Requirement ids: AC-R9.2, AC-R9.2.1 to AC-R9.2.7, AC-R10.5.
 - **Verified:** `npm test` 376 passing; without the module the new test file fails to load; flipping the 3-day boundary fails a test.
 - **Not verified:** `tsc`, ESLint, CI. Nothing calls the engine yet: the pipeline step (18.2, 21.5) and the stores that supply `NextActionFacts` do not exist.
+
+## Revival_Engine, task 23.4 (FEAT-002 of task-next-action-revival)
+- **Changed:** new `src/modules/revival/index.ts` (`detectStalled`, `stallReason`, `score`, `createRevivalEngine().draftRevival`) and
+  `tests/unit/revival.test.ts`. tasks.md 23.4 ticked. Requirement ids: AC-R10.1, AC-R10.2, AC-R10.3a, AC-R10.3b, AC-R10.4, AC-R10.5,
+  AC-R10.6a, AC-R10.6b, AC-R10.6c.
+- **Verified:** `npm test` 396 passing; check:copy, scan:secrets, spec:sync exit 0. Breaking the zero rule, the 70-word limit, the
+  "Re:" thread check, the said-no refusal or the clear-no filter each fails a test.
+- **Not verified:** `tsc`, ESLint, CI. The gateway is a fake in the tests, so the real `revival_draft` guard (invented urgency, silence as a
+  fault, truthful naming of the earlier conversation) is only covered by the existing gateway and prompt tests. Nothing calls the engine
+  yet: the daily job, the Opportunity store and the Revival page (23.5) do not exist.

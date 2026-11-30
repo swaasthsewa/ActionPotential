@@ -856,7 +856,7 @@ Conventions (AC-R15.2):
     - _Depends on: 23.1, 23.2, 10.3_
     - Done when: tests pass
 
-  - [ ] 23.4 [GP] Implement the Revival_Engine
+  - [x] 23.4 [GP] Implement the Revival_Engine
     - `detectStalled`: open Opportunities whose last interaction is older than the stall window (Clock) and whose last
       message was not a clear no; `stallReason` from the fixed list with quoting Evidence; `score` 0 to 100 from
       conversation depth, stage, who went quiet, stall reason, time since last interaction (best 60 to 365 days) and
