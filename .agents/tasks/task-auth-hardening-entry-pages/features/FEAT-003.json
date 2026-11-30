@@ -1,0 +1,23 @@
+{
+  "id": "FEAT-003",
+  "type": "feat",
+  "description": "Product pages by tasks.md order, as unexecuted Next.js code over pure tested view-model modules: Imports pages (18.3), Today page, Revival page (23.5), then other unbuilt page tasks in order (e.g. 16.5 Approval_Desk, 17.4 Review_Queue, 23.3 People/Pipeline) as far as feasible. Each page must use the session check from FEAT-001 and existing module APIs under src/modules. Reuse design components; copy must pass check:copy.",
+  "status": "completed",
+  "steps": [
+    "Read tasks.md items 18.3, 23.5, Today, and module index files in src/modules",
+    "Add pure view-model/handler modules and app/<route>/page.tsx files with tests",
+    "Tick tasks only where unit-level acceptance is met; record unverified Next.js status",
+    "Update docs/build-log.md and decisions.md; commit per page group"
+  ],
+  "acceptance_criteria": [
+    "npm test passes",
+    "check scripts exit 0",
+    "new tests fail if page logic reverted"
+  ],
+  "verification": [
+    "npm test",
+    "npm run check:migrations && npm run check:append-only && npm run check:copy && npm run scan:secrets && npm run spec:sync"
+  ],
+  "blocked_reason": null,
+  "findings": "Earlier commit: Imports (18.3) and Revival (23.5). This pass: Today (app/page.tsx at /, new pg reader loadPersonFacts in src/views/today-store.ts), Approval_Desk (/approvals plus POST /api/approvals over DraftService; approve, edit, skip, hand over), Review_Queue (/review, READ ONLY: no confirm/edit/reject/merge because facts have no person link), Pipeline, People and Person pages (/pipeline, /people, /people/[id]), /imports/new (information page, no upload: no storage adapter in Web). Dead links to /approvals, /pipeline, /imports/new now resolve. Not built: public pages, Settings, shell/navigation, e2e and a11y entries. No task ticked (16.5, 17.4, 23.3, 18.3, 23.5, 39 all need e2e/a11y; 17.4 and 18.3 also functionally partial). Gaps recorded in docs/decisions.md: hot-event rule, 90 day revival cooldown and clear-no not readable so Today can overcount revivals; promise_due fact kind assumed; people read capped at 500; gate result shown from stored status. npm test 627 tests, 620 pass, 7 skipped, 0 fail; check:migrations, check:append-only, check:copy, scan:secrets, spec:sync exit 0. Unverified: Next.js, Postgres SQL, tsc, ESLint. Commits per page group, no push."
+}
