@@ -341,3 +341,17 @@ Append-only. Add new entries at the end. Never edit or remove an earlier entry.
 - **Signature rules.** `needsSignatureParse` is true when a signature block exists and rules found fewer than two of title, phone,
   organisation. A mail with no signature is not flagged.
 - **Total parser.** Arbitrary bytes never throw; an unexpected failure returns `issue: "internal_error"`.
+
+## Mailbox parser review fixes
+- **Receipt rule needs an automation marker.** A `billing@` sender or invoice subject alone keeps the mail. The mail is skipped as
+  `receipt` only with a bulk-sender header (Feedback-ID, List-Id, X-SES-*, X-Mailgun-*, X-SG-*, X-Campaign*, X-Mailchimp*,
+  X-Postmark*, X-Mandrill*, X-Auto-Response-Suppress). Mail from a sender with no such header is a false negative we accept; losing a
+  real invoice thread is worse than one extra receipt reaching the AI step.
+- **200 MB input cap.** Larger input returns `issue: "too_large"` with a `refusal` text. The `MailboxResult` shape gains `failed`.
+- **Per-mail isolation.** An exception in one mail adds its index to `failed`; other mails are kept. `internal_error` now covers
+  only whole-file failures.
+- **Closing phrase.** Text after "Thanks" is a signature only if it starts with a name-like line or holds a phone, title or
+  organisation. Otherwise it stays in the body.
+- **Charset.** An unknown charset decodes as UTF-8. Bytes that are not valid UTF-8 are read as windows-1252.
+- **Not changed:** `Precedence: list` still skips as newsletter (stated rule). The mbox separator is still any `From ` line after a
+  blank line, and `Date` headers without a zone use the host zone. A `Validates` line without a closing `**` is not tested.

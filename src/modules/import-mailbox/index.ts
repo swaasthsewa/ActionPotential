@@ -48,7 +48,11 @@ export interface MailboxResult {
   kept: ParsedMail[];
   skipped: SkippedMail[];
   threads: MailThread[];
-  issue: "internal_error" | null;
+  /** Indexes of mails that could not be parsed; the other mails are still returned. */
+  failed: number[];
+  issue: "internal_error" | "too_large" | null;
+  /** User-facing text when the input is refused (issue "too_large"). */
+  refusal?: string;
 }
 
 export interface MailboxOptions {
@@ -59,17 +63,35 @@ export interface MailboxOptions {
 /** Subject-and-time fallback joins mails of the same normalised subject at most this far apart. */
 export const SUBJECT_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 
+/** Input larger than this is refused (200 MB, per the spec). */
+export const MAX_MAILBOX_BYTES = 200 * 1024 * 1024;
+const TOO_LARGE = "This mailbox file is larger than 200 MB. Export a shorter period or fewer folders and try again.";
+
+function decodeInput(input: Uint8Array | string): string {
+  if (typeof input === "string") return input;
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(input);
+  } catch {
+    // Not valid UTF-8: most likely 8-bit Latin-1 bodies, read as windows-1252.
+    return new TextDecoder("windows-1252").decode(input);
+  }
+}
+
 // ---------- entry ----------
 export function parseMailbox(input: Uint8Array | string, options: MailboxOptions = {}): MailboxResult {
   try {
-    const text = typeof input === "string" ? input : new TextDecoder("utf-8").decode(input);
+    const size = typeof input === "string" ? Buffer.byteLength(input, "utf8") : input.length;
+    if (size > MAX_MAILBOX_BYTES) return { kept: [], skipped: [], threads: [], failed: [], issue: "too_large", refusal: TOO_LARGE };
+    const text = decodeInput(input);
     const normalised = text.replace(/\r\n?/g, "\n");
     const format = options.format === "mbox" || options.format === "eml" ? options.format : /^From /.test(normalised) ? "mbox" : "eml";
     const raws = format === "mbox" ? splitMbox(normalised) : normalised.trim() === "" ? [] : [normalised];
 
     const kept: ParsedMail[] = [];
     const skipped: SkippedMail[] = [];
+    const failed: number[] = [];
     raws.forEach((raw, index) => {
+      try {
       const { headers, body } = splitMessage(raw);
       const subject = decodeWords(headers.get("subject") ?? "").trim();
       const from = headers.get("from") ? decodeWords(headers.get("from")!).trim() : null;
@@ -92,10 +114,13 @@ export function parseMailbox(input: Uint8Array | string, options: MailboxOptions
         body: stripped.body,
         signature: parseSignature(stripped.signature),
       });
+      } catch {
+        failed.push(index);
+      }
     });
-    return { kept, skipped, threads: buildThreads(kept), issue: null };
+    return { kept, skipped, threads: buildThreads(kept), failed, issue: null };
   } catch {
-    return { kept: [], skipped: [], threads: [], issue: "internal_error" };
+    return { kept: [], skipped: [], threads: [], failed: [], issue: "internal_error" };
   }
 }
 
@@ -156,8 +181,15 @@ export function classifyHeaders(headers: Map<string, string>, from: string | nul
   if (headers.has("list-unsubscribe") || precedence === "bulk" || precedence === "list" || precedence === "junk") return "newsletter";
   const local = (from ? addressOf(from) : "").split("@")[0];
   if (NO_REPLY.test(local)) return "no_reply";
-  if (RECEIPT_LOCAL.test(local) || RECEIPT_SUBJECT.test(subject)) return "receipt";
+  // A receipt-looking sender or subject alone is not enough: people write "Invoice for the pilot". Needs an automation marker.
+  if ((RECEIPT_LOCAL.test(local) || RECEIPT_SUBJECT.test(subject)) && hasAutomationMarker(headers)) return "receipt";
   return null;
+}
+
+const AUTOMATION_HEADER = /^(x-auto-response-suppress|feedback-id|list-id|x-mailgun-.*|x-ses-.*|x-sg-.*|x-campaign.*|x-mailchimp.*|x-postmark.*|x-mandrill.*|x-sendgrid.*|x-entity-ref-id)$/;
+function hasAutomationMarker(headers: Map<string, string>): boolean {
+  for (const name of headers.keys()) if (AUTOMATION_HEADER.test(name)) return true;
+  return false;
 }
 
 function addressOf(from: string): string {
@@ -170,11 +202,20 @@ function decodeWords(s: string): string {
   return s.replace(/=\?([\w-]+)\?([bBqQ])\?([^?]*)\?=/g, (whole, charset: string, enc: string, data: string) => {
     try {
       const bytes = enc.toLowerCase() === "b" ? fromBase64(data) : fromQuotedPrintable(data.replace(/_/g, " "));
-      return new TextDecoder(charset).decode(bytes);
+      return decodeBytes(charset, bytes);
     } catch {
       return whole;
     }
   });
+}
+
+/** Decodes with the named charset; an unknown charset falls back to UTF-8. */
+function decodeBytes(charset: string, bytes: Uint8Array): string {
+  try {
+    return new TextDecoder(charset).decode(bytes);
+  } catch {
+    return new TextDecoder("utf-8").decode(bytes);
+  }
 }
 
 function fromBase64(s: string): Uint8Array {
@@ -211,8 +252,8 @@ function decodeBody(headers: Map<string, string>, body: string): string {
   const charset = /charset="?([\w-]+)"?/i.exec(headers.get("content-type") ?? "")?.[1] ?? "utf-8";
   const encoding = (headers.get("content-transfer-encoding") ?? "").trim().toLowerCase();
   try {
-    if (encoding === "base64") return new TextDecoder(charset).decode(fromBase64(body));
-    if (encoding === "quoted-printable") return new TextDecoder(charset).decode(fromQuotedPrintable(body));
+    if (encoding === "base64") return decodeBytes(charset, fromBase64(body));
+    if (encoding === "quoted-printable") return decodeBytes(charset, fromQuotedPrintable(body));
   } catch {
     return body;
   }
@@ -249,13 +290,25 @@ export function stripQuotedAndSignature(text: string): { body: string; signature
   } else {
     for (let i = lines.length - 1; i >= 0 && i >= lines.length - MAX_SIGNATURE_LINES - 1; i--) {
       if (CLOSING.test(lines[i].trim())) {
-        signature = lines.slice(i + 1);
-        lines = lines.slice(0, i + 1);
+        const block = lines.slice(i + 1);
+        // Text after "Thanks" that does not look like a signature stays in the body.
+        if (looksLikeSignature(block)) {
+          signature = block;
+          lines = lines.slice(0, i + 1);
+        }
         break;
       }
     }
   }
   return { body: lines.join("\n").trim(), signature: signature.join("\n").trim() };
+}
+
+/** A name-like first line (1 to 4 words, letters only, no closing punctuation), or a phone, title or organisation anywhere. */
+function looksLikeSignature(block: string[]): boolean {
+  const lines = block.map((l) => l.trim()).filter((l) => l !== "");
+  if (lines.length === 0) return true;
+  const nameLike = /^\p{L}[\p{L}.'-]*(?: \p{L}[\p{L}.'-]*){0,3}$/u.test(lines[0]) && !/[.!?]$/.test(lines[0].replace(/\b\p{L}\.$/u, "X"));
+  return nameLike || (lines.some((l) => PHONE.test(l) || TITLE.test(l.split(/\s*[,|]\s*/)[0]) || ORG.test(l)) && lines.every((l) => l.length <= 80));
 }
 
 // ---------- signature rules (AC-R6.3b) ----------
@@ -335,31 +388,47 @@ function buildThreads(mails: ParsedMail[]): MailThread[] {
   const groups = new Map<number, number[]>();
   mails.forEach((_, i) => {
     const root = find(i);
-    groups.set(root, [...(groups.get(root) ?? []), i]);
+    const list = groups.get(root);
+    if (list) list.push(i);
+    else groups.set(root, [i]);
   });
-  type Group = { members: number[]; joinedBySubject: boolean };
-  let clusters: Group[] = [...groups.values()].map((members) => ({ members, joinedBySubject: false }));
+  type Group = { members: number[]; joinedBySubject: boolean; lo: number; hi: number; dated: boolean };
+  const time = (i: number) => (mails[i].at ? Date.parse(mails[i].at!) : null);
+  const clusters: Group[] = [];
+  for (const members of groups.values()) {
+    let lo = Infinity;
+    let hi = -Infinity;
+    for (const m of members) {
+      const t = time(m);
+      if (t !== null) {
+        if (t < lo) lo = t;
+        if (t > hi) hi = t;
+      }
+    }
+    clusters.push({ members, joinedBySubject: false, lo, hi, dated: lo !== Infinity });
+  }
 
   // Fallback: same normalised subject, nearest dated mails at most SUBJECT_WINDOW_MS apart.
-  const time = (i: number) => (mails[i].at ? Date.parse(mails[i].at!) : null);
-  const range = (g: Group) => {
-    const ts = g.members.map(time).filter((t): t is number => t !== null);
-    return ts.length ? { lo: Math.min(...ts), hi: Math.max(...ts) } : null;
-  };
   const bySubject = new Map<string, Group[]>();
-  const rest: Group[] = [];
+  const merged: Group[] = [];
   for (const g of clusters) {
     const key = normaliseSubject(mails[g.members[0]].subject);
-    if (key === "" || !range(g)) rest.push(g);
-    else bySubject.set(key, [...(bySubject.get(key) ?? []), g]);
+    if (key === "" || !g.dated) merged.push(g);
+    else {
+      const list = bySubject.get(key);
+      if (list) list.push(g);
+      else bySubject.set(key, [g]);
+    }
   }
-  const merged: Group[] = [...rest];
   for (const list of bySubject.values()) {
-    list.sort((a, b) => range(a)!.lo - range(b)!.lo);
+    list.sort((a, b) => a.lo - b.lo);
     let cur = list[0];
-    for (const next of list.slice(1)) {
-      if (range(next)!.lo - range(cur)!.hi <= SUBJECT_WINDOW_MS) {
-        cur = { members: [...cur.members, ...next.members], joinedBySubject: true };
+    for (let k = 1; k < list.length; k++) {
+      const next = list[k];
+      if (next.lo - cur.hi <= SUBJECT_WINDOW_MS) {
+        for (const m of next.members) cur.members.push(m);
+        cur.hi = Math.max(cur.hi, next.hi);
+        cur.joinedBySubject = true;
       } else {
         merged.push(cur);
         cur = next;
@@ -367,9 +436,8 @@ function buildThreads(mails: ParsedMail[]): MailThread[] {
     }
     merged.push(cur);
   }
-  clusters = merged;
 
-  const threads = clusters.map((g): MailThread => {
+  const threads = merged.map((g): MailThread => {
     const ordered = [...g.members].sort((a, b) => {
       const ta = time(a);
       const tb = time(b);

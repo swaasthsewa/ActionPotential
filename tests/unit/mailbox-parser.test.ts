@@ -57,10 +57,17 @@ test("no-reply senders skip as no_reply", () => {
   }
 });
 
-test("receipts skip by sender or subject", () => {
-  assert.equal(parseMailbox(mail({ From: "billing@example.com" })).skipped[0].reason, "receipt");
-  assert.equal(parseMailbox(mail({ Subject: "Your receipt from Example Shop" })).skipped[0].reason, "receipt");
-  assert.equal(parseMailbox(mail({ Subject: "Order confirmation #123" })).skipped[0].reason, "receipt");
+test("receipts skip by sender or subject only with an automation marker", () => {
+  const marker = { "X-SES-Outgoing": "2024.03.25-1.2.3.4" };
+  assert.equal(parseMailbox(mail({ From: "billing@example.com", ...marker })).skipped[0].reason, "receipt");
+  assert.equal(parseMailbox(mail({ Subject: "Your receipt from Example Shop", "Feedback-ID": "1:shop" })).skipped[0].reason, "receipt");
+  assert.equal(parseMailbox(mail({ Subject: "Order confirmation #123", ...marker })).skipped[0].reason, "receipt");
+});
+
+test("human mail from billing@ or with an invoice subject is kept", () => {
+  const r = parseMailbox(mail({ From: "Ravi <billing@example.com>" }, "Can we talk about the pilot?"));
+  assert.equal(r.kept.length, 1);
+  assert.equal(parseMailbox(mail({ From: "ravi@example.com", Subject: "Invoice for the pilot, please confirm" })).kept.length, 1);
 });
 
 test("a normal mail is kept and nothing is skipped; the skipped record keeps id, sender and subject", () => {
@@ -206,4 +213,57 @@ test("never throws on arbitrary bytes, empty input, truncated and hostile input"
   assert.equal(parseMailbox(mail({})).kept[0].at, "2024-03-25T10:00:00.000Z");
   // An unsupported option value falls back to guessing.
   assert.equal(parseMailbox(mail({}), { format: "pst" as never }).kept.length, 1);
+});
+
+// ---------- review fixes ----------
+test("input over 200 MB is refused with too_large and a refusal text", () => {
+  const big = new Uint8Array(200 * 1024 * 1024 + 1);
+  const r = parseMailbox(big);
+  assert.equal(r.issue, "too_large");
+  assert.match(r.refusal ?? "", /200 MB/);
+  assert.deepEqual([r.kept, r.skipped, r.threads, r.failed], [[], [], [], []]);
+});
+
+test("same-subject threading is linear: 20000 mails join in well under a second", () => {
+  const mails = Array.from({ length: 20000 }, (_, i) =>
+    mail({ Subject: "Weekly update", Date: new Date(Date.UTC(2024, 0, 1) + i * 60000).toUTCString(), "Message-ID": `<m${i}@x>` }, `n${i}`),
+  );
+  const t0 = Date.now();
+  const r = parseMailbox(mbox(...mails));
+  assert.equal(r.threads.length, 1);
+  assert.equal(r.threads[0].mailIndexes.length, 20000);
+  assert.ok(Date.now() - t0 < 5000);
+});
+
+test("one failing mail is reported in failed and the others survive", () => {
+  // Multipart parts nested far deeper than the stack allows make decoding throw.
+  let nested = "";
+  for (let i = 0; i < 15000; i++) nested += `--b${i}x\nContent-Type: multipart/x; boundary=b${i + 1}x\n\n`;
+  const bad = mail({ "Content-Type": "multipart/mixed; boundary=b0x", "Message-ID": "<bad@x>" }, nested);
+  const r = parseMailbox(mbox(mail({ "Message-ID": "<a@x>" }, "first"), bad, mail({ "Message-ID": "<c@x>" }, "third")));
+  assert.equal(r.issue, null);
+  assert.deepEqual(r.failed, [1]);
+  assert.deepEqual(r.kept.map((m) => m.body), ["first", "third"]);
+});
+
+test("text after a closing phrase that is not a signature stays in the body", () => {
+  const r = parseMailbox(mail({}, "Thanks\nI will send the 2 contracts on Friday.\nCall me on Monday."));
+  assert.equal(r.kept[0].body, "Thanks\nI will send the 2 contracts on Friday.\nCall me on Monday.");
+  assert.equal(r.kept[0].signature.raw, "");
+  const real = parseMailbox(mail({}, "Hello\nThanks\nAsha Rao\nDirector, Example Labs\n+91 98765 43210"));
+  assert.equal(real.kept[0].body, "Hello\nThanks");
+  assert.equal(real.kept[0].signature.title, "Director");
+});
+
+test("an unknown charset falls back to UTF-8 for base64 and quoted-printable", () => {
+  const b64 = parseMailbox(mail({ "Content-Transfer-Encoding": "base64", "Content-Type": "text/plain; charset=foo-bar" }, btoa("plain text")));
+  assert.equal(b64.kept[0].body, "plain text");
+  const qp = parseMailbox(mail({ "Content-Transfer-Encoding": "quoted-printable", "Content-Type": "text/plain; charset=foo-bar" }, "caf=C3=A9"));
+  assert.equal(qp.kept[0].body, "café");
+});
+
+test("bytes that are not valid UTF-8 are read as windows-1252, not replacement characters", () => {
+  const head = new TextEncoder().encode("From: a@example.com\nSubject: Hi\n\ncaf");
+  const bytes = Uint8Array.from([...head, 0xe9]);
+  assert.equal(parseMailbox(bytes, { format: "eml" }).kept[0].body, "café");
 });

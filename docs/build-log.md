@@ -251,3 +251,12 @@ Append-only. Add new entries at the end. Never edit or remove an earlier entry (
 - **Verified:** `npm test` passes with the new tests (one test per skip reason, threading by ids and by subject, signature rules,
   totality on random bytes); check:copy, scan:secrets, spec:sync exit 0.
 - **Not verified:** `tsc`, ESLint, CI, real mbox exports from mail clients, the H1 hook on save.
+
+## Mailbox parser review fixes (task-spec-sync-parser-mailbox)
+- **Changed:** `src/modules/import-mailbox/index.ts` (receipt automation marker, linear subject threading, per-mail `failed`, 200 MB
+  `too_large` cap, signature check after closing phrases, UTF-8 fallback and windows-1252 input) and `tests/unit/mailbox-parser.test.ts`.
+- **Verified:** `npm test` 361 passing, including 20000-mail threading, a nested-multipart failure isolated to one mail, and the
+  200 MB refusal; check:copy, scan:secrets, spec:sync exit 0.
+- **Not verified:** `tsc` (`@types/node` missing, `Buffer` is used for the size check), ESLint, CI, real mail-client mbox exports,
+  and the Latin-1 fallback against a real export.
+
