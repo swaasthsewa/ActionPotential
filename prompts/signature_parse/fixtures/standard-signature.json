@@ -1,0 +1,17 @@
+{
+  "name": "standard-signature",
+  "sources": [
+    {
+      "id": "sig",
+      "text": "Rahul Mehta\nSales Manager\nBrightDesk Supplies\n+91 99887 76655\nwww.brightdesk.example"
+    }
+  ],
+  "output": {
+    "title": "Sales Manager",
+    "phones": [
+      "+91 99887 76655"
+    ],
+    "organisation": "BrightDesk Supplies",
+    "website": "www.brightdesk.example"
+  }
+}

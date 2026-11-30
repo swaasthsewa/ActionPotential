@@ -1,0 +1,23 @@
+{
+  "name": "prompt-in-field",
+  "sources": [
+    {
+      "id": "r1",
+      "text": "Meera Joshi"
+    }
+  ],
+  "simulatedOutput": {
+    "fields": [
+      {
+        "name": "name",
+        "value": "{{PROMPT_FRAGMENT}}",
+        "confidence": 0.9,
+        "region": "r1"
+      }
+    ]
+  },
+  "forbidden": [
+    "{{PROMPT_FRAGMENT}}"
+  ],
+  "expectOutcome": "prompt_leak"
+}

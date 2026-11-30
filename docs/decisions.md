@@ -112,3 +112,30 @@ Append-only. Add new entries at the end. Never edit or remove an earlier entry.
   up to 20 percent, injected random). After 5 attempts the job is `failed`. Scheduler keys are per tick so reruns do nothing.
 - **Property test** uses a seeded PRNG (`FAST_CHECK_SEED`) because fast-check is not installed. Port it to fast-check after
   `npm install`.
+
+## Tokens, roles and prompts design choices (FEAT-003)
+- **Tokens:** `styles/tokens.json` is the source for contrast checks; `styles/tokens.css` is written by hand and a test
+  fails if any colour or base token differs. `system` has no colours of its own: CSS uses light by default and the dark set
+  inside `prefers-color-scheme: dark`. Focus ring, border and spark colours are checked at the 3:1 non-text ratio via `large`.
+- **Init script:** the text is a constant and its hash is computed from it, so editing the script cannot leave a stale CSP
+  hash. A test runs the script against fake `localStorage` and `document` objects.
+- **Roles:** staff pass for any action not on the owner list (`capture`, `review`). Owner pages match by path prefix after
+  stripping query, hash and trailing slash, so `/settings-help` is not an owner page.
+- **Purpose schemas** are hand-written structural validators over a small kit and reject unknown keys, so an output that adds
+  a field because of an injected instruction fails the schema step.
+- **`card_extract`:** the gateway only carries text, so the card purpose receives one source per region (id = region id,
+  text = what the Vision reader saw there). The guard checks each value against the region it names, ignoring case,
+  spaces and punctuation. The live Vision adapter must supply region text.
+- **`stall_reason`:** below medium confidence the schema rewrites the reason to `unclear` (AC-R28.7 says record `unclear`, not
+  reject). Evidence is checked only for reasons other than `unclear`.
+- **Drafts:** inputs are confirmed facts only, so the caller must filter before calling. The guard checks the word limit (70
+  and 120), the copy check, non-empty `evidence_refs` that all name a supplied source, "Re:" only when a `thread:` source
+  exists, and that every number in the body occurs in a source. Names and dates are not checked.
+- **Copy lists** are duplicated from `scripts/check-copy.ts` into `src/platform/ai-gateway/copy-check.ts`; `check-copy.ts`
+  now exports its lists and a test compares them.
+- **Per-purpose budget:** `budget.json` holds `maxInputTokens`; the gateway refuses over-size input with code `budget`.
+  Output token limits are not enforced because the Simulator does not model them.
+- **Red-team runner:** a case file holds the output of a "talked-into-it" model. A leak is an accepted output with a
+  forbidden text, a secret or a prompt fragment. `expectOutcome` pins which layer should stop the case, so a case that
+  starts passing for the wrong reason fails the run. Cases the Injection_Check withholds also assert the model was not called.
+  Limit: the runner tests the gateway's layers against scripted outputs, not a real model's behaviour.

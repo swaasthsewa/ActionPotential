@@ -138,3 +138,21 @@ Append-only. Add new entries at the end. Never edit or remove an earlier entry (
   for 8.4 and 8.5, Zod schemas (a structural `Schema` is used), live AI and S3 adapters (not written), fast-check, Vitest.
   Tasks 8.4, 8.5, 9.1 and 9.3 are not ticked in tasks.md because their "Done when" or scope needs Postgres, the S3
   adapter or prompt schemas. 9.2 and 9.6 are unit-level only.
+
+## 2026-12-01 | Platform gateway FEAT-003: tasks 9.4, 9.5, 10.1, 11.2
+- **Produced:** `styles/tokens.json` and `styles/tokens.css` (light, dark, kiroween, system; type, space, radius, shadow,
+  motion; reduced motion), `src/platform/theme/init-script.ts` (script text and sha256 CSP hash),
+  `eslint-rules/no-raw-hex.js` (registered in `eslint.config.js`), `src/platform/auth/roles.ts` (`requireOwnerAction`,
+  `requireOwnerPage`), `prompts/<purpose>/` for the eight [GP] purposes (`prompt.md`, `schema.ts`, `budget.json`,
+  `fixtures/`, `redteam/`; 43 red-team cases), `src/platform/ai-gateway/{schema-kit,copy-check,draft-guard,load-purpose,redteam}.ts`,
+  a per-purpose `maxInputTokens` check in the gateway, and the extended `scripts/redteam.ts`.
+- **Requirement ids served:** AC-R1.2a, AC-R1.2b, AC-R1.2c, AC-R35.2, AC-R34 (tokens, themes, reduced motion), AC-R23.6,
+  AC-R28.4, AC-R28.5, AC-R28.6a, AC-R28.7, AC-R10.2, AC-R10.6b, AC-R10.6c, AC-R23.12, AC-R17.5
+- **Tests run:** node:test suite (199 passing), `check-contrast.ts`, `redteam.ts` (8 purposes, no leak), `check-copy.ts`,
+  `scan-secrets.ts`, `check-licences.ts`, `check-kiro-ignored.ts`. New tests: `theme`, `roles`, `ai-prompts`, `redteam`.
+- **Ticked in tasks.md:** 9.5, 10.1, 11.2. **Not ticked:** 9.4, because its "Done when" needs the H4 hook to run on a saved
+  prompt, and the schemas are structural, not Zod.
+- **Not verified:** axe and browser rendering of the themes, Playwright, the Next.js layout that injects the init script and
+  sets `data-theme` from a settings control (only reading the stored choice exists), Zod parsing (structural schemas used),
+  the H4 hook run, ESLint execution of `no-raw-hex` (tested with a fake context only), real model output (the Simulator
+  returns fixtures), and the GitHub CI run.

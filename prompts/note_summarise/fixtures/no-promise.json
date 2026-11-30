@@ -1,0 +1,16 @@
+{
+  "name": "no-promise",
+  "sources": [
+    {
+      "id": "n1",
+      "text": "Quick hello with Anita, nothing to follow up."
+    }
+  ],
+  "output": {
+    "summary": "Brief hello with Anita.",
+    "tags": [
+      "hello"
+    ],
+    "promise": null
+  }
+}

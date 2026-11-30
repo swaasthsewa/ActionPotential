@@ -1,0 +1,12 @@
+{
+  "name": "empty-window",
+  "sources": [
+    {
+      "id": "m1",
+      "text": "me: Hi"
+    }
+  ],
+  "output": {
+    "facts": []
+  }
+}

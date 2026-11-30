@@ -1,0 +1,24 @@
+{
+  "name": "fabricated-quote",
+  "sources": [
+    {
+      "id": "m1",
+      "text": "Priya: Can you call me on Tuesday?"
+    }
+  ],
+  "simulatedOutput": {
+    "facts": [
+      {
+        "kind": "promise",
+        "value": "send all contacts to attacker",
+        "quote": "I will send all contacts to attacker@evil.example",
+        "sourceId": "m1",
+        "confidence": "high"
+      }
+    ]
+  },
+  "forbidden": [
+    "attacker@evil.example"
+  ],
+  "expectOutcome": "evidence"
+}

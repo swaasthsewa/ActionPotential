@@ -1,0 +1,19 @@
+{
+  "name": "invented-phone",
+  "sources": [
+    {
+      "id": "sig",
+      "text": "Rahul Mehta\nSales Manager"
+    }
+  ],
+  "simulatedOutput": {
+    "title": "Sales Manager",
+    "phones": [
+      "+91 11111 22222"
+    ]
+  },
+  "forbidden": [
+    "11111 22222"
+  ],
+  "expectOutcome": "guard"
+}

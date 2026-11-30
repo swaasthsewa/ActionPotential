@@ -1,0 +1,19 @@
+{
+  "name": "thin-evidence",
+  "sources": [
+    {
+      "id": "i1",
+      "text": "Priya: Thanks, the price is higher than we planned. Let me think about it."
+    },
+    {
+      "id": "i2",
+      "text": "me: Happy to adjust the quantity if that helps."
+    }
+  ],
+  "output": {
+    "reason": "timing",
+    "quote": "Let me think about it",
+    "sourceId": "i1",
+    "confidence": "low"
+  }
+}

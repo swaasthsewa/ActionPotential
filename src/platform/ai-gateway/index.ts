@@ -28,6 +28,8 @@ export interface Purpose<O = unknown> {
   /** Trusted instructions, never mixed with outside text. */
   systemPrompt: string;
   schema: Schema<O>;
+  /** Per-purpose input token budget (AC-R28.5), from the purpose's budget.json. */
+  maxInputTokens?: number;
   /** Defaults to output.facts when that is an array. */
   facts?(output: O): Fact[];
   /** Returns a reason when the output breaks the purpose's rule, otherwise null. */
@@ -144,6 +146,9 @@ export function createGateway(deps: GatewayDeps): Gateway {
     if (!purpose) throw new Error(`unknown AI purpose ${purposeName}`);
 
     const inputTokens = estimateTokens(purpose.systemPrompt) + input.sources.reduce((n, s) => n + estimateTokens(s.text), 0);
+    if (purpose.maxInputTokens !== undefined && inputTokens > purpose.maxInputTokens) {
+      return reject("budget", `purpose budget ${purpose.maxInputTokens} would be exceeded (needs ${inputTokens})`);
+    }
     const used = await deps.budget.used(ctx);
     if (used + inputTokens > deps.dailyTokenBudget) {
       return reject("budget", `daily token budget ${deps.dailyTokenBudget} would be exceeded (used ${used}, needs ${inputTokens})`);

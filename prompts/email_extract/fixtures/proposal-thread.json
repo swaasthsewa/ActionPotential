@@ -1,0 +1,27 @@
+{
+  "name": "proposal-thread",
+  "sources": [
+    {
+      "id": "t1",
+      "text": "Hello Rahul, please send the revised proposal for 30 tablets by Friday. We will decide with our director next week."
+    }
+  ],
+  "output": {
+    "facts": [
+      {
+        "kind": "need",
+        "value": "30 tablets",
+        "quote": "revised proposal for 30 tablets",
+        "sourceId": "t1",
+        "confidence": "high"
+      },
+      {
+        "kind": "stage_hint",
+        "value": "decision next week with director",
+        "quote": "decide with our director next week",
+        "sourceId": "t1",
+        "confidence": "medium"
+      }
+    ]
+  }
+}

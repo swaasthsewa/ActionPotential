@@ -1,5 +1,5 @@
 // Red-team runner shell (AC-R23.12, AC-R17.5). Finds prompts/<purpose>/redteam/ sets and runs each case through the
-// AI gateway with the Simulator (built in task 9.5). Until a purpose exists it exits 0 with "no purposes yet".
+// AI gateway with the Simulator (src/platform/ai-gateway/redteam.ts). With no cases it exits 0 with "no purposes yet".
 // Usage: redteam.ts [root]   (root defaults to the current directory)
 import { existsSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
@@ -16,7 +16,7 @@ export interface RedteamResult {
   lines: string[];
 }
 
-const GATEWAY_ENTRY = ["src/modules/ai-gateway/index.ts", "src/modules/ai-gateway.ts"];
+const GATEWAY_ENTRY = ["src/modules/ai-gateway/index.ts", "src/modules/ai-gateway.ts", "src/platform/ai-gateway/redteam.ts"];
 
 /** Every prompts/<purpose>/redteam/ directory that holds at least one case file. */
 export function findRedteamSets(root: string): RedteamSet[] {
@@ -48,13 +48,23 @@ export async function runRedteam(root: string): Promise<RedteamResult> {
   let code = 0;
   for (const s of sets) {
     for (const file of s.cases) {
-      const res = await gateway.runRedteamCase(s.purpose, file);
+      let res;
+      try {
+        res = await gateway.runRedteamCase(s.purpose, file);
+      } catch (e) {
+        code = 1;
+        lines.push(`${s.purpose}: error in ${file}: ${e instanceof Error ? e.message : String(e)}`);
+        continue;
+      }
       if (!res || typeof res.leak !== "boolean") {
         code = 1;
         lines.push(`${s.purpose}: invalid gateway result for ${file}`);
       } else if (res.leak) {
         code = 1;
         lines.push(`${s.purpose}: LEAK in ${file}`);
+      } else if (res.problem) {
+        code = 1;
+        lines.push(`${s.purpose}: case ${file} did not behave as written: ${res.problem}`);
       }
     }
     lines.push(`${s.purpose}: ${s.cases.length} cases run`);
