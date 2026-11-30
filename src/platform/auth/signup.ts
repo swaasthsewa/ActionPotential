@@ -12,8 +12,6 @@ export interface NewAccount {
   passwordHash: string;
   workspaceName: string;
   signingKeyId: string;
-  sessionHash: string;
-  sessionExpiresAt: Date;
 }
 
 export interface Credentials {
@@ -24,13 +22,15 @@ export interface Credentials {
 
 /** Port. The Postgres adapter is src/platform/auth/pg-store.ts. */
 export interface AuthStore {
-  /** Creates the user, the Workspace, the owner Member and the first session in one transaction. Throws EmailTaken. */
+  /** Creates the user, the Workspace and the owner Member in one transaction. Throws EmailTaken. Starts no session. */
   createAccount(a: NewAccount): Promise<{ userId: string; workspaceId: string; memberId: string }>;
   findCredentials(email: string): Promise<Credentials | null>;
   createSession(userId: string, tokenHash: string, expiresAt: Date): Promise<void>;
   updatePasswordHash(userId: string, passwordHash: string): Promise<void>;
   resolveSession(tokenHash: string, now: Date): Promise<SessionInfo | null>;
   deleteSession(tokenHash: string): Promise<void>;
+  /** Removes every expired session; returns how many. Run from the Scheduler or a cron. */
+  purgeExpiredSessions(): Promise<number>;
 }
 
 export class EmailTaken extends Error {
@@ -40,12 +40,11 @@ export class EmailTaken extends Error {
   }
 }
 
-export type RefusalCode = "email" | "email_taken" | "password_short" | "password_long" | "workspace_name" | "credentials";
+export type RefusalCode = "email" | "password_short" | "password_long" | "workspace_name" | "credentials";
 
 /** Text for every refusal: what is wrong and what to do. The pages look the message up by code, so no text travels in a URL. */
 export const REFUSAL_MESSAGES: Readonly<Record<RefusalCode, string>> = {
   email: "Enter an email address like name@example.com.",
-  email_taken: "An account with this email already exists. Sign in instead.",
   password_short: `Use at least ${PASSWORD_MIN_LENGTH} characters. A longer phrase is safer.`,
   password_long: `Use at most ${PASSWORD_MAX_LENGTH} characters.`,
   workspace_name: `Use at most ${WORKSPACE_NAME_MAX} characters for the workspace name.`,
@@ -71,11 +70,16 @@ export interface AuthDeps {
   params?: ScryptParams;
 }
 
-const EMAIL_SHAPE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+// Printable ASCII only. Postgres lower() in the CHECK on users.email follows the database locale for non-ASCII letters, so an
+// address with such letters could pass here and fail there (SQLSTATE 23514). Internationalised addresses are not accepted.
+const EMAIL_SHAPE = /^[\x21-\x7e]+@[\x21-\x7e]+\.[\x21-\x7e]+$/;
+
+/** Lowercases A to Z only, which is what lower() does to ASCII in every locale. */
+export const asciiLower = (s: string): string => s.replace(/[A-Z]/g, (c) => String.fromCharCode(c.charCodeAt(0) + 32));
 
 export function normaliseEmail(raw: unknown): string {
-  const email = typeof raw === "string" ? raw.trim().toLowerCase() : "";
-  if (!email || email.length > EMAIL_MAX || !EMAIL_SHAPE.test(email)) {
+  const email = typeof raw === "string" ? asciiLower(raw.trim()) : "";
+  if (!email || email.length > EMAIL_MAX || email.split("@").length !== 2 || !EMAIL_SHAPE.test(email)) {
     throw new AuthRefusal("email");
   }
   return email;
@@ -97,27 +101,22 @@ export interface SignedIn {
   workspaceId: string;
 }
 
-/** AC-R1.1a: creates the account and a Workspace with the person as Owner, and signs them in. */
-export async function signUp(deps: AuthDeps, input: { email: unknown; password: unknown; workspaceName?: unknown }): Promise<SignedIn & { memberId: string }> {
+/**
+ * AC-R1.1a: creates the account and a Workspace with the person as Owner. It does not sign them in and returns nothing, so the
+ * outcome is the same for a new and an already registered email (the App sends no email, so it cannot verify ownership).
+ * The password is hashed in both cases, so the time taken is close too. Bad input is still refused, because that does not
+ * depend on the email being registered.
+ */
+export async function signUp(deps: AuthDeps, input: { email: unknown; password: unknown; workspaceName?: unknown }): Promise<void> {
   const email = normaliseEmail(input.email);
   const password = checkPasswordForSignUp(input.password);
   const name = typeof input.workspaceName === "string" ? input.workspaceName.trim() : "";
   if (name.length > WORKSPACE_NAME_MAX) throw new AuthRefusal("workspace_name");
   const passwordHash = await hashPassword(password, deps.params ?? DEFAULT_PARAMS);
-  const session = newSession(deps.now());
   try {
-    const made = await deps.store.createAccount({
-      email,
-      passwordHash,
-      workspaceName: name || "My workspace",
-      signingKeyId: SIGNING_KEY_ID,
-      sessionHash: session.tokenHash,
-      sessionExpiresAt: session.expiresAt,
-    });
-    return { session, ...made };
+    await deps.store.createAccount({ email, passwordHash, workspaceName: name || "My workspace", signingKeyId: SIGNING_KEY_ID });
   } catch (e) {
-    if (e instanceof EmailTaken) throw new AuthRefusal("email_taken");
-    throw e;
+    if (!(e instanceof EmailTaken)) throw e;
   }
 }
 

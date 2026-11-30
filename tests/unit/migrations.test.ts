@@ -8,8 +8,8 @@ const dir = "db/migrations";
 const files = readdirSync(dir).filter((f) => f.endsWith(".sql")).sort();
 const all = files.map((f) => readFileSync(`${dir}/${f}`, "utf8")).join("\n").replace(/--[^\n]*/g, "");
 
-test("migrations are numbered 0001 to 0011 in order", () => {
-  assert.deepEqual(files.map((f) => f.slice(0, 4)), ["0001", "0002", "0003", "0004", "0005", "0006", "0007", "0008", "0009", "0010", "0011"]);
+test("migrations are numbered 0001 to 0012 in order", () => {
+  assert.deepEqual(files.map((f) => f.slice(0, 4)), ["0001", "0002", "0003", "0004", "0005", "0006", "0007", "0008", "0009", "0010", "0011", "0012"]);
 });
 
 test("every tenant table has workspace_id, forced RLS and a policy; append-only triggers exist", () => {
@@ -30,7 +30,8 @@ test("the app role has no BYPASSRLS and the definer functions are narrow", () =>
   // Plus expired_demo_workspaces (0007, ids only).
   // Plus purge_demo_workspace (0010, owned by ap_demo_purger).
   // Plus six auth_* functions (0011).
-  assert.equal((all.match(/SECURITY DEFINER/g) ?? []).length, 14);
+  // Plus a new auth_create_account, the auth_create_session replacement and purge_expired_sessions (0012).
+  assert.equal((all.match(/SECURITY DEFINER/g) ?? []).length, 17);
   assert.match(all, /CREATE OR REPLACE FUNCTION claim_job[\s\S]*?locked_until/);
   assert.doesNotMatch(all, /GRANT[^;]*(UPDATE|DELETE)[^;]* ON (audit_log|consent_receipts|consent_events|ledger_checkpoints)\b/);
 });

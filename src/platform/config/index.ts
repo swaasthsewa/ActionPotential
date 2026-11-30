@@ -7,6 +7,8 @@ export interface EnvShape {
   SANDBOX_MODE: boolean;
   DATABASE_URL: string;
   DATABASE_MIGRATION_URL: string | undefined;
+  /** Connection string for the Web process's auth pool, as role ap_web_login. Required by the Web process, unused by the Worker. */
+  AUTH_DATABASE_URL: string | undefined;
   AUTH_SECRET: string;
   CONSENT_MASTER_KEY: string;
   AWS_REGION: string | undefined;
@@ -82,6 +84,7 @@ export function parseEnv(env: Env): Config {
     SANDBOX_MODE: bool("SANDBOX_MODE", true),
     DATABASE_URL: url("DATABASE_URL"),
     DATABASE_MIGRATION_URL: val("DATABASE_MIGRATION_URL"),
+    AUTH_DATABASE_URL: val("AUTH_DATABASE_URL"),
     AUTH_SECRET: required("AUTH_SECRET", 32),
     CONSENT_MASTER_KEY: required("CONSENT_MASTER_KEY", 32),
     AWS_REGION: val("AWS_REGION"),

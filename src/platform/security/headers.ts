@@ -3,10 +3,23 @@ export interface HeaderOptions {
   path: string;
   /** base64 SHA-256 hashes of allowed inline scripts, without the "sha256-" prefix */
   scriptHashes?: string[];
+  /** Per-request nonce (base64) for inline scripts, including the ones Next.js writes; see newNonce. */
+  nonce?: string;
 }
 
+/** 128 random bits, base64. Uses Web Crypto, which exists in the Node and edge runtimes. */
+export function newNonce(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  let bin = "";
+  for (const b of bytes) bin += String.fromCharCode(b);
+  return btoa(bin);
+}
+
+const NONCE_SHAPE = /^[A-Za-z0-9+/]{16,}={0,2}$/;
+
 export function securityHeaders(opts: HeaderOptions): Record<string, string> {
-  const scriptSrc = ["'self'", ...(opts.scriptHashes ?? []).map((h) => `'sha256-${h}'`)].join(" ");
+  if (opts.nonce !== undefined && !NONCE_SHAPE.test(opts.nonce)) throw new Error("nonce must be base64 of at least 12 bytes");
+  const scriptSrc = ["'self'", ...(opts.nonce ? [`'nonce-${opts.nonce}'`] : []), ...(opts.scriptHashes ?? []).map((h) => `'sha256-${h}'`)].join(" ");
   const capture = opts.path === "/capture" || opts.path.startsWith("/capture/");
   return {
     "Content-Security-Policy": [

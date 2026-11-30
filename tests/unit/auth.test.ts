@@ -3,9 +3,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { DEFAULT_PARAMS, hashPassword, needsRehash, parseHash, verifyPassword } from "../../src/platform/auth/password.ts";
-import { SESSION_COOKIE, SESSION_DAYS, clearSessionCookie, hashSessionToken, sessionCookie, tokenFromCookieHeader, type SessionInfo } from "../../src/platform/auth/session.ts";
-import { AuthRefusal, EmailTaken, REFUSAL_MESSAGES, SIGNIN_REFUSAL, currentSession, signIn, signOut, signUp, type AuthStore, type NewAccount } from "../../src/platform/auth/signup.ts";
-import { PAGE_MESSAGES, handleSignIn, handleSignOut, handleSignUp, isSameOrigin, messageForCode } from "../../src/platform/auth/handlers.ts";
+import { SESSION_COOKIE, SESSION_DAYS, clearSessionCookie, hashSessionToken, newSession, sessionCookie, tokenFromCookieHeader, type SessionInfo } from "../../src/platform/auth/session.ts";
+import { AuthRefusal, EmailTaken, REFUSAL_MESSAGES, SIGNIN_REFUSAL, asciiLower, currentSession, normaliseEmail, signIn, signOut, signUp, type AuthStore, type NewAccount } from "../../src/platform/auth/signup.ts";
+import { NOTICE_MESSAGES, PAGE_MESSAGES, handleSignIn, handleSignOut, handleSignUp, isSameOrigin, messageForCode, noticeForCode, sessionGate } from "../../src/platform/auth/handlers.ts";
 import { createRateLimiter } from "../../src/platform/security/rate-limit.ts";
 import { createPgAuthStore } from "../../src/platform/auth/pg-store.ts";
 
@@ -27,7 +27,6 @@ function fakeStore() {
       workspaces.push({ id: workspaceId, name: a.workspaceName, signingKeyId: a.signingKeyId });
       users.push({ id: userId, email: a.email, hash: a.passwordHash, workspaceId });
       members.push({ id: memberId, workspaceId, userId, role: "owner" });
-      sessions.set(a.sessionHash, { userId, expiresAt: a.sessionExpiresAt });
       return { userId, workspaceId, memberId };
     },
     async findCredentials(email) {
@@ -44,10 +43,23 @@ function fakeStore() {
       return { userId: u.id, workspaceId: u.workspaceId, memberId: m.id, role: m.role };
     },
     async deleteSession(tokenHash) { sessions.delete(tokenHash); },
+    async purgeExpiredSessions() {
+      let n = 0;
+      for (const [k, v] of sessions) if (v.expiresAt <= NOW) { sessions.delete(k); n++; }
+      return n;
+    },
   };
   return { store, users, workspaces, members, sessions, rehashes };
 }
 const deps = (store: AuthStore) => ({ store, now: () => NOW, params: CHEAP });
+const PW = "a long enough phrase";
+/** Sign-up does not sign in, so tests that need a session sign up and then sign in. */
+async function account(f: ReturnType<typeof fakeStore>, email = "a@b.co") {
+  await signUp(deps(f.store), { email, password: PW });
+  const r = await signIn(deps(f.store), { email, password: PW });
+  const user = f.users.find((u) => u.email === email)!;
+  return { ...r, memberId: f.members.find((m) => m.userId === user.id)!.id };
+}
 
 // ---- password hashing
 
@@ -87,21 +99,42 @@ test("needsRehash is true for weaker parameters only", async () => {
 
 // ---- sign-up
 
-test("sign-up creates the account, a Workspace and an owner Member, and a session (AC-R1.1a)", async () => {
+test("sign-up creates the account, a Workspace and an owner Member, and no session (AC-R1.1a)", async () => {
   const f = fakeStore();
-  const r = await signUp(deps(f.store), { email: "  Asha@Example.COM ", password: "a long enough phrase", workspaceName: " Asha Trading " });
+  const r = await signUp(deps(f.store), { email: "  Asha@Example.COM ", password: PW, workspaceName: " Asha Trading " });
+  assert.equal(r, undefined, "nothing is returned, so a new and a registered email look the same");
   assert.equal(f.users.length, 1);
   assert.equal(f.users[0].email, "asha@example.com");
   assert.deepEqual(f.workspaces.map((w) => w.name), ["Asha Trading"]);
   assert.deepEqual(f.members.map((m) => m.role), ["owner"]);
   assert.equal(f.members[0].userId, f.users[0].id);
   assert.equal(f.members[0].workspaceId, f.workspaces[0].id);
-  assert.equal(r.workspaceId, f.users[0].workspaceId);
   assert.ok(!f.users[0].hash.includes("a long enough"), "only a hash is stored");
-  assert.ok(await verifyPassword("a long enough phrase", f.users[0].hash));
-  assert.equal(r.session.expiresAt.getTime() - NOW.getTime(), SESSION_DAYS * 86_400_000);
-  assert.ok(f.sessions.has(hashSessionToken(r.session.token)), "the stored key is the hash");
-  assert.ok(![...f.sessions.keys()].includes(r.session.token), "the token itself is never stored");
+  assert.ok(await verifyPassword(PW, f.users[0].hash));
+  assert.equal(f.sessions.size, 0, "sign-up starts no session");
+  const s = await signIn(deps(f.store), { email: "asha@example.com", password: PW });
+  assert.equal(s.session.expiresAt.getTime() - NOW.getTime(), SESSION_DAYS * 86_400_000);
+  assert.ok(f.sessions.has(hashSessionToken(s.session.token)), "the stored key is the hash");
+  assert.ok(![...f.sessions.keys()].includes(s.session.token), "the token itself is never stored");
+});
+
+test("sign-up for a registered email gives the same result and changes nothing (no account enumeration)", async () => {
+  const f = fakeStore();
+  const first = await signUp(deps(f.store), { email: "a@b.co", password: PW });
+  const again = await signUp(deps(f.store), { email: "A@B.co", password: "another long phrase" });
+  assert.deepEqual(again, first);
+  assert.equal(f.users.length, 1);
+  assert.ok(await verifyPassword(PW, f.users[0].hash), "the stored password is untouched");
+  const h = { ...deps(f.store), limiter: limiterOf() };
+  const a = await handleSignUp(h, { form: { email: "new@b.co", password: PW }, ip: "1.1.1.1" });
+  const b = await handleSignUp(h, { form: { email: "a@b.co", password: PW }, ip: "1.1.1.1" });
+  assert.deepEqual(a, b);
+  assert.equal(a.location, "/signin?notice=account_ready");
+  assert.equal(a.setCookie, undefined);
+  assert.ok(noticeForCode("account_ready"));
+  assert.equal(noticeForCode("<b>x</b>"), null);
+  assert.equal(noticeForCode("constructor"), null);
+  assert.ok(Object.values(NOTICE_MESSAGES).every((m) => !/already|exists|taken/i.test(m)));
 });
 
 test("sign-up uses a default workspace name and refuses bad input with a reason", async () => {
@@ -113,7 +146,6 @@ test("sign-up uses a default workspace name and refuses bad input with a reason"
     [{ email: "a@b.co", password: "short" }, "password_short"],
     [{ email: "a@b.co", password: "x".repeat(129) }, "password_long"],
     [{ email: "c@b.co", password: "0123456789", workspaceName: "w".repeat(81) }, "workspace_name"],
-    [{ email: "A@B.co", password: "0123456789" }, "email_taken"],
     [{ email: undefined, password: undefined }, "email"],
   ];
   for (const [input, code] of cases) {
@@ -126,11 +158,11 @@ test("sign-up uses a default workspace name and refuses bad input with a reason"
 
 test("sign-in with the right password gives a session for the user's workspace", async () => {
   const f = fakeStore();
-  const up = await signUp(deps(f.store), { email: "a@b.co", password: "a long enough phrase" });
-  const r = await signIn(deps(f.store), { email: "A@b.co", password: "a long enough phrase" });
-  assert.equal(r.workspaceId, up.workspaceId);
+  await signUp(deps(f.store), { email: "a@b.co", password: PW });
+  const r = await signIn(deps(f.store), { email: "A@b.co", password: PW });
+  assert.equal(r.workspaceId, f.users[0].workspaceId);
   const s = await currentSession(deps(f.store), r.session.token);
-  assert.deepEqual(s, { userId: up.userId, workspaceId: up.workspaceId, memberId: up.memberId, role: "owner" });
+  assert.deepEqual(s, { userId: f.users[0].id, workspaceId: f.users[0].workspaceId, memberId: f.members[0].id, role: "owner" });
 });
 
 test("a wrong password, an unknown email and a bad email are refused the same way (AC-R1.1b)", async () => {
@@ -153,7 +185,7 @@ test("a wrong password, an unknown email and a bad email are refused the same wa
     }
   }
   assert.ok(refusals.every((e) => e.code === "credentials" && e.message === SIGNIN_REFUSAL));
-  assert.equal(f.sessions.size, 1, "only the sign-up session exists");
+  assert.equal(f.sessions.size, 0, "no refused sign-in made a session");
 });
 
 test("a sign-in with an older hash replaces it with the current parameters", async () => {
@@ -169,7 +201,7 @@ test("a sign-in with an older hash replaces it with the current parameters", asy
 
 test("sessions expire and sign-out removes them", async () => {
   const f = fakeStore();
-  const up = await signUp(deps(f.store), { email: "a@b.co", password: "a long enough phrase" });
+  const up = await account(f);
   assert.ok(await currentSession(deps(f.store), up.session.token));
   const later = { ...deps(f.store), now: () => new Date(NOW.getTime() + (SESSION_DAYS + 1) * 86_400_000) };
   assert.equal(await currentSession(later, up.session.token), null);
@@ -184,7 +216,7 @@ test("sessions expire and sign-out removes them", async () => {
 
 test("session cookie is HttpOnly, Secure and SameSite, and the header parser takes only a well-formed token", async () => {
   const f = fakeStore();
-  const up = await signUp(deps(f.store), { email: "a@b.co", password: "a long enough phrase" });
+  const up = await account(f);
   const c = sessionCookie(up.session.token, up.session.expiresAt);
   for (const attr of [`${SESSION_COOKIE}=${up.session.token}`, "HttpOnly", "Secure", "SameSite=Lax", "Path=/"]) assert.ok(c.includes(attr), attr);
   assert.equal(tokenFromCookieHeader(`a=b; ${SESSION_COOKIE}=${up.session.token}; c=d`), up.session.token);
@@ -198,18 +230,40 @@ test("session cookie is HttpOnly, Secure and SameSite, and the header parser tak
 
 const limiterOf = (limit = 10) => createRateLimiter(limit, 60_000, () => NOW.getTime());
 
-test("handlers redirect to the home page with a cookie on success and back with an error code on refusal", async () => {
+test("sign-in redirects home with a cookie, sign-up redirects to sign-in, and a refusal redirects back with an error code", async () => {
   const f = fakeStore();
   const h = { ...deps(f.store), limiter: limiterOf() };
-  const up = await handleSignUp(h, { form: { email: "a@b.co", password: "a long enough phrase" }, ip: "1.2.3.4" });
-  assert.equal(up.status, 303);
-  assert.equal(up.location, "/");
-  assert.match(up.setCookie ?? "", /^ap_session=/);
+  const up = await handleSignUp(h, { form: { email: "a@b.co", password: PW }, ip: "1.2.3.4" });
+  assert.deepEqual(up, { status: 303, location: "/signin?notice=account_ready" });
+  const ok = await handleSignIn(h, { form: { email: "a@b.co", password: PW }, ip: "1.2.3.4" });
+  assert.equal(ok.location, "/");
+  assert.match(ok.setCookie ?? "", /^ap_session=/);
   const bad = await handleSignIn(h, { form: { email: "a@b.co", password: "wrong wrong wrong" }, ip: "1.2.3.4" });
   assert.deepEqual(bad, { status: 303, location: "/signin?error=credentials" });
-  const dup = await handleSignUp(h, { form: { email: "a@b.co", password: "a long enough phrase" }, ip: "1.2.3.4" });
-  assert.equal(dup.location, "/signup?error=email_taken");
-  assert.equal(dup.setCookie, undefined);
+  const short = await handleSignUp(h, { form: { email: "c@b.co", password: "short" }, ip: "1.2.3.4" });
+  assert.equal(short.location, "/signup?error=password_short");
+});
+
+test("sign-in is throttled per email, so rotating addresses does not help; other emails are unaffected", async () => {
+  const f = fakeStore();
+  const h = { ...deps(f.store), limiter: limiterOf(1000), emailLimiter: limiterOf(3) };
+  await signUp(h, { email: "a@b.co", password: PW });
+  const form = { email: "a@b.co", password: "wrong wrong wrong" };
+  for (let i = 0; i < 3; i++) assert.equal((await handleSignIn(h, { form, ip: `10.0.0.${i}` })).location, "/signin?error=credentials");
+  assert.equal((await handleSignIn(h, { form, ip: "10.0.0.99" })).location, "/signin?error=rate_limited");
+  assert.equal((await handleSignIn(h, { form: { ...form, email: "A@B.CO" }, ip: "10.0.0.100" })).location, "/signin?error=rate_limited", "case does not make a new key");
+  assert.equal((await handleSignIn(h, { form: { ...form, email: "other@b.co" }, ip: "10.0.0.99" })).location, "/signin?error=credentials");
+});
+
+test("a request with no client address is refused, not put in a shared bucket", async () => {
+  const f = fakeStore();
+  const logged: string[] = [];
+  const h = { ...deps(f.store), limiter: limiterOf(1), log: (m: string) => logged.push(m) };
+  for (let i = 0; i < 3; i++) assert.equal((await handleSignIn(h, { form: { email: "a@b.co", password: PW }, ip: null })).location, "/signin?error=no_address");
+  assert.equal((await handleSignUp(h, { form: { email: "a@b.co", password: PW }, ip: "  " })).location, "/signup?error=no_address");
+  assert.equal(logged.length, 4);
+  assert.equal((await handleSignIn(h, { form: { email: "a@b.co", password: "wrong wrong wrong" }, ip: "1.1.1.1" })).location, "/signin?error=credentials", "a real address is not locked out by the others");
+  assert.ok(messageForCode("no_address"));
 });
 
 test("handlers limit attempts per address", async () => {
@@ -234,7 +288,7 @@ test("an unexpected failure shows a generic message and logs only the error name
 
 test("sign-out clears the cookie and removes the session", async () => {
   const f = fakeStore();
-  const up = await signUp(deps(f.store), { email: "a@b.co", password: "a long enough phrase" });
+  const up = await account(f);
   const r = await handleSignOut(deps(f.store), `${SESSION_COOKIE}=${up.session.token}`);
   assert.equal(r.location, "/signin");
   assert.match(r.setCookie ?? "", /Max-Age=0/);
@@ -253,6 +307,48 @@ test("only known error codes become page text, and a cross-site post is detected
   assert.equal(isSameOrigin("junk", "app.test"), false);
 });
 
+// ---- email normalisation
+
+test("emails are lowercased for A to Z only and must be printable ASCII, matching the Postgres CHECK in every locale", async () => {
+  assert.equal(asciiLower("ÀSHA@Example.COM"), "Àsha@example.com", "non-ASCII letters are left as they are");
+  assert.equal(normaliseEmail(" Asha@Example.COM "), "asha@example.com");
+  for (const bad of ["Àsha@example.com", "asha@exämple.com", "İ@example.com", "asha@example.cöm", "a@b@c.co", "a b@c.co", "a@b"]) {
+    assert.throws(() => normaliseEmail(bad), (e: unknown) => e instanceof AuthRefusal && e.code === "email", bad);
+  }
+  // Every accepted address survives the database check email = lower(email): it has no uppercase ASCII and no non-ASCII.
+  const email = normaliseEmail("MiXeD.Case+tag@Sub.Example.ORG");
+  assert.ok(email === email.toLowerCase() && /^[\x21-\x7e]+$/.test(email));
+  const f = fakeStore();
+  await assert.rejects(signUp(deps(f.store), { email: "Àsha@example.com", password: PW }), (e: unknown) => e instanceof AuthRefusal && e.code === "email");
+  assert.equal(f.users.length, 0);
+});
+
+// ---- session gate and purge
+
+test("sessionGate returns the session for a good cookie and a sign-in redirect for anything else", async () => {
+  const f = fakeStore();
+  const up = await account(f);
+  const good = await sessionGate(deps(f.store), `x=y; ${SESSION_COOKIE}=${up.session.token}`);
+  assert.deepEqual(good, { ok: true, session: { userId: f.users[0].id, workspaceId: f.users[0].workspaceId, memberId: f.members[0].id, role: "owner" } });
+  const forged = newSession(NOW).token;
+  for (const header of [null, "", "x=y", `${SESSION_COOKIE}=short`, `${SESSION_COOKIE}=${forged}`]) {
+    assert.deepEqual(await sessionGate(deps(f.store), header), { ok: false, redirect: "/signin" }, String(header));
+  }
+  await signOut(deps(f.store), up.session.token);
+  assert.equal((await sessionGate(deps(f.store), `${SESSION_COOKIE}=${up.session.token}`)).ok, false);
+  const later = { ...deps(f.store), now: () => new Date(NOW.getTime() + (SESSION_DAYS + 1) * 86_400_000) };
+  const again = await signIn(deps(f.store), { email: "a@b.co", password: PW });
+  assert.equal((await sessionGate(later, `${SESSION_COOKIE}=${again.session.token}`)).ok, false, "an expired session is refused");
+});
+
+test("the store can purge expired sessions", async () => {
+  const f = fakeStore();
+  await account(f);
+  f.sessions.set("old", { userId: "u1", expiresAt: new Date(NOW.getTime() - 1) });
+  assert.equal(await f.store.purgeExpiredSessions(), 1);
+  assert.equal(f.sessions.size, 1);
+});
+
 // ---- no magic link (AC-R1.1b)
 
 function listFiles(dir: string): string[] {
@@ -266,7 +362,7 @@ test("no magic-link, one-time-code or email-reset route exists", () => {
   assert.deepEqual(authRoutes, ["signin", "signout", "signup"]);
   assert.ok(!routes.some((r) => /magic|otp|passwordless|reset|forgot|verify-email/i.test(r)));
   const store = Object.keys(fakeStore().store).sort();
-  assert.deepEqual(store, ["createAccount", "createSession", "deleteSession", "findCredentials", "resolveSession", "updatePasswordHash"]);
+  assert.deepEqual(store, ["createAccount", "createSession", "deleteSession", "findCredentials", "purgeExpiredSessions", "resolveSession", "updatePasswordHash"]);
 });
 
 test("the pages post to the route handlers and take their error text from codes", () => {
@@ -287,7 +383,7 @@ test("the pg adapter calls only auth_* functions and maps a duplicate email to E
   const client = {
     async query(sql: string, params?: unknown[]) {
       calls.push({ sql, params });
-      const fn = /FROM (auth_\w+)|SELECT (auth_\w+)/.exec(sql)!;
+      const fn = /FROM (auth_\w+)|SELECT (auth_\w+|purge_expired_sessions)/.exec(sql)!;
       const r = reply[fn[1] ?? fn[2]];
       if (r instanceof Error) throw r;
       return { rows: r ?? [] };
@@ -295,9 +391,13 @@ test("the pg adapter calls only auth_* functions and maps a duplicate email to E
   };
   const store = createPgAuthStore(client);
   reply.auth_create_account = [{ user_id: "u", workspace_id: "w", member_id: "m" }];
-  assert.deepEqual(await store.createAccount({ email: "a@b.co", passwordHash: "h", workspaceName: "W", signingKeyId: "k1", sessionHash: "s", sessionExpiresAt: NOW }), { userId: "u", workspaceId: "w", memberId: "m" });
+  const acct = { email: "a@b.co", passwordHash: "h", workspaceName: "W", signingKeyId: "k1" };
+  assert.deepEqual(await store.createAccount(acct), { userId: "u", workspaceId: "w", memberId: "m" });
+  assert.equal(calls[0].params?.length, 4, "no session arguments");
   reply.auth_create_account = Object.assign(new Error("duplicate key"), { code: "23505" });
-  await assert.rejects(store.createAccount({ email: "a@b.co", passwordHash: "h", workspaceName: "W", signingKeyId: "k1", sessionHash: "s", sessionExpiresAt: NOW }), EmailTaken);
+  await assert.rejects(store.createAccount(acct), EmailTaken);
+  reply.auth_create_account = Object.assign(new Error("check violation"), { code: "23514" });
+  await assert.rejects(store.createAccount(acct), (e: unknown) => e instanceof AuthRefusal && e.code === "email", "a failed email CHECK is an email refusal, not a server error");
   assert.equal(await store.findCredentials("x@y.zz"), null);
   reply.auth_find_credentials = [{ user_id: "u", workspace_id: "w", password_hash: "h" }];
   assert.deepEqual(await store.findCredentials("a@b.co"), { userId: "u", workspaceId: "w", passwordHash: "h" });
@@ -308,7 +408,9 @@ test("the pg adapter calls only auth_* functions and maps a duplicate email to E
   await store.createSession("u", "t", NOW);
   await store.updatePasswordHash("u", "h");
   await store.deleteSession("t");
-  assert.ok(calls.every((c) => /auth_\w+\(/.test(c.sql) && !/\b(users|sessions|members|workspaces)\b/.test(c.sql)));
+  reply.purge_expired_sessions = [{ purged: "3" }];
+  assert.equal(await store.purgeExpiredSessions(), 3);
+  assert.ok(calls.every((c) => /(auth_\w+|purge_expired_sessions)\(/.test(c.sql) && !/\b(users|sessions|members|workspaces)\b/.test(c.sql)));
   assert.ok(calls.every((c) => !c.sql.includes("a@b.co")), "values are bound, never interpolated");
 });
 
@@ -330,4 +432,55 @@ test("0011 gives ap_app no table access and only EXECUTE on definer functions ow
   assert.match(sql, /token_hash text PRIMARY KEY/);
   const resolveBody = sql.slice(sql.indexOf("CREATE FUNCTION auth_resolve_session"), sql.indexOf("CREATE FUNCTION auth_delete_session"));
   assert.ok(!resolveBody.includes("password_hash"), "resolve returns no hash");
+});
+
+// ---- migration 0012: the Web process's own login role
+
+const sql12 = readFileSync("db/migrations/0012_auth_login_role.sql", "utf8").replace(/--[^\n]*/g, "");
+
+test("0012 revokes the credential and session functions from ap_app and grants them only to ap_web_login", () => {
+  assert.match(sql12, /CREATE ROLE ap_web_login NOLOGIN NOBYPASSRLS/);
+  for (const sig of ["auth_find_credentials(text)", "auth_create_session(uuid, text, timestamptz)", "auth_update_password_hash(uuid, text)"]) {
+    const esc = sig.replace(/[()]/g, "\\$&");
+    assert.match(sql12, new RegExp(`REVOKE EXECUTE ON FUNCTION ${esc} FROM ap_app;`), sig);
+    assert.match(sql12, new RegExp(`GRANT EXECUTE ON FUNCTION ${esc} TO ap_web_login;`), sig);
+    assert.doesNotMatch(sql12, new RegExp(`GRANT EXECUTE ON FUNCTION ${esc}[^;]*ap_app`), sig);
+  }
+  // The new account function is never granted to ap_app, and nothing here grants ap_web_login a table.
+  assert.doesNotMatch(sql12, /GRANT EXECUTE ON FUNCTION auth_create_account[^;]*ap_app/);
+  assert.ok(!/GRANT (SELECT|INSERT|UPDATE|DELETE|ALL)\b/i.test(sql12), "no table grant");
+  assert.doesNotMatch(sql12.replace(/NOBYPASSRLS/g, ""), /BYPASSRLS/, "the login role does not bypass RLS");
+  // After 0012 the only grants of those three functions in 0011 + 0012 net to ap_web_login: simulate the grant ledger.
+  const acl = new Map<string, Set<string>>();
+  for (const text of [readFileSync("db/migrations/0011_auth.sql", "utf8"), readFileSync("db/migrations/0012_auth_login_role.sql", "utf8")]) {
+    for (const m of text.replace(/--[^\n]*/g, "").matchAll(/(GRANT|REVOKE) EXECUTE ON FUNCTION (\w+\([^)]*\)) (?:TO|FROM) ([\w, ]+);/g)) {
+      const set = acl.get(m[2]) ?? new Set<string>();
+      for (const role of m[3].split(",").map((r) => r.trim())) m[1] === "GRANT" ? set.add(role) : set.delete(role);
+      acl.set(m[2], set);
+    }
+  }
+  for (const sig of ["auth_find_credentials(text)", "auth_create_session(uuid, text, timestamptz)", "auth_update_password_hash(uuid, text)"]) {
+    assert.deepEqual([...(acl.get(sig) ?? [])], ["ap_web_login"], sig);
+  }
+});
+
+test("0012 replaces create_account without session arguments, caps sessions per user and adds a purge function", () => {
+  assert.match(sql12, /DROP FUNCTION auth_create_account\(text, text, text, text, text, timestamptz\)/);
+  assert.match(sql12, /CREATE FUNCTION auth_create_account\(p_email text, p_password_hash text, p_workspace_name text, p_signing_key_id text\)/);
+  assert.match(sql12, /ALTER FUNCTION auth_create_account\(text, text, text, text\) OWNER TO ap_definer/);
+  assert.match(sql12, /REVOKE ALL ON FUNCTION auth_create_account\(text, text, text, text\) FROM PUBLIC/);
+  assert.match(sql12, /CREATE OR REPLACE FUNCTION auth_create_session[\s\S]*?OFFSET 9[\s\S]*?INSERT INTO public\.sessions/);
+  assert.match(sql12, /CREATE FUNCTION purge_expired_sessions\(\)[\s\S]*?DELETE FROM public\.sessions[\s\S]*?expires_at <= now\(\)/);
+  assert.match(sql12, /ALTER FUNCTION purge_expired_sessions\(\) OWNER TO ap_definer/);
+  assert.match(sql12, /REVOKE ALL ON FUNCTION purge_expired_sessions\(\) FROM PUBLIC/);
+  assert.equal((sql12.match(/SECURITY DEFINER SET search_path = pg_catalog, public/g) ?? []).length, 3);
+  assert.match(sql12, /^[\s\S]*SET ROLE ap_migrator;[\s\S]*RESET ROLE;\s*$/);
+});
+
+test("the Web auth pool uses AUTH_DATABASE_URL, never DATABASE_URL", () => {
+  const src = readFileSync("src/auth-server.ts", "utf8");
+  assert.match(src, /urlKey: "AUTH_DATABASE_URL"/);
+  assert.doesNotMatch(src, /"DATABASE_URL"/);
+  const pg = readFileSync("src/pg-client.ts", "utf8");
+  assert.match(pg, /is not set/);
 });

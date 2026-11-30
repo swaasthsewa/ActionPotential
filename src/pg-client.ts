@@ -18,6 +18,8 @@ export interface PgClientOptions {
   /** Defaults to a dynamic import of `pg`. */
   load?: () => Promise<PgModuleLike>;
   max?: number;
+  /** Which connection string to use. "AUTH_DATABASE_URL" is the ap_web_login pool; there is no fallback to DATABASE_URL. */
+  urlKey?: "DATABASE_URL" | "AUTH_DATABASE_URL";
   onError?: (err: unknown) => void;
 }
 
@@ -37,7 +39,9 @@ async function loadPg(): Promise<PgModuleLike> {
 /** Builds one pool from DATABASE_URL. The pool is created on first use of this function, not at import time. */
 export async function createPgClient(config: Config, opts: PgClientOptions = {}): Promise<PgClient> {
   const mod = await (opts.load ?? loadPg)();
-  const pool = new mod.Pool({ connectionString: config.get("DATABASE_URL"), max: opts.max ?? 10, connectionTimeoutMillis: 5_000, idleTimeoutMillis: 30_000 });
+  const connectionString = config.get(opts.urlKey ?? "DATABASE_URL");
+  if (!connectionString) throw new Error(`${opts.urlKey ?? "DATABASE_URL"} is not set`);
+  const pool = new mod.Pool({ connectionString, max: opts.max ?? 10, connectionTimeoutMillis: 5_000, idleTimeoutMillis: 30_000 });
   // An idle client erroring would otherwise be an unhandled 'error' event and crash the process.
   pool.on?.("error", (e) => opts.onError?.(e));
   return {
