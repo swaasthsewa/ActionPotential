@@ -18,7 +18,7 @@ END
 $$;
 
 GRANT ap_definer TO ap_migrator;
-GRANT USAGE, CREATE ON SCHEMA public TO ap_migrator;
+GRANT USAGE, CREATE ON SCHEMA public TO ap_migrator WITH GRANT OPTION;
 GRANT USAGE ON SCHEMA public TO ap_app, ap_definer;
 
 SET ROLE ap_migrator;
