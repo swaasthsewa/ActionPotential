@@ -1,0 +1,241 @@
+// Revival_Engine (AC-R10.1, AC-R10.2, AC-R10.3a, AC-R10.3b, AC-R10.4, AC-R10.5, AC-R10.6a, AC-R10.6b, AC-R10.6c).
+// detectStalled and score are pure. stallReason and draftRevival call the AI_Gateway (purposes `stall_reason` and
+// `revival_draft`), and draftRevival creates the Draft through the DraftService, which asks the Consent_Gate and adds the
+// stop line after the body. Nothing is sent. The daily job, the candidate list and the stores that supply Opportunities
+// and facts are not built yet, so nothing calls this module outside tests.
+import { now, type WorkspaceContext } from "../../platform/clock/index.ts";
+import { GatewayError, type Gateway, type SourceItem } from "../../platform/ai-gateway/index.ts";
+import type { ConsentGate } from "../consent/gate/index.ts";
+import type { Channel } from "../consent/types.ts";
+import type { Draft, DraftService, PersonDirectory } from "../drafts/index.ts";
+import { REVIVE_COOLDOWN_DAYS } from "../next-action/index.ts";
+
+export const STALL_REASONS = [
+  "went_quiet_after_price",
+  "waiting_for_budget",
+  "decision_maker_changed",
+  "timing",
+  "chose_another_option",
+  "our_follow_up_stopped",
+  "question_unanswered",
+  "unclear",
+] as const;
+export type StallReason = (typeof STALL_REASONS)[number];
+export type Confidence = "low" | "medium" | "high";
+
+/** Pipeline stages in the order a deal moves through them. */
+export const STAGES = ["new", "contacted", "quoted", "negotiating"] as const;
+export type Stage = (typeof STAGES)[number];
+
+export const DEFAULT_STALL_WINDOW_DAYS = 45;
+export const MAX_REVIVAL_WORDS = 70;
+const DAY_MS = 86_400_000;
+
+export interface Opportunity {
+  id: string;
+  personId: string;
+  status: "open" | "won" | "lost";
+  stage: Stage;
+  /** ISO time of the last message or meeting. */
+  lastInteractionAt: string;
+  lastMessageFrom: "us" | "them";
+  /** The last message was a clear no (AC-R10.1). */
+  lastMessageClearNo: boolean;
+  messageCount: number;
+  meetingCount: number;
+  /** Amount quoted, in rupees. Null when none was quoted. */
+  valueQuoted: number | null;
+  /** Summary lines of the last interactions, each with a source id, for the `stall_reason` purpose. */
+  recent: SourceItem[];
+}
+
+const t = (iso: string): number => new Date(iso).getTime();
+
+/** AC-R10.1: open Opportunities quiet for longer than the stall window whose last message was not a clear no. An unreadable date is not stalled. */
+export function detectStalled(opps: Opportunity[], ctx: WorkspaceContext, windowDays: number = DEFAULT_STALL_WINDOW_DAYS, system?: () => Date): Opportunity[] {
+  const at = now(ctx, system).getTime();
+  return opps.filter((o) => {
+    if (o.status !== "open" || o.lastMessageClearNo) return false;
+    const last = t(o.lastInteractionAt);
+    return !Number.isNaN(last) && at - last > windowDays * DAY_MS;
+  });
+}
+
+export interface StallReading {
+  reason: StallReason;
+  /** The quoting Evidence. Null for `unclear`. */
+  evidence: { quote: string; sourceId: string } | null;
+  confidence: Confidence;
+}
+
+interface StallOutput {
+  reason: string;
+  quote: string;
+  sourceId: string;
+  confidence: Confidence;
+}
+
+/** AC-R10.2. A refused or unusable model answer reads as `unclear`, never as a guess. */
+export async function stallReason(gateway: Gateway, opp: Opportunity, ctx: WorkspaceContext): Promise<StallReading> {
+  const unclear: StallReading = { reason: "unclear", evidence: null, confidence: "low" };
+  let out: StallOutput;
+  try {
+    out = await gateway.run<StallOutput>("stall_reason", { sources: opp.recent }, ctx);
+  } catch (e) {
+    if (e instanceof GatewayError) return unclear;
+    throw e;
+  }
+  if (!out || !(STALL_REASONS as readonly string[]).includes(out.reason) || out.reason === "unclear") return unclear;
+  return { reason: out.reason as StallReason, evidence: { quote: out.quote, sourceId: out.sourceId }, confidence: out.confidence };
+}
+
+export interface RevivalFactor {
+  name: "depth" | "stage" | "who_went_quiet" | "stall_reason" | "time_since_last" | "value_quoted";
+  points: number;
+  max: number;
+}
+
+export interface RevivalScore {
+  /** Whole number, 0 to 100. */
+  score: number;
+  factors: RevivalFactor[];
+  /** Set when the score was forced to 0 (AC-R10.3b). */
+  zeroReason: string | null;
+}
+
+const REASON_POINTS: Record<StallReason, number> = {
+  waiting_for_budget: 20,
+  timing: 20,
+  our_follow_up_stopped: 20,
+  question_unanswered: 20,
+  went_quiet_after_price: 10,
+  decision_maker_changed: 10,
+  unclear: 5,
+  chose_another_option: 0,
+};
+
+/** Full points from 60 to 365 days, a ramp up before and a slow fall after, to a floor of 3. */
+function timePoints(days: number): number {
+  if (!(days >= 0)) return 0;
+  if (days < 60) return 15 * (days / 60);
+  if (days <= 365) return 15;
+  return Math.max(3, 15 - 12 * ((days - 365) / 365));
+}
+
+/** AC-R10.3a and AC-R10.3b. Factors sum to at most 100. */
+export function score(opp: Opportunity, reason: StallReason, at: Date): RevivalScore {
+  const days = (at.getTime() - t(opp.lastInteractionAt)) / DAY_MS;
+  const msgs = Math.min(Math.max(opp.messageCount, 0), 20);
+  const meets = Math.min(Math.max(opp.meetingCount, 0), 3);
+  const stageIndex = Math.max(STAGES.indexOf(opp.stage), 0);
+  const value = opp.valueQuoted !== null && opp.valueQuoted > 0 ? Math.min(10, (10 * Math.log10(1 + opp.valueQuoted)) / 6) : 0;
+  const factors: RevivalFactor[] = [
+    { name: "depth", points: (15 * msgs) / 20 + (10 * meets) / 3, max: 25 },
+    { name: "stage", points: (20 * stageIndex) / (STAGES.length - 1), max: 20 },
+    { name: "who_went_quiet", points: opp.lastMessageFrom === "them" ? 10 : 4, max: 10 },
+    { name: "stall_reason", points: REASON_POINTS[reason], max: 20 },
+    { name: "time_since_last", points: timePoints(days), max: 15 },
+    { name: "value_quoted", points: value, max: 10 },
+  ];
+  if (reason === "chose_another_option") return { score: 0, factors, zeroReason: "They chose another option" };
+  if (opp.lastMessageClearNo) return { score: 0, factors, zeroReason: "Their last message was a clear no" };
+  const total = factors.reduce((s, f) => s + f.points, 0);
+  return { score: Math.max(0, Math.min(100, Math.round(total))), factors, zeroReason: null };
+}
+
+export interface RevivalRequest {
+  opportunity: Opportunity;
+  stallReason: StallReason;
+  channel: Channel;
+  /** The one honest reason to talk now, written by the caller from the user's own notes and dates. */
+  reasonNow: string;
+  /** Confirmed facts only. Each id starts with `fact:`. */
+  facts: SourceItem[];
+  /** Id of a real thread with this Person (an email thread or WhatsApp chat). Null when there is none. */
+  threadId: string | null;
+  /** Subject of the real thread, for email. */
+  threadSubject?: string | null;
+  /** The user's own writing style, optional. */
+  style?: string;
+  /** AC-R10.5 facts. */
+  saidNo: boolean;
+  isMinor: boolean;
+  /** ISO time of the last revival of this Person. */
+  lastRevivedAt: string | null;
+}
+
+export type RevivalResult = { ok: true; draft: Draft } | { ok: false; reason: string };
+
+export interface RevivalDeps {
+  gateway: Gateway;
+  gate: ConsentGate;
+  drafts: DraftService;
+  people: PersonDirectory;
+  system?: () => Date;
+}
+
+export const wordCount = (s: string): number => s.split(/\s+/).filter(Boolean).length;
+
+export interface RevivalEngine {
+  draftRevival(req: RevivalRequest, ctx: WorkspaceContext): Promise<RevivalResult>;
+}
+
+export function createRevivalEngine(deps: RevivalDeps): RevivalEngine {
+  const refuse = (reason: string): RevivalResult => ({ ok: false, reason });
+  return {
+    async draftRevival(req, ctx) {
+      const personId = req.opportunity.personId;
+      // AC-R10.5, checked before any model call so a refusal costs no tokens.
+      const person = await deps.people.get(ctx.workspaceId, personId);
+      if (!person) throw new Error("person not found");
+      if (person.status === "withdrawn") return refuse("They withdrew, so no revival can be drafted");
+      if (person.status === "erased") return refuse("This person's details were erased, so no revival can be drafted");
+      if (req.saidNo) return refuse("They said no, so no revival can be drafted");
+      if (req.isMinor) return refuse("They are flagged as a minor, so no revival can be drafted");
+      if (req.lastRevivedAt !== null) {
+        const last = t(req.lastRevivedAt);
+        // An unreadable date fails closed.
+        if (Number.isNaN(last) || now(ctx, deps.system).getTime() - last < REVIVE_COOLDOWN_DAYS * DAY_MS) {
+          return refuse(`They were revived in the last ${REVIVE_COOLDOWN_DAYS} days, so no revival can be drafted`);
+        }
+      }
+      let verdict: { allowed: boolean; reason?: string };
+      try {
+        verdict = await deps.gate.allow({ personId, purpose: "follow_up", channel: req.channel }, ctx);
+      } catch {
+        verdict = { allowed: false, reason: "consent could not be checked" };
+      }
+      if (!verdict.allowed) return refuse(`No basis to contact them: ${verdict.reason || "consent could not be checked"}`);
+
+      const sources: SourceItem[] = [...req.facts, { id: "context:stall", text: req.stallReason }, { id: "context:now", text: req.reasonNow }];
+      if (req.threadId) sources.push({ id: `thread:${req.threadId}`, text: req.threadSubject ?? "an earlier thread" });
+      if (req.style) sources.push({ id: "style:user", text: req.style });
+
+      let out: { body: string; evidence_refs: string[] };
+      try {
+        out = await deps.gateway.run("revival_draft", { sources }, ctx);
+      } catch (e) {
+        if (e instanceof GatewayError) return refuse(`The revival could not be written: ${e.message}`);
+        throw e;
+      }
+      const body = typeof out?.body === "string" ? out.body.trim() : "";
+      if (!body) return refuse("The revival could not be written: the text was empty");
+      // The gateway guard enforces these too; they are repeated here so a gateway without the guard cannot slip a draft through.
+      if (wordCount(body) > MAX_REVIVAL_WORDS) return refuse(`The revival could not be written: it was longer than ${MAX_REVIVAL_WORDS} words`);
+      if (/^\s*re:/i.test(body) && !req.threadId) return refuse('The revival could not be written: it used "Re:" without a real thread');
+
+      const draft = await deps.drafts.create(
+        {
+          personId,
+          purpose: "follow_up",
+          channel: req.channel,
+          body,
+          subject: req.channel === "email" && req.threadId && req.threadSubject ? `Re: ${req.threadSubject.replace(/^\s*re:\s*/i, "")}` : undefined,
+          evidenceRefs: out.evidence_refs ?? [],
+        },
+        ctx,
+      );
+      return { ok: true, draft };
+    },
+  };
+}

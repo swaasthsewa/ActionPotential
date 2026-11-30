@@ -832,8 +832,8 @@ Conventions (AC-R15.2):
       overdue promise date; `follow_up` within 24 hours of an Event for a hot tag in the last 3 days; `revive` for a
       stalled Opportunity with score 60 or more not excluded by AC-R10.5; otherwise `nurture` with no Draft; all
       times from the Clock
-    - Attach the next-action step to the shared pipeline
-    - Write one unit test per rule and for rule order
+    - Attach the next-action step to the shared pipeline (not done: pipeline tasks 18.2 and 21.5 are not built; `nextAction` in `src/modules/next-action/index.ts` is the pure function to call)
+    - [x] Write one unit test per rule and for rule order
     - _Requirements: AC-R9.2, AC-R9.2.1, AC-R9.2.2, AC-R9.2.3, AC-R9.2.4, AC-R9.2.5, AC-R9.2.6, AC-R9.2.7_
     - _Depends on: 18.2, 21.5, 7.2_
     - Done when: tests pass
@@ -856,7 +856,7 @@ Conventions (AC-R15.2):
     - _Depends on: 23.1, 23.2, 10.3_
     - Done when: tests pass
 
-  - [ ] 23.4 [GP] Implement the Revival_Engine
+  - [x] 23.4 [GP] Implement the Revival_Engine
     - `detectStalled`: open Opportunities whose last interaction is older than the stall window (Clock) and whose last
       message was not a clear no; `stallReason` from the fixed list with quoting Evidence; `score` 0 to 100 from
       conversation depth, stage, who went quiet, stall reason, time since last interaction (best 60 to 365 days) and
