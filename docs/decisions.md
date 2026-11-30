@@ -301,9 +301,11 @@ Append-only. Add new entries at the end. Never edit or remove an earlier entry.
 - **Result shape:** `{messages, unparsed, dateOrder, issue}`. System lines are messages with `sender: null` and `kind: "system"`;
   media and deleted placeholders keep their original wording in `text` with `kind` set. `at` is a zone-less local
   `YYYY-MM-DDTHH:MM:SS` because exports carry no zone; the import flow decides the zone.
-- **Date order:** day-first and month-first are each checked for every date being valid and the sequence non-decreasing. One fit
-  resolves. Two fits, or none, give `status: "ambiguous"` with both orders possible and `at: null` on every message until the caller
-  passes `{dateOrder}` (AC-R5.3b is the import flow's question, task 19.3). A header whose date fits neither order is unparsed.
+- **Date order:** validity decides first: an order is possible only if every dated line is a valid date under it. One valid order
+  resolves, even if a line is out of sequence. When both are valid, non-decreasing sequence picks one; if that does not separate them,
+  `status: "ambiguous"`, `possible` lists both and `at` is `null` on every message until the caller passes `{dateOrder}` (AC-R5.3b is
+  the import flow's question, task 19.3). If neither order is valid, `possible` is empty. A header whose date fits the chosen order
+  is the only one kept; others are unparsed.
 - **Sender heuristic:** text after the timestamp is `Name: text` when the part before the first `: ` is 1 to 64 characters without a
   colon; otherwise a system line. The encryption notice and security-code lines are system lines even with a colon. A system line
   containing `: ` after 64 or fewer characters is read as a message from that "sender". Accepted; localized placeholders
@@ -312,3 +314,13 @@ Append-only. Add new entries at the end. Never edit or remove an earlier entry.
   group-chat sender attribution beyond the first-colon rule.
 - **H1 hook (spec "Done when" for 19.1/19.2 is tests pass and 100+ iterations):** a hook run on save cannot be checked in this
   environment; the tasks are ticked on the tests alone.
+
+## Review fixes (parser and withdrawal, second pass)
+
+- **Last-attempt hand over (fixed):** a `handed_over` status seen on the final re-read is added to `handedOverDraftIds`.
+- **Date order (fixed):** see the WhatsApp_Parser date order entry; one stray line no longer makes a file ambiguous and `possible`
+  never names an invalid order.
+- **Encrypted zip entries (fixed):** general-purpose flag bit 0 in the central directory gives `zip_unreadable`.
+- **Transaction contract:** the `DraftStore.saveIf` comment now says an adapter must join the withdrawal transaction. No test with a
+  second joining store was added; the in-memory test store already shares the transaction.
+- **Not tested:** `maxOutputLength` overflow, since it needs a 64 MiB fixture.

@@ -113,7 +113,7 @@ function crc32(b: Uint8Array): number {
   return ~c >>> 0;
 }
 
-function zip(files: { name: string; data: Uint8Array; deflate?: boolean }[]): Uint8Array {
+function zip(files: { name: string; data: Uint8Array; deflate?: boolean; encrypted?: boolean }[]): Uint8Array {
   const parts: Uint8Array[] = [];
   const central: Uint8Array[] = [];
   let offset = 0;
@@ -129,6 +129,7 @@ function zip(files: { name: string; data: Uint8Array; deflate?: boolean }[]): Ui
     lh.setUint16(26, name.length, true);
     const ch = new DataView(new ArrayBuffer(46));
     ch.setUint32(0, 0x02014b50, true);
+    ch.setUint16(8, f.encrypted ? 1 : 0, true);
     ch.setUint16(10, f.deflate ? 8 : 0, true);
     ch.setUint32(16, crc32(f.data), true);
     ch.setUint32(20, body.length, true);
@@ -183,4 +184,29 @@ test("zip without a .txt reports zip_no_txt; a damaged zip reports zip_unreadabl
 test("empty input and invalid UTF-8 return empty or partial results without throwing", () => {
   assert.equal(parse("").messages.length, 0);
   assert.equal(parse(new Uint8Array([0xff, 0xfe, 0xe0, 0x80])).messages.length, 0);
+});
+
+test("an encrypted zip entry reports zip_unreadable instead of garbage", () => {
+  const r = parse(zip([{ name: "_chat.txt", data: enc(CHAT), encrypted: true }]));
+  assert.equal(r.issue, "zip_unreadable");
+  assert.equal(r.messages.length, 0);
+});
+
+test("one out-of-order line does not make a file with a day above 12 ambiguous", () => {
+  const r = parse(enc([
+    "13/03/2024, 10:00 - A: one",
+    "14/03/2024, 09:00 - A: two",
+    "13/03/2024, 11:00 - A: three",
+  ].join("\n")));
+  assert.equal(r.dateOrder.status, "resolved");
+  assert.equal(r.dateOrder.order, "dayFirst");
+  assert.equal(r.messages.length, 3);
+  assert.equal(r.messages[0].at, "2024-03-13T10:00:00");
+});
+
+test("possible lists only orders whose dates are valid", () => {
+  const r = parse(enc("13/03/2024, 10:00 - A: one\n05/03/2024, 09:00 - A: two"));
+  assert.deepEqual(r.dateOrder.possible, ["dayFirst"]);
+  const none = parse(enc("13/13/2024, 10:00 - A: one"));
+  assert.deepEqual(none.dateOrder.possible, []);
 });

@@ -40,7 +40,8 @@ export interface DraftStore {
    * Compare-and-set: writes `draft` only if the stored row still has status `expected`, and returns whether it did.
    * A Postgres adapter must use `UPDATE ... WHERE id = $1 AND status = $expected` so a concurrent withdrawal's `blocked`
    * cannot be overwritten by approve, edit, hand over or skip. Withdrawal uses it too, so a hand over that commits
-   * first keeps its `handed_over` status and `handedOverAt`. Callers that must not lose a write use `saveIf`, not `save`.
+   * first keeps its `handed_over` status and `handedOverAt`. Withdrawal's "kept changing" throw only undoes earlier blocks
+   * if `saveIf` runs inside the transaction `TransactionRunner.run` opened, so an adapter must join it. Callers that must not lose a write use `saveIf`, not `save`.
    */
   saveIf(draft: Draft, expected: DraftStatus): Promise<boolean>;
   forPerson(workspaceId: string, personId: string): Promise<Draft[]>;
@@ -353,8 +354,11 @@ export function createWithdrawalService(deps: WithdrawalDeps): WithdrawalService
               d = null;
             } else {
               d = await deps.store.get(ctx.workspaceId, d.id);
-              if (d && attempt === WITHDRAW_ATTEMPTS - 1 && (d.status === "waiting" || d.status === "approved")) {
-                throw new Error("a draft kept changing during withdrawal; try again");
+              if (d && attempt === WITHDRAW_ATTEMPTS - 1) {
+                if (d.status === "handed_over") handedOverDraftIds.push(d.id);
+                else if (d.status === "waiting" || d.status === "approved") {
+                  throw new Error("a draft kept changing during withdrawal; try again");
+                }
               }
             }
           }

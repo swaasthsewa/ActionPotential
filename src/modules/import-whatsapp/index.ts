@@ -96,9 +96,10 @@ function readZipText(b: Uint8Array): Uint8Array | "unreadable" | "no_txt" {
   if (eocd < 0) return "unreadable";
   const count = v.getUint16(eocd + 10, true);
   let p = v.getUint32(eocd + 16, true);
-  let best: { name: string; method: number; csize: number; usize: number; local: number } | null = null;
+  let best: { name: string; flags: number; method: number; csize: number; usize: number; local: number } | null = null;
   for (let n = 0; n < count; n++) {
     if (p + 46 > b.length || v.getUint32(p, true) !== 0x02014b50) return "unreadable";
+    const flags = v.getUint16(p + 8, true);
     const method = v.getUint16(p + 10, true);
     const csize = v.getUint32(p + 20, true);
     const usize = v.getUint32(p + 24, true);
@@ -111,11 +112,12 @@ function readZipText(b: Uint8Array): Uint8Array | "unreadable" | "no_txt" {
     p += 46 + nameLen + extraLen + commentLen;
     const lower = name.toLowerCase();
     if (!lower.endsWith(".txt") || name.endsWith("/") || lower.startsWith("__macosx/")) continue;
-    const cand = { name, method, csize, usize, local };
+    const cand = { name, flags, method, csize, usize, local };
     const preferred = lower === "_chat.txt" || lower.endsWith("/_chat.txt");
     if (best === null || (preferred && !(best.name.toLowerCase().endsWith("_chat.txt")))) best = cand;
   }
   if (best === null) return "no_txt";
+  if ((best.flags & 1) !== 0) return "unreadable";
   if (best.usize > MAX_TXT_BYTES) return "unreadable";
   const l = best.local;
   if (l + 30 > b.length || v.getUint32(l, true) !== 0x04034b50) return "unreadable";
@@ -277,7 +279,8 @@ function chooseOrder(dated: Entry[], forced: DateOrder | undefined): DateOrderRe
   if (dated.length === 0) return { status: "none", order: null, possible: [] };
   const orders: DateOrder[] = ["dayFirst", "monthFirst"];
   const valid = orders.filter((o) => dated.every((e) => fitsOrder(e, o)));
-  const both = valid.filter((o) => {
+  // Validity decides first. Ordering only separates two orders that are both valid.
+  const ordered = (o: DateOrder): boolean => {
     let prev = -Infinity;
     for (const e of dated) {
       const k = sortKey(e, o);
@@ -285,8 +288,15 @@ function chooseOrder(dated: Entry[], forced: DateOrder | undefined): DateOrderRe
       prev = k;
     }
     return true;
-  });
-  if (forced !== undefined) return { status: "resolved", order: forced, possible: both.length > 0 ? both : orders };
-  if (both.length === 1) return { status: "resolved", order: both[0], possible: both };
-  return { status: "ambiguous", order: null, possible: both.length === 2 ? both : orders };
+  };
+  if (forced !== undefined) {
+    const sorted = valid.filter(ordered);
+    return { status: "resolved", order: forced, possible: sorted.length > 0 ? sorted : valid };
+  }
+  if (valid.length === 1) return { status: "resolved", order: valid[0], possible: valid };
+  if (valid.length === 2) {
+    const sorted = valid.filter(ordered);
+    if (sorted.length === 1) return { status: "resolved", order: sorted[0], possible: sorted };
+  }
+  return { status: "ambiguous", order: null, possible: valid };
 }

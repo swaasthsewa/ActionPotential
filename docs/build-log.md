@@ -228,3 +228,10 @@ Append-only. Add new entries at the end. Never edit or remove an earlier entry (
 - **Verified:** `npm test` 322 passing; property passes for seeds 1, 2, 3, 99, 12345 and fails when the PM offset is removed.
   check:copy, scan:secrets, spec:sync exit 0.
 - **Not verified:** `tsc`, ESLint, CI, real WhatsApp exports from phones in other locales, the H1 hook on save.
+
+## Review fixes: parser date order, zip encryption, last-attempt hand over
+
+- **Changed:** `src/modules/import-whatsapp/index.ts` (`chooseOrder` validity first, encrypted flag check), `src/modules/drafts/index.ts`
+  (last-attempt `handed_over` reported, `saveIf` transaction note). Tests added in withdrawal, identity and whatsapp-parser tests.
+- **Verified:** `npm test` 327 passing; the four new fix tests fail with the src changes stashed.
+- **Not verified:** a Postgres adapter joining the withdrawal transaction.

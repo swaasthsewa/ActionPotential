@@ -177,3 +177,18 @@ test("a third person cannot bring an undone pair back together", async () => {
   assert.equal(together, false);
   assert.equal(again.people.length, 2);
 });
+
+test("an undone pair stays apart when the third person's cluster already holds a merge", async () => {
+  const { resolver } = setup();
+  const first = await resolver.resolve([{ id: "b", email: "x@example.com" }, { id: "c", email: "x@example.com" }], CTX);
+  await resolver.undoMerge(first.merges[0].id, CTX);
+  const items: SourceItem[] = [
+    { id: "a", phone: "9876543210", email: "z@example.com" },
+    { id: "b", phone: "9876543210" },
+    { id: "d", email: "z@example.com" },
+    { id: "c", email: "x@example.com", phone: "9123456780" },
+    { id: "e", phone: "9123456780", email: "x@example.com" },
+  ];
+  const again = await resolver.resolve(items, CTX);
+  assert.equal(again.people.some((p) => p.sourceItemIds.includes("b") && p.sourceItemIds.includes("c")), false);
+});
