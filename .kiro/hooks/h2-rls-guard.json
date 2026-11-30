@@ -1,0 +1,14 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "H2 RLS guard",
+      "trigger": "PostFileCreate",
+      "matcher": "db/migrations/.*\\.sql$",
+      "action": {
+        "type": "command",
+        "command": "npm run --silent check:migrations -- --fix"
+      }
+    }
+  ]
+}

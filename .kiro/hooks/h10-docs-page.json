@@ -1,0 +1,14 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "H10 Docs page",
+      "trigger": "PostTaskExec",
+      "matcher": ".*",
+      "action": {
+        "type": "command",
+        "command": "echo \"H10: a task finished. Draft or update docs/<feature>.md for the feature just built (what it does, its limits, troubleshooting), keep the copy plain, and leave it for review. Append a build-log entry in docs/build-log.md.\""
+      }
+    }
+  ]
+}

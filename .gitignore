@@ -2,3 +2,18 @@
 /PRD/Archive/
 /ActionPotential-prd1.md
 
+
+# Build and local files
+/node_modules/
+/.next/
+/out/
+/coverage/
+/playwright-report/
+/test-results/
+*.tsbuildinfo
+.env
+.env.local
+.env.*.local
+.DS_Store
+
+# Never ignore anything under /.kiro (AC-R49.3, checked by npm run check:kiro)

@@ -1,0 +1,14 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "H9 Demo seed refresh",
+      "trigger": "PostFileSave",
+      "matcher": "seed/.*",
+      "action": {
+        "type": "command",
+        "command": "node -e \"const fs=require('fs');if(!fs.existsSync('src/modules/demo')){console.log('H9: no-op until task 25 (demo service) lands.');process.exit(0)}const r=require('child_process').spawnSync('npm',['run','--silent','demo:refresh'],{stdio:'inherit',shell:process.platform==='win32'});process.exit(r.status===0?0:1)\""
+      }
+    }
+  ]
+}
