@@ -8,8 +8,8 @@ const dir = "db/migrations";
 const files = readdirSync(dir).filter((f) => f.endsWith(".sql")).sort();
 const all = files.map((f) => readFileSync(`${dir}/${f}`, "utf8")).join("\n").replace(/--[^\n]*/g, "");
 
-test("migrations are numbered 0001 to 0010 in order", () => {
-  assert.deepEqual(files.map((f) => f.slice(0, 4)), ["0001", "0002", "0003", "0004", "0005", "0006", "0007", "0008", "0009", "0010"]);
+test("migrations are numbered 0001 to 0011 in order", () => {
+  assert.deepEqual(files.map((f) => f.slice(0, 4)), ["0001", "0002", "0003", "0004", "0005", "0006", "0007", "0008", "0009", "0010", "0011"]);
 });
 
 test("every tenant table has workspace_id, forced RLS and a policy; append-only triggers exist", () => {
@@ -29,7 +29,8 @@ test("the app role has no BYPASSRLS and the definer functions are narrow", () =>
   // Plus claim_job(integer, integer) and renew_job_lease (0006).
   // Plus expired_demo_workspaces (0007, ids only).
   // Plus purge_demo_workspace (0010, owned by ap_demo_purger).
-  assert.equal((all.match(/SECURITY DEFINER/g) ?? []).length, 8);
+  // Plus six auth_* functions (0011).
+  assert.equal((all.match(/SECURITY DEFINER/g) ?? []).length, 14);
   assert.match(all, /CREATE OR REPLACE FUNCTION claim_job[\s\S]*?locked_until/);
   assert.doesNotMatch(all, /GRANT[^;]*(UPDATE|DELETE)[^;]* ON (audit_log|consent_receipts|consent_events|ledger_checkpoints)\b/);
 });
@@ -92,7 +93,7 @@ const purgeSql = readFileSync(`${dir}/0010_demo_copy_purge.sql`, "utf8").replace
 /** Tables created in 0001..0009 with the tables each one REFERENCES (workspaces excluded) and whether it has a workspace_id column. */
 function tenantTables(): Map<string, { refs: string[]; hasWorkspaceId: boolean }> {
   const out = new Map<string, { refs: string[]; hasWorkspaceId: boolean }>();
-  for (const f of files.filter((x) => !x.startsWith("0010"))) {
+  for (const f of files.filter((x) => x < "0010")) {
     const sql = readFileSync(`${dir}/${f}`, "utf8").replace(/--[^\n]*/g, "");
     for (const m of sql.matchAll(/CREATE TABLE (\w+) \(([\s\S]*?)\n\);/g)) {
       const refs = [...m[2].matchAll(/REFERENCES (\w+) \(/g)].map((r) => r[1]).filter((t) => t !== "workspaces");
