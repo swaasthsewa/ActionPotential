@@ -147,3 +147,17 @@ test("undo is refused while a later merge changed the same person", async () => 
   await resolver.undoMerge(r.merges[1].id, CTX);
   await resolver.undoMerge(r.merges[0].id, CTX);
 });
+
+test("resolve keeps an undone merge undone on the next run", async () => {
+  const { resolver, store } = setup();
+  const items: SourceItem[] = [
+    { id: "s1", name: "Asha", email: "asha@example.com" },
+    { id: "s2", name: "A. Rao", email: "asha@example.com" },
+  ];
+  const first = await resolver.resolve(items, CTX);
+  await resolver.undoMerge(first.merges[0].id, CTX);
+  const again = await resolver.resolve(items, CTX);
+  assert.equal(again.people.length, 2);
+  assert.deepEqual(again.merges.map((m) => m.status), ["undone"]);
+  assert.deepEqual((await store.load(CTX.workspaceId)).people, again.people);
+});

@@ -186,3 +186,54 @@ test("an erased person's draft is blocked", async () => {
   const d = await b.drafts.create(input("email"), CTX);
   assert.equal(d.status, "blocked");
 });
+
+test("user text after a --- line is kept in create and edit", async () => {
+  const b = await withConsent();
+  const text = "Hi Asha.\n\n---\nP.S. see you Friday.";
+  const d = await b.drafts.create(input("whatsapp", text), CTX);
+  assert.ok(d.body.startsWith(`${text}\n\n---\n`));
+  const e = await b.drafts.edit(d.id, { body: `${text}\nMore.` }, CTX);
+  assert.ok(e.ok && e.draft.body.startsWith(`${text}\nMore.\n\n---\n`));
+  const round = await b.drafts.edit(d.id, { body: e.draft.body }, CTX);
+  assert.ok(round.ok);
+  assert.equal(round.draft.body.split("To stop further messages").length, 2);
+});
+
+test("approve and handOver lose to a withdrawal that lands after their gate check", async () => {
+  const b = await withConsent();
+  const d = await b.drafts.create(input("whatsapp"), CTX);
+  // Withdrawal commits between the gate read and the write.
+  const origAllow = b.gate.allow;
+  let raced = false;
+  const racing = { ...b.draftStore };
+  const winner = b.draftRows;
+  const hit = async () => {
+    if (raced) return;
+    raced = true;
+    winner.set(d.id, { ...winner.get(d.id)!, status: "blocked", blockedReason: "Withdrawn" });
+  };
+  const store = { ...racing, saveIf: async (x: never, s: never) => { await hit(); return racing.saveIf(x, s); } };
+  const svc = (await import("../../src/modules/drafts/index.ts")).createDraftService({
+    gate: { allow: origAllow }, store, people: b.people, consent: b.store,
+    senderIdentity: async () => "Asha Traders", receiptLink: async () => "https://x/r", system: b.system,
+  });
+  const r = await svc.approve(d.id, STAFF, CTX);
+  assert.equal(r.ok, false);
+  assert.equal(r.draft.status, "blocked");
+  assert.equal((await b.draftStore.get(CTX.workspaceId, d.id))!.status, "blocked");
+
+  // Same for handOver on an approved draft.
+  const d2 = await b.drafts.create(input("whatsapp"), CTX);
+  await b.drafts.approve(d2.id, STAFF, CTX);
+  raced = false;
+  winner.set(d2.id, { ...winner.get(d2.id)! });
+  const hit2 = async () => { winner.set(d2.id, { ...winner.get(d2.id)!, status: "blocked", blockedReason: "Withdrawn" }); };
+  const store2 = { ...racing, saveIf: async (x: never, s: never) => { await hit2(); return racing.saveIf(x, s); } };
+  const svc2 = (await import("../../src/modules/drafts/index.ts")).createDraftService({
+    gate: { allow: origAllow }, store: store2, people: b.people, consent: b.store,
+    senderIdentity: async () => "Asha Traders", receiptLink: async () => "https://x/r", system: b.system,
+  });
+  const h = await svc2.handOver(d2.id, CTX);
+  assert.equal(h.ok, false);
+  assert.equal((await b.draftStore.get(CTX.workspaceId, d2.id))!.status, "blocked");
+});

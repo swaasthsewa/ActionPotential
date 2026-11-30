@@ -198,7 +198,11 @@ export function createIdentityResolver(deps: { store: IdentityStore }): Identity
       }
       candidates.sort((x, y) => cmp(x.rule, y.rule) || cmp(x.value, y.value) || cmp(x.a, y.a) || cmp(x.b, y.b));
 
-      const merges: Merge[] = [];
+      // Merges the user undid stay undone: they are carried over and their pair is not merged again.
+      const undone = (await deps.store.load(ctx.workspaceId)).merges.filter((m) => m.status === "undone");
+      const undoneKeys = new Set(undone.map((m) => `${m.survivorId}|${m.mergedId}`));
+      const merges: Merge[] = undone.map((m) => structuredClone(m));
+      const usedIds = new Set(merges.map((m) => m.id));
       for (const c of candidates) {
         const ra = root(c.a);
         const rb = root(c.b);
@@ -206,8 +210,9 @@ export function createIdentityResolver(deps: { store: IdentityStore }): Identity
         const [lo, hi] = ra < rb ? [ra, rb] : [rb, ra];
         const survivor = people.get(lo)!;
         const merged = people.get(hi)!;
+        if (undoneKeys.has(`${survivor.id}|${merged.id}`)) continue;
         merges.push({
-          id: `merge_${merged.id}`,
+          id: usedIds.has(`merge_${merged.id}`) ? `merge_${merged.id}_${merges.length + 1}` : `merge_${merged.id}`,
           seq: merges.length + 1,
           survivorId: survivor.id,
           mergedId: merged.id,

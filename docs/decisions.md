@@ -259,3 +259,23 @@ Append-only. Add new entries at the end. Never edit or remove an earlier entry.
 - **Proposals:** `role_email`, `shared_phone_many_names` and `name_organisation`, each between distinct people after merging, one per pair.
 - **Undo:** restores both people from the Merge snapshot and marks the merge `undone`. It is refused while a later applied merge touched
   either person; undo that one first, so the restore stays exact.
+
+
+## Review follow-up (drafts, withdrawal, identity)
+- **Draft status race (fixed):** `DraftStore` gains `saveIf(draft, expected)`, a compare-and-set. approve, handOver, edit, skip and block
+  write through it, so a withdrawal's `blocked` cannot be overwritten. On a lost race approve, edit and handOver return `ok: false`
+  with a "draft changed" reason (the handOver link is discarded), and skip throws. The Postgres adapter must use
+  `UPDATE ... WHERE id = $1 AND status = $expected`. Withdrawal keeps the plain `save`, since blocking is the winning outcome.
+- **Footer truncation (fixed):** `stripFooter` removes only the exact footer the service generated at the end of the text, so user text
+  after a `---` line is kept.
+- **Withdrawal atomicity (not fixable now):** there is no Postgres adapter or database in this environment, so the rollback integration
+  test cannot be written. It is a required test for the `TxRunner` and `withLock` adapter work: a failing `store.save` must roll back the
+  `withdrawn` events on a real connection. A repeated `withdraw` appends another `withdrawn` event because "held" comes from receipts;
+  that is harmless to the gate and is kept for the audit trail.
+- **Undone merges (fixed):** `resolve` loads the stored state, carries undone merges over and does not merge an undone pair again.
+  Proposals for an undone pair are still not generated; that belongs with the review UI. Review decisions are not stored yet.
+- **Lease renewal (documented, not changed):** a lost lease does not cancel the handler, so job handlers must be idempotent. A renewal
+  timeout and abort signal need the pool's statement timeout and the worker entry point, neither of which exists. `worker.ts` enables
+  renewal only when a caller passes `renewClient`, and nobody does yet, so production behaviour is unchanged.
+- **`keysTrusted` (not changed):** no export route or UI exists to consume it. The export work must show "verified" only when
+  `ok && keysTrusted`, and must add a test for that path.

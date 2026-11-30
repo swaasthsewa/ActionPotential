@@ -16,6 +16,12 @@ export function memoryDrafts() {
       if (!rows.has(d.id)) throw new Error("no such draft");
       rows.set(d.id, structuredClone(d));
     },
+    saveIf: async (d, expected) => {
+      const cur = rows.get(d.id);
+      if (!cur || cur.status !== expected) return false;
+      rows.set(d.id, structuredClone(d));
+      return true;
+    },
     forPerson: async (ws, p) => [...rows.values()].filter((d) => d.workspaceId === ws && d.personId === p).map((d) => structuredClone(d)),
   };
   return { store, rows };

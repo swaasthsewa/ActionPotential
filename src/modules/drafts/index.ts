@@ -36,6 +36,12 @@ export interface DraftStore {
   insert(draft: Draft): Promise<void>;
   get(workspaceId: string, id: string): Promise<Draft | null>;
   save(draft: Draft): Promise<void>;
+  /**
+   * Compare-and-set: writes `draft` only if the stored row still has status `expected`, and returns whether it did.
+   * A Postgres adapter must use `UPDATE ... WHERE id = $1 AND status = $expected` so a concurrent withdrawal's `blocked`
+   * cannot be overwritten by approve, edit, hand over or skip.
+   */
+  saveIf(draft: Draft, expected: DraftStatus): Promise<boolean>;
   forPerson(workspaceId: string, personId: string): Promise<Draft[]>;
 }
 
@@ -117,10 +123,12 @@ function footerFor(args: { channel: Channel; identity: string; link: string; fir
   return lines.join("\n");
 }
 
-const stripFooter = (text: string): string => {
-  const i = text.lastIndexOf(FOOTER_SEPARATOR);
-  return (i >= 0 ? text.slice(0, i) : text).trimEnd();
+/** Removes only the exact footer the service generated, so user text after a `---` line is kept. */
+const stripFooter = (text: string, footer: string): string => {
+  const tail = `${FOOTER_SEPARATOR}${footer}`;
+  return (text.endsWith(tail) ? text.slice(0, -tail.length) : text).trimEnd();
 };
+export const CHANGED_REASON = "This draft changed while you were working on it. Reload it and try again.";
 
 /** wa.me wants the number as digits only, so the plus of the E.164 form is dropped. */
 export function whatsappLink(phoneE164: string, text: string): string {
@@ -152,10 +160,15 @@ export function createDraftService(deps: DraftDeps): DraftService {
     return d;
   }
 
-  const block = async (draft: Draft, reason: string): Promise<Draft> => {
-    const next: Draft = { ...draft, status: "blocked", blockedReason: reason };
-    await deps.store.save(next);
-    return next;
+  /** Writes `next` only if the row still has the status we read. On a lost race returns the current row instead. */
+  const commit = async (prev: Draft, next: Draft, ctx: WorkspaceContext): Promise<{ ok: true; draft: Draft } | { ok: false; draft: Draft }> => {
+    if (await deps.store.saveIf(next, prev.status)) return { ok: true, draft: next };
+    return { ok: false, draft: await load(prev.id, ctx) };
+  };
+
+  const block = async (draft: Draft, reason: string, ctx: WorkspaceContext): Promise<Draft> => {
+    const r = await commit(draft, { ...draft, status: "blocked", blockedReason: reason }, ctx);
+    return r.draft;
   };
 
   const needsOpen = (d: Draft, allowed: DraftStatus[], what: string): void => {
@@ -186,7 +199,7 @@ export function createDraftService(deps: DraftDeps): DraftService {
         personId: input.personId,
         channel: input.channel,
         purpose: input.purpose,
-        body: `${stripFooter(input.body)}${FOOTER_SEPARATOR}${footer}`,
+        body: `${stripFooter(input.body, footer)}${FOOTER_SEPARATOR}${footer}`,
         subject: input.channel === "email" ? (input.subject?.trim() || `A note from ${identity}`) : null,
         evidenceRefs: input.evidenceRefs ?? [],
         status: verdict.ok ? "waiting" : "blocked",
@@ -204,17 +217,16 @@ export function createDraftService(deps: DraftDeps): DraftService {
       const draft = await load(draftId, ctx);
       needsOpen(draft, ["waiting"], "approved");
       const v = await decide(draft, ctx);
-      if (!v.ok) return { ok: false, draft: await block(draft, v.reason), reason: v.reason };
-      const next: Draft = { ...draft, status: "approved", approvedBy };
-      await deps.store.save(next);
-      return { ok: true, draft: next };
+      if (!v.ok) return { ok: false, draft: await block(draft, v.reason, ctx), reason: v.reason };
+      const r = await commit(draft, { ...draft, status: "approved", approvedBy }, ctx);
+      return r.ok ? r : { ok: false, draft: r.draft, reason: CHANGED_REASON };
     },
 
     async handOver(draftId, ctx) {
       const draft = await load(draftId, ctx);
       needsOpen(draft, ["approved"], "handed over");
       const v = await decide(draft, ctx);
-      if (!v.ok) return { ok: false, draft: await block(draft, v.reason), reason: v.reason };
+      if (!v.ok) return { ok: false, draft: await block(draft, v.reason, ctx), reason: v.reason };
       const person = await deps.people.get(ctx.workspaceId, draft.personId);
       if (!person) throw new Error("person not found");
       let link: string;
@@ -227,7 +239,8 @@ export function createDraftService(deps: DraftDeps): DraftService {
       }
       // Nothing is sent: the link opens the user's own app. We only record that it was handed over.
       const next: Draft = { ...draft, status: "handed_over", handedOverAt: now(ctx, deps.system).toISOString() };
-      await deps.store.save(next);
+      const r = await commit(draft, next, ctx);
+      if (!r.ok) return { ok: false, draft: r.draft, reason: CHANGED_REASON };
       return { ok: true, draft: next, link, label: HANDED_OVER_LABEL, policyReminder: draft.channel === "whatsapp" ? WHATSAPP_REMINDER : null };
     },
 
@@ -236,26 +249,26 @@ export function createDraftService(deps: DraftDeps): DraftService {
       const draft = await load(draftId, ctx);
       needsOpen(draft, ["waiting", "approved"], "edited");
       const v = await decide(draft, ctx);
-      if (!v.ok) return { ok: false, draft: await block(draft, v.reason), reason: v.reason };
+      if (!v.ok) return { ok: false, draft: await block(draft, v.reason, ctx), reason: v.reason };
       const i = draft.body.lastIndexOf(FOOTER_SEPARATOR);
-      const footer = i >= 0 ? draft.body.slice(i) : `${FOOTER_SEPARATOR}${stopLine(await deps.receiptLink(ctx, draft.personId))}`;
+      const footer = i >= 0 ? draft.body.slice(i + FOOTER_SEPARATOR.length) : stopLine(await deps.receiptLink(ctx, draft.personId));
       const next: Draft = {
         ...draft,
-        body: `${stripFooter(input.body)}${footer}`,
+        body: `${stripFooter(input.body, footer)}${FOOTER_SEPARATOR}${footer}`,
         subject: draft.channel === "email" ? (input.subject?.trim() || draft.subject) : null,
         status: "waiting",
         approvedBy: null,
       };
-      await deps.store.save(next);
-      return { ok: true, draft: next };
+      const r = await commit(draft, next, ctx);
+      return r.ok ? r : { ok: false, draft: r.draft, reason: CHANGED_REASON };
     },
 
     async skip(draftId, ctx) {
       const draft = await load(draftId, ctx);
       needsOpen(draft, ["waiting", "approved"], "skipped");
-      const next: Draft = { ...draft, status: "skipped" };
-      await deps.store.save(next);
-      return next;
+      const r = await commit(draft, { ...draft, status: "skipped" }, ctx);
+      if (!r.ok) throw new Error(CHANGED_REASON);
+      return r.draft;
     },
   };
 }
