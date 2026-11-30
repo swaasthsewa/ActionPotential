@@ -43,6 +43,7 @@
     "check:append-only": "node --experimental-strip-types scripts/check-append-only.ts",
     "spec:sync": "node --experimental-strip-types scripts/spec-sync.ts",
     "redteam": "node --experimental-strip-types scripts/redteam.ts",
+    "demo:refresh": "node --experimental-strip-types seed/refresh.ts",
     "db:migrate": "node --experimental-strip-types scripts/migrate.ts",
     "prepare": "git config core.hooksPath .githooks || true"
   }
