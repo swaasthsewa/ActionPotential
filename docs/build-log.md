@@ -299,3 +299,8 @@ Append-only. Add new entries at the end. Never edit or remove an earlier entry (
   Tests added in `tests/unit/mailbox-parser.test.ts`.
 - **Verified:** `npm test` 404 passing; check:copy, scan:secrets, spec:sync exit 0. With the src change stashed, the HTML and mbox tests fail. The closing-line-after-Thanks test passes on the old code too: that gap was already fixed, so it is a regression guard only.
 - **Not verified:** `tsc`, ESLint, CI. Real-world HTML (nested tables, inline CSS) is only covered by the simple cases in the tests.
+
+## Postgres adapters for drafts, identity, revival and tenancy (FEAT-001 of task-pg-adapters-upload-pipeline)
+- **Changed:** added `src/platform/tenancy/pg-tx.ts`, `src/modules/drafts/pg-store.ts`, `src/modules/identity/pg-store.ts`, `src/modules/revival/pg-store.ts`; `TxClient` in `src/platform/tenancy/index.ts` gained optional `scoped`. Tests in `tests/unit/pg-adapters.test.ts` (recording fake client): saveIf SQL shape and false on rowCount 0, subject round trip, parameterised SQL and no writes to append-only tables, identity uuid mapping and merge pruning, one transaction per call chain, rollback and release on throw. Requirement ids: AC-R11.2a, AC-R12.4a, AC-R12.4b, AC-R25.1, AC-R26.1a.
+- **Verified:** baseline `npm test` 404 passing before the change; `npm test` 414 passing after (10 new); check:copy, scan:secrets, spec:sync exit 0. No adapter was run against Postgres.
+- **Not verified: Postgres run.** Also not verified: `tsc`, ESLint, a real `pg.Pool` (the `PgPool` and `PgConnection` shapes follow node-postgres from memory), and concurrent behaviour of `saveIf` under real locking.
