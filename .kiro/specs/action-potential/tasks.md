@@ -904,6 +904,10 @@ Conventions (AC-R15.2):
     - _Requirements: AC-R4.3, AC-R4.4, AC-R4.5, AC-R34.13_
     - _Depends on: 9.4, 18.2, 10.3_
     - Done when: tests pass
+    - Remaining: `src/modules/cards` and `src/views/card-review.ts` are built and unit tested with Simulator fixtures (an
+      unreadable card, a non-card and a refused call do not stop later cards). Left unticked because 10.3 (a11y, contrast
+      and 320 px checks on key pages) is not done, no page renders the review view, and the Vision port that supplies
+      region text is not wired. Browser rendering is unverified.
 
   - [ ] 21.2 [GP] Build the Expo_Mode installable view
     - `/capture/[eventId]`: web app manifest, service worker, IndexedDB Offline_Queue surviving a browser restart; photo

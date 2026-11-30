@@ -728,3 +728,12 @@ Provisional, pending owner confirmation.
 - **Result:** `next build` passes in CI. Migrations 0001 to 0015 applied on postgres:16, a re-run applied 0, and 712 tests pass with `AP_TEST_DATABASE_URL`, 0 skipped. The `createPgTx` rollback, settings `FOR UPDATE` and `resolve_public_token` SQL ran for the first time and passed.
 - **Still unrun on Postgres:** `claim_job`, lease renewal (0006 renewal SQL), `purge_expired_sessions`, keep-newest-10 sessions, UPDATE/DELETE rejection on `consent_receipts` and `consent_events`, the budget store, and the tenant isolation property (8.6).
 - **Typecheck:** the one remaining `checks` error was a test passing `"withdrawal"` where `TokenKind` is `"visitor_form" | "receipt"`; fixed to `"visitor_form"`, keeping the assertion that a mismatched kind returns null.
+
+
+## 2026-12-12 | Card_Extractor outcomes and input (task 21.1)
+
+- **Decision: the extractor takes region text and boxes, makes one gateway call per card, and reports four outcomes (`extracted`, `unreadable`, `not_a_card`, `failed`).** A card counts as a business card when it has a name, organisation, phone or email.
+- Option A (taken, recommended): per-card calls over pre-read regions. Pros: one bad card cannot fail the batch, matches the `card_extract` prompt (one source per region), testable without images. Cons: more calls than one batched call. Impact: `src/modules/cards`.
+- Option B: send the whole batch in one call. Pros: fewer calls. Cons: one refusal loses every card, and the prompt describes one card. Reject.
+- Option C: let the extractor call the Vision port itself. Pros: single entry point. Cons: the Vision port has no card reader yet, so it could not be tested meaningfully. Revisit with 21.3.
+- Recommendation: A. Owner may change the "is a card" rule; it is the `looksLikeCard` function.

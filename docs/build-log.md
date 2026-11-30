@@ -500,3 +500,12 @@ Append-only. Add new entries at the end. Never edit or remove an earlier entry (
 - **Ticked:** 3.9 (CI run on PR #18 green for checks, build and postgres; e2e skips; the 320 px check and Playwright are not present yet).
 - **Left unticked until the `postgres` job passes these tests:** 8.2, 8.3, 8.5, 8.6, 11.1. Their Remaining notes now name the test files.
 - **Unverified:** none of these tests has run against Postgres or under `tsc` and eslint from the sandbox. The first CI run is the first execution.
+
+
+## Task 21.1 Card_Extractor and card review (branch feat/batch4-pg-tests)
+
+- **Built:** `src/modules/cards/index.ts` (`extractCard`, `extractCards`), `src/views/card-review.ts` (`buildCardReview`, `buildBatchReview`), tests in `tests/unit/cards.test.ts` and `tests/unit/views-card-review.test.ts`. They use the real `card_extract` purpose with a Simulator text port.
+- **Outcomes per card:** `extracted`, `unreadable` (no text in any region, or the model sets `unreadable`), `not_a_card` (readable but no name, organisation, phone or email), `failed` (the gateway refused; the code is kept). Each card is one gateway call, so one card never stops the next.
+- **Input shape:** the module takes region text and boxes (`CardRegion`). Turning an image into regions is the Vision port's job and is not wired, so no caller exists yet.
+- **Other text:** a region none of whose text contains an extracted value is kept as other text with its region. It has no confidence because the model gives none for it.
+- **Left unticked:** 21.1 depends on 10.3, which is not done. No page renders the review view (no analogous page exists), so browser rendering is unverified. `tsc` and eslint have not run on the new files; CI is the first run.
