@@ -1,0 +1,50 @@
+/* Shared shell components (task 10.2). Tokens only, no raw colour values. */
+.shell-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  font-size: var(--type-size-sm);
+  font-weight: 600;
+}
+.shell-tone-bad {
+  border-color: var(--color-danger);
+  color: var(--color-danger);
+}
+.shell-tone-good {
+  border-color: var(--color-accent);
+  color: var(--color-accent);
+}
+.shell-icon {
+  display: inline-block;
+  width: 0.75rem;
+  height: 0.75rem;
+  border: 2px solid currentColor;
+  border-radius: var(--radius-sm);
+}
+.shell-skeleton {
+  min-height: 3rem;
+  margin-bottom: var(--space-2);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+}
+.shell-evidence summary {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  min-width: 44px;
+  cursor: pointer;
+}
+.shell-evidence summary:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+}
+.shell-banner {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  padding: var(--space-2) var(--space-3);
+  font-size: var(--type-size-sm);
+}

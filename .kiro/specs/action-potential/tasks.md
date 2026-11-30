@@ -492,7 +492,7 @@ Conventions (AC-R15.2):
     - _Depends on: 6_
     - Done when: `check:contrast` passes on the real tokens; tests pass
 
-  - [ ] 10.2 [GP] Build the shared shell components
+  - [x] 10.2 [GP] Build the shared shell components
     - Status badges with a plain word, colour and icon: *Needs review*, *Confirmed*, *Merged*, *Consent valid*,
       *Consent withdrawn*, *No basis to contact*, *Draft waiting*, *Handed over*
     - Page summary sentence slot (AC-R34.9), loading skeletons, empty state with one button, error state with retry,
@@ -504,7 +504,8 @@ Conventions (AC-R15.2):
       AC-R32.10, AC-R49.8, AC-R49.11_
     - _Depends on: 10.1_
     - Done when: tests pass
-    - Remaining: not started. `components/` holds only `.gitkeep`; pages use local styles in `app/auth.css`.
+    - Build notes: `components/shell-model.ts` (pure view-models for badges, summary slot, skeleton, empty/error/offline/partial states, Simulated label, Evidence popover, Not legal advice banner, 44 px touch target, live region) with `tests/unit/shell-components.test.ts`; `components/shell.tsx` and `shell.css` render them with tokens only.
+    - Remaining: React components and CSS are unverified under Next.js, axe and a browser; existing pages still use their local markup and are not yet moved onto the shared components; no original icon artwork yet (icons are CSS shapes).
 
   - [ ] 10.3 [GP] Wire the accessibility, contrast and 320 px checks to the key pages
     - Playwright suite `tests/e2e/a11y`: axe on every key page in every theme (fail on serious or critical), and a
@@ -551,7 +552,8 @@ Conventions (AC-R15.2):
     - _Requirements: AC-R14.1a, AC-R14.2, AC-R14.5, AC-R26.5_
     - _Depends on: 11.2, 8.4_
     - Done when: tests pass
-    - Remaining: not started. There is no `/settings` page.
+    - Build notes: `src/views/settings.ts` (owner-only view, validation, `saveSettings`, `requireGrievanceContact` guard), `src/views/settings-store.ts` (Postgres store; audit row records field presence and lengths, never contact or notice text), `app/settings/page.tsx`, `app/api/settings/route.ts`, migration `0014` adds `workspaces.default_notice_text`; `tests/unit/settings.test.ts`.
+    - Remaining: e2e test not written (no browser); the page, route and SQL are unverified; `requireGrievanceContact` is called by Event creation (task 15.1) and shown on `/imports/new`, which refuses without a contact, but Import creation itself does not exist yet (no upload or import-start path), so the Import half of the refusal is not enforced; the default notice text is read when an Event is created (task 15.1) and copied onto the Event.
 
 - [ ] 12. [GP] Deploy to AWS early
   - [ ] 12.1 [GP] Define the AWS_Stack with the AWS CDK in `/infra`
@@ -662,6 +664,8 @@ Conventions (AC-R15.2):
     - _Requirements: AC-R2.1a, AC-R2.1b, AC-R2.2a, AC-R2.2b, AC-R2.6, AC-R14.2, AC-R35.1_
     - _Depends on: 11.3, 8.2, 10.3_
     - Done when: tests pass
+    - Build notes: `src/views/events.ts` (kinds, validation, notice text and version, derived event token, `createEventAction` with owner check and `requireGrievanceContact`, list, new and poster view-models), `src/views/events-store.ts` (event, `visitor_form` token and audit row in one transaction), `app/events/page.tsx`, `app/events/new/page.tsx`, `app/events/[id]/page.tsx` (print CSS for A5 in `components/public.css`), `app/api/events/route.ts`, migration `0015` (`events.notice_text`); `tests/unit/events.test.ts`.
+    - Remaining: the Booth_QR is not drawn. No QR encoder is installed and a hand-written one could not be scanned here, so the poster prints the booth address in large type (see `docs/decisions.md`). e2e tests and the a11y suite entries are not written. Pages, route, CSS and SQL are unverified under Next.js and Postgres.
 
   - [ ] 15.2 [GP] Build the Visitor_Form
     - `/c/e/[eventToken]` (public): name, phone or email, organisation or college, and Consent_Purposes, each unticked
@@ -672,6 +676,8 @@ Conventions (AC-R15.2):
     - _Requirements: AC-R12.5, AC-R12.5b, AC-R36.1, AC-R36.2, AC-R30.1, AC-R30.2, AC-R25.4, AC-R41.3_
     - _Depends on: 15.1, 14.6, 7.5_
     - Done when: tests pass
+    - Build notes: `src/views/public-consent.ts` (`visitorFormView`, `submitVisitor`: token via the `resolve_public_token` port, honeypot, proof of work, validation, Person and `self_qr` receipts for exactly the ticked purposes and contacts in one transaction, receipt token), `src/platform/security/pow.ts`, `src/views/public-store.ts`, `publicDeps` in `src/web-data.ts`, `app/c/e/[eventToken]/page.tsx`, `app/api/c/e/[eventToken]/route.ts`, public prefixes `/c/e/`, `/c/r/`, `/api/c/e/`, `/api/c/r/` in `src/platform/security/edge-guard.ts` (rate limited per IP and per token); `tests/unit/public-consent.test.ts`, `pow.test.ts`, `public-store.test.ts`, `edge-guard.test.ts`.
+    - Remaining: e2e tests not written. The page, route, inline proof-of-work script and SQL are unverified under Next.js, a browser and Postgres. The form needs JavaScript for the proof of work (see `docs/decisions.md`).
 
   - [ ] 15.3 [GP] Build the Receipt_Page and withdrawal
     - `/c/r/[receiptToken]` (public, no sign-in, rate limited, no other person's data): business name; what the
@@ -683,6 +689,8 @@ Conventions (AC-R15.2):
     - _Requirements: AC-R12.3, AC-R12.4a, AC-R12.4c, AC-R37.10, AC-R37.11, AC-R39.5, AC-R30.1_
     - _Depends on: 15.2, 16.2_
     - Done when: tests pass
+    - Build notes: `receiptPageView`, `withdrawAction`, `withdrawalNotice` in `src/views/public-consent.ts` (only the holder's own receipts from that one form; purposes in words with when, where, how, channel; retention; rights; grievance contact; one Withdraw per purpose and Withdraw everything; calls `createWithdrawalService`, which blocks drafts in one transaction), `app/c/r/[receiptToken]/page.tsx`, `app/api/c/r/[receiptToken]/route.ts`; `tests/unit/public-consent.test.ts`.
+    - Remaining: e2e tests not written; nothing has run under Next.js or Postgres. The confirmation shows on the page the POST redirects to, not in the POST response body. Retention wording is taken from the requirements table and is not yet enforced (open item OI-1).
 
 - [ ] 16. [GP] Build drafts, the Approval_Desk and hand-over
   - [x] 16.1 [GP] Implement the DraftService
@@ -804,7 +812,8 @@ Conventions (AC-R15.2):
     - _Depends on: 18.1, 10.3_
     - Done when: tests pass
     - Remaining: `/imports`, `/imports/[id]` and `/imports/new` exist at view-model level. `/imports/new` cannot
-      upload yet; e2e and a11y entries are not written.
+      upload yet (no storage adapter or import-start path in the Web process); `/imports/new` now shows the export help
+      and refuses without a grievance contact. e2e and a11y entries are not written.
 
 - [ ] 19. [GP] Build the WhatsApp Chat-to-Pipeline import
   - [x] 19.1 [GP] Implement the WhatsApp_Parser
@@ -839,6 +848,9 @@ Conventions (AC-R15.2):
     - _Requirements: AC-R5.3b, AC-R5.4, AC-R5.5, AC-R5.7c, AC-R5.8, AC-R5.9, AC-R5.10, AC-R36.7, AC-R41.2_
     - _Depends on: 19.1, 18.2, 18.3_
     - Done when: tests pass
+    - Remaining: `src/views/import-flows.ts` covers the sender question, date order question, counts and range, and the
+      group chat refusal (unit tested). Not built: `chat_extract` windows, promise list with overdue marks, recording
+      `import_existing_conversation`, forms and routes for the answers, e2e tests.
 
   - [ ] 19.4 [GP] Write the chat import performance test
     - A 1,000-message chat in Sandbox_Mode is ready for review within 60 seconds of processing
@@ -865,6 +877,9 @@ Conventions (AC-R15.2):
     - _Requirements: AC-R6.4b, AC-R6.6, AC-R6.7, AC-R36.7_
     - _Depends on: 20.1, 18.2, 19.3_
     - Done when: tests pass
+    - Remaining: `mailboxFlowView` gives the filter report, threads and "You owe a reply" (unit tested). Not built:
+      `email_extract` per thread, recording `import_existing_conversation`, the result page wiring, e2e tests. The
+      user's own addresses are not stored yet.
 
   - [ ] 20.3 [GP] Write the property test for import idempotency
     - **Property 3: Import idempotency (AC-P3)**
@@ -873,6 +888,8 @@ Conventions (AC-R15.2):
     - **Validates: Requirements AC-R29.7**
     - _Depends on: 19.3, 20.2_
     - Done when: the property runs at least 100 iterations; tests pass
+    - Remaining: `import-idempotency-property.test.ts` runs 150 iterations for parse and flow results only. Stored
+      people, identities, facts, interactions and source items need the import pipeline and Postgres.
 
 - [ ] 21. [GP] Build Expo Mode and card extraction
   - [ ] 21.1 [GP] Implement the Card_Extractor and card review

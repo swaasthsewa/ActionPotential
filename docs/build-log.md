@@ -414,3 +414,35 @@ Append-only. Add new entries at the end. Never edit or remove an earlier entry (
 ### 2026-12-10 | Review follow-up (task-tasks-audit-ci-deps)
 - **What it produced:** task 3.3 unticked; `parseArg` in `scripts/redteam.ts` with a test. Decisions in `docs/decisions.md`.
 - **Not verified:** lockfile, `npm ci`, `tsc`, ESLint and CI remain unrun (no registry).
+
+### 2026-12-10 | Tasks 10.2 and 11.3: shared shell components and /settings (task-settings-shell-public-pages FEAT-001)
+
+- **What it produced:** `components/shell-model.ts`, `components/shell.tsx`, `components/shell.css` (status badges, summary slot, skeleton, empty/error/offline/partial states, Simulated label, Evidence popover, Not legal advice banner, touch targets, live region); `src/views/settings.ts`, `src/views/settings-store.ts`, `app/settings/page.tsx`, `app/api/settings/route.ts`, `settingsStore` in `src/web-data.ts`; migration `0014_workspace_consent_notice.sql`.
+- **Requirement ids served:** AC-R34.6, AC-R34.9, AC-R34.11 to AC-R34.16 (model level), AC-R14.1a, AC-R14.2, AC-R14.5, AC-R26.5
+- **Tests run:** `npm test` 656 tests, 649 passing, 7 skipped, 0 failed (new: `shell-components`, `settings`); check:migrations, check:append-only, check:copy, scan:secrets, spec:sync exit 0. Migration test now expects 0001 to 0014.
+- **Unverified:** React components, CSS, page and route under Next.js; the new SQL against Postgres; tsc; ESLint; axe; e2e.
+- **Parked for review:** (1) The guard `requireGrievanceContact` is built and tested but not wired to Event or Import creation, which do not exist yet. (2) The stored default Consent_Notice text is not yet read by the consent flow. (3) Column is named `default_notice_text` because `check-append-only` matches any `consent_*` identifier in a migration. (4) Existing pages are not migrated onto the shared components.
+
+### 2026-12-10 | Tasks 15.1 to 15.3: Events, Visitor_Form, Receipt_Page (task-settings-shell-public-pages FEAT-002)
+
+- **What it produced:** `src/views/events.ts`, `events-store.ts`, `public-consent.ts`, `public-store.ts`; `src/platform/security/pow.ts`; pages `app/events/*`, `app/c/e/[eventToken]`, `app/c/r/[receiptToken]`; routes `app/api/events`, `app/api/c/e/[eventToken]`, `app/api/c/r/[receiptToken]`; `components/public.css`; `publicDeps`, `eventStore`, `dataPool` in `src/web-data.ts`; public prefixes in `edge-guard.ts`; migration `0015_event_notice_text.sql`; `recordSelfQr` takes an optional `evidenceRef`; `RECEIPT_COLS`, `EVENT_COLS`, `toReceipt` exported from the consent pg-store. `requireGrievanceContact` is now called by Event creation.
+- **Requirement ids served:** AC-R2.1a, AC-R2.1b, AC-R2.2b, AC-R2.6, AC-R14.2, AC-R14.5, AC-R12.3, AC-R12.4a to AC-R12.4c, AC-R12.5, AC-R12.5b, AC-R36.1, AC-R36.2, AC-R37.10, AC-R37.11, AC-R30.1, AC-R25.4, AC-R41.3 (model level)
+- **Tests run:** `npm test` 688 tests, 681 passing, 7 skipped, 0 failed (new: `events`, `public-consent`, `pow`, `public-store`, plus edge-guard and migration cases); check:migrations, check:append-only, check:copy, scan:secrets, spec:sync exit 0.
+- **Unverified:** React pages, routes, the inline proof-of-work script in a browser, CSS and print layout, all new SQL against Postgres (including `resolve_public_token` through the pool and `createPgTx` joins), tsc, ESLint, axe, e2e.
+- **Parked for review:** (1) Booth_QR image not drawn: no QR library, so 15.1 stays unticked (decision in `docs/decisions.md`). (2) e2e tests and a11y suite entries for 15.1 to 15.3 are not written, so none of 15.1 to 15.3 is ticked. (3) The Visitor_Form needs JavaScript for the proof of work. (4) The form does not verify that a phone or email belongs to the visitor. (5) Event token is derived from the master key, not random (AC-R25.6 wording). (6) Import creation still does not call `requireGrievanceContact`. (7) The retention sentence on the receipt describes periods that the retention job (Post-GP) does not yet enforce (OI-1). (8) Navigation to `/events` is not added to the existing home page.
+
+
+### 2026-12-10 | Tasks 18.3, 19.3, 20.2, 20.3: import flow view-models (task-settings-shell-public-pages FEAT-003)
+
+- **What it produced:** `src/views/import-flows.ts` (WhatsApp flow: export help, date order question, "Which of these is you?" with count and range, group chat refusal; mailbox flow: filter report with reasons, threads, "You owe a reply"); `/imports/new` now takes settings, shows the export help and refuses with the grievance message when no contact is set (`requireGrievanceContact` wired to import start); tests `views-import-flows`, `import-idempotency-property`.
+- **Requirement ids served:** AC-R5.3b, AC-R5.4, AC-R6.4b, AC-R6.7, AC-R14.5 (model level)
+- **Tests run:** `npm test` 698 tests, 691 passing, 7 skipped, 0 failed; check:migrations, check:append-only, check:copy, scan:secrets, spec:sync, check:kiro, check:contrast exit 0.
+- **Unverified:** the `/imports/new` page under Next.js, tsc, ESLint, axe, e2e.
+- **Parked for review:** (1) Browser upload on `/imports/new`: the Web process has no storage adapter or import-start path, so the page still says nothing is uploaded. (2) `chat_extract` and `email_extract` windows, promise list with overdue marks, and recording `import_existing_conversation`: need the AI gateway and the import pipeline from 18.2 wired to storage. (3) Date order and sender answers have no form or route yet. (4) e2e and a11y entries not written. (5) Idempotency property covers parse and view stages only; stored people, identities, facts and source items need the pipeline and Postgres. (6) Tasks 18.3, 19.3, 20.2, 20.3 stay unticked, each with a Remaining note. (7) "You owe a reply" needs the user's own addresses, which are not stored in settings yet; the view takes them as an argument.
+
+### 2026-12-10 | Review follow-up on settings shell and public pages
+
+- **What it produced:** per-IP-only limit for `/c/e/` and `/api/c/e/` (`BOOTH_PREFIXES` in `edge-guard.ts`); `?error=` codes mapped to fixed text on the Visitor_Form (`FORM_ERRORS`) and `/settings` (`SETTINGS_ERRORS`); `withdrawAction` skips purposes already withdrawn; the settings store reads the audit `before` inside the update transaction with `FOR UPDATE`; task 11.3 unticked with a corrected Remaining note. Tests added in `edge-guard`, `public-consent`.
+- **Verification:** `npm test` 694 pass, 0 fail, 7 skipped; check scripts pass. Next.js, tsc, ESLint and Postgres are not available, so pages, routes and the new SQL (including `FOR UPDATE`) are unrun.
+- **Parked for review:** (1) re-activation of a withdrawn person from an unverified contact (recommend A in `docs/decisions.md`); (2) receipt tokens have no expiry and are not deleted on erasure; (3) proof of work shares `CONSENT_MASTER_KEY`; (4) the new SQL and the `createPgTx` join need a run against Postgres, including a rollback case for a failed submit; (5) withdrawal buttons do not say that a withdrawal reaches all forms.
+

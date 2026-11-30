@@ -1,0 +1,246 @@
+// View-models and actions for /events, /events/new and /events/[id] (task 15.1, AC-R2.1a, AC-R2.1b, AC-R2.2a, AC-R2.2b, AC-R2.6,
+// AC-R14.2, AC-R35.1). Pure: no I/O, no React. UNVERIFIED under Next.js.
+// The Booth_QR image is not drawn yet (no QR library is installed); the poster shows the booth address in large type.
+import { createHash, createHmac, randomUUID } from "node:crypto";
+import { requireOwnerPage, RoleError, type Role } from "../platform/auth/roles.ts";
+import { hashToken } from "../platform/security/tokens.ts";
+import { requireGrievanceContact, type SettingsStore, type WorkspaceSettings } from "./settings.ts";
+
+export const EVENT_KINDS = ["trade_show", "corporate", "institutional", "other"] as const;
+export type EventKind = (typeof EVENT_KINDS)[number];
+export const KIND_LABELS: Record<EventKind, string> = {
+  trade_show: "Trade show",
+  corporate: "Corporate event",
+  institutional: "School or college event",
+  other: "Other",
+};
+export const EVENT_NAME_MAX = 120;
+export const VENUE_MAX = 200;
+
+/** Shown when the Workspace has not written its own text. Plain words, no promises about outcomes. */
+export const STANDARD_NOTICE =
+  "We are collecting your name and contact details so that we can follow up with you about the things you tick below. " +
+  "We use them only for those reasons. You can change your mind at any time with the link on your receipt, " +
+  "and the contact at the bottom of this page will hear any complaint.";
+
+export interface EventRow {
+  id: string;
+  name: string;
+  kind: EventKind;
+  venue: string | null;
+  startsOn: string | null;
+  endsOn: string | null;
+  noticeText: string;
+  noticeVersion: string;
+  createdAt: string;
+}
+
+export interface NewEvent {
+  id: string;
+  name: string;
+  kind: EventKind;
+  venue: string | null;
+  startsOn: string | null;
+  endsOn: string | null;
+  noticeText: string;
+  noticeVersion: string;
+  tokenHash: Buffer;
+}
+
+export interface EventStore {
+  list(workspaceId: string): Promise<EventRow[]>;
+  get(workspaceId: string, id: string): Promise<EventRow | null>;
+  /** Writes the event, its visitor_form token and one Audit_Log row in the same transaction. */
+  create(workspaceId: string, actor: string, event: NewEvent): Promise<void>;
+}
+
+/** The notice for an Event: the Workspace text if it wrote one, else the standard text; the version names the exact words. */
+export function noticeFor(s: Pick<WorkspaceSettings, "consentNoticeDefault">): { text: string; version: string } {
+  const text = (s.consentNoticeDefault ?? "").trim() || STANDARD_NOTICE;
+  return { text, version: `n1-${createHash("sha256").update(text, "utf8").digest("hex").slice(0, 12)}` };
+}
+
+/**
+ * The Event's public token. It is derived (HMAC-SHA-256 of the Event id under the master key, cut to 128 bits) instead of drawn
+ * at random, so the poster can show the same Booth_QR address again later while only the hash is stored (docs/decisions.md).
+ */
+export function eventToken(masterKey: string, workspaceId: string, eventId: string): { token: string; hash: Buffer } {
+  const token = createHmac("sha256", masterKey).update(`event-token:v1:${workspaceId}:${eventId}`).digest().subarray(0, 16).toString("base64url");
+  return { token, hash: hashToken(token) };
+}
+
+export function boothUrl(baseUrl: string, token: string): string {
+  return `${baseUrl.replace(/\/+$/, "")}/c/e/${token}`;
+}
+
+export interface EventInput {
+  name?: string;
+  kind?: string;
+  venue?: string;
+  startsOn?: string;
+  endsOn?: string;
+}
+
+export type EventParse =
+  | { ok: true; value: { name: string; kind: EventKind; venue: string | null; startsOn: string | null; endsOn: string | null } }
+  | { ok: false; error: string };
+
+export function validDate(s: string): boolean {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+  if (!m) return false;
+  const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+  return d.getUTCFullYear() === Number(m[1]) && d.getUTCMonth() === Number(m[2]) - 1 && d.getUTCDate() === Number(m[3]);
+}
+
+export function parseEvent(input: EventInput): EventParse {
+  const name = (input.name ?? "").trim();
+  if (name === "" || name.length > EVENT_NAME_MAX) return { ok: false, error: `Enter an event name of up to ${EVENT_NAME_MAX} characters.` };
+  const kind = (input.kind ?? "").trim();
+  if (!(EVENT_KINDS as readonly string[]).includes(kind)) return { ok: false, error: "Choose the kind of event." };
+  const venue = (input.venue ?? "").trim();
+  if (venue.length > VENUE_MAX) return { ok: false, error: `Keep the venue under ${VENUE_MAX} characters.` };
+  const startsOn = (input.startsOn ?? "").trim();
+  const endsOn = (input.endsOn ?? "").trim();
+  if (startsOn !== "" && !validDate(startsOn)) return { ok: false, error: "Enter the start date as year-month-day, for example 2026-03-14." };
+  if (endsOn !== "" && !validDate(endsOn)) return { ok: false, error: "Enter the end date as year-month-day, for example 2026-03-15." };
+  if (startsOn !== "" && endsOn !== "" && endsOn < startsOn) return { ok: false, error: "The end date cannot be before the start date." };
+  return {
+    ok: true,
+    value: { name, kind: kind as EventKind, venue: venue === "" ? null : venue, startsOn: startsOn === "" ? null : startsOn, endsOn: endsOn === "" ? null : endsOn },
+  };
+}
+
+export interface EventsDeps {
+  store: EventStore;
+  settings: Pick<SettingsStore, "get">;
+  masterKey: string;
+  newId?: () => string;
+}
+
+export interface EventResult {
+  ok: boolean;
+  /** Redirect target for the POST route. */
+  location: string;
+  message: string;
+}
+
+export async function createEventAction(
+  deps: EventsDeps,
+  session: { workspaceId: string; role: Role; userId: string },
+  input: EventInput,
+): Promise<EventResult> {
+  try {
+    requireOwnerPage(session.role, "/events/new");
+  } catch (e) {
+    if (e instanceof RoleError) return { ok: false, location: "/?error=owner-only", message: e.message };
+    throw e;
+  }
+  const parsed = parseEvent(input);
+  if (!parsed.ok) return { ok: false, location: `/events/new?error=${encodeURIComponent(parsed.error)}`, message: parsed.error };
+  const settings = await deps.settings.get(session.workspaceId);
+  const guard = requireGrievanceContact(settings);
+  if (!guard.ok || !settings) return { ok: false, location: guard.ok ? "/settings" : guard.href, message: guard.ok ? "Settings could not be loaded." : guard.reason };
+  const id = (deps.newId ?? randomUUID)();
+  const notice = noticeFor(settings);
+  await deps.store.create(session.workspaceId, session.userId, {
+    id,
+    ...parsed.value,
+    noticeText: notice.text,
+    noticeVersion: notice.version,
+    tokenHash: eventToken(deps.masterKey, session.workspaceId, id).hash,
+  });
+  return { ok: true, location: `/events/${id}`, message: "Event created." };
+}
+
+export interface EventListItem {
+  id: string;
+  name: string;
+  kindLabel: string;
+  when: string;
+  href: string;
+}
+
+export interface EventsListView {
+  state: "empty" | "ready";
+  sentence: string;
+  items: EventListItem[];
+  /** The owner sees "Add an event"; staff do not. */
+  canCreate: boolean;
+  /** Set while the grievance contact is missing: adding an event is refused until it is set. */
+  needsGrievance: string | null;
+}
+
+export function whenText(startsOn: string | null, endsOn: string | null): string {
+  if (startsOn && endsOn && startsOn !== endsOn) return `${startsOn} to ${endsOn}`;
+  return startsOn ?? endsOn ?? "No dates set";
+}
+
+export function eventsListView(role: Role, rows: EventRow[], settings: Pick<WorkspaceSettings, "grievanceContact"> | null): EventsListView {
+  const guard = requireGrievanceContact(settings);
+  return {
+    state: rows.length === 0 ? "empty" : "ready",
+    sentence: rows.length === 0 ? "No events yet. Add one to get a booth poster and a sign-up page." : `${rows.length} ${rows.length === 1 ? "event" : "events"}.`,
+    items: rows.map((r) => ({ id: r.id, name: r.name, kindLabel: KIND_LABELS[r.kind] ?? r.kind, when: whenText(r.startsOn, r.endsOn), href: `/events/${r.id}` })),
+    canCreate: role === "owner",
+    needsGrievance: guard.ok ? null : guard.reason,
+  };
+}
+
+export interface NewEventView {
+  kinds: { value: EventKind; label: string }[];
+  /** Shown above the form; when set the form is not offered. */
+  blocked: { reason: string; href: string } | null;
+  noticePreview: string;
+}
+
+export function newEventView(role: Role, settings: WorkspaceSettings | null): NewEventView {
+  requireOwnerPage(role, "/events/new");
+  const guard = requireGrievanceContact(settings);
+  return {
+    kinds: EVENT_KINDS.map((value) => ({ value, label: KIND_LABELS[value] })),
+    blocked: guard.ok ? null : { reason: guard.reason, href: guard.href },
+    noticePreview: noticeFor(settings ?? { consentNoticeDefault: null }).text,
+  };
+}
+
+export interface PosterView {
+  heading: string;
+  kindLabel: string;
+  venue: string | null;
+  when: string;
+  callToAction: string;
+  url: string;
+  /** Always null until a QR encoder is added (docs/build-log.md, Parked for review). */
+  qrImage: null;
+  noticeHeading: string;
+  noticeText: string;
+  grievanceLine: string;
+  legal: string;
+}
+
+export interface EventDetailView {
+  event: { id: string; name: string; kindLabel: string; venue: string | null; when: string };
+  poster: PosterView;
+}
+
+export function eventDetailView(row: EventRow, settings: Pick<WorkspaceSettings, "grievanceContact" | "name">, baseUrl: string, masterKey: string, workspaceId: string): EventDetailView {
+  const url = boothUrl(baseUrl, eventToken(masterKey, workspaceId, row.id).token);
+  const kindLabel = KIND_LABELS[row.kind] ?? row.kind;
+  const when = whenText(row.startsOn, row.endsOn);
+  return {
+    event: { id: row.id, name: row.name, kindLabel, venue: row.venue, when },
+    poster: {
+      heading: row.name,
+      kindLabel,
+      venue: row.venue,
+      when,
+      callToAction: "Share your details and choose how we may stay in touch.",
+      url,
+      qrImage: null,
+      noticeHeading: "What happens to your details",
+      noticeText: row.noticeText,
+      grievanceLine: settings.grievanceContact ? `${settings.name} grievance contact: ${settings.grievanceContact}` : `${settings.name}: ask the staff for the grievance contact.`,
+      legal: "Not legal advice.",
+    },
+  };
+}

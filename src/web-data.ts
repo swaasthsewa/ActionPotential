@@ -6,6 +6,7 @@ import { loadConfig } from "./platform/config/index.ts";
 import { requireSession } from "./auth-server.ts";
 import type { SessionInfo } from "./platform/auth/session.ts";
 import { createPgImportsReader } from "./views/imports-store.ts";
+import { createPgSettingsStore } from "./views/settings-store.ts";
 
 let pg: Promise<PgClient> | undefined;
 export const dataClient = async (): Promise<PgClient["client"]> => {
@@ -16,6 +17,12 @@ export const dataClient = async (): Promise<PgClient["client"]> => {
   return (await pg).client;
 };
 
+/** The pool itself, for createPgTx (the public consent routes need one transaction per request). */
+export const dataPool = async (): Promise<PgClient["pool"]> => {
+  await dataClient();
+  return (await pg!).pool;
+};
+
 /** Every product page starts here: the signed-in session, or a redirect to /signin. */
 export async function sessionOrRedirect(): Promise<SessionInfo> {
   const gate = await requireSession();
@@ -24,6 +31,7 @@ export async function sessionOrRedirect(): Promise<SessionInfo> {
 }
 
 export const importsReader = async () => createPgImportsReader(await dataClient());
+export const settingsStore = async () => createPgSettingsStore(await dataClient());
 
 import type { RevivalEngine } from "./modules/revival/index.ts";
 import type { ReviveDeps } from "./views/revival.ts";
@@ -86,5 +94,68 @@ export async function approvalDeps(session: SessionInfo): Promise<ApprovalAction
       senderIdentity: () => Promise.reject(new Error("sender identity is not wired in the Web process")),
       receiptLink: () => Promise.reject(new Error("receipt link is not wired in the Web process")),
     }),
+  };
+}
+
+import { createPgEventStore } from "./views/events-store.ts";
+export const eventStore = async () => createPgEventStore(await dataClient());
+export const masterKey = (): string => loadConfig().get("CONSENT_MASTER_KEY");
+export const appBaseUrl = (): string => loadConfig().get("APP_BASE_URL");
+
+import { createPgTx } from "./platform/tenancy/pg-tx.ts";
+import { createKeyService } from "./platform/keys/index.ts";
+import { createLedger } from "./modules/consent/ledger/index.ts";
+import { createReceiptSigner } from "./modules/consent/receipt/index.ts";
+import { createBasisRecorder } from "./modules/consent/gate/basis.ts";
+import { createWithdrawalService } from "./modules/drafts/index.ts";
+import { systemNow } from "./platform/clock/index.ts";
+import {
+  createPgEventContextLoader,
+  createPgPersonWriter,
+  createPgPublicResolver,
+  issueReceiptToken,
+  loadBusiness,
+  receiptById,
+} from "./views/public-store.ts";
+import type { ReceiptDeps, VisitorDeps } from "./views/public-consent.ts";
+
+/**
+ * Deps for /c/e/[eventToken] and /c/r/[receiptToken]. No session: the token is the only credential, resolved through
+ * resolve_public_token. Writes join one workspace transaction (createPgTx), so a failed submit or withdrawal stores nothing.
+ */
+export async function publicDeps(): Promise<{ visitor: VisitorDeps; receipt: ReceiptDeps }> {
+  const client = await dataClient();
+  const tx = createPgTx(await dataPool());
+  const consent = createPgConsentStore(tx.client);
+  const keys = createKeyService(masterKey());
+  const ledger = createLedger({ store: consent });
+  const recorderFor = (signingKeyId: string) => createBasisRecorder({ signer: createReceiptSigner({ keys, signingKeyId }), ledger, store: consent });
+  const resolver = createPgPublicResolver(client);
+  const loadEvent = createPgEventContextLoader(tx.client);
+  return {
+    visitor: {
+      resolver,
+      loadEvent,
+      people: createPgPersonWriter(tx.client),
+      recorderFor,
+      issueReceiptToken: (ws, receiptId, hash) => issueReceiptToken(tx.client, ws, receiptId, hash),
+      tx: tx.runner,
+      powSecret: masterKey(),
+      nowMs: () => systemNow().getTime(),
+    },
+    receipt: {
+      resolver,
+      consent,
+      receiptById: (ws, id) => receiptById(tx.client, ws, id),
+      business: (ws) => loadBusiness(tx.client, ws),
+      loadEvent,
+      withdrawal: createWithdrawalService({
+        recorder: recorderFor("withdrawal"),
+        consent,
+        store: createPgDraftStore(tx.client),
+        people: createPgPersonDirectory(tx.client),
+        tx: tx.runner,
+      }),
+    },
   };
 }

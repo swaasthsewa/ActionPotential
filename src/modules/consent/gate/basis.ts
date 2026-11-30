@@ -16,7 +16,7 @@ interface Common {
 
 export interface BasisRecorder {
   /** AC-R36.1: one receipt per ticked purpose and channel, none for anything unticked. */
-  recordSelfQr(input: Common & { ticks: { purpose: ConsentPurpose; channel: Channel }[] }, ctx: WorkspaceContext): Promise<SignedReceipt[]>;
+  recordSelfQr(input: Common & { ticks: { purpose: ConsentPurpose; channel: Channel }[]; evidenceRef?: string }, ctx: WorkspaceContext): Promise<SignedReceipt[]>;
   /** AC-R36.3: voluntary_provision, follow_up only. */
   recordCardGiven(input: Common & { channel: Channel; capturedBy: string }, ctx: WorkspaceContext): Promise<SignedReceipt>;
   /** AC-R36.4: consent, event_updates only, with the staff member and the time. */
