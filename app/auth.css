@@ -1,0 +1,74 @@
+/* Sign-in and sign-up pages (task 11.1). Tokens only, no raw colour values (ui.md rule 1). External file, because the CSP forbids style attributes. */
+body {
+  margin: 0;
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-family: var(--font-sans);
+  font-size: var(--type-size-base);
+  line-height: var(--type-line-base);
+}
+.auth-page {
+  max-width: 26rem;
+  margin: 0 auto;
+  padding: var(--space-6) var(--space-4);
+}
+.auth-page h1 {
+  font-size: var(--type-size-xl);
+  margin: 0 0 var(--space-2);
+}
+.auth-lede {
+  color: var(--color-text-muted);
+  margin: 0 0 var(--space-6);
+}
+.auth-form {
+  display: grid;
+  gap: var(--space-4);
+}
+.auth-form label {
+  display: grid;
+  gap: var(--space-1);
+  font-weight: 600;
+}
+.auth-hint {
+  font-weight: 400;
+  font-size: var(--type-size-sm);
+  color: var(--color-text-muted);
+}
+.auth-form input {
+  min-height: 44px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+}
+.auth-form button {
+  min-height: 44px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: var(--color-accent);
+  color: var(--color-accent-text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.auth-form input:focus-visible,
+.auth-form button:focus-visible,
+.auth-page a:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+}
+.auth-error {
+  border: 1px solid var(--color-danger);
+  border-radius: var(--radius-md);
+  padding: var(--space-3);
+  margin: 0 0 var(--space-4);
+  color: var(--color-danger);
+}
+.auth-switch {
+  margin-top: var(--space-6);
+}
+.auth-page a {
+  color: var(--color-accent);
+}

@@ -254,7 +254,7 @@ Conventions (AC-R15.2):
     - _Depends on: 7.1_
     - Done when: tests pass
 
-  - [ ] 7.4 [GP] Implement structured logging and `/api/health`
+  - [x] 7.4 [GP] Implement structured logging and `/api/health`
     - `src/platform/log`: structured JSON logs with request ids, no personal data, keys never logged, query strings
       masked in logged URLs
     - `app/api/health/route.ts`: reports the Web process and database reachability
@@ -263,7 +263,7 @@ Conventions (AC-R15.2):
     - _Depends on: 7.1_
     - Done when: tests pass
 
-  - [ ] 7.5 [GP] Implement security headers and public-route rate limits
+  - [x] 7.5 [GP] Implement security headers and public-route rate limits
     - `middleware.ts`: strict Content-Security-Policy with no inline scripts except hashed ones, HSTS,
       `X-Content-Type-Options`, referrer policy, and a permissions policy that allows camera and microphone only on
       `/capture/*`

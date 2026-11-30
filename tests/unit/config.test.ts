@@ -67,3 +67,18 @@ test("no-raw-date flags Date.now() and new Date() outside the clock module only"
   assert.equal(run(noRawDate, "src/modules/x.ts", "NewExpression", withArg), 0);
   assert.equal(run(noRawDate, "src/platform/clock/index.ts", "CallExpression", now), 0);
 });
+
+test("loadConfig reads the process environment and ecsCredentialsUriFromEnv treats empty as unset", async () => {
+  const { loadConfig, ecsCredentialsUriFromEnv } = await import("../../src/platform/config/index.ts");
+  const keys = ["NODE_ENV", "APP_BASE_URL", "DATABASE_URL", "AUTH_SECRET", "CONSENT_MASTER_KEY", "AWS_CONTAINER_CREDENTIALS_RELATIVE_URI"];
+  const saved = Object.fromEntries(keys.map((k) => [k, process.env[k]]));
+  try {
+    Object.assign(process.env, { NODE_ENV: "test", APP_BASE_URL: "http://localhost:3000", DATABASE_URL: "postgres://u:p@h/db", AUTH_SECRET: "a".repeat(32), CONSENT_MASTER_KEY: "b".repeat(32), AWS_CONTAINER_CREDENTIALS_RELATIVE_URI: "" });
+    assert.equal(loadConfig().get("DATABASE_URL"), "postgres://u:p@h/db");
+    assert.equal(ecsCredentialsUriFromEnv(), undefined);
+    process.env.AWS_CONTAINER_CREDENTIALS_RELATIVE_URI = "/v2/creds";
+    assert.equal(ecsCredentialsUriFromEnv(), "/v2/creds");
+  } finally {
+    for (const k of keys) { if (saved[k] === undefined) delete process.env[k]; else process.env[k] = saved[k]; }
+  }
+});

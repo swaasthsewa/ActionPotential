@@ -13,6 +13,14 @@ One entry per feature (AC-R32.12). Newest first.
 
 ## Unreleased
 
+## Email and password sign-in (2026-12-08)
+
+- Added sign-up (creates the account, a Sandbox workspace and its owner), sign-in and sign-out with memory-hard scrypt password hashing, 14-day sessions stored as hashes in Postgres, the `/signin` and `/signup` pages and their route handlers. There is no magic link and no email reset. Own code is used instead of better-auth because it cannot be installed here; the pages, routes and migration 0011 are unrun. Requirement ids: AC-R1.1a, AC-R1.1b, AC-R33.7 (not met as worded), AC-R35.1.
+
+## Worker loop, health route and middleware (2026-12-08)
+
+- Added the Worker claim loop with graceful stop, the Scheduler tick loop, a lazy Postgres pool factory, the `/api/health` route (Web process and database reachability, no personal data) and `middleware.ts` (security headers on every response, rate limits on the visitor form, receipt and withdrawal routes with a Retry-After). The Next.js files and the Postgres pool are unrun; no process entry point starts the loops yet. Requirement ids: AC-R30.1, AC-R30.3, AC-R30.4, AC-R30.5, AC-R32.1, AC-R32.2, AC-R32.3, AC-R32.4.
+
 ## Mailbox parser gaps (2026-12-06)
 
 - The mailbox parser now turns HTML-only mail into text and flags a mail with an empty body. It splits mbox files on real "From " separator lines even without a blank line before them, and no longer splits on body lines such as "From the desk". A closing line after "Thanks" stays in the body unless it looks like a name.
