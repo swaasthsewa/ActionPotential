@@ -171,3 +171,16 @@ test("a store used outside run opens its own short transaction, and chains do no
   await assert.rejects(client.query("SELECT 1"), /no transaction/);
   await assert.rejects(runner.run(WS, () => runner.run("55555555-5555-4555-8555-555555555555", async () => 1)), /two workspaces/);
 });
+
+test("directory and draft store map pipeline ids such as p_<item> to uuids before binding $n::uuid (AC-R8.3, AC-R12.4a)", async () => {
+  const { client, log } = fake(() => ({ rows: [{ id: "x", status: "active", phone: null, email: "a@x.in" }], rowCount: 1 }));
+  const contact = await createPgPersonDirectory(client).get(WS, "p_s1");
+  assert.equal(contact?.id, "p_s1");
+  await createPgPersonDirectory(client).setStatus(WS, "p_s1", "withdrawn");
+  await createPgDraftStore(client).insert({ ...draft, personId: "p_s1" });
+  await createPgDraftStore(client).forPerson(WS, "p_s1");
+  const want = identityUuid(WS, "p_s1");
+  const bound = body(log).map((c) => c.params).filter((p) => p.includes(want));
+  assert.equal(bound.length, 4);
+  assert.ok(!body(log).some((c) => c.params.includes("p_s1")));
+});

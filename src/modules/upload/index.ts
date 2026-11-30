@@ -36,6 +36,7 @@ export type RefusalCode =
   | "zip_unreadable"
   | "zip_path_traversal"
   | "zip_expansion_bomb"
+  | "zip64_unsupported"
   | "unknown_file";
 
 export interface Refusal {
@@ -90,7 +91,9 @@ interface ZipEntry {
   usize: number;
 }
 
-function listZip(b: Uint8Array): ZipEntry[] | null {
+const ZIP64 = Symbol("zip64");
+
+function listZip(b: Uint8Array): ZipEntry[] | typeof ZIP64 | null {
   const v = new DataView(b.buffer, b.byteOffset, b.byteLength);
   let eocd = -1;
   for (let i = b.length - 22; i >= Math.max(0, b.length - 22 - 65535); i--) {
@@ -102,11 +105,13 @@ function listZip(b: Uint8Array): ZipEntry[] | null {
   if (eocd < 0) return null;
   const count = v.getUint16(eocd + 10, true);
   let p = v.getUint32(eocd + 16, true);
+  if (count === 0xffff || p === 0xffffffff) return ZIP64;
   const out: ZipEntry[] = [];
   for (let n = 0; n < count; n++) {
     if (p + 46 > b.length || v.getUint32(p, true) !== 0x02014b50) return null;
     const csize = v.getUint32(p + 20, true);
     const usize = v.getUint32(p + 24, true);
+    if (csize === 0xffffffff || usize === 0xffffffff) return ZIP64;
     const nameLen = v.getUint16(p + 28, true);
     const extraLen = v.getUint16(p + 30, true);
     const commentLen = v.getUint16(p + 32, true);
@@ -124,6 +129,7 @@ export function isUnsafePath(name: string): boolean {
 
 export function inspectZip(bytes: Uint8Array): { ok: true } | Refusal {
   const entries = listZip(bytes);
+  if (entries === ZIP64) return refuse("zip64_unsupported", "This .zip uses the zip64 format for very large archives, which we do not read. Export the chat without media or a shorter period.");
   if (!entries) return refuse("zip_unreadable", "The .zip could not be read. Export the chat again and upload the new file.");
   const bad = entries.find((e) => isUnsafePath(e.name));
   if (bad) return refuse("zip_path_traversal", "Rejected: the .zip holds a file path that points outside its own folder, which is how a malicious archive overwrites other files.");
@@ -161,20 +167,37 @@ export function inspect(kind: UploadKind, bytes: Uint8Array): { ok: true; sniffe
 // ---------- idempotency (AC-R29.7) ----------
 
 export interface UploadHashStore {
-  /** Atomically records the hash for the Workspace. Returns false when it was already recorded. Postgres: unique (workspace_id, content_hash). */
+  /**
+   * Atomically claims the hash for the Workspace as pending, with a lease. Returns false when the hash is done or another
+   * claim still holds its lease. A claim whose lease ran out (a crashed Worker) can be taken again.
+   * Postgres: unique (workspace_id, content_hash) plus state and lease_until columns.
+   */
   markIfNew(workspaceId: string, contentHash: string): Promise<boolean>;
+  /** The import finished: the hash stays recorded for good. */
+  complete(workspaceId: string, contentHash: string): Promise<void>;
   /** Forgets the hash so a failed import can be retried. */
   unmark(workspaceId: string, contentHash: string): Promise<void>;
 }
 
-export function createInMemoryUploadHashStore(): UploadHashStore {
-  const seen = new Set<string>();
+export const HASH_LEASE_MS = 15 * 60 * 1000;
+
+export function createInMemoryUploadHashStore(opts: { now?: () => number; leaseMs?: number } = {}): UploadHashStore {
+  const now = opts.now ?? Date.now;
+  const lease = opts.leaseMs ?? HASH_LEASE_MS;
+  // null means done; a number is the lease expiry of a pending claim.
+  const seen = new Map<string, number | null>();
   return {
     async markIfNew(ws, h) {
       const k = `${ws}|${h}`;
-      if (seen.has(k)) return false;
-      seen.add(k);
+      if (seen.has(k)) {
+        const until = seen.get(k);
+        if (until === null || until! > now()) return false;
+      }
+      seen.set(k, now() + lease);
       return true;
+    },
+    async complete(ws, h) {
+      seen.set(`${ws}|${h}`, null);
     },
     async unmark(ws, h) {
       seen.delete(`${ws}|${h}`);
@@ -216,6 +239,8 @@ export interface UploadDeps {
   hashes: UploadHashStore;
   newId?: () => string;
   ttlSeconds?: number;
+  /** Called when deleting the raw file fails, so a sweep can retry it. The import result is kept either way. */
+  onDeleteFailed?: (key: string, error: unknown) => void | Promise<void>;
 }
 
 export function createUploadService(deps: UploadDeps): UploadService {
@@ -246,11 +271,20 @@ export function createUploadService(deps: UploadDeps): UploadService {
         if (!(await deps.hashes.markIfNew(ctx.workspaceId, contentHash))) return { ok: true, duplicate: true, contentHash };
         marked = contentHash;
         const result = await handle(bytes, { contentHash, sniffed: checked.sniffed });
-        marked = null; // success: the hash stays recorded
+        await deps.hashes.complete(ctx.workspaceId, contentHash); // success: the hash stays recorded
+        marked = null;
         return { ok: true, duplicate: false, contentHash, sniffed: checked.sniffed, result };
       } finally {
-        if (marked) await deps.hashes.unmark(ctx.workspaceId, marked);
-        await deps.storage.delete(key);
+        try {
+          if (marked) await deps.hashes.unmark(ctx.workspaceId, marked);
+        } finally {
+          // A failed delete must not replace the result: hand the key to a retry sweep instead (AC-R29.5a).
+          try {
+            await deps.storage.delete(key);
+          } catch (e) {
+            await deps.onDeleteFailed?.(key, e);
+          }
+        }
       }
     },
   };

@@ -314,3 +314,8 @@ Append-only. Add new entries at the end. Never edit or remove an earlier entry (
 - **Changed:** added `src/modules/today/index.ts`, `src/modules/people/search.ts`, `tests/unit/today.test.ts`, `tests/unit/people-search.test.ts`; `src/modules/import-mailbox/index.ts` (blockquote dropped in HTML, empty text/plain falls back to HTML, `counts` with `bodyEmpty` on the result); tests added to `mailbox-parser.test.ts` and `next-action.test.ts` (UTC fallback pin). tasks.md: 23.2 ticked. Requirement ids: AC-R9.4c, AC-R9.5, AC-R34.9, AC-R6.3a.
 - **Verified:** `npm test` 448 passing (437 before); check:copy, scan:secrets, spec:sync exit 0. With the mailbox src change stashed, the three new mailbox tests fail; the two new modules' tests cannot load without their modules. The UTC fallback test is a pin and passes on old code.
 - **Not verified:** Postgres stores for both ports, `tsc`, ESLint, CI.
+
+## Review fixes: pg ids, extract validation, basis check scope, hash lease, delete, blockquotes, zip64
+- Addressed review 2026-11-30-201520. Fixed issues 1 to 5, 7, 8, 11. Issues 6, 9, 10 deferred with reasons in docs/decisions.md.
+- **Verified:** `npm test` 456 passing; 8 new tests in pg-adapters, pipeline, upload and mailbox-parser fail without the src changes.
+- **Not verified:** Postgres run, `tsc`, ESLint, CI.

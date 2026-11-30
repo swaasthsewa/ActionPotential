@@ -72,6 +72,25 @@ export interface PipelineHooks {
   draft?(ready: ReadyPerson[], ctx: WorkspaceContext): Promise<void>;
 }
 
+/** Records which people a hook step already handled for an import, so a retried or repeated job does not run it twice. Postgres version attaches with the hooks. */
+export interface HookLedger {
+  has(workspaceId: string, importId: string, step: "nextAction" | "draft", personId: string): Promise<boolean>;
+  add(workspaceId: string, importId: string, step: "nextAction" | "draft", personIds: string[]): Promise<void>;
+}
+
+export function createInMemoryHookLedger(): HookLedger {
+  const done = new Set<string>();
+  const k = (ws: string, imp: string, step: string, p: string) => [ws, imp, step, p].join("\u0000");
+  return {
+    async has(ws, imp, step, p) {
+      return done.has(k(ws, imp, step, p));
+    },
+    async add(ws, imp, step, ps) {
+      for (const p of ps) done.add(k(ws, imp, step, p));
+    },
+  };
+}
+
 export interface PipelineDeps {
   gateway: Pick<Gateway, "run">;
   sources: ImportSources;
@@ -82,6 +101,8 @@ export interface PipelineDeps {
   gate: ConsentGate;
   people: PersonDirectory;
   hooks?: PipelineHooks;
+  /** Defaults to an in-memory ledger. */
+  hookLedger?: HookLedger;
 }
 
 export interface ExtractResult {
@@ -94,8 +115,11 @@ export interface Pipeline {
   extract(importId: string, ctx: WorkspaceContext): Promise<ExtractResult>;
   /** Resolves identities from every accepted Fact of the Workspace. */
   resolve(ctx: WorkspaceContext): Promise<IdentityState>;
-  /** AC-R36.8: asks the Consent_Gate for each resolved person and runs the hooks for those allowed only. */
-  basisCheck(state: IdentityState, ctx: WorkspaceContext): Promise<BasisOutcome>;
+  /**
+   * AC-R36.8: asks the Consent_Gate for each resolved person and runs the hooks for those allowed only.
+   * With an importId, only people with a Source_Item in that import are checked and each hook runs once per person and import.
+   */
+  basisCheck(state: IdentityState, ctx: WorkspaceContext, importId?: string): Promise<BasisOutcome>;
   /** Job handlers keyed by queue name for the Worker. Each enqueues the next step in the same transaction. */
   handlers(): Record<string, Handler>;
 }
@@ -110,6 +134,15 @@ interface ExtractedFact {
   quote: string;
   sourceId: string;
   confidence: Confidence;
+}
+
+const nonEmpty = (v: unknown): v is string => typeof v === "string" && v.trim().length > 0;
+
+/** Model output is data, not truth: a fact must have text fields, point at the source that was sent, and quote that source exactly. */
+function validFact(f: unknown, src: GatewaySource): f is ExtractedFact {
+  if (!f || typeof f !== "object") return false;
+  const x = f as Record<string, unknown>;
+  return nonEmpty(x.kind) && nonEmpty(x.value) && nonEmpty(x.quote) && x.sourceId === src.id && src.text.includes(x.quote);
 }
 
 const idOf = (...parts: string[]): string => createHash("sha256").update(parts.join("\u0000")).digest("hex").slice(0, 32);
@@ -159,21 +192,35 @@ export function createPipeline(deps: PipelineDeps): Pipeline {
         });
         continue;
       }
-      for (const f of output.facts ?? []) {
+      for (const raw of Array.isArray(output.facts) ? output.facts : []) {
+        if (!validFact(raw, src)) {
+          items.push({
+            id: idOf(importId, src.id, "invalid_fact", JSON.stringify(raw) ?? ""),
+            workspaceId: ctx.workspaceId,
+            importId,
+            reason: "extraction_refused",
+            detail: "A fact from this source was dropped because it did not match the source text. Check the source by hand.",
+            sourceId: src.id,
+            factId: null,
+          });
+          continue;
+        }
+        // Fail closed: only the exact words high and medium count as trusted; anything else waits as low.
+        const confidence: Confidence = raw.confidence === "high" || raw.confidence === "medium" ? raw.confidence : "low";
         const fact: StoredFact = {
-          id: idOf(importId, f.sourceId, f.kind, f.value, f.quote),
+          id: idOf(importId, src.id, raw.kind, raw.value, raw.quote),
           workspaceId: ctx.workspaceId,
           importId,
-          kind: f.kind,
-          value: f.value,
-          quote: f.quote,
-          sourceId: f.sourceId,
-          confidence: f.confidence,
+          kind: raw.kind,
+          value: raw.value,
+          quote: raw.quote,
+          sourceId: src.id,
+          confidence,
         };
         stored.push(fact);
         // AC-R31.6
-        if (f.confidence === "low") {
-          items.push({ id: idOf("review", fact.id), workspaceId: ctx.workspaceId, importId, reason: "low_confidence", detail: LOW_CONFIDENCE_DETAIL, sourceId: f.sourceId, factId: fact.id });
+        if (confidence === "low") {
+          items.push({ id: idOf("review", fact.id), workspaceId: ctx.workspaceId, importId, reason: "low_confidence", detail: LOW_CONFIDENCE_DETAIL, sourceId: src.id, factId: fact.id });
         }
       }
     }
@@ -196,9 +243,16 @@ export function createPipeline(deps: PipelineDeps): Pipeline {
     return deps.identity.resolve([...bySource.values()], ctx);
   }
 
-  async function basisCheck(state: IdentityState, ctx: WorkspaceContext): Promise<BasisOutcome> {
+  const ledger = deps.hookLedger ?? createInMemoryHookLedger();
+
+  async function basisCheck(state: IdentityState, ctx: WorkspaceContext, importId?: string): Promise<BasisOutcome> {
     const out: BasisOutcome = { ready: [], blocked: [] };
-    for (const person of state.people) {
+    let people = state.people;
+    if (importId !== undefined) {
+      const inImport = new Set((await deps.sources.load(ctx.workspaceId, importId)).sources.map((s) => s.id));
+      people = people.filter((p) => p.sourceItemIds.some((id) => inImport.has(id)));
+    }
+    for (const person of people) {
       const block = (reason: string) => out.blocked.push({ personId: person.id, reason });
       const contact = await deps.people.get(ctx.workspaceId, person.id);
       if (!contact) {
@@ -220,8 +274,15 @@ export function createPipeline(deps: PipelineDeps): Pipeline {
     }
     // Hooks run on the allowed people only, so a refused person can never reach a draft step.
     if (out.ready.length > 0) {
-      await deps.hooks?.nextAction?.(out.ready, ctx);
-      await deps.hooks?.draft?.(out.ready, ctx);
+      for (const step of ["nextAction", "draft"] as const) {
+        const hook = deps.hooks?.[step];
+        if (!hook) continue;
+        const todo: ReadyPerson[] = [];
+        for (const r of out.ready) if (importId === undefined || !(await ledger.has(ctx.workspaceId, importId, step, r.personId))) todo.push(r);
+        if (todo.length === 0) continue;
+        await hook(todo, ctx);
+        if (importId !== undefined) await ledger.add(ctx.workspaceId, importId, step, todo.map((r) => r.personId));
+      }
     }
     return out;
   }
@@ -245,10 +306,10 @@ export function createPipeline(deps: PipelineDeps): Pipeline {
         await next(tx, job, QUEUES.basis, importId);
       },
       [QUEUES.basis]: async (job) => {
-        importIdOf(job.payload);
+        const importId = importIdOf(job.payload);
         const ctx = ctxOf(job.workspaceId, job.payload);
         // The state is read again inside the job: resolve replaces the stored resolution, and a retry must see the stored one.
-        await basisCheck(await deps.identityStore.load(ctx.workspaceId), ctx);
+        await basisCheck(await deps.identityStore.load(ctx.workspaceId), ctx, importId);
       },
     };
   }

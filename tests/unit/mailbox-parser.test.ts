@@ -347,3 +347,13 @@ test("counts in the result include how many kept mails have no body text", () =>
   assert.deepEqual(r.counts, { kept: 2, skipped: 1, failed: 0, threads: 1, bodyEmpty: 1 });
   assert.equal(parseMailbox("", { format: "eml" }).counts.bodyEmpty, 0);
 });
+
+test("deeply nested blockquotes are dropped in linear time (AC-R6.3a)", () => {
+  const n = 50_000;
+  const html = "<p>Keep</p>" + "<blockquote>".repeat(n) + "quoted" + "</blockquote>".repeat(n) + "<p>End</p>";
+  const t0 = Date.now();
+  const r = parseMailbox(mail({ "Content-Type": "text/html" }, html), { format: "eml" });
+  assert.ok(Date.now() - t0 < 2000);
+  const text = JSON.stringify(r);
+  assert.ok(text.includes("Keep") && text.includes("End") && !text.includes("quoted"));
+});

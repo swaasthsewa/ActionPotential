@@ -161,3 +161,72 @@ test("steps run as jobs that enqueue the next step once per import, and a rerun 
   assert.deepEqual(s.ready, [[{ personId: "p_s1", channel: "email" }]]);
   await assert.rejects(h[QUEUES.extract]!({ ...job(QUEUES.extract), payload: {} }, tx), /importId/);
 });
+
+// ---------- review fixes: trust in model output, import scope, hook idempotency ----------
+
+function stubPipeline(facts: unknown[], opts: { failDraftOnce?: boolean } = {}) {
+  const store = createInMemoryFactStore();
+  const review = createInMemoryReviewQueue();
+  const identityStore = createInMemoryIdentityStore();
+  const calls: string[] = [];
+  let failDraft = opts.failDraftOnce ?? false;
+  const pipeline = createPipeline({
+    gateway: { run: (async () => ({ facts })) as any },
+    sources: { load: async () => ({ purpose: "chat_extract", sources: [{ id: "s1", text: TEXT.s1! }] }) },
+    facts: store,
+    review,
+    identity: createIdentityResolver({ store: identityStore }),
+    identityStore,
+    gate: { allow: async () => ({ allowed: true }) } as any,
+    people: { get: async (_w: string, id: string) => ({ id, status: "active", phoneE164: null, email: "a@x.in" }), setStatus: async () => {} } as any,
+    hooks: {
+      nextAction: async (r) => void calls.push(`nextAction:${r.map((x) => x.personId)}`),
+      draft: async (r) => {
+        if (failDraft) {
+          failDraft = false;
+          throw new Error("draft failed");
+        }
+        calls.push(`draft:${r.map((x) => x.personId)}`);
+      },
+    },
+  });
+  return { pipeline, store, review, identityStore, calls };
+}
+
+test("model output is validated: odd confidence counts as low, a wrong sourceId or invented quote is refused (AC-R31.5, AC-R31.6)", async () => {
+  const s = stubPipeline([
+    { kind: "person", value: "Asha Rao", quote: "Asha Rao", sourceId: "s1", confidence: "LOW" },
+    { kind: "email", value: "asha@example.com", quote: "asha@example.com", sourceId: "s1" },
+    { kind: "person", value: "Mallory", quote: "Asha Rao", sourceId: "s9", confidence: "high" },
+    { kind: "person", value: "Ghost", quote: "never said this", sourceId: "s1", confidence: "high" },
+    { kind: "need", value: "quote", quote: "send the quote", sourceId: "s1", confidence: "medium" },
+  ]);
+  await s.pipeline.extract(IMPORT, CTX);
+  const stored = s.store.all();
+  assert.deepEqual(stored.map((f) => [f.kind, f.confidence]).sort(), [["email", "low"], ["need", "medium"], ["person", "low"]]);
+  assert.ok(stored.every((f) => f.sourceId === "s1"));
+  assert.equal((await s.store.accepted(CTX.workspaceId)).length, 1);
+  const reasons = (await s.review.list(CTX.workspaceId)).map((i) => i.reason).sort();
+  assert.deepEqual(reasons, ["extraction_refused", "extraction_refused", "low_confidence", "low_confidence"]);
+});
+
+test("basis check with an import id covers only people from that import and runs each hook once per person (AC-R32.5)", async () => {
+  const s = stubPipeline([{ kind: "person", value: "Asha Rao", quote: "Asha Rao", sourceId: "s1", confidence: "high" }]);
+  await s.pipeline.extract(IMPORT, CTX);
+  const state = await s.pipeline.resolve(CTX);
+  // A person from an earlier import is in the workspace state but not in this import.
+  state.people.push({ id: "p_old", name: "Old", organisation: null, emails: ["o@x.in"], phones: [], facts: [], sourceItemIds: ["old1"] });
+  const first = await s.pipeline.basisCheck(state, CTX, IMPORT);
+  assert.deepEqual(first.ready.map((r) => r.personId), ["p_s1"]);
+  await s.pipeline.basisCheck(state, CTX, IMPORT);
+  assert.deepEqual(s.calls, ["nextAction:p_s1", "draft:p_s1"]);
+});
+
+test("a retry after the draft hook failed does not rerun the next action hook (AC-R32.5)", async () => {
+  const s = stubPipeline([{ kind: "person", value: "Asha Rao", quote: "Asha Rao", sourceId: "s1", confidence: "high" }], { failDraftOnce: true });
+  await s.pipeline.extract(IMPORT, CTX);
+  const state = await s.pipeline.resolve(CTX);
+  await assert.rejects(s.pipeline.basisCheck(state, CTX, IMPORT), /draft failed/);
+  await s.pipeline.basisCheck(state, CTX, IMPORT);
+  assert.deepEqual(s.calls, ["nextAction:p_s1", "draft:p_s1"]);
+});

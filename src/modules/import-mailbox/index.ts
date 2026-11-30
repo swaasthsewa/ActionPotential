@@ -304,15 +304,26 @@ function decodeBody(headers: Map<string, string>, body: string): string {
 
 const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };
 
-/** Removes every blockquote with its content, innermost first so nested quotes go too. A quoted reply is not new text (AC-R6.3a). */
+/** Removes every blockquote with its content, nested ones included, in one linear scan with a depth counter (AC-R6.3a). An unclosed quote drops the rest. */
 function dropBlockquotes(html: string): string {
-  const innermost = /<blockquote\b[^>]*>(?:(?!<blockquote\b)[\s\S])*?<\/blockquote\s*>/gi;
-  let out = html;
-  for (let prev = ""; prev !== out; ) {
-    prev = out;
-    out = out.replace(innermost, "");
+  const tag = /<(\/?)blockquote\b[^>]*>/gi;
+  let out = "";
+  let last = 0;
+  let depth = 0;
+  for (let m = tag.exec(html); m; m = tag.exec(html)) {
+    if (m[1] === "") {
+      if (depth === 0) out += html.slice(last, m.index);
+      depth++;
+    } else if (depth > 0) {
+      depth--;
+      if (depth === 0) last = m.index + m[0].length;
+    } else {
+      // A stray closing tag outside any quote is plain markup.
+      out += html.slice(last, m.index);
+      last = m.index + m[0].length;
+    }
   }
-  return out;
+  return depth === 0 ? out + html.slice(last) : out;
 }
 
 /** Quoted replies (blockquote) dropped, tags removed, block tags become line breaks, common entities decoded. */

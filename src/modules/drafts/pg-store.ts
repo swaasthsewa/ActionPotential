@@ -1,8 +1,9 @@
 // Postgres DraftStore (AC-R11.2a, AC-R12.4a). UNVERIFIED: written without a database. Column names follow db/migrations/0003.
 // The drafts table has no subject column, so the subject rides in evidence_refs as {"refs": [...], "subject": "..."};
-// reads also accept a bare array. saveIf is one conditional UPDATE and rowCount decides, so a concurrent withdrawal's
+// reads also accept a bare array. person ids such as p_<item> map to uuids with identityUuid, so Draft.personId reads back as the uuid. saveIf is one conditional UPDATE and rowCount decides, so a concurrent withdrawal's
 // `blocked` cannot be overwritten. Build the client with createPgTx so saveIf joins the withdrawal transaction.
 import { withWorkspace, type TxClient } from "../../platform/tenancy/index.ts";
+import { identityUuid } from "../identity/pg-store.ts";
 import type { Draft, DraftStatus, DraftStore } from "./index.ts";
 
 type Row = Record<string, unknown>;
@@ -46,7 +47,7 @@ export function createPgDraftStore(client: TxClient): DraftStore {
         await tx.query(
           `INSERT INTO drafts (id, workspace_id, created_at, person_id, channel, purpose, body, evidence_refs, status, blocked_reason, approved_by, handed_over_at)
            VALUES ($1::uuid, $2::uuid, $3::timestamptz, $4::uuid, $5, $6, $7, $8::jsonb, $9, $10, $11::uuid, $12::timestamptz)`,
-          [d.id, d.workspaceId, d.createdAt, d.personId, d.channel, d.purpose, d.body, packEvidence(d), d.status, d.blockedReason, d.approvedBy, d.handedOverAt],
+          [d.id, d.workspaceId, d.createdAt, identityUuid(d.workspaceId, d.personId), d.channel, d.purpose, d.body, packEvidence(d), d.status, d.blockedReason, d.approvedBy, d.handedOverAt],
         );
       }),
     get: (ws, id) =>
@@ -69,7 +70,7 @@ export function createPgDraftStore(client: TxClient): DraftStore {
       }),
     forPerson: (ws, personId) =>
       withWorkspace(client, ws, async (tx) =>
-        rowsOf(await tx.query(`SELECT ${COLS} FROM drafts WHERE workspace_id = $1::uuid AND person_id = $2::uuid ORDER BY created_at, id`, [ws, personId])).map(toDraft),
+        rowsOf(await tx.query(`SELECT ${COLS} FROM drafts WHERE workspace_id = $1::uuid AND person_id = $2::uuid ORDER BY created_at, id`, [ws, identityUuid(ws, personId)])).map(toDraft),
       ),
   };
 }

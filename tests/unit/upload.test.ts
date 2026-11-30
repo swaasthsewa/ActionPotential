@@ -228,3 +228,51 @@ test("the service reads only uploaded export files: it imports no network or mai
   const imports = [...src.matchAll(/^import .* from "([^"]+)"/gm)].map((m) => m[1]);
   assert.ok(imports.every((i) => i!.startsWith(".") || i === "node:crypto"), imports.join(", "));
 });
+
+test("a hash claimed by a crashed Worker is retried after its lease, but a live claim and a finished import stay duplicates (AC-R29.7)", async () => {
+  let clock = 0;
+  const hashes = createInMemoryUploadHashStore({ now: () => clock, leaseMs: 1000 });
+  const storage = new SimulatorStorage();
+  let n = 0;
+  const svc = createUploadService({ storage, hashes, newId: () => `lease${++n}` });
+  const { sha256Hex } = await import("../../src/modules/upload/index.ts");
+  const h = sha256Hex(CHAT);
+  assert.equal(await hashes.markIfNew(CTX.workspaceId, h), true); // the Worker claimed it, then died
+  const put = async () => {
+    const t = await svc.requestUpload({ kind: "whatsapp", sizeBytes: CHAT.length }, CTX);
+    assert.ok(t.ok);
+    storage.put(t.key, CHAT);
+    return t.key;
+  };
+  const live = await svc.process(await put(), "whatsapp", CTX, async () => "x");
+  assert.ok(live.ok && live.duplicate);
+  clock = 2000;
+  const retried = await svc.process(await put(), "whatsapp", CTX, async () => "x");
+  assert.ok(retried.ok && !retried.duplicate);
+  clock = 10_000_000;
+  const again = await svc.process(await put(), "whatsapp", CTX, async () => "x");
+  assert.ok(again.ok && again.duplicate);
+});
+
+test("a failed raw file delete keeps the import result and is reported for a retry sweep (AC-R29.5a)", async () => {
+  const inner = new SimulatorStorage();
+  const failed: string[] = [];
+  const storage = Object.assign(Object.create(inner), {
+    get: (k: string) => inner.get(k),
+    delete: async () => {
+      throw new Error("storage down");
+    },
+  });
+  const svc = createUploadService({ storage, hashes: createInMemoryUploadHashStore(), newId: () => "d1", onDeleteFailed: (k) => void failed.push(k) });
+  const t = await svc.requestUpload({ kind: "whatsapp", sizeBytes: CHAT.length }, CTX);
+  assert.ok(t.ok);
+  inner.put(t.key, CHAT);
+  const r = await svc.process(t.key, "whatsapp", CTX, async () => "imported");
+  assert.ok(r.ok && !r.duplicate && r.result === "imported");
+  assert.deepEqual(failed, [t.key]);
+});
+
+test("a zip64 archive gets its own refusal, not the expansion bomb message (AC-R29.4)", () => {
+  const r = inspect("whatsapp", zip([{ name: "_chat.txt", data: CHAT, usize: 0xffffffff, csize: 0xffffffff }]));
+  assert.ok(!r.ok && r.code === "zip64_unsupported" && !/bomb/.test(r.reason));
+});

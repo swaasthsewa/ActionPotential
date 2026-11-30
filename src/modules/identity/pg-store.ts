@@ -36,16 +36,17 @@ export function createPgPersonDirectory(client: TxClient): PersonDirectory {
         const rows = rowsOf(
           await tx.query(
             `SELECT p.id, p.status, ${IDENTITY_SQL("phone")} AS phone, ${IDENTITY_SQL("email")} AS email FROM people p WHERE p.id = $1::uuid AND p.workspace_id = $2::uuid`,
-            [personId, ws],
+            [identityUuid(ws, personId), ws],
           ),
         );
         const r = rows[0];
         if (!r) return null;
-        return { id: String(r.id), status: r.status as PersonContact["status"], phoneE164: r.phone == null ? null : String(r.phone), email: r.email == null ? null : String(r.email) };
+        // The id comes back in the form the caller used, so pipeline ids (p_<item>) stay comparable.
+        return { id: personId, status: r.status as PersonContact["status"], phoneE164: r.phone == null ? null : String(r.phone), email: r.email == null ? null : String(r.email) };
       }),
     setStatus: (ws, personId, status) =>
       withWorkspace(client, ws, async (tx) => {
-        const r = await tx.query("UPDATE people SET status = $3 WHERE id = $1::uuid AND workspace_id = $2::uuid", [personId, ws, status]);
+        const r = await tx.query("UPDATE people SET status = $3 WHERE id = $1::uuid AND workspace_id = $2::uuid", [identityUuid(ws, personId), ws, status]);
         if (countOf(r) !== 1) throw new Error("person not found");
       }),
   };
