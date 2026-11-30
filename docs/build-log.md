@@ -410,3 +410,7 @@ Append-only. Add new entries at the end. Never edit or remove an earlier entry (
 - **Requirement ids served:** AC-R23.1, AC-R23.7, AC-R27.7, AC-R27.8, AC-R33.1
 - **Tests run:** `npm test` and every CI check script (see commit); all exit 0 offline.
 - **Not verified:** `npm install`, `npm run lint`, `npm run typecheck`, `next build`, and the GitHub `checks` job. Its logs are not readable (403), so the cause is inferred. If the job still fails, the first thing to read is the failing step in the Actions run.
+
+### 2026-12-10 | Review follow-up (task-tasks-audit-ci-deps)
+- **What it produced:** task 3.3 unticked; `parseArg` in `scripts/redteam.ts` with a test. Decisions in `docs/decisions.md`.
+- **Not verified:** lockfile, `npm ci`, `tsc`, ESLint and CI remain unrun (no registry).

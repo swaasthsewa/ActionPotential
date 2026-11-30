@@ -4,7 +4,7 @@ import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { findRedteamSets, runRedteam } from "../../scripts/redteam.ts";
+import { findRedteamSets, parseArg, runRedteam } from "../../scripts/redteam.ts";
 
 const REAL_RUNNER = pathToFileURL(resolve("src/platform/ai-gateway/redteam.ts")).href;
 const tmp = () => mkdtempSync(join(tmpdir(), "redteam-"));
@@ -101,4 +101,15 @@ test("a purpose filter runs only that purpose (hook H4 passes the saved prompt's
   const root = weakRoot("ok", { note: "fine" });
   assert.deepEqual(await runRedteam(root, "weak"), { code: 0, lines: ["weak: 1 cases run"] });
   assert.deepEqual(await runRedteam(root, "other"), { code: 0, lines: ["no purposes yet"] });
+});
+
+test("the argument is a purpose when prompts/<arg> exists, otherwise a root directory", () => {
+  const cwd = tmp();
+  mkdirSync(join(cwd, "prompts/extract"), { recursive: true });
+  assert.deepEqual(parseArg("extract", cwd), { root: cwd, only: "extract" });
+  assert.deepEqual(parseArg(undefined, cwd), { root: cwd });
+  assert.deepEqual(parseArg("elsewhere", cwd), { root: "elsewhere" });
+  // a directory that has its own prompts/ child is a root, even if a same-named purpose exists
+  mkdirSync(join(cwd, "extract/prompts"), { recursive: true });
+  assert.deepEqual(parseArg("extract", cwd), { root: "extract" });
 });

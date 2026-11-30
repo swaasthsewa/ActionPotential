@@ -73,10 +73,15 @@ export async function runRedteam(root: string, only?: string): Promise<RedteamRe
   return { code, lines };
 }
 
+/** Reads the command-line argument: a purpose name (run from the repo root) or a root directory. */
+export function parseArg(arg: string | undefined, cwd = "."): { root: string; only?: string } {
+  const isPurpose = arg !== undefined && existsSync(join(cwd, "prompts", arg)) && !existsSync(join(cwd, arg, "prompts"));
+  return isPurpose ? { root: cwd, only: arg } : { root: arg ?? cwd };
+}
+
 if (isMain(import.meta.url)) {
-  const arg = process.argv[2];
-  const isPurpose = arg !== undefined && existsSync(join("prompts", arg)) && !existsSync(join(arg, "prompts"));
-  const { code, lines } = isPurpose ? await runRedteam(".", arg) : await runRedteam(arg ?? ".");
+  const { root, only } = parseArg(process.argv[2]);
+  const { code, lines } = await runRedteam(root, only);
   for (const l of lines) console.log(l);
   process.exit(code);
 }

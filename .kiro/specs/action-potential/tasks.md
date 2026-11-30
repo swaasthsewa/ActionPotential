@@ -130,7 +130,7 @@ Conventions (AC-R15.2):
       run scan:secrets` exits 0 on the tree. `core.hooksPath` is set only by `npm run prepare`, which has not
       run here. Audited 2026-12-10.
 
-  - [x] 3.3 [GP] Implement the licence gate
+  - [ ] 3.3 [GP] Implement the licence gate
     - `scripts/check-licences.ts`: fail on any dependency licensed AGPL, GPL, LGPL, SSPL, BUSL or Commons Clause, or
       unlicensed or proprietary
     - Write unit tests over a fixture dependency list
@@ -140,6 +140,8 @@ Conventions (AC-R15.2):
     - Build notes: `scripts/check-licences.ts`, `tests/unit/check-licences.test.ts`. `npm run check:licences`
       exits 0 offline because no dependency is installed; it has not checked a real `node_modules` tree. Audited
       2026-12-10.
+    - Remaining: the "passes the real tree" half. Needs a committed `package-lock.json` and a CI run of
+      `check:licences` on it. Tick then.
 
   - [x] 3.4 [GP] Implement the `/.kiro` ignore check
     - `scripts/check-kiro-ignored.ts`: run `git check-ignore` over every file under `/.kiro` and fail if any is ignored
