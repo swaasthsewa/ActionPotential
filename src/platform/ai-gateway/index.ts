@@ -30,6 +30,8 @@ export interface Purpose<O = unknown> {
   schema: Schema<O>;
   /** Per-purpose input token budget (AC-R28.5), from the purpose's budget.json. */
   maxInputTokens?: number;
+  /** Output tokens reserved with the input, so concurrent calls cannot pass the daily cap by their output. */
+  maxOutputTokens?: number;
   /** Defaults to output.facts when that is an array. */
   facts?(output: O): Fact[];
   /** Returns a reason when the output breaks the purpose's rule, otherwise null. */
@@ -68,6 +70,8 @@ export interface GatewayDeps {
   text: AiTextPort;
   purposes: Record<string, Purpose<any>>;
   budget: BudgetStore;
+  /** Output allowance reserved when a purpose sets no maxOutputTokens. Defaults to 0 (input only). */
+  defaultOutputTokens?: number;
   dailyTokenBudget: number;
   record(r: GatewayRecord): Promise<void>;
   /** Monotonic milliseconds, injected so latency is testable. */
@@ -152,13 +156,15 @@ export function createGateway(deps: GatewayDeps): Gateway {
     }
     // Reserve before the call so concurrent runs cannot both pass the check. A provider error keeps the
     // reservation: a live adapter may bill failed or timed-out calls, so they must count against the cap.
-    if (!(await deps.budget.reserve(ctx, inputTokens, deps.dailyTokenBudget))) {
-      return reject("budget", `daily token budget ${deps.dailyTokenBudget} would be exceeded (needs ${inputTokens})`);
+    const outputAllowance = purpose.maxOutputTokens ?? deps.defaultOutputTokens ?? 0;
+    const reserved = inputTokens + outputAllowance;
+    if (!(await deps.budget.reserve(ctx, reserved, deps.dailyTokenBudget))) {
+      return reject("budget", `daily token budget ${deps.dailyTokenBudget} would be exceeded (needs ${reserved})`);
     }
 
     for (const s of input.sources) {
       if (injectionCheck(s.text, deps.injectionThreshold) === "withhold") {
-        await deps.budget.adjust(ctx, -inputTokens); // nothing was sent to the provider
+        await deps.budget.adjust(ctx, -reserved); // nothing was sent to the provider
         return reject("injection_withheld", `source ${s.id} withheld by Injection_Check`);
       }
     }
@@ -167,10 +173,11 @@ export function createGateway(deps: GatewayDeps): Gateway {
     try {
       response = await deps.text.generate({ purpose: purposeName, system: purpose.systemPrompt, data: wrapData(input.sources) });
     } catch (e) {
+      if (outputAllowance > 0) await deps.budget.adjust(ctx, -outputAllowance); // no output was produced
       return reject("provider", e instanceof Error ? e.message : "provider error");
     }
     tokens = response.tokens;
-    await deps.budget.adjust(ctx, tokens - inputTokens);
+    await deps.budget.adjust(ctx, tokens - reserved);
 
     const parsed = purpose.schema.safeParse(response.output);
     if (!parsed.success) return reject("schema", "output failed schema validation");

@@ -164,3 +164,10 @@ Append-only. Add new entries at the end. Never edit or remove an earlier entry (
   (`npm test` runs `node:test`; Vitest and fast-check removed), `vitest.config.ts` deleted.
 - **Verified:** 207 `node:test` cases pass; migration, append-only, secrets, copy, spec-sync and red-team checks exit 0.
 - **Not verified:** migration 0004 on Postgres 16, the SQL in `createSqlBudgetStore`, CI, ESLint, `tsc`.
+
+## Review v2 follow-up (platform gateway)
+- **Changed:** migration 0005 (`claim_job(p_max_attempts)` attempt ceiling), `runJob` returns `unsettled` and masks emails and
+  digit runs in `last_error`, `ipKeyOf` handles hex-form mapped IPv4, the gateway reserves an output allowance, `$1::uuid` casts.
+  Lease renewal was not added (see `docs/decisions.md`).
+- **Verified:** 214 `node:test` cases pass.
+- **Not verified:** migrations 0004 and 0005 on Postgres 16, the SQL in `createSqlBudgetStore`, CI, ESLint, `tsc`.

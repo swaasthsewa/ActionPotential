@@ -62,6 +62,10 @@ export function ipKeyOf(ip: string): string {
   if (raw.split("::").length > 2 || h.length + t.length > 8) return raw;
   const groups = tail === undefined ? h : [...h, ...Array<string>(8 - h.length - t.length).fill("0"), ...t];
   if (groups.length !== 8 || groups.some((g) => !/^[0-9a-f]{1,4}$/.test(g))) return raw;
+  if (groups.slice(0, 5).every((g) => /^0+$/.test(g)) && groups[5] === "ffff") {
+    const hi = parseInt(groups[6], 16), lo = parseInt(groups[7], 16);
+    return `${hi >> 8}.${hi & 255}.${lo >> 8}.${lo & 255}`; // hex-form IPv4-mapped address
+  }
   return groups.slice(0, 4).map((g) => g.replace(/^0+(?=.)/, "")).join(":") + "::/64";
 }
 

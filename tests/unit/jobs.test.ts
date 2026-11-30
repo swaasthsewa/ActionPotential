@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { backoffMs, claim, enqueue, runJob, type ClaimedJob } from "../../src/platform/jobs/index.ts";
+import { DEFAULT_MAX_ATTEMPTS, backoffMs, claim, describeError, enqueue, runJob, type ClaimedJob } from "../../src/platform/jobs/index.ts";
 import { drain } from "../../src/worker.ts";
 import { tick } from "../../src/scheduler.ts";
 
@@ -121,7 +121,27 @@ test("failed bookkeeping does not throw out of runJob and is reported", async ()
     },
   };
   const r = await runJob(client, job(1), { handlers: { q: async () => {} }, now: () => new Date(0), onError: (_j, e) => void seen.push(e) });
-  assert.equal(r, "retry");
+  assert.equal(r, "unsettled");
   assert.equal(seen.length, 1);
   assert.equal(await drain({ query: client.query }, { handlers: {}, now: () => new Date(0) }), 0);
+});
+
+test("a failed outcome UPDATE after a handler error is unsettled, not failed or retry", async () => {
+  const client = { query: async (sql: string) => { if (sql.startsWith("UPDATE jobs")) throw new Error("down"); return { rows: [] }; } };
+  const r = await runJob(client, job(5), { handlers: { q: async () => { throw new Error("boom"); } }, now: () => new Date(0) });
+  assert.equal(r, "unsettled");
+});
+
+test("claim passes the attempt ceiling to claim_job", async () => {
+  const calls: unknown[][] = [];
+  const client = { query: async (_s: string, p: unknown[] = []) => { calls.push(p); return { rows: [] }; } };
+  await claim(client);
+  await claim(client, 3);
+  assert.deepEqual(calls, [[DEFAULT_MAX_ATTEMPTS], [3]]);
+});
+
+test("describeError masks emails and long digit runs, and truncates", () => {
+  const m = describeError(new Error("bad row for a.b@example.com phone +91 98765 43210 at https://x.test/p?token=abc"));
+  assert.doesNotMatch(m, /example\.com|98765|abc/);
+  assert.ok(describeError(new Error("x".repeat(900))).length <= 500);
 });

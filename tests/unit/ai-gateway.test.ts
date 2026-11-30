@@ -167,3 +167,29 @@ test("concurrent runs cannot overshoot the daily budget", async () => {
   const results = await Promise.all([1, 2, 3, 4].map(() => code(gw.run("card_extract", { sources: src }, ctx))));
   assert.ok(results.includes("budget"));
 });
+
+test("an output allowance is reserved with the input, trued up after, and refunded on provider error", async () => {
+  const good = { facts: [{ quote: "x", sourceId: "s1" }] };
+  const seen: number[] = [];
+  const mk = (port: AiTextPort, used = { n: 0 }) => ({
+    used,
+    gw: createGateway({
+      text: port,
+      purposes: { card_extract: { ...purpose, maxOutputTokens: 400 } },
+      budget: { reserve: async (_c, n, cap) => (seen.push(n), used.n + n > cap ? false : ((used.n += n), true)), adjust: async (_c, d) => void (used.n += d) },
+      dailyTokenBudget: 1000,
+      record: async () => {},
+      clockMs: () => 1,
+    }),
+  });
+  const input = { sources: [{ id: "s1", text: "x" }] } as never;
+  // Cap 1000 with 700 used: input (about 30) plus 400 allowance no longer fits.
+  const a = mk(new SimulatorText({ card_extract: good }), { n: 700 });
+  await assert.rejects(a.gw.run("card_extract", input, ctx), (e: unknown) => e instanceof GatewayError && e.code === "budget");
+  assert.ok(seen[0] >= 400);
+  // Provider error returns the allowance but keeps the input.
+  const failing: AiTextPort = { generate: async () => { throw new Error("down"); } } as never;
+  const b = mk(failing);
+  await assert.rejects(b.gw.run("card_extract", input, ctx));
+  assert.equal(b.used.n, seen[1] - 400);
+});

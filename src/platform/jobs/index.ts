@@ -35,9 +35,12 @@ export async function enqueue(client: TxClient, job: JobInput, idempotencyKey: s
   return rowsOf(r).length > 0;
 }
 
+/** Attempt ceiling shared by claim_job() (crash loops) and runJob (throwing handlers). */
+export const DEFAULT_MAX_ATTEMPTS = 5;
+
 /** Claims one due job through claim_job() (SECURITY DEFINER). Returns null when nothing is due. */
-export async function claim(client: TxClient): Promise<ClaimedJob | null> {
-  const row = rowsOf(await client.query("SELECT * FROM claim_job()"))[0];
+export async function claim(client: TxClient, maxAttempts: number = DEFAULT_MAX_ATTEMPTS): Promise<ClaimedJob | null> {
+  const row = rowsOf(await client.query("SELECT * FROM claim_job($1::integer)", [maxAttempts]))[0];
   if (!row) return null;
   return {
     id: String(row.id),
@@ -76,24 +79,27 @@ export interface RunDeps {
   onError?: (job: ClaimedJob, error: unknown) => void;
 }
 
-export type RunResult = "done" | "retry" | "failed";
+/** "unsettled": the outcome could not be recorded, the row is still `running` and returns when its lease expires. */
+export type RunResult = "done" | "retry" | "failed" | "unsettled";
 
 const MAX_ERROR_CHARS = 500;
 
 /** Stored failure reason: message only (no stack), URL query strings masked, truncated. */
 export function describeError(e: unknown): string {
   const msg = e instanceof Error ? e.message : String(e);
-  return maskUrl(msg).slice(0, MAX_ERROR_CHARS);
+  // Best effort: handler messages can quote customer text, so mask emails and long digit runs (phones, ids).
+  const masked = maskUrl(msg).replace(/[^\s@]+@[^\s@]+\.[^\s@]+/g, "[masked]").replace(/\d[\d\s-]{4,}\d/g, "[masked]");
+  return masked.slice(0, MAX_ERROR_CHARS);
 }
 
 /**
  * Runs a claimed job inside its own workspace, then records the outcome. A throwing handler schedules a retry and
  * stores the reason in last_error. If the bookkeeping itself throws, the error is reported and the job stays
- * `running` until its lease expires, when claim_job() hands it out again.
+ * `running` until its lease expires, when claim_job() hands it out again, and the result is "unsettled".
  */
 export async function runJob(client: TxClient, job: ClaimedJob, deps: RunDeps): Promise<RunResult> {
   const handler = deps.handlers[job.queue];
-  const max = deps.maxAttempts ?? 5;
+  const max = deps.maxAttempts ?? DEFAULT_MAX_ATTEMPTS;
   const book = (sql: string, params: unknown[]) => withWorkspace(client, job.workspaceId, (tx) => tx.query(sql, params));
   let failure: unknown;
   try {
@@ -118,6 +124,6 @@ export async function runJob(client: TxClient, job: ClaimedJob, deps: RunDeps): 
     return "retry";
   } catch (e) {
     deps.onError?.(job, e);
-    return failure === undefined ? "retry" : job.attempts >= max ? "failed" : "retry";
+    return "unsettled";
   }
 }

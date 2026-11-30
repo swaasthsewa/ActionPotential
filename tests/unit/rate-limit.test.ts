@@ -79,3 +79,10 @@ test("one /64 cannot fill the key map with distinct addresses", () => {
   for (let i = 0; i < 50; i++) checkPublicRoute(ip, receipt, `2001:db8:1:2::${i.toString(16)}`);
   assert.equal(checkPublicRoute(ip, receipt, "198.51.100.7").allowed, true);
 });
+
+test("hex-form IPv4-mapped addresses key on the IPv4 address, not the shared zero prefix", () => {
+  assert.equal(ipKeyOf("::ffff:102:304"), "1.2.3.4");
+  assert.equal(ipKeyOf("0:0:0:0:0:ffff:cb00:7109"), "203.0.113.9");
+  assert.notEqual(ipKeyOf("::ffff:102:304"), ipKeyOf("::1"));
+  assert.notEqual(ipKeyOf("::ffff:102:304"), ipKeyOf("::ffff:506:708"));
+});

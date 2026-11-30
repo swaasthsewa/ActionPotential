@@ -144,7 +144,7 @@ Append-only. Add new entries at the end. Never edit or remove an earlier entry.
 - **Job stuck in `running` (fixed):** migration 0004 adds `jobs.locked_until`. `claim_job()` sets a five minute lease and
   also hands out `running` rows whose lease expired, so a crashed worker or failed bookkeeping is retried. Handlers are
   idempotent by key. `runJob` no longer throws when its own `UPDATE` fails: it reports through `onError` and leaves the lease
-  to expire. Limit: a job past `maxAttempts` whose worker keeps crashing is re-run once more before it is marked failed.
+  to expire. Migration 0005 (review v2) makes `claim_job(max_attempts)` mark an expired `running` row that already used its attempts as `failed`, so a crash loop is bounded as well as a throwing handler.
 - **Handler error discarded (fixed):** `runJob` calls `onError` and stores a message-only, URL-query-masked, 500 character
   `last_error`. No stack is stored. The caller wires `onError` to the structured logger when the worker entry point exists.
 - **Budget store and race (fixed):** migration 0004 adds `ai_usage` (per workspace per UTC day, RLS forced). The gateway
@@ -168,3 +168,21 @@ Append-only. Add new entries at the end. Never edit or remove an earlier entry.
   `generic-secret` needs a quoted value; the numbers guard rejects derived digits (intended strictness); `requireOwnerPage`
   is an allowlist; audit masking is by key name. Each needs route or schema code that does not exist yet. `tsc`, ESLint and
   the SQL remain unrun.
+
+## Review of the platform gateway change (v2) and what was done
+- **Crash loop (fixed):** migration 0005 replaces `claim_job()` with `claim_job(p_max_attempts)`, which fails exhausted
+  expired rows before claiming. The earlier "re-run once more" wording above is superseded. `claim()` and `runJob` share
+  `DEFAULT_MAX_ATTEMPTS`. Unrun against Postgres.
+- **Lease not renewed (not fixed, documented):** a heartbeat would need a second query on the connection that is running the
+  handler's transaction, which `withWorkspace` does not allow. The lease stays five minutes and handlers must finish inside
+  it; a longer handler must split its work into jobs. Revisit with a pooled client when the worker entry point exists.
+- **`runJob` misreport (fixed):** a failed outcome `UPDATE` now returns `unsettled` (after `onError`), not `retry` or `failed`.
+- **Hex-form mapped IPv4 (fixed):** `ipKeyOf` converts `::ffff:hhhh:hhhh` to dotted IPv4, so those clients no longer share the
+  `0:0:0:0::/64` key with `::1`.
+- **Output tokens past the cap (partly fixed):** the gateway reserves `maxOutputTokens` (purpose) or `defaultOutputTokens`
+  (deps) on top of the input, trues up after the response, and refunds the allowance on provider error. Both default to 0
+  because the purposes' `budget.json` files set no output limit; add one per purpose when the live adapter lands, otherwise
+  output can still pass the cap by the size of concurrent responses.
+- **`last_error` text (reduced):** `describeError` also masks email addresses and digit runs of six or more. Free text
+  that quotes a name still passes. Handlers must not put customer text in error messages; recheck when handlers exist.
+- **`$1` type inference (fixed):** both `ai_usage` statements cast `$1::uuid`. Still unrun against Postgres.

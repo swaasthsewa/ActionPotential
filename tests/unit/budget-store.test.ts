@@ -44,3 +44,11 @@ test("adjust applies a signed delta and never goes below zero", async () => {
   assert.equal(state.tokens, 0);
   assert.match(state.log.at(-2)!.sql, /GREATEST\(0,/);
 });
+
+test("the uuid parameter is cast so Postgres can infer its type", async () => {
+  const { client, state } = fakeDb();
+  const store = createSqlBudgetStore(client);
+  await store.reserve(ctx, 1, 10);
+  await store.adjust(ctx, 1);
+  for (const l of state.log.filter((x) => x.sql.startsWith("INSERT INTO ai_usage"))) assert.match(l.sql, /\$1::uuid/);
+});
