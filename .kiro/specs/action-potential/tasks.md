@@ -677,7 +677,7 @@ Conventions (AC-R15.2):
     - _Depends on: 9.1, 8.5_
     - Done when: tests pass
 
-  - [ ] 18.2 [GP] Implement the shared pipeline orchestrator
+  - [x] 18.2 [GP] Implement the shared pipeline orchestrator
     - `src/modules/extract/pipeline`: after each importer, run extract (AI_Gateway, Facts with Source_Item, quote or
       region and confidence), Review_Queue routing for low confidence and flags, identity resolution and the basis
       check as Worker jobs; the next-action and draft steps are attached by tasks 21.5 and 23.1
