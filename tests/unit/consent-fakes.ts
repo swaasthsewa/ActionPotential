@@ -33,7 +33,10 @@ export function memoryStore(opts: { yieldInHead?: boolean } = {}) {
   };
   const store: ConsentStore = {
     withLock(ws, fn) {
-      const run = (tails.get(ws) ?? Promise.resolve()).then(() => {
+      const run = (tails.get(ws) ?? Promise.resolve()).then(async () => {
+        // Transactional like Postgres: a throwing fn leaves nothing behind.
+        const savedE = [...list(events, ws)];
+        const savedR = [...list(receipts, ws)];
         const tx: LedgerTx = {
           head: async () => {
             const e = list(events, ws);
@@ -44,7 +47,13 @@ export function memoryStore(opts: { yieldInHead?: boolean } = {}) {
           insertReceipt: async (r) => void list(receipts, ws).push(r),
           insert: async (e) => void list(events, ws).push(e),
         };
-        return fn(tx);
+        try {
+          return await fn(tx);
+        } catch (e) {
+          events.set(ws, savedE);
+          receipts.set(ws, savedR);
+          throw e;
+        }
       });
       tails.set(ws, run.catch(() => {}));
       return run;

@@ -1,7 +1,7 @@
 // Basis recorder (AC-R36.1, AC-R36.3, AC-R36.4, AC-R36.5, AC-R36.7, AC-R36.13). One row per lawful-basis path.
 // Each purpose is fixed by the path, never widened; every receipt is appended to the ledger.
 import { now, type WorkspaceContext } from "../../../platform/clock/index.ts";
-import type { ConsentLedger, ConsentStore } from "../ledger/index.ts";
+import type { AppendInput, ConsentLedger, ConsentStore } from "../ledger/index.ts";
 import type { ReceiptSigner } from "../receipt/index.ts";
 import type { Basis, Channel, ConsentPurpose, Method, PersonalFields, SignedReceipt } from "../types.ts";
 
@@ -33,11 +33,8 @@ export interface BasisRecorder {
 }
 
 export function createBasisRecorder(deps: { signer: ReceiptSigner; ledger: ConsentLedger; store: ConsentStore; system?: () => Date }): BasisRecorder {
-  async function record(
-    c: Common & { purpose: ConsentPurpose; channel: Channel; basis: Basis; method: Method; capturedBy?: string; evidenceRef?: string },
-    actor: string,
-    ctx: WorkspaceContext,
-  ): Promise<SignedReceipt> {
+  type Recorded = Common & { purpose: ConsentPurpose; channel: Channel; basis: Basis; method: Method; capturedBy?: string; evidenceRef?: string };
+  function build(c: Recorded, actor: string, ctx: WorkspaceContext): { receipt: SignedReceipt; input: AppendInput } {
     if (!PURPOSES.includes(c.purpose)) throw new Error("unknown consent purpose");
     if (!CHANNELS.includes(c.channel)) throw new Error("unknown channel");
     if (!c.noticeVersion) throw new Error("notice version is required");
@@ -57,7 +54,11 @@ export function createBasisRecorder(deps: { signer: ReceiptSigner; ledger: Conse
       },
       ctx,
     );
-    await deps.ledger.append({ kind: "granted", actor, receiptId: receipt.id, payloadDigest: receipt.payloadDigest, receipt }, ctx);
+    return { receipt, input: { kind: "granted", actor, receiptId: receipt.id, payloadDigest: receipt.payloadDigest, receipt } };
+  }
+  async function record(c: Recorded, actor: string, ctx: WorkspaceContext): Promise<SignedReceipt> {
+    const { receipt, input } = build(c, actor, ctx);
+    await deps.ledger.append(input, ctx);
     return receipt;
   }
   const staff = (id: string): string => {
@@ -68,14 +69,16 @@ export function createBasisRecorder(deps: { signer: ReceiptSigner; ledger: Conse
   return {
     async recordSelfQr(input, ctx) {
       const seen = new Set<string>();
-      const out: SignedReceipt[] = [];
+      const built: { receipt: SignedReceipt; input: AppendInput }[] = [];
       for (const t of input.ticks) {
         const key = `${t.purpose}|${t.channel}`;
         if (seen.has(key)) continue;
         seen.add(key);
-        out.push(await record({ ...input, ...t, basis: "consent", method: "self_qr" }, `person:${input.personId}`, ctx));
+        built.push(build({ ...input, ...t, basis: "consent", method: "self_qr" }, `person:${input.personId}`, ctx));
       }
-      return out;
+      // One locked transaction for every receipt: a failure part-way stores none (AC-R36.1).
+      if (built.length > 0) await deps.ledger.appendMany(built.map((b) => b.input), ctx);
+      return built.map((b) => b.receipt);
     },
     recordCardGiven: async (input, ctx) =>
       record({ ...input, purpose: "follow_up", basis: "voluntary_provision", method: "card_given" }, staff(input.capturedBy), ctx),

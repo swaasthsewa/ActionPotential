@@ -2,6 +2,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createConsentGate } from "../../src/modules/consent/gate/index.ts";
+import { createLedger } from "../../src/modules/consent/ledger/index.ts";
+import { createBasisRecorder } from "../../src/modules/consent/gate/basis.ts";
 import { build, CTX, PERSON, STAFF } from "./consent-fakes.ts";
 
 const base = { personId: PERSON, noticeVersion: "v1", personal: { email: "a@example.com" } };
@@ -24,6 +26,34 @@ test("self_qr records exactly the ticked purposes and channels (AC-R36.1, AC-R36
   assert.equal((await ok("event_updates" as never, "email" as never)).allowed, false);
   assert.equal((await ok("marketing_email" as never, "email" as never)).allowed, false);
   assert.equal((await b.recorder.recordSelfQr({ ...base, ticks: [] }, CTX)).length, 0);
+});
+
+test("self_qr is all-or-nothing: a failure on the second receipt leaves none and the chain intact (AC-R36.1)", async () => {
+  const b = build();
+  let inserts = 0;
+  const flaky = {
+    ...b.store,
+    withLock: (ws: string, fn: Parameters<typeof b.store.withLock>[1]) =>
+      b.store.withLock(ws, (tx) =>
+        fn({
+          ...tx,
+          insertReceipt: async (r) => {
+            if (++inserts === 2) throw new Error("disk full");
+            await tx.insertReceipt(r);
+          },
+        }),
+      ),
+  } as typeof b.store;
+  const ledger = createLedger({ store: flaky, system: b.system });
+  const recorder = createBasisRecorder({ signer: b.signer, ledger, store: flaky, system: b.system });
+  const ticks = [{ purpose: "follow_up" as const, channel: "email" as const }, { purpose: "event_updates" as const, channel: "email" as const }];
+  await assert.rejects(recorder.recordSelfQr({ ...base, ticks }, CTX), /disk full/);
+  assert.equal(b.receipts.get(CTX.workspaceId)?.length ?? 0, 0);
+  assert.equal(b.events.get(CTX.workspaceId)?.length ?? 0, 0);
+  assert.equal((await b.gate.allow({ personId: PERSON, purpose: "follow_up", channel: "email" }, CTX)).allowed, false);
+  // The next attempt succeeds from a clean chain.
+  assert.equal((await recorder.recordSelfQr({ ...base, ticks }, CTX)).length, 2);
+  assert.deepEqual(await b.verifier.verifyStored(CTX), { ok: true, keysTrusted: true });
 });
 
 test("card_given allows follow_up only, on its channel (AC-R36.3)", async () => {
@@ -80,7 +110,7 @@ test("each receipt is appended to the ledger and the ledger verifies (AC-R12.1)"
   await b.recorder.recordCardGiven({ ...base, personId: "55555555-5555-4555-8555-555555555555", channel: "email", capturedBy: STAFF }, CTX);
   assert.equal(b.events.get(CTX.workspaceId)!.length, 3);
   assert.equal(b.receipts.get(CTX.workspaceId)!.length, 3);
-  assert.deepEqual(await b.verifier.verifyStored(CTX), { ok: true });
+  assert.deepEqual(await b.verifier.verifyStored(CTX), { ok: true, keysTrusted: true });
 });
 
 test("after withdrawal the gate refuses with a reason, other purposes stay allowed, and a new grant reopens (AC-R12.4d)", async () => {
@@ -92,7 +122,7 @@ test("after withdrawal the gate refuses with a reason, other purposes stay allow
     assert.ok(!d.allowed && /withdrawn/.test(d.reason));
   }
   assert.equal((await b.gate.allow({ personId: PERSON, purpose: "event_updates", channel: "email" }, CTX)).allowed, true);
-  assert.deepEqual(await b.verifier.verifyStored(CTX), { ok: true });
+  assert.deepEqual(await b.verifier.verifyStored(CTX), { ok: true, keysTrusted: true });
   await b.recorder.recordSelfQr({ ...base, ticks: [{ purpose: "follow_up", channel: "email" }] }, CTX);
   assert.equal((await b.gate.allow({ personId: PERSON, purpose: "follow_up", channel: "email" }, CTX)).allowed, true);
   assert.equal((await b.gate.allow({ personId: PERSON, purpose: "follow_up", channel: "whatsapp" }, CTX)).allowed, false);

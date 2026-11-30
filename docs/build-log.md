@@ -188,3 +188,25 @@ Append-only. Add new entries at the end. Never edit or remove an earlier entry (
   tasks.md 14.1, 14.2, 14.4, 14.5 and 14.6 ticked.
 - **Not verified:** `createPgConsentStore` SQL (no Postgres), `tsc`, ESLint. Task 14.3 is not ticked: the property here is an
   in-memory model of the serialised append, not N parallel appends against real Postgres.
+
+## Drafts, withdrawal and consent gap fixes (FEAT-001, tasks 16.1 to 16.4)
+- **Changed:** `src/modules/drafts/index.ts` (DraftService, withdrawal service, link builders), `src/platform/jobs/index.ts` and
+  `src/worker.ts` (lease renewal timer), `src/modules/consent/ledger/index.ts` (`appendMany`), `gate/basis.ts` (atomic `recordSelfQr`),
+  `verifier/index.ts` (`keysTrusted`), `src/platform/tenancy/index.ts` (`TxRunner`). Tests: `drafts`, `withdrawal`,
+  `drafts-gate-property` (Property 5), `withdrawal-property` (Property 10), plus new cases in `jobs`, `consent-gate`, `consent-verifier`
+  and helpers `drafts-fakes.ts`, `consent-fakes.ts` (rollback on throw). Requirement ids: AC-R11.2a, AC-R11.2b, AC-R11.3, AC-R11.5,
+  AC-R11.6, AC-R11.10, AC-R12.4a, AC-R12.4b, AC-R12.4d, AC-R36.1, AC-R36.6, AC-R36.10, AC-R39.1 to AC-R39.4, AC-R41.1.
+- **Verified:** `npm test` 283 passing. Properties 5 and 10 run 120 iterations each and print the seed on failure. Removing the gate
+  call from `approve`, or limiting withdrawal blocking to `waiting`, makes them fail. check:copy, scan:secrets, check:migrations,
+  check:append-only and spec:sync exit 0. tasks.md 16.1 to 16.4 ticked; 16.5 (Approval_Desk page) is not built.
+- **Not verified:** Postgres behaviour of `withLock` rollback and of any `TxRunner`, `tsc`, ESLint, CI. No Postgres `DraftStore`,
+  `PersonDirectory` or `TxRunner` exist yet.
+
+
+## Identity resolver (FEAT-002, tasks 17.1 to 17.3)
+- **Changed:** `src/modules/identity/index.ts` (phone and email normalisation, resolver, undo, in-memory store). Tests: `identity`,
+  `identity-order-property` (Property 4), `identity-role-property` (Property 15). Requirement ids: AC-R8.1, AC-R8.2, AC-R8.3, AC-R8.4,
+  AC-R8.5, AC-R8.6.
+- **Verified:** `npm test` 295 passing. Properties 4 and 15 run 150 iterations each and print the seed on failure. check:copy,
+  scan:secrets and spec:sync exit 0. tasks.md 17.1 to 17.3 ticked; 17.4 (Review_Queue page) is not built.
+- **Not verified:** `tsc`, ESLint, CI, any Postgres store for people and merges.

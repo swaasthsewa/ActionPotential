@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { DEFAULT_MAX_ATTEMPTS, backoffMs, claim, describeError, enqueue, renewLease, runJob, type ClaimedJob, type Handler } from "../../src/platform/jobs/index.ts";
+import { DEFAULT_MAX_ATTEMPTS, backoffMs, claim, describeError, enqueue, renewLease, runJob, type ClaimedJob, type Handler, type Scheduler } from "../../src/platform/jobs/index.ts";
 import { drain } from "../../src/worker.ts";
 import { tick } from "../../src/scheduler.ts";
 
@@ -190,4 +190,115 @@ test("drain uses one maxAttempts for claim and runJob", async () => {
   };
   await drain(client, { handlers: { q: async () => { throw new Error("x"); } }, maxAttempts: 3, leaseSeconds: 90, now: () => new Date(0) });
   assert.deepEqual(calls, [[3, 90], ["failed"], [3, 90]]);
+});
+
+// Fake clock: advance(ms) fires every timer whose interval has elapsed, in order.
+function fakeClock() {
+  const timers: { every: number; next: number; fn: () => void; live: boolean }[] = [];
+  let t = 0;
+  const scheduler: Scheduler = {
+    every(ms, fn) {
+      const timer = { every: ms, next: t + ms, fn, live: true };
+      timers.push(timer);
+      return () => void (timer.live = false);
+    },
+  };
+  const advance = async (ms: number) => {
+    const end = t + ms;
+    for (;;) {
+      const due = timers.filter((x) => x.live && x.next <= end).sort((a, b) => a.next - b.next)[0];
+      if (!due) break;
+      t = due.next;
+      due.next += due.every;
+      due.fn();
+      await new Promise((r) => setImmediate(r));
+    }
+    t = end;
+  };
+  return { scheduler, advance, live: () => timers.filter((x) => x.live).length };
+}
+
+function renewClientFake(results: boolean[]) {
+  const calls: unknown[][] = [];
+  const client = {
+    query: async (_sql: string, p: unknown[] = []) => {
+      calls.push(p);
+      return { rows: [{ renewed: results.length > 1 ? results.shift() : results[0] }] };
+    },
+  };
+  return { client, calls };
+}
+
+test("the lease is renewed on a timer while the handler runs and the timer stops afterwards", async () => {
+  const clock = fakeClock();
+  const renew = renewClientFake([true]);
+  const { client } = fake();
+  let release!: () => void;
+  const gate = new Promise<void>((r) => (release = r));
+  const run = runJob(client, job(1), {
+    handlers: { q: () => gate },
+    now: () => new Date(0),
+    leaseSeconds: 90,
+    scheduler: clock.scheduler,
+    renewClient: renew.client,
+  });
+  await new Promise((r) => setImmediate(r));
+  assert.equal(renew.calls.length, 0);
+  await clock.advance(30_000);
+  assert.equal(renew.calls.length, 1);
+  assert.deepEqual(renew.calls[0], ["j1", "tok", 90]);
+  await clock.advance(60_000);
+  assert.equal(renew.calls.length, 3);
+  release();
+  assert.equal(await run, "done");
+  assert.equal(clock.live(), 0);
+  await clock.advance(120_000);
+  assert.equal(renew.calls.length, 3);
+});
+
+test("renewal stops and is reported when the lease is lost", async () => {
+  const clock = fakeClock();
+  const renew = renewClientFake([true, false]);
+  const errors: string[] = [];
+  let release!: () => void;
+  const gate = new Promise<void>((r) => (release = r));
+  const run = runJob(fake().client, job(1), {
+    handlers: { q: () => gate },
+    now: () => new Date(0),
+    leaseSeconds: 90,
+    scheduler: clock.scheduler,
+    renewClient: renew.client,
+    onError: (_j, e) => void errors.push((e as Error).message),
+  });
+  await clock.advance(30_000);
+  await clock.advance(30_000);
+  assert.equal(renew.calls.length, 2);
+  assert.equal(clock.live(), 0);
+  await clock.advance(90_000);
+  assert.equal(renew.calls.length, 2);
+  assert.deepEqual(errors, ["job lease lost while the handler was running"]);
+  release();
+  await run;
+});
+
+test("a renewal error is reported and renewal continues; without a scheduler nothing renews", async () => {
+  const clock = fakeClock();
+  const errors: unknown[] = [];
+  let n = 0;
+  const flaky = { query: async () => { if (++n === 1) throw new Error("pool down"); return { rows: [{ renewed: true }] }; } };
+  let release!: () => void;
+  const gate = new Promise<void>((r) => (release = r));
+  const run = runJob(fake().client, job(1), {
+    handlers: { q: () => gate }, now: () => new Date(0), leaseSeconds: 30,
+    scheduler: clock.scheduler, renewClient: flaky, onError: (_j, e) => void errors.push(e),
+  });
+  await clock.advance(10_000);
+  await clock.advance(10_000);
+  assert.equal(n, 2);
+  assert.equal(errors.length, 1);
+  release();
+  await run;
+  const none = renewClientFake([true]);
+  await runJob(fake().client, job(1), { handlers: { q: async () => {} }, now: () => new Date(0), renewClient: none.client });
+  assert.equal(none.calls.length, 0);
 });

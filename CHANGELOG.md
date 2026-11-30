@@ -16,8 +16,12 @@ One entry per feature (AC-R32.12). Newest first.
 - Consent core: signed receipts with salted field hashes, a hash-chained append-only ledger, a verifier and exporter that share one code path, a consent gate that fails closed, and basis recording for QR, card, verbal and imported conversations. Requirement ids: AC-R12.1, AC-R12.2a, AC-R12.2b, AC-R12.6a, AC-R12.6b, AC-R36.1, AC-R36.8, AC-R37.1, AC-R37.9.
 - Job outcomes are guarded by a lease token, leases are renewable and configurable, and one attempt ceiling is shared by claim and run. Migration 0006. Requirement ids: AC-R33.4.
 
+- Drafts and withdrawal: every draft checks the consent gate when created, approved and handed over, opens in the user's own WhatsApp or mail app and is recorded as handed over, never sent; each message carries the sender (email) and the stop line linked to the receipt page; withdrawing a purpose blocks its open drafts in one transaction. Also: the worker renews a job lease while its handler runs, QR consent is recorded all-or-nothing, and ledger verification reports whether keys were pinned. Requirement ids: AC-R11.2a, AC-R11.5, AC-R11.10, AC-R12.4b, AC-R12.4d, AC-R36.10, AC-R39.3, AC-R39.4.
+
 ## Kiro showcase scaffolding (2026-11-30)
 
 - Added the repository scaffold, steering files, hooks H1 to H10, build-time MCP configuration, custom agents and the
   project logs.
 - Requirement ids: AC-R15.1, AC-R16.1, AC-R17.1, AC-R18.1, AC-R21.1, AC-R49.3, AC-R49.4, AC-R49.5
+
+- Identity resolution: people sharing a normalised email or phone merge automatically with a snapshot so a merge can be undone exactly; name and organisation matches, role addresses (info@, sales@ and similar) and phones held by 3 or more names are proposed for review instead. Import order does not change the result. Requirement ids: AC-R8.1, AC-R8.2, AC-R8.3, AC-R8.4, AC-R8.5, AC-R8.6.

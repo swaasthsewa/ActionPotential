@@ -14,15 +14,15 @@ async function ledgerOf(n: number) {
 
 test("an untouched ledger verifies, stored and exported (AC-R12.6a, AC-R37.9)", async () => {
   const b = await ledgerOf(5);
-  assert.deepEqual(await b.verifier.verifyStored(CTX), { ok: true });
+  assert.deepEqual(await b.verifier.verifyStored(CTX), { ok: true, keysTrusted: true });
   const exp = await b.exporter.export(CTX);
-  assert.deepEqual(b.verifier.verify(exp), { ok: true });
-  assert.deepEqual(b.verifier.verify(JSON.parse(JSON.stringify(exp))), { ok: true });
+  assert.deepEqual(b.verifier.verify(exp), { ok: true, keysTrusted: false });
+  assert.deepEqual(b.verifier.verify(JSON.parse(JSON.stringify(exp))), { ok: true, keysTrusted: false });
 });
 
 test("an empty ledger verifies", async () => {
   const b = build();
-  assert.deepEqual(await b.verifier.verifyStored(CTX), { ok: true });
+  assert.deepEqual(await b.verifier.verifyStored(CTX), { ok: true, keysTrusted: true });
 });
 
 test("the export holds events, digests, signatures and public keys, and no personal field (AC-R37.8)", async () => {
@@ -51,7 +51,7 @@ test("a changed hash, digest, order or signature is reported at that event (AC-R
   assert.equal(r3.ok === false && r3.firstBreakSeq, 4);
   const r4 = mutate((c) => (c.receipts[0].signature = flip(c.receipts[0].signature)));
   assert.equal(r4.ok === false && r4.firstBreakSeq, 1);
-  assert.deepEqual(mutate(() => {}), { ok: true });
+  assert.deepEqual(mutate(() => {}), { ok: true, keysTrusted: false });
 });
 
 test("swapping two events is reported at the first swapped position", async () => {
@@ -69,7 +69,7 @@ test("a break carries a reason, and malformed input is a break, not a throw", as
   const r = verifyLedger(exp);
   assert.ok(!r.ok && r.reason.length > 0);
   assert.deepEqual(verifyLedger({ events: [null] } as never), { ok: false, firstBreakSeq: 1, reason: "event is malformed" });
-  assert.deepEqual(verifyLedger(null as never), { ok: true });
+  assert.deepEqual(verifyLedger(null as never), { ok: true, keysTrusted: false });
 });
 
 test("an export is checked against trusted keys when the caller supplies them", async () => {
@@ -79,6 +79,15 @@ test("an export is checked against trusted keys when the caller supplies them", 
   const wrong = other.keys.publicKey("99999999-9999-4999-8999-999999999999", "k1").export({ type: "spki", format: "pem" }).toString();
   const r = verifyLedger(exp, { trustedPublicKeys: { k1: wrong } });
   assert.ok(!r.ok && r.firstBreakSeq === 1);
+});
+
+test("an unpinned export passes but reports its keys as untrusted; pinned keys report trusted", async () => {
+  const b = await ledgerOf(2);
+  const exp = await b.exporter.export(CTX);
+  assert.deepEqual(verifyLedger(exp), { ok: true, keysTrusted: false });
+  assert.deepEqual(b.verifier.verify(exp, {}), { ok: true, keysTrusted: false });
+  assert.deepEqual(verifyLedger(exp, { trustedPublicKeys: exp.publicKeys }), { ok: true, keysTrusted: true });
+  assert.deepEqual(await b.verifier.verifyStored(CTX), { ok: true, keysTrusted: true });
 });
 
 test("verification never writes", async () => {
