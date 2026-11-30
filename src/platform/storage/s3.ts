@@ -2,6 +2,7 @@
 // SigV4 is done with node:crypto. Not run against real S3 (no network here); the presign path is checked against the
 // AWS documented example in tests/unit/s3-storage.test.ts.
 import { createHash, createHmac } from "node:crypto";
+import { systemNow } from "../clock/index.ts";
 import { S3ObjectTooLarge, type StoragePort } from "../ports/index.ts";
 
 export const MAX_PRESIGN_SECONDS = 300; // matches URL_TTL_SECONDS in the upload module
@@ -123,7 +124,7 @@ export interface S3Storage extends StoragePort {
 export function createS3Storage(opts: S3Options): S3Storage {
   const host = opts.host ?? `${opts.bucket}.s3.${opts.region}.amazonaws.com`;
   const doFetch: FetchLike = opts.fetch ?? ((url, init) => fetch(url, init));
-  const now = opts.now ?? ((): Date => new Date());
+  const now = opts.now ?? systemNow;
   const timeoutMs = opts.timeoutMs ?? 30_000;
   const creds = async (): Promise<S3Credentials> => (typeof opts.credentials === "function" ? opts.credentials() : opts.credentials);
 
@@ -195,7 +196,7 @@ const isStr = (v: unknown): v is string => typeof v === "string" && v.length > 0
 export function ecsTaskRoleCredentials(
   relativeUri: string,
   fetchFn: FetchLike = (u, i) => fetch(u, i),
-  now: () => Date = () => new Date(),
+  now: () => Date = systemNow,
   timeoutMs = 5_000,
 ): () => Promise<S3Credentials> {
   let cached: { creds: S3Credentials; expires: number } | null = null;

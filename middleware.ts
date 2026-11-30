@@ -16,7 +16,7 @@ export function middleware(req: NextRequest): NextResponse {
     path: req.nextUrl.pathname,
     forwardedFor: req.headers.get("x-forwarded-for"),
     // Next.js 15 removed req.ip; read it when a runtime still provides it, else the development fallback.
-    remoteIp: (req as { ip?: string }).ip ?? devFallbackIp(nodeEnvFromEnv()),
+    remoteIp: (req as unknown as { ip?: string }).ip ?? devFallbackIp(nodeEnvFromEnv()),
     nonce,
     cookie: req.headers.get("cookie"),
   });

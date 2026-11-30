@@ -23,3 +23,12 @@ test("depsFromLock reads package-lock shape", () => {
   const deps = depsFromLock({ packages: { "": {}, "node_modules/x": { license: "MIT" }, "node_modules/a/node_modules/y": {} } });
   assert.deepEqual(deps, [{ name: "x", license: "MIT" }, { name: "y", license: undefined }]);
 });
+
+test("only the optional sharp libvips binaries are exempt from the LGPL ban", () => {
+  const bad = checkLicences([
+    { name: "@img/sharp-libvips-linux-x64", license: "LGPL-3.0-or-later" },
+    { name: "@img/sharp-linux-x64", license: "LGPL-3.0-or-later" },
+    { name: "libvips-other", license: "LGPL-3.0-or-later" },
+  ]);
+  assert.deepEqual(bad.map((d) => d.name), ["@img/sharp-linux-x64", "libvips-other"]);
+});

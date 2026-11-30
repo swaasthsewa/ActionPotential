@@ -403,3 +403,10 @@ Append-only. Add new entries at the end. Never edit or remove an earlier entry (
 - **Defect found and fixed:** hook H4 passes a purpose name, but `scripts/redteam.ts` read argument 2 as a directory, so H4 always reported "no purposes yet". The script now accepts a purpose name (new test in `tests/unit/redteam.test.ts`).
 - **Tests run:** `npm test` 625 passing, 7 skipped, 0 failed; check:copy, scan:secrets, check:migrations, check:append-only, spec:sync, check:kiro, check:contrast, check:licences, redteam exit 0.
 - **Not verified:** everything that needs Postgres, Next.js, ESLint, `tsc`, Kiro or GitHub CI. Ticks mean the unit-level Done-when is met and passes offline; the unverified parts are named in each build-notes line.
+
+### 2026-12-10 | CI dependencies and lint fixes (task-tasks-audit-ci-deps FEAT-002)
+
+- **What it produced:** `package.json` gains `next`, `react`, `react-dom`, `pg`, `@types/react`, `@types/react-dom`, `@types/pg`; `tsconfig.json` gains `jsx: preserve` and includes `app`, `components`, `middleware.ts`, `instrumentation.ts`, `next-env.d.ts`; `eslint.config.js` gains ignores and a `tests/**` override; `src/platform/storage/s3.ts` reads time through the clock module; `scripts/check-licences.ts` exempts `@img/sharp-libvips-*` (new test). Decisions in `docs/decisions.md`.
+- **Requirement ids served:** AC-R23.1, AC-R23.7, AC-R27.7, AC-R27.8, AC-R33.1
+- **Tests run:** `npm test` and every CI check script (see commit); all exit 0 offline.
+- **Not verified:** `npm install`, `npm run lint`, `npm run typecheck`, `next build`, and the GitHub `checks` job. Its logs are not readable (403), so the cause is inferred. If the job still fails, the first thing to read is the failing step in the Actions run.
