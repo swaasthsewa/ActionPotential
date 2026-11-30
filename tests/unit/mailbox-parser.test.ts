@@ -292,3 +292,36 @@ test("a Date header without a timezone is read as UTC whatever the host zone", (
   assert.equal(r.kept[0].at, "2024-01-01T10:00:00.000Z");
   assert.equal(parseMailbox(mail({ Date: "Mon, 01 Jan 2024 10:00:00 +0530" })).kept[0].at, "2024-01-01T04:30:00.000Z");
 });
+
+// ---------- review fixes: closing line, HTML-only mail, mbox separator ----------
+test("a title-cased closing line after Thanks stays in the body", () => {
+  const r = parseMailbox(mail({}, "Please send the deck.\nThanks\nThanks for the update"), { format: "eml" });
+  assert.equal(r.kept[0].body, "Please send the deck.\nThanks\nThanks for the update");
+  assert.equal(r.kept[0].signature.raw, "");
+  const named = parseMailbox(mail({}, "Please send the deck.\nThanks\nAsha Rao"), { format: "eml" });
+  assert.equal(named.kept[0].body, "Please send the deck.\nThanks");
+  assert.equal(named.kept[0].signature.raw, "Asha Rao");
+});
+
+test("HTML-only mail is reduced to text; an empty result is flagged", () => {
+  const html = parseMailbox(mail({ "Content-Type": "text/html; charset=utf-8" }, "<style>p{}</style><p>Hi Ravi,</p><p>Fish &amp; chips<br>at 5</p>"), { format: "eml" });
+  assert.equal(html.kept[0].body, "Hi Ravi,\nFish & chips\nat 5");
+  assert.equal(html.kept[0].bodyEmpty, false);
+  const multi = parseMailbox(
+    mail({ "Content-Type": 'multipart/alternative; boundary="BB"' }, "--BB\nContent-Type: text/html\n\n<div>only html</div>\n--BB--"),
+    { format: "eml" },
+  );
+  assert.equal(multi.kept[0].body, "only html");
+  const empty = parseMailbox(mail({ "Content-Type": "text/html" }, "<p> </p><img src=x>"), { format: "eml" });
+  assert.equal(empty.kept.length, 1);
+  assert.equal(empty.kept[0].bodyEmpty, true);
+});
+
+test("mbox From_ line splits without a blank line before it; body lines like 'From the desk' do not split", () => {
+  const first = mail({ "Message-ID": "<a@x>" }, "one\nFrom the desk of Asha\n\nFrom the top").trimEnd();
+  const second = mail({ "Message-ID": "<b@x>" }, "two");
+  const r = parseMailbox(`From asha@example.com Mon Mar 25 10:00:00 2024\n${first}\nFrom asha@example.com Tue Mar 26 10:00:00 2024\n${second}`);
+  assert.equal(r.kept.length, 2);
+  assert.equal(r.kept[0].body, "one\nFrom the desk of Asha\n\nFrom the top");
+  assert.equal(r.kept[1].body, "two");
+});

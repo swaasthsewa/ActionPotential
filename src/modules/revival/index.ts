@@ -8,7 +8,6 @@ import { GatewayError, type Gateway, type SourceItem } from "../../platform/ai-g
 import type { ConsentGate } from "../consent/gate/index.ts";
 import type { Channel } from "../consent/types.ts";
 import type { Draft, DraftService, PersonDirectory } from "../drafts/index.ts";
-import { REVIVE_COOLDOWN_DAYS } from "../next-action/index.ts";
 
 export const STALL_REASONS = [
   "went_quiet_after_price",
@@ -29,7 +28,24 @@ export type Stage = (typeof STAGES)[number];
 
 export const DEFAULT_STALL_WINDOW_DAYS = 45;
 export const MAX_REVIVAL_WORDS = 70;
+export const REVIVE_COOLDOWN_DAYS = 90;
 const DAY_MS = 86_400_000;
+
+export type RevivalExclusion = "said_no" | "minor" | "cooldown";
+
+/**
+ * AC-R10.5: why a Person may not be revived, or null. The one place the rule lives, used by the next-action rule and
+ * by draftRevival. An unreadable `lastRevivedAt` fails closed; exactly 90 days is allowed.
+ */
+export function revivalExclusion(f: { saidNo: boolean; isMinor: boolean; lastRevivedAt: string | null }, at: Date): RevivalExclusion | null {
+  if (f.saidNo) return "said_no";
+  if (f.isMinor) return "minor";
+  if (f.lastRevivedAt !== null) {
+    const last = new Date(f.lastRevivedAt).getTime();
+    if (Number.isNaN(last) || at.getTime() - last < REVIVE_COOLDOWN_DAYS * DAY_MS) return "cooldown";
+  }
+  return null;
+}
 
 export interface Opportunity {
   id: string;
@@ -86,6 +102,8 @@ export async function stallReason(gateway: Gateway, opp: Opportunity, ctx: Works
     throw e;
   }
   if (!out || !(STALL_REASONS as readonly string[]).includes(out.reason) || out.reason === "unclear") return unclear;
+  // AC-R10.2: a stated reason needs its quoting Evidence. The schema accepts empty strings, so check here.
+  if (typeof out.quote !== "string" || !out.quote.trim() || typeof out.sourceId !== "string" || !out.sourceId.trim()) return unclear;
   return { reason: out.reason as StallReason, evidence: { quote: out.quote, sourceId: out.sourceId }, confidence: out.confidence };
 }
 
@@ -187,18 +205,13 @@ export function createRevivalEngine(deps: RevivalDeps): RevivalEngine {
       const personId = req.opportunity.personId;
       // AC-R10.5, checked before any model call so a refusal costs no tokens.
       const person = await deps.people.get(ctx.workspaceId, personId);
-      if (!person) throw new Error("person not found");
+      if (!person) return refuse("This person could not be found, so no revival can be drafted");
       if (person.status === "withdrawn") return refuse("They withdrew, so no revival can be drafted");
       if (person.status === "erased") return refuse("This person's details were erased, so no revival can be drafted");
-      if (req.saidNo) return refuse("They said no, so no revival can be drafted");
-      if (req.isMinor) return refuse("They are flagged as a minor, so no revival can be drafted");
-      if (req.lastRevivedAt !== null) {
-        const last = t(req.lastRevivedAt);
-        // An unreadable date fails closed.
-        if (Number.isNaN(last) || now(ctx, deps.system).getTime() - last < REVIVE_COOLDOWN_DAYS * DAY_MS) {
-          return refuse(`They were revived in the last ${REVIVE_COOLDOWN_DAYS} days, so no revival can be drafted`);
-        }
-      }
+      const excluded = revivalExclusion(req, now(ctx, deps.system));
+      if (excluded === "said_no") return refuse("They said no, so no revival can be drafted");
+      if (excluded === "minor") return refuse("They are flagged as a minor, so no revival can be drafted");
+      if (excluded === "cooldown") return refuse(`They were revived in the last ${REVIVE_COOLDOWN_DAYS} days, so no revival can be drafted`);
       let verdict: { allowed: boolean; reason?: string };
       try {
         verdict = await deps.gate.allow({ personId, purpose: "follow_up", channel: req.channel }, ctx);

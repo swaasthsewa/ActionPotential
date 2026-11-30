@@ -2,6 +2,7 @@
 // first match wins. Pure: the caller loads the facts and passes the Clock reading as `at`. The pipeline step that calls
 // this for every Person (task 18.2 and 21.5) is not built yet, so nothing calls `nextAction` outside tests.
 import { now, type WorkspaceContext } from "../../platform/clock/index.ts";
+import { revivalExclusion } from "../revival/index.ts";
 
 export type NextActionKind = "no_contact" | "review" | "follow_up" | "revive" | "nurture";
 
@@ -11,7 +12,7 @@ export interface NextAction {
   reason: string;
   /** ISO time the action is due. Null for `no_contact`, `review`, `revive` and `nurture`. */
   dueAt: string | null;
-  /** Only `nurture` is false: it never gets a Draft (AC-R9.2.7). */
+  /** False for `no_contact`, `review` and `nurture`: only `follow_up` and `revive` can be offered a Draft (AC-R9.2.7 for nurture). */
   draftable: boolean;
 }
 
@@ -19,6 +20,8 @@ export interface NextActionFacts {
   status: "active" | "withdrawn" | "erased";
   /** When the Person withdrew, ISO. Used in the reason text. */
   withdrawnAt: string | null;
+  /** Workspace offset from UTC in minutes (330 for +05:30), used to show the withdrawal date. Default 0. */
+  utcOffsetMinutes?: number;
   /** True when a Basis for the Consent_Purpose `follow_up` exists now (the Consent_Gate answer). */
   hasFollowUpBasis: boolean;
   /** The Person wrote last and no answer from the user has followed. */
@@ -43,7 +46,6 @@ const HOUR_MS = 3_600_000;
 const DAY_MS = 24 * HOUR_MS;
 export const HOT_WINDOW_DAYS = 3;
 export const REVIVE_MIN_SCORE = 60;
-export const REVIVE_COOLDOWN_DAYS = 90;
 
 function ms(iso: string): number {
   return new Date(iso).getTime();
@@ -51,22 +53,22 @@ function ms(iso: string): number {
 
 /** AC-R10.5, for the checks the earlier rules have not already made. */
 export function revivalExcluded(f: NextActionFacts, at: Date): boolean {
-  if (f.saidNo || f.isMinor) return true;
-  if (f.lastRevivedAt !== null) {
-    const t = ms(f.lastRevivedAt);
-    if (Number.isNaN(t) || at.getTime() - t < REVIVE_COOLDOWN_DAYS * DAY_MS) return true;
-  }
-  return false;
+  return revivalExclusion(f, at) !== null;
+}
+
+/** Calendar date (YYYY-MM-DD) of an instant in the workspace offset. */
+function localDate(iso: string, offsetMinutes: number): string {
+  return new Date(ms(iso) + offsetMinutes * 60_000).toISOString().slice(0, 10);
 }
 
 export function nextAction(f: NextActionFacts, at: Date): NextAction {
   const t = at.getTime();
   if (f.status === "withdrawn" || f.status === "erased") {
-    const d = f.withdrawnAt && !Number.isNaN(ms(f.withdrawnAt)) ? new Date(f.withdrawnAt).toISOString().slice(0, 10) : null;
-    return { kind: "no_contact", reason: d ? `They withdrew on ${d}` : "They withdrew", dueAt: null, draftable: true };
+    const d = f.withdrawnAt && !Number.isNaN(ms(f.withdrawnAt)) ? localDate(f.withdrawnAt, f.utcOffsetMinutes ?? 0) : null;
+    return { kind: "no_contact", reason: d ? `They withdrew on ${d}` : "They withdrew", dueAt: null, draftable: false };
   }
   if (!f.hasFollowUpBasis) {
-    return { kind: "review", reason: "No basis to contact yet: ask first", dueAt: null, draftable: true };
+    return { kind: "review", reason: "No basis to contact yet: ask first", dueAt: null, draftable: false };
   }
   if (f.awaitingMyReply) {
     return { kind: "follow_up", reason: "You owe them a reply", dueAt: at.toISOString(), draftable: true };

@@ -283,3 +283,19 @@ Append-only. Add new entries at the end. Never edit or remove an earlier entry (
 - **Not verified:** `tsc`, ESLint, CI. The gateway is a fake in the tests, so the real `revival_draft` guard (invented urgency, silence as a
   fault, truthful naming of the earlier conversation) is only covered by the existing gateway and prompt tests. Nothing calls the engine
   yet: the daily job, the Opportunity store and the Revival page (23.5) do not exist.
+
+## Review fixes for next-action and revival (FEAT-001 of task-review-items-revival-mailbox)
+- **Changed:** `src/modules/revival/index.ts` now owns `REVIVE_COOLDOWN_DAYS` and `revivalExclusion` (cause or null); `next-action` and `draftRevival` both use it.
+  `no_contact` and `review` actions are `draftable: false`. `draftRevival` refuses an unknown Person with a reason. `stallReason` returns `unclear` with no Evidence
+  when `quote` or `sourceId` is empty or missing. `NextActionFacts.utcOffsetMinutes` (optional, default 0) sets the zone for the withdrawal date.
+  Tests added in `tests/unit/next-action.test.ts` and `tests/unit/revival.test.ts`. Requirement ids: AC-R9.2, AC-R10.2, AC-R10.5.
+- **Verified:** `npm test` 401 passing; check:copy, scan:secrets, spec:sync exit 0. With the src changes stashed, the two new next-action tests fail and
+  the revival test file fails to load (it imports the new `revivalExclusion`).
+- **Not verified:** `tsc`, ESLint, CI. `prompts/stall_reason/schema.ts` uses `str(...)` with a max length only and was not changed, so empty strings pass it; the check is in `stallReason`.
+
+## Mailbox parser gaps (FEAT-002 of task-review-items-revival-mailbox)
+- **Changed:** `src/modules/import-mailbox/index.ts`: HTML bodies (single or multipart with no text/plain part) are reduced to text; `ParsedMail.bodyEmpty` flags a kept mail with no body text;
+  the mbox separator is a real `From_` line (`From addr Day Mon dd hh:mm:ss yyyy`) with or without a blank line before it; the closing `--BB--` multipart part no longer counts as an empty text/plain part.
+  Tests added in `tests/unit/mailbox-parser.test.ts`.
+- **Verified:** `npm test` 404 passing; check:copy, scan:secrets, spec:sync exit 0. With the src change stashed, the HTML and mbox tests fail. The closing-line-after-Thanks test passes on the old code too: that gap was already fixed, so it is a regression guard only.
+- **Not verified:** `tsc`, ESLint, CI. Real-world HTML (nested tables, inline CSS) is only covered by the simple cases in the tests.

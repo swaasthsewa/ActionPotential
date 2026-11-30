@@ -13,6 +13,12 @@ One entry per feature (AC-R32.12). Newest first.
 
 ## Unreleased
 
+## Mailbox parser gaps (2026-12-06)
+
+- The mailbox parser now turns HTML-only mail into text and flags a mail with an empty body. It splits mbox files on real "From " separator lines even without a blank line before them, and no longer splits on body lines such as "From the desk". A closing line after "Thanks" stays in the body unless it looks like a name.
+- Requirement ids: AC-R6.1, AC-R6.3a
+
+- Review fixes for next action and revival: one shared rule decides why a person cannot be revived (said no, minor, revived in the last 90 days), so the next action and the revival draft cannot disagree; only follow up and revive are marked draftable; a revival for an unknown person is refused with a reason instead of throwing; a stall reason with an empty quote or source falls back to unclear; the withdrawal date is shown in the workspace offset. Requirement ids: AC-R9.2, AC-R10.2, AC-R10.5.
 - Revival engine: finds stalled deals, names the likely reason with a quote, scores revival candidates 0 to 100 (0 for "chose another option" or a clear no), and drafts a short revival message of 70 words or fewer through the draft service. Refuses a person who said no, withdrew, has no basis, is a minor or was revived in the last 90 days. Not yet attached to a job or page. Requirement ids: AC-R10.1, AC-R10.2, AC-R10.3a, AC-R10.3b, AC-R10.4, AC-R10.5, AC-R10.6a, AC-R10.6b, AC-R10.6c.
 - Next action rules: one next action per person (no contact, review, follow up, revive or nurture), first matching rule wins, times from the Clock. Not yet attached to the pipeline. Requirement ids: AC-R9.2, AC-R9.2.1, AC-R9.2.2, AC-R9.2.3, AC-R9.2.4, AC-R9.2.5, AC-R9.2.6, AC-R9.2.7, AC-R10.5.
 - Consent core: signed receipts with salted field hashes, a hash-chained append-only ledger, a verifier and exporter that share one code path, a consent gate that fails closed, and basis recording for QR, card, verbal and imported conversations. Requirement ids: AC-R12.1, AC-R12.2a, AC-R12.2b, AC-R12.6a, AC-R12.6b, AC-R36.1, AC-R36.8, AC-R37.1, AC-R37.9.

@@ -26,6 +26,8 @@ export interface ParsedMail {
   /** Body with quoted replies and the signature removed (AC-R6.3a). */
   body: string;
   signature: Signature;
+  /** True when no readable body text was found (for example an HTML-only mail that is empty after tags are removed). The mail is kept but flagged. */
+  bodyEmpty: boolean;
 }
 
 export interface SkippedMail {
@@ -113,6 +115,7 @@ export function parseMailbox(input: Uint8Array | string, options: MailboxOptions
         at: Number.isNaN(parsedAt) ? null : new Date(parsedAt).toISOString(),
         body: stripped.body,
         signature: parseSignature(stripped.signature),
+        bodyEmpty: stripped.body === "",
       });
       } catch {
         failed.push(index);
@@ -138,12 +141,15 @@ function parseMailDate(value: string): number {
 }
 
 // ---------- splitting ----------
+const MBOX_FROM = /^From \S+ +(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun) (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) [ 0-3]\d \d{2}:\d{2}(?::\d{2})?(?: [A-Za-z]{3,4}| [+-]\d{4})? \d{4}$/;
+
 function splitMbox(text: string): string[] {
   const out: string[] = [];
   let current: string[] | null = null;
   const lines = text.split("\n");
   lines.forEach((line, i) => {
-    const isSeparator = line.startsWith("From ") && (i === 0 || lines[i - 1] === "");
+    // Only a real mbox From_ line separates messages, so "From the desk" in a body stays put.
+    const isSeparator = MBOX_FROM.test(line);
     if (isSeparator) {
       if (current) out.push(current.join("\n"));
       current = [];
@@ -256,21 +262,43 @@ function decodeBody(headers: Map<string, string>, body: string): string {
   const type = (headers.get("content-type") ?? "text/plain").toLowerCase();
   const boundary = /boundary="?([^";\s]+)"?/i.exec(headers.get("content-type") ?? "")?.[1];
   if (type.startsWith("multipart/") && boundary) {
-    const parts = body.split(`--${boundary}`).slice(1);
+    const parts = body.split(`--${boundary}`).slice(1).filter((p) => !p.startsWith("--"));
     const decoded = parts.map((p) => splitMessage(p.replace(/^\n/, ""))).map((p) => ({ type: (p.headers.get("content-type") ?? "text/plain").toLowerCase(), p }));
-    const plain = decoded.find((d) => d.type.startsWith("text/plain")) ?? decoded.find((d) => d.type.startsWith("multipart/"));
+    const plain = decoded.find((d) => d.type.startsWith("text/plain")) ?? decoded.find((d) => d.type.startsWith("multipart/")) ?? decoded.find((d) => d.type.startsWith("text/html"));
     return plain ? decodeBody(plain.p.headers, plain.p.body) : "";
   }
   if (!type.startsWith("text/")) return "";
   const charset = /charset="?([\w-]+)"?/i.exec(headers.get("content-type") ?? "")?.[1] ?? "utf-8";
   const encoding = (headers.get("content-transfer-encoding") ?? "").trim().toLowerCase();
+  let text = body;
   try {
-    if (encoding === "base64") return decodeBytes(charset, fromBase64(body));
-    if (encoding === "quoted-printable") return decodeBytes(charset, fromQuotedPrintable(body));
+    if (encoding === "base64") text = decodeBytes(charset, fromBase64(body));
+    else if (encoding === "quoted-printable") text = decodeBytes(charset, fromQuotedPrintable(body));
   } catch {
-    return body;
+    text = body;
   }
-  return body;
+  return type.startsWith("text/html") ? htmlToText(text) : text;
+}
+
+const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };
+
+/** Tags removed, block tags become line breaks, common entities decoded. */
+function htmlToText(html: string): string {
+  return html
+    .replace(/<(script|style|head)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, "")
+    .replace(/<!--[\s\S]*?-->/g, "")
+    .replace(/<br\s*\/?>|<\/(p|div|li|tr|h[1-6]|blockquote)\s*>/gi, "\n")
+    .replace(/<[^>]*>/g, "")
+    .replace(/&(#\d+|#x[0-9a-f]+|[a-z]+);/gi, (whole, e: string) => {
+      if (e[0] === "#") {
+        const n = e[1].toLowerCase() === "x" ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);
+        return n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : whole;
+      }
+      return ENTITIES[e.toLowerCase()] ?? whole;
+    })
+    .replace(/[ \t]+\n/g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
 }
 
 // ---------- quoted replies and signatures (AC-R6.3a) ----------

@@ -380,3 +380,15 @@ Append-only. Add new entries at the end. Never edit or remove an earlier entry.
 - **Word limit twice.** The engine re-checks 70 words and "Re:" without a thread after the gateway guard, so a gateway without the guard cannot slip one through.
   The stop line is added by the DraftService after the body and is not counted. An email subject is "Re: <thread subject>" only with a real thread.
 - **Purpose.** Revival drafts use the consent purpose `follow_up`.
+
+## Review fixes for next-action and revival
+- **One exclusion rule.** `revivalExclusion` in the revival module returns `said_no`, `minor`, `cooldown` or null. Next action treats any cause as excluded; the draft maps each cause to its refusal text. The 90 day constant lives in revival.
+- **`draftable` means a Draft can be offered.** False for `no_contact`, `review` and `nurture`; true for `follow_up` and `revive`.
+- **Unknown Person is a refusal,** like every other failure, so a daily job looping over candidates keeps going.
+- **Evidence is checked in `stallReason`,** not in the schema, so a stated reason always has a non-empty quote and source id.
+- **Time zone.** The Clock only has a day offset, so the caller passes `utcOffsetMinutes` in the facts (for example 330 for +05:30). Without it the date is UTC.
+
+## Mailbox parser gaps
+- **HTML-only mail.** Tags are stripped to text (script, style and head removed, block tags become line breaks, common entities decoded). A mail whose body is still empty is kept with `bodyEmpty: true` so a caller can flag it; it is not dropped silently.
+- **mbox separator.** A line starts a new message only if it matches the `From_` pattern with a day, month, day of month and time. A blank line before it is no longer required, and "From the desk" in a body no longer splits, even after a blank line. A mailbox whose separators use another date format is read as one message; we accept that.
+- **Closing line after Thanks.** Already handled by the earlier review fix (only a name-like line is a signature); now covered by a test.
