@@ -266,3 +266,10 @@ Append-only. Add new entries at the end. Never edit or remove an earlier entry (
   signature guard, zone-less `Date` read as UTC. Tests added for a 30,000-mail reversed chain, short closing sentences and zone-less dates.
 - **Verified:** `npm test` 364 passing (also under `TZ=Asia/Kolkata`); check:copy, scan:secrets, spec:sync exit 0.
 - **Not verified:** `tsc`, ESLint, CI, real mbox exports. The `threading_error` fallback is untested (no input triggers it).
+
+## Next_Action_Engine rules, task 23.1 (FEAT-001 of task-next-action-revival)
+- **Changed:** new `src/modules/next-action/index.ts` (`nextAction`, `nextActionNow`, `revivalExcluded`) and `tests/unit/next-action.test.ts`.
+  tasks.md 23.1: the unit-test sub-item is ticked; the pipeline attachment sub-item is not done and the task stays open.
+  Requirement ids: AC-R9.2, AC-R9.2.1 to AC-R9.2.7, AC-R10.5.
+- **Verified:** `npm test` 376 passing; without the module the new test file fails to load; flipping the 3-day boundary fails a test.
+- **Not verified:** `tsc`, ESLint, CI. Nothing calls the engine yet: the pipeline step (18.2, 21.5) and the stores that supply `NextActionFacts` do not exist.

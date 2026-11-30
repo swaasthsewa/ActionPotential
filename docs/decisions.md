@@ -357,3 +357,12 @@ Append-only. Add new entries at the end. Never edit or remove an earlier entry.
   blank line, and `Date` headers without a zone are read as UTC (not the host zone). A `Validates` line without a closing `**` is not tested.
 - **Threading safety.** Union-find `find` is iterative, so a 30,000-mail newest-first chain threads. If threading throws anyway, every
   kept mail is returned as a single-mail thread with issue `threading_error`. That path has no test because no input reaches it.
+
+## Next_Action_Engine
+- **Pure function over facts.** `nextAction(facts, at)` takes the loaded facts and a Clock reading, so the pipeline can call it later
+  without the engine owning any store. `nextActionNow` reads the Clock with the workspace offset.
+- **Boundaries.** A promise is due when its date is at or before now. A hot tag counts when the Event was 0 to 3 days ago, 3 days
+  included; the follow-up is due 24 hours after the Event. Revival is blocked when the last revival was under 90 days ago
+  (exactly 90 days allows it), or the Person said no or is flagged a minor. Withdrawn and no-basis are caught by earlier rules.
+- **Unparseable dates** in promises and hot events are ignored. An unparseable `lastRevivedAt` blocks revival (fail closed).
+- **Reason text** for rules 4 and 5 is ours ("You made a promise that is due", "Tagged hot at an event in the last 3 days"); the spec gives none.

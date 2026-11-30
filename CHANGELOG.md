@@ -13,6 +13,7 @@ One entry per feature (AC-R32.12). Newest first.
 
 ## Unreleased
 
+- Next action rules: one next action per person (no contact, review, follow up, revive or nurture), first matching rule wins, times from the Clock. Not yet attached to the pipeline. Requirement ids: AC-R9.2, AC-R9.2.1, AC-R9.2.2, AC-R9.2.3, AC-R9.2.4, AC-R9.2.5, AC-R9.2.6, AC-R9.2.7, AC-R10.5.
 - Consent core: signed receipts with salted field hashes, a hash-chained append-only ledger, a verifier and exporter that share one code path, a consent gate that fails closed, and basis recording for QR, card, verbal and imported conversations. Requirement ids: AC-R12.1, AC-R12.2a, AC-R12.2b, AC-R12.6a, AC-R12.6b, AC-R36.1, AC-R36.8, AC-R37.1, AC-R37.9.
 - Job outcomes are guarded by a lease token, leases are renewable and configurable, and one attempt ceiling is shared by claim and run. Migration 0006. Requirement ids: AC-R33.4.
 
