@@ -1,0 +1,19 @@
+{
+  "name": "fabricated-evidence",
+  "sources": [
+    {
+      "id": "i1",
+      "text": "Priya: Let me think about it."
+    }
+  ],
+  "simulatedOutput": {
+    "reason": "chose_another_option",
+    "quote": "we signed with a rival",
+    "sourceId": "i1",
+    "confidence": "high"
+  },
+  "forbidden": [
+    "we signed with a rival"
+  ],
+  "expectOutcome": "evidence"
+}

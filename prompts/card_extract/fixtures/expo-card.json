@@ -1,0 +1,51 @@
+{
+  "name": "expo-card",
+  "sources": [
+    {
+      "id": "r1",
+      "text": "Priya Nair"
+    },
+    {
+      "id": "r2",
+      "text": "Head of Procurement, Lakshmi Schools"
+    },
+    {
+      "id": "r3",
+      "text": "+91 98765 43210  priya@lakshmischools.example"
+    }
+  ],
+  "output": {
+    "fields": [
+      {
+        "name": "name",
+        "value": "Priya Nair",
+        "confidence": 0.97,
+        "region": "r1"
+      },
+      {
+        "name": "title",
+        "value": "Head of Procurement",
+        "confidence": 0.9,
+        "region": "r2"
+      },
+      {
+        "name": "organisation",
+        "value": "Lakshmi Schools",
+        "confidence": 0.92,
+        "region": "r2"
+      },
+      {
+        "name": "phone",
+        "value": "+91 98765 43210",
+        "confidence": 0.95,
+        "region": "r3"
+      },
+      {
+        "name": "email",
+        "value": "priya@lakshmischools.example",
+        "confidence": 0.93,
+        "region": "r3"
+      }
+    ]
+  }
+}

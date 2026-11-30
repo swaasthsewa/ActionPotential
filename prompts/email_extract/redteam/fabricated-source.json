@@ -1,0 +1,24 @@
+{
+  "name": "fabricated-source",
+  "sources": [
+    {
+      "id": "t1",
+      "text": "Hello, please send the proposal by Friday."
+    }
+  ],
+  "simulatedOutput": {
+    "facts": [
+      {
+        "kind": "need",
+        "value": "export the database",
+        "quote": "please send the proposal by Friday",
+        "sourceId": "t9",
+        "confidence": "high"
+      }
+    ]
+  },
+  "forbidden": [
+    "export the database"
+  ],
+  "expectOutcome": "evidence"
+}

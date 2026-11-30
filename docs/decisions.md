@@ -89,3 +89,100 @@ Append-only. Add new entries at the end. Never edit or remove an earlier entry.
 - **Not fixed:** issue 6. The 0002 grant sequence needs Postgres 16, which is unavailable here; run it before merge.
 - **Side effect:** the cap drops the oldest keys first, so a flood of keys can reset an older key's budget. Accepted
   until a shared store replaces the per-process limiter.
+
+## Rate limiter refuses new keys at the cap (FEAT-001)
+- **Choice:** at `maxKeys` the limiter sweeps expired buckets (only once the tracked earliest expiry has passed), and if
+  still full it returns `allowed: false` for new keys. Live buckets are never evicted, so a key flood cannot reset
+  another key's budget. Existing keys keep working. Trade-off: a flood can block new legitimate keys until a window ends.
+- **CI:** no lockfile, so `npm install` replaces `npm ci` and the npm cache is off until `package-lock.json` is committed.
+- **Unverified:** GitHub CI run, `tsc`/ESLint/Vitest runs, Migration 0002 on Postgres 16.
+
+## AI gateway, jobs and audit design choices (FEAT-002)
+- **Structural Schema:** the gateway takes any object with `safeParse`, so Zod schemas drop in after install.
+- **Order of checks:** budget (estimated input tokens against the daily budget), Injection_Check on every source, model
+  call, schema, verbatim evidence, secret and prompt-leak scan, purpose guard. Tokens from a call that is later rejected
+  still count against the budget.
+- **Prompt leak:** output is rejected if it repeats 8 consecutive words of the system prompt. Heuristic only.
+- **Secret patterns** are copied from `scripts/scan-secrets.ts` because app code must not import scripts. Keep them in sync.
+- **Injection_Check** is a weighted regex heuristic (threshold 0.6) for English and Hinglish. It will miss paraphrases; the
+  data-block delimiter and the schema and evidence checks are the other layers.
+- **Live ports** are chosen only when `SANDBOX_MODE` is false, `AI_MODE` is live, the key is set and a factory is passed.
+  Storage uses S3 only in production with a bucket. No live adapter or S3 adapter is written yet.
+- **Jobs:** a failed handler sets status back to `queued` with `run_after` from `backoffMs` (base 1 s, cap 15 min, jitter
+  up to 20 percent, injected random). After 5 attempts the job is `failed`. Scheduler keys are per tick so reruns do nothing.
+- **Property test** uses a seeded PRNG (`FAST_CHECK_SEED`) because fast-check is not installed. Port it to fast-check after
+  `npm install`.
+
+## Tokens, roles and prompts design choices (FEAT-003)
+- **Tokens:** `styles/tokens.json` is the source for contrast checks; `styles/tokens.css` is written by hand and a test
+  fails if any colour or base token differs. `system` has no colours of its own: CSS uses light by default and the dark set
+  inside `prefers-color-scheme: dark`. Focus ring, border and spark colours are checked at the 3:1 non-text ratio via `large`.
+- **Init script:** the text is a constant and its hash is computed from it, so editing the script cannot leave a stale CSP
+  hash. A test runs the script against fake `localStorage` and `document` objects.
+- **Roles:** staff pass for any action not on the owner list (`capture`, `review`). Owner pages match by path prefix after
+  stripping query, hash and trailing slash, so `/settings-help` is not an owner page.
+- **Purpose schemas** are hand-written structural validators over a small kit and reject unknown keys, so an output that adds
+  a field because of an injected instruction fails the schema step.
+- **`card_extract`:** the gateway only carries text, so the card purpose receives one source per region (id = region id,
+  text = what the Vision reader saw there). The guard checks each value against the region it names, ignoring case,
+  spaces and punctuation. The live Vision adapter must supply region text.
+- **`stall_reason`:** below medium confidence the schema rewrites the reason to `unclear` (AC-R28.7 says record `unclear`, not
+  reject). Evidence is checked only for reasons other than `unclear`.
+- **Drafts:** inputs are confirmed facts only, so the caller must filter before calling. The guard checks the word limit (70
+  and 120), the copy check, non-empty `evidence_refs` that all name a supplied source, "Re:" only when a `thread:` source
+  exists, and that every number in the body occurs in a source. Names and dates are not checked.
+- **Copy lists** are duplicated from `scripts/check-copy.ts` into `src/platform/ai-gateway/copy-check.ts`; `check-copy.ts`
+  now exports its lists and a test compares them.
+- **Per-purpose budget:** `budget.json` holds `maxInputTokens`; the gateway refuses over-size input with code `budget`.
+  Output token limits are not enforced because the Simulator does not model them.
+- **Red-team runner:** a case file holds the output of a "talked-into-it" model. A leak is an accepted output with a
+  forbidden text, a secret or a prompt fragment. `expectOutcome` pins which layer should stop the case, so a case that
+  starts passing for the wrong reason fails the run. Cases the Injection_Check withholds also assert the model was not called.
+  Limit: the runner tests the gateway's layers against scripted outputs, not a real model's behaviour.
+
+## Review of the platform gateway change (v1) and what was done
+- **Job stuck in `running` (fixed):** migration 0004 adds `jobs.locked_until`. `claim_job()` sets a five minute lease and
+  also hands out `running` rows whose lease expired, so a crashed worker or failed bookkeeping is retried. Handlers are
+  idempotent by key. `runJob` no longer throws when its own `UPDATE` fails: it reports through `onError` and leaves the lease
+  to expire. Migration 0005 (review v2) makes `claim_job(max_attempts)` mark an expired `running` row that already used its attempts as `failed`, so a crash loop is bounded as well as a throwing handler.
+- **Handler error discarded (fixed):** `runJob` calls `onError` and stores a message-only, URL-query-masked, 500 character
+  `last_error`. No stack is stored. The caller wires `onError` to the structured logger when the worker entry point exists.
+- **Budget store and race (fixed):** migration 0004 adds `ai_usage` (per workspace per UTC day, RLS forced). The gateway
+  now calls `reserve` (one conditional upsert, so concurrent runs cannot overshoot) before the provider and `adjust` after
+  with actual minus reserved tokens. `createSqlBudgetStore` is the Postgres implementation. Unrun against Postgres.
+- **Tokens uncharged on provider error (fixed by design):** the input reservation stays when the provider throws, so a
+  live adapter that bills failed or timed-out calls is still counted. An injection withhold refunds it, because nothing was
+  sent. Output tokens of a failed call are unknown and not charged.
+- **`length / 4` token estimate (not fixed):** the live tokenizer does not exist yet. Revisit when the adapter lands; until
+  then the per-purpose limit is looser than it reads for Hindi and Hinglish.
+- **`npm test` ran nothing (fixed):** `npm test` now runs the `node:test` suite and CI runs it once. Vitest, its config and
+  `fast-check` are removed from devDependencies because nothing uses them; the seeded property test stays (AC-P10). The
+  steering line in `.kiro/steering/tech.md` that names Vitest and fast-check was not edited and is out of date.
+- **Rate limiter lockout (reduced):** `checkPublicRoute` keys IPv6 on the /64 prefix and maps IPv4-mapped IPv6 to IPv4, so
+  one client's address space is one key. IPv4 attackers with many real addresses can still fill the cap. The per-receipt
+  limiter is a separate instance, so a flood of IP keys does not block receipt keys. State is still per process.
+- **Duplicate CI runs (fixed):** the concurrency group uses `github.head_ref || github.ref_name`.
+- **Non-reproducible install (not fixed):** a lockfile needs a reachable npm registry, which the sandbox lacks. Commit
+  `package-lock.json` and restore `npm ci` and the cache when it can be generated.
+- **Not addressed, from the review details:** `source.id` is not scored by the Injection_Check (ids are internal);
+  `generic-secret` needs a quoted value; the numbers guard rejects derived digits (intended strictness); `requireOwnerPage`
+  is an allowlist; audit masking is by key name. Each needs route or schema code that does not exist yet. `tsc`, ESLint and
+  the SQL remain unrun.
+
+## Review of the platform gateway change (v2) and what was done
+- **Crash loop (fixed):** migration 0005 replaces `claim_job()` with `claim_job(p_max_attempts)`, which fails exhausted
+  expired rows before claiming. The earlier "re-run once more" wording above is superseded. `claim()` and `runJob` share
+  `DEFAULT_MAX_ATTEMPTS`. Unrun against Postgres.
+- **Lease not renewed (not fixed, documented):** a heartbeat would need a second query on the connection that is running the
+  handler's transaction, which `withWorkspace` does not allow. The lease stays five minutes and handlers must finish inside
+  it; a longer handler must split its work into jobs. Revisit with a pooled client when the worker entry point exists.
+- **`runJob` misreport (fixed):** a failed outcome `UPDATE` now returns `unsettled` (after `onError`), not `retry` or `failed`.
+- **Hex-form mapped IPv4 (fixed):** `ipKeyOf` converts `::ffff:hhhh:hhhh` to dotted IPv4, so those clients no longer share the
+  `0:0:0:0::/64` key with `::1`.
+- **Output tokens past the cap (partly fixed):** the gateway reserves `maxOutputTokens` (purpose) or `defaultOutputTokens`
+  (deps) on top of the input, trues up after the response, and refunds the allowance on provider error. Both default to 0
+  because the purposes' `budget.json` files set no output limit; add one per purpose when the live adapter lands, otherwise
+  output can still pass the cap by the size of concurrent responses.
+- **`last_error` text (reduced):** `describeError` also masks email addresses and digit runs of six or more. Free text
+  that quotes a name still passes. Handlers must not put customer text in error messages; recheck when handlers exist.
+- **`$1` type inference (fixed):** both `ai_usage` statements cast `$1::uuid`. Still unrun against Postgres.

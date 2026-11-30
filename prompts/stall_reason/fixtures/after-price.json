@@ -1,0 +1,19 @@
+{
+  "name": "after-price",
+  "sources": [
+    {
+      "id": "i1",
+      "text": "Priya: Thanks, the price is higher than we planned. Let me think about it."
+    },
+    {
+      "id": "i2",
+      "text": "me: Happy to adjust the quantity if that helps."
+    }
+  ],
+  "output": {
+    "reason": "went_quiet_after_price",
+    "quote": "the price is higher than we planned",
+    "sourceId": "i1",
+    "confidence": "high"
+  }
+}

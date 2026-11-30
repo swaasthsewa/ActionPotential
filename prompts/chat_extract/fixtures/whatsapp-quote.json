@@ -1,0 +1,27 @@
+{
+  "name": "whatsapp-quote",
+  "sources": [
+    {
+      "id": "m1",
+      "text": "me: Sharing the classroom projector quote, 48,000 for 10 units.\nPriya: Thanks. Budget approval comes after April, can we talk then?"
+    }
+  ],
+  "output": {
+    "facts": [
+      {
+        "kind": "price",
+        "value": "48,000 for 10 units",
+        "quote": "48,000 for 10 units",
+        "sourceId": "m1",
+        "confidence": "high"
+      },
+      {
+        "kind": "objection",
+        "value": "budget approval after April",
+        "quote": "Budget approval comes after April",
+        "sourceId": "m1",
+        "confidence": "medium"
+      }
+    ]
+  }
+}

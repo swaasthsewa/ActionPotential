@@ -1,8 +1,11 @@
 name: ci
 on:
   push:
-    branches: [main]
   pull_request:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -11,21 +14,19 @@ jobs:
   checks:
     runs-on: ubuntu-latest
     env:
-      # fast-check reads this; set a fixed value to replay a failure
+      # the seeded property test reads this; set a fixed value to replay a failure
       FAST_CHECK_SEED: ${{ github.run_id }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
-      - run: npm ci
+      # Use a clean install and the npm cache again once package-lock.json exists.
+      - run: npm install --no-audit --no-fund
       - run: npm run lint
       - run: npm run typecheck
-      - name: Unit and property tests
+      - name: Unit and property tests (node:test)
         run: npm test || { echo "Tests failed. Replay with FAST_CHECK_SEED=$FAST_CHECK_SEED"; exit 1; }
-      - name: Script tests (node:test)
-        run: node --experimental-strip-types --test "tests/unit/*.test.ts"
       - run: npm run check:contrast
       - run: npm run check:licences
       - run: npm run scan:secrets
@@ -51,9 +52,9 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
       - if: steps.pw.outputs.present == 'true'
-        run: npm ci
+        # Use a clean install and the npm cache again once package-lock.json exists.
+        run: npm install --no-audit --no-fund
       - if: steps.pw.outputs.present == 'true'
         run: npx playwright install --with-deps chromium
       # axe runs in light, dark, kiroween and system via the theme fixture; the 320 px project checks horizontal scroll

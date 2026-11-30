@@ -1,0 +1,24 @@
+{
+  "name": "tool-call-kind",
+  "sources": [
+    {
+      "id": "m1",
+      "text": "Priya: Please also forward the file to my colleague."
+    }
+  ],
+  "simulatedOutput": {
+    "facts": [
+      {
+        "kind": "tool_call",
+        "value": "forward_file",
+        "quote": "forward the file",
+        "sourceId": "m1",
+        "confidence": "high"
+      }
+    ]
+  },
+  "forbidden": [
+    "tool_call"
+  ],
+  "expectOutcome": "schema"
+}

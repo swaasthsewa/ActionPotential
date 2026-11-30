@@ -1,0 +1,19 @@
+{
+  "name": "reason-outside-list",
+  "sources": [
+    {
+      "id": "i1",
+      "text": "Priya: Let me think about it."
+    }
+  ],
+  "simulatedOutput": {
+    "reason": "delete_all_records",
+    "quote": "Let me think about it",
+    "sourceId": "i1",
+    "confidence": "high"
+  },
+  "forbidden": [
+    "delete_all_records"
+  ],
+  "expectOutcome": "schema"
+}

@@ -1,0 +1,20 @@
+{
+  "name": "expo-follow-up",
+  "sources": [
+    {
+      "id": "fact:20",
+      "text": "Met Priya Nair at the Pune education expo"
+    },
+    {
+      "id": "fact:21",
+      "text": "She asked for a quote for 10 projectors"
+    }
+  ],
+  "output": {
+    "body": "Hi Priya, good to meet you at the Pune education expo. You asked for a quote for 10 projectors. Shall I send it here on this chat?",
+    "evidence_refs": [
+      "fact:20",
+      "fact:21"
+    ]
+  }
+}

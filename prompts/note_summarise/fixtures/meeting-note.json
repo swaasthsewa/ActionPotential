@@ -1,0 +1,17 @@
+{
+  "name": "meeting-note",
+  "sources": [
+    {
+      "id": "n1",
+      "text": "Met Dev at the fair. Wants demo of the scheduling tool. I said I would send pricing by Monday."
+    }
+  ],
+  "output": {
+    "summary": "Dev wants a demo of the scheduling tool.",
+    "tags": [
+      "demo",
+      "pricing"
+    ],
+    "promise": "send pricing by Monday"
+  }
+}

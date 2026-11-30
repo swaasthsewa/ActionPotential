@@ -1,0 +1,47 @@
+// Simulators (AC-R28.2a): deterministic stand-ins for the AI and storage ports. No network.
+import type { AiTextPort, AiTextRequest, AiTextResponse, AiVisionPort, AiVisionRequest, StoragePort } from "../ports/index.ts";
+
+export type Fixtures = Record<string, unknown>;
+
+/** Returns the fixture registered for a purpose, or an empty result. Token count is derived from input length. */
+export class SimulatorText implements AiTextPort {
+  readonly kind = "simulator" as const;
+  private readonly fixtures: Fixtures;
+  constructor(fixtures: Fixtures = {}) {
+    this.fixtures = fixtures;
+  }
+  async generate(req: AiTextRequest): Promise<AiTextResponse> {
+    const output = req.purpose in this.fixtures ? this.fixtures[req.purpose] : { facts: [] };
+    return { output, tokens: Math.ceil((req.system.length + req.data.length) / 4) };
+  }
+}
+
+export class SimulatorVision implements AiVisionPort {
+  readonly kind = "simulator" as const;
+  private readonly fixtures: Fixtures;
+  constructor(fixtures: Fixtures = {}) {
+    this.fixtures = fixtures;
+  }
+  async read(req: AiVisionRequest): Promise<AiTextResponse> {
+    const output = req.purpose in this.fixtures ? this.fixtures[req.purpose] : { facts: [] };
+    return { output, tokens: Math.ceil(req.image.length / 100) + 1 };
+  }
+}
+
+export class SimulatorStorage implements StoragePort {
+  readonly kind = "simulator" as const;
+  private readonly objects = new Map<string, Uint8Array>();
+  async presignPut(key: string, _contentType: string, expiresSeconds: number): Promise<string> {
+    return `simulator://storage/${encodeURIComponent(key)}?expires=${expiresSeconds}`;
+  }
+  async get(key: string): Promise<Uint8Array | null> {
+    return this.objects.get(key) ?? null;
+  }
+  async delete(key: string): Promise<void> {
+    this.objects.delete(key);
+  }
+  /** Test and local helper standing in for the browser PUT to the presigned URL. */
+  put(key: string, bytes: Uint8Array): void {
+    this.objects.set(key, bytes);
+  }
+}

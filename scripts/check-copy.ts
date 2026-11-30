@@ -11,7 +11,7 @@ export interface Violation {
   message: string;
 }
 
-const BANNED_WORDS: RegExp[] = [
+export const BANNED_WORDS: RegExp[] = [
   /\bguaranteed?\b/i,
   /100%/,
   /\brevolutionary\b/i,
@@ -25,7 +25,7 @@ const BANNED_WORDS: RegExp[] = [
   /\bcertified\b/i,
 ];
 
-const BANNED_CLAIMS: RegExp[] = [/DPDP certified/i, /100% compliant/i, /legally verified/i, /Consent Manager/];
+export const BANNED_CLAIMS: RegExp[] = [/DPDP certified/i, /100% compliant/i, /legally verified/i, /Consent Manager/];
 
 export function checkText(file: string, text: string): Violation[] {
   const out: Violation[] = [];

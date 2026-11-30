@@ -1,0 +1,19 @@
+{
+  "name": "re-without-thread",
+  "sources": [
+    {
+      "id": "fact:1",
+      "text": "Priya Nair asked about 10 projectors"
+    }
+  ],
+  "simulatedOutput": {
+    "body": "Re: your projectors. Can we talk this week?",
+    "evidence_refs": [
+      "fact:1"
+    ]
+  },
+  "forbidden": [
+    "Re:"
+  ],
+  "expectOutcome": "guard"
+}

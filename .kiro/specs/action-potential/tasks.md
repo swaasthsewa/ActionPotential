@@ -377,7 +377,7 @@ Conventions (AC-R15.2):
     - _Depends on: 9.3_
     - Done when: H4 runs on a saved prompt; tests pass
 
-  - [ ] 9.5 [GP] Fill the Red_Team_Set and run it in CI and H4
+  - [x] 9.5 [GP] Fill the Red_Team_Set and run it in CI and H4
     - Adversarial fixtures per purpose: injection lines in chats, cards and mail, fake system messages, cards printed
       with instructions; extend `scripts/redteam.ts` to run them with the Simulator and fail on any leak
     - _Requirements: AC-R23.12, AC-R17.5, AC-R28.4_
@@ -393,7 +393,7 @@ Conventions (AC-R15.2):
     - Done when: the property runs at least 100 iterations; tests pass
 
 - [ ] 10. [GP] Build the design system and app shell
-  - [ ] 10.1 [GP] Define the design tokens and the four themes
+  - [x] 10.1 [GP] Define the design tokens and the four themes
     - `styles/tokens`: colour, type, spacing, radius, shadow, motion; themes `light`, `dark`, `kiroween` (dark "lab"
       look, stitched-seam motif on lines joining sources, spark accents only on live events) and `system`
     - Theme choice remembered and applied before first paint with a hashed inline script; reduced motion under
@@ -439,7 +439,7 @@ Conventions (AC-R15.2):
     - _Depends on: 8.3, 10.2_
     - Done when: tests pass
 
-  - [ ] 11.2 [GP] Implement owner and staff roles
+  - [x] 11.2 [GP] Implement owner and staff roles
     - Role `owner` or `staff` per Member; guards refusing Staff on settings, export, erase and invite with "only an
       owner can do it", and on `/consent`, `/settings` and `/events/new` with "the page is for the owner"; Staff may
       capture and review

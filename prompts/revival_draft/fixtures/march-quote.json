@@ -1,0 +1,20 @@
+{
+  "name": "march-quote",
+  "sources": [
+    {
+      "id": "fact:12",
+      "text": "Priya Nair asked about 10 projectors for Lakshmi Schools"
+    },
+    {
+      "id": "fact:13",
+      "text": "Quote of 48,000 was sent in March"
+    }
+  ],
+  "output": {
+    "body": "Hi Priya, we spoke in March about the projectors for Lakshmi Schools. The new financial year has begun, so I wanted to ask: is a fresh look at the quote useful? If not, a simple no is perfectly fine.",
+    "evidence_refs": [
+      "fact:12",
+      "fact:13"
+    ]
+  }
+}

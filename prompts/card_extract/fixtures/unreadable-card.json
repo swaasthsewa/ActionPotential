@@ -1,0 +1,13 @@
+{
+  "name": "unreadable-card",
+  "sources": [
+    {
+      "id": "r1",
+      "text": ""
+    }
+  ],
+  "output": {
+    "fields": [],
+    "unreadable": true
+  }
+}

@@ -116,3 +116,58 @@ Append-only. Add new entries at the end. Never edit or remove an earlier entry (
   check roles, definer functions, grants, uniques and columns; `withWorkspace` tested with a fake client.
   **Not run:** the SQL on Postgres 16 (none available), Drizzle wiring, integration tests for unknown tokens, function
   column limits, append-only rejection and AC-P1 (tasks 8.2, 8.3, 8.6 "Done when" is not met).
+
+## 2026-11-30 | Platform gateway FEAT-001: review fixes
+- **Changed:** `package.json` devDependencies (eslint, typescript, vitest, fast-check, @types/node), CI installs with
+  `npm install` and no npm cache (no lockfile yet), push runs on all branches with a cancelling concurrency group,
+  `tsconfig.json` and `vitest.config.ts` added (vitest skips node:test and e2e files), rate limiter rejects new keys at
+  the cap instead of evicting live buckets, with three regression tests.
+- **Tests run:** node:test suite (107 passing), `scan-secrets.ts`, package.json parses.
+- **Not verified:** CI on GitHub, `npm install`, `tsc`, ESLint and Vitest (no registry), Migration 0002 on Postgres 16.
+
+## 2026-12-01 | Platform gateway FEAT-002: tasks 8.4, 8.5, 9.1, 9.2, 9.3, 9.6
+- **Produced:** `src/platform/audit` (`maskPersonal`, `recordAudit`), `src/platform/jobs` (`enqueue`, `claim`, `runJob`,
+  `backoffMs`), `src/worker.ts` (`drain`), `src/scheduler.ts` (`tick`, enqueue only), `src/platform/ports` (`selectPorts`),
+  `src/platform/simulators`, `src/platform/injection-check`, `src/platform/ai-gateway` (`createGateway`, `run`,
+  `estimateBatchCost`), and tests `audit`, `jobs`, `ports`, `injection-check`, `ai-gateway`, `evidence-property`.
+- **Requirement ids served:** AC-R26.2, AC-R26.5, AC-R32.3, AC-R32.4, AC-R25.5, AC-R28.1a, AC-R28.2a, AC-R28.3, AC-R28.5,
+  AC-R28.8, AC-R31.1, AC-R31.2, AC-R31.3a, AC-R31.3b, AC-R31.4, AC-P10
+- **Tests run:** node:test suite (140 passing), `scan-secrets.ts`, `check-copy.ts`. Each gateway rejection path (budget,
+  injection, provider, schema, evidence, secret, prompt leak, guard) has its own test. Property test: 300 iterations.
+- **Not verified:** SQL against Postgres 16 (audit insert, `ON CONFLICT`, `claim_job()`, retry updates), integration tests
+  for 8.4 and 8.5, Zod schemas (a structural `Schema` is used), live AI and S3 adapters (not written), fast-check, Vitest.
+  Tasks 8.4, 8.5, 9.1 and 9.3 are not ticked in tasks.md because their "Done when" or scope needs Postgres, the S3
+  adapter or prompt schemas. 9.2 and 9.6 are unit-level only.
+
+## 2026-12-01 | Platform gateway FEAT-003: tasks 9.4, 9.5, 10.1, 11.2
+- **Produced:** `styles/tokens.json` and `styles/tokens.css` (light, dark, kiroween, system; type, space, radius, shadow,
+  motion; reduced motion), `src/platform/theme/init-script.ts` (script text and sha256 CSP hash),
+  `eslint-rules/no-raw-hex.js` (registered in `eslint.config.js`), `src/platform/auth/roles.ts` (`requireOwnerAction`,
+  `requireOwnerPage`), `prompts/<purpose>/` for the eight [GP] purposes (`prompt.md`, `schema.ts`, `budget.json`,
+  `fixtures/`, `redteam/`; 43 red-team cases), `src/platform/ai-gateway/{schema-kit,copy-check,draft-guard,load-purpose,redteam}.ts`,
+  a per-purpose `maxInputTokens` check in the gateway, and the extended `scripts/redteam.ts`.
+- **Requirement ids served:** AC-R1.2a, AC-R1.2b, AC-R1.2c, AC-R35.2, AC-R34 (tokens, themes, reduced motion), AC-R23.6,
+  AC-R28.4, AC-R28.5, AC-R28.6a, AC-R28.7, AC-R10.2, AC-R10.6b, AC-R10.6c, AC-R23.12, AC-R17.5
+- **Tests run:** node:test suite (199 passing), `check-contrast.ts`, `redteam.ts` (8 purposes, no leak), `check-copy.ts`,
+  `scan-secrets.ts`, `check-licences.ts`, `check-kiro-ignored.ts`. New tests: `theme`, `roles`, `ai-prompts`, `redteam`.
+- **Ticked in tasks.md:** 9.5, 10.1, 11.2. **Not ticked:** 9.4, because its "Done when" needs the H4 hook to run on a saved
+  prompt, and the schemas are structural, not Zod.
+- **Not verified:** axe and browser rendering of the themes, Playwright, the Next.js layout that injects the init script and
+  sets `data-theme` from a settings control (only reading the stored choice exists), Zod parsing (structural schemas used),
+  the H4 hook run, ESLint execution of `no-raw-hex` (tested with a fake context only), real model output (the Simulator
+  returns fixtures), and the GitHub CI run.
+
+## Review fixes for the platform gateway change
+- **Changed:** migration `0004_job_lease_ai_usage.sql` (job lease, `last_error`, `ai_usage`, `claim_job()` replaced),
+  `src/platform/jobs/index.ts`, `src/platform/ai-gateway/index.ts` (reserve and adjust), `budget-store.ts`,
+  `src/platform/security/rate-limit.ts` (`ipKeyOf`), CI concurrency group and a single test step, `package.json`
+  (`npm test` runs `node:test`; Vitest and fast-check removed), `vitest.config.ts` deleted.
+- **Verified:** 207 `node:test` cases pass; migration, append-only, secrets, copy, spec-sync and red-team checks exit 0.
+- **Not verified:** migration 0004 on Postgres 16, the SQL in `createSqlBudgetStore`, CI, ESLint, `tsc`.
+
+## Review v2 follow-up (platform gateway)
+- **Changed:** migration 0005 (`claim_job(p_max_attempts)` attempt ceiling), `runJob` returns `unsettled` and masks emails and
+  digit runs in `last_error`, `ipKeyOf` handles hex-form mapped IPv4, the gateway reserves an output allowance, `$1::uuid` casts.
+  Lease renewal was not added (see `docs/decisions.md`).
+- **Verified:** 214 `node:test` cases pass.
+- **Not verified:** migrations 0004 and 0005 on Postgres 16, the SQL in `createSqlBudgetStore`, CI, ESLint, `tsc`.
