@@ -309,3 +309,8 @@ Append-only. Add new entries at the end. Never edit or remove an earlier entry (
 - **Changed:** added `src/modules/upload/index.ts`, `src/modules/extract/pipeline/index.ts`, `tests/unit/upload.test.ts` (17 tests, one per refusal) and `tests/unit/pipeline.test.ts` (6 tests over Simulator fixtures). tasks.md: 18.2 ticked; 18.1 left open because the S3 adapter and private bucket are not built. Requirement ids: AC-R29.1 to AC-R29.5a, AC-R29.7, AC-R29.8, AC-R41.2, AC-R31.5, AC-R31.6, AC-R32.4, AC-R32.5, AC-R36.8.
 - **Verified:** `npm test` 437 passing (414 before); check:copy, scan:secrets, spec:sync exit 0. Both new test files fail to load without their modules.
 - **Not verified:** S3, Postgres and a real Worker run; `tsc`, ESLint, CI. Hooks for next action and drafts are empty until 21.5 and 23.1.
+
+## Today summary, people search, mailbox notes (FEAT-003 of task-pg-adapters-upload-pipeline)
+- **Changed:** added `src/modules/today/index.ts`, `src/modules/people/search.ts`, `tests/unit/today.test.ts`, `tests/unit/people-search.test.ts`; `src/modules/import-mailbox/index.ts` (blockquote dropped in HTML, empty text/plain falls back to HTML, `counts` with `bodyEmpty` on the result); tests added to `mailbox-parser.test.ts` and `next-action.test.ts` (UTC fallback pin). tasks.md: 23.2 ticked. Requirement ids: AC-R9.4c, AC-R9.5, AC-R34.9, AC-R6.3a.
+- **Verified:** `npm test` 448 passing (437 before); check:copy, scan:secrets, spec:sync exit 0. With the mailbox src change stashed, the three new mailbox tests fail; the two new modules' tests cannot load without their modules. The UTC fallback test is a pin and passes on old code.
+- **Not verified:** Postgres stores for both ports, `tsc`, ESLint, CI.

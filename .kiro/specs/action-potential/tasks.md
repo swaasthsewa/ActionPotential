@@ -838,7 +838,7 @@ Conventions (AC-R15.2):
     - _Depends on: 18.2, 21.5, 7.2_
     - Done when: tests pass
 
-  - [ ] 23.2 [GP] Implement the Today summary and people search queries
+  - [x] 23.2 [GP] Implement the Today summary and people search queries
     - Today summary: reviews waiting, follow-ups due, revival candidates and Drafts waiting, used by each page's opening
       sentence (for example "12 people need a follow-up this week; 3 imports are waiting for your review")
     - People search by name, organisation, Event or tag, returning only the status "withdrawn" for a withdrawn Person

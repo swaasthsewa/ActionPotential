@@ -122,3 +122,11 @@ test("the withdrawal date is shown in the workspace offset, not UTC", () => {
   assert.equal(nextAction(facts({ status: "withdrawn", withdrawnAt: "2026-03-01T22:00:00Z", utcOffsetMinutes: -300 }), AT).reason, "They withdrew on 2026-03-01");
   assert.equal(nextAction(facts({ status: "withdrawn", withdrawnAt: "2026-03-01T02:00:00Z", utcOffsetMinutes: -300 }), AT).reason, "They withdrew on 2026-02-28");
 });
+
+test("without utcOffsetMinutes the withdrawal date is the UTC date (pinned fallback)", () => {
+  const w = "2026-03-01T23:30:00Z";
+  const omitted = nextAction(facts({ status: "withdrawn", withdrawnAt: w }), AT).reason;
+  assert.equal(omitted, "They withdrew on 2026-03-01");
+  assert.equal(omitted, nextAction(facts({ status: "withdrawn", withdrawnAt: w, utcOffsetMinutes: 0 }), AT).reason);
+  assert.equal(nextAction(facts({ status: "withdrawn", withdrawnAt: w, utcOffsetMinutes: 330 }), AT).reason, "They withdrew on 2026-03-02");
+});
