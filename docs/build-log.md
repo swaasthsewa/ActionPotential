@@ -73,3 +73,14 @@ Append-only. Add new entries at the end. Never edit or remove an earlier entry (
   parts of tasks 1.1 and 1.3 are not built, so the checkpoint is **not** passed.
 - **Requirement ids served:** AC-R15.5, AC-R24.1, AC-R24.2
 - **Tests run:** none. **Not run:** CI, and the H8 spec sync report (script is task 3.7).
+
+### 2026-11-30 | Tasks 3.1 to 3.7: CI check scripts
+
+- **What it produced:** `scripts/check-copy.ts`, `scan-secrets.ts`, `check-licences.ts`, `check-kiro-ignored.ts`,
+  `check-contrast.ts`, `check-migration-rls.ts` (with `--fix`), `check-append-only.ts`, `spec-sync.ts`, a shared
+  `scripts/lib/files.ts`, and `.githooks/pre-commit` running the staged secret scan. Unit tests with passing and
+  failing fixtures for every rule are in `tests/unit/`.
+- **Requirement ids served:** AC-R23.6, AC-R23.7, AC-R23.8, AC-R23.9, AC-R23.10, AC-R23.11, AC-R39.6, AC-R41.4,
+  AC-R34.14, AC-R34.5, AC-R17.3, AC-R17.4, AC-R17.9, AC-R17.10, AC-R25.1, AC-R26.1a, AC-R27.4, AC-R49.3, AC-R49.13, AC-R50.3
+- **Tests run:** 62 `node:test` cases pass; each script also exits 0 on the real tree. **Not run:** Vitest (npm blocked,
+  see decisions.md), the hooks inside Kiro, `core.hooksPath` (set by `npm run prepare`).
