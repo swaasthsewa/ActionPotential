@@ -452,3 +452,11 @@ Append-only. Add new entries at the end. Never edit or remove an earlier entry (
 - **Why:** the GitHub CI `checks` job failed at `npm run typecheck`. This fix was made from the CI annotations without a local `tsc` (typescript is not installed and there is no registry access), so it is unverified by tsc until CI reruns.
 - **Changes:** `.d.ts` files for the three `eslint-rules/*.js` rules; `defineSchema<...>` type argument in `factsSchema`; `[] as string[]` fallback in `scripts/spec-sync.ts` (a `never[]` union made `includes` take `never`); typed test fixtures in `mailbox-parser`, `auth`, and `consent-receipt` tests; `actions/checkout` and `actions/setup-node` bumped to v5.
 - **Verification:** `npm test` run locally. More type errors may remain beyond the 10 annotations GitHub shows.
+
+
+## CI build job (branch ci/build-and-postgres)
+
+- **What it proves:** the new `build` job runs `npm install` and `npm run build` (`next build`) on Node 22 with no secrets and no database. A pass shows the app compiles under Next 15: route and page exports, async `params`, `searchParams`, `headers()`, the edge middleware import chain, and Next's own type check.
+- **Read-through findings:** no Next 15 build error found statically. All `params` and `searchParams` are typed as Promises and awaited; `headers()` is awaited; every page and route that touches data exports `dynamic = "force-dynamic"`; the middleware chain (`edge-guard`, `headers`, `rate-limit`, `auth/cookie`, `config`, `clock`) imports no `node:` module; `node:crypto` is used only in server-side files (`theme/init-script.ts` via the layout); there are no `"use server"` or `"use client"` files.
+- **Changes:** added `next.config.mjs` (`serverExternalPackages: ["pg"]`, `eslint.ignoreDuringBuilds` because ESLint runs in the `checks` job and the repo config has no Next plugin, `poweredByHeader: false`); added the `build` job to `.github/workflows/ci.yml`.
+- **Unverified:** `next build` itself cannot run here (no registry). Next may rewrite `tsconfig.json` on first build in CI; that is not committed.
