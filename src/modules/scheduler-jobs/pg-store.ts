@@ -1,0 +1,31 @@
+// Postgres side of the Scheduler jobs (AC-R32.6, AC-R13.2b). UNVERIFIED: written without a database.
+import { withWorkspace, type TxClient } from "../../platform/tenancy/index.ts";
+import type { DemoCopyStore } from "./index.ts";
+
+type Row = Record<string, unknown>;
+const rowsOf = (r: unknown): Row[] => ((r as { rows?: Row[] })?.rows ?? []) as Row[];
+
+/**
+ * Lists through expired_demo_workspaces() (migration 0007, SECURITY DEFINER), because RLS limits the Worker to one workspace.
+ * `client` is the Worker's plain client, not inside a workspace.
+ * delete is not implemented: consent_receipts, consent_events, ledger_checkpoints and audit_log are append-only (0003), so a
+ * workspace cannot be removed until the erasure design (requirements item 3) defines how. It throws, so the job reports it.
+ */
+export function createPgDemoCopyStore(client: Pick<TxClient, "query">): DemoCopyStore {
+  return {
+    listExpired: async (at) =>
+      rowsOf(await client.query("SELECT id FROM expired_demo_workspaces($1::timestamptz)", [at.toISOString()])).map((r) => String(r.id)),
+    delete: async () => {
+      throw new Error("demo copy deletion is not implemented: append-only ledgers need the erasure design");
+    },
+  };
+}
+
+/** Reads one workspace's clock offset and stall window inside its own workspace. */
+export async function loadWorkspaceContext(client: TxClient, workspaceId: string): Promise<{ workspaceId: string; clockOffsetDays: number; stallWindowDays: number }> {
+  return withWorkspace(client, workspaceId, async (tx) => {
+    const row = rowsOf(await tx.query("SELECT clock_offset_days, stall_window_days FROM workspaces WHERE id = $1::uuid", [workspaceId]))[0];
+    if (!row) throw new Error("workspace not found");
+    return { workspaceId, clockOffsetDays: Number(row.clock_offset_days), stallWindowDays: Number(row.stall_window_days) };
+  });
+}

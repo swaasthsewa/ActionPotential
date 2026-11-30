@@ -324,3 +324,8 @@ Append-only. Add new entries at the end. Never edit or remove an earlier entry (
 - **Changed:** added `src/platform/storage/s3.ts` (`createS3Storage`, `presignUrl`, `ecsTaskRoleCredentials`) and `tests/unit/s3-storage.test.ts` (10 tests). SigV4 with `node:crypto`, no AWS SDK. Requirement ids: AC-R28.1a, AC-R29.1, AC-R29.5a. tasks.md: 18.1 and 9.1 left open (private bucket, content-length policy and the wiring into a composition root remain).
 - **Verified:** the presigned GET output equals the AWS documented example signature; expiry cap, encoding, 404, error and secret-leak tests pass.
 - **Not verified:** any call to real S3, the ECS credentials endpoint, `tsc`, ESLint, CI.
+
+## Scheduler jobs (FEAT-002 of task-s3-adapter-scheduler-jobs)
+- **Changed:** added `src/modules/scheduler-jobs/{index,pg-store}.ts`, `db/migrations/0007_expired_demo_workspaces.sql`, `tests/unit/scheduler-jobs.test.ts` (8 tests); `tests/unit/migrations.test.ts` updated for 0007 and 7 definer functions. Requirement ids: AC-R32.6, AC-R13.2b, AC-R10.1. tasks.md 23.6 left open (pg delete missing, see decisions.md).
+- **Verified:** `npm test` 473 passing (466 before); check:migrations, check:copy, scan:secrets, spec:sync exit 0.
+- **Not verified:** Postgres (migration 0007, pg store), `tsc`, ESLint, CI.
