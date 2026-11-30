@@ -248,3 +248,12 @@ test("the JSON-RPC adapter lists tools, calls them with the process key, and rep
   assert.equal(JSON.parse((await handleRpc(server, KEY, "{bad"))!).error.code, -32700);
   assert.equal((await send({ jsonrpc: "2.0", id: 6, method: "nope" })).error.code, -32601);
 });
+
+test("the JSON-RPC adapter answers -32603 when the server throws, and the schema lists the purpose enum", async () => {
+  const boom = { call: async () => { throw new Error("db down"); } } as unknown as Parameters<typeof handleRpc>[0];
+  const out = JSON.parse((await handleRpc(boom, KEY, JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "today" } })))!);
+  assert.equal(out.error.code, -32603);
+  assert.ok(!JSON.stringify(out).includes("db down"));
+  const draft = toolList().find((t) => t.name === "draft_follow_up")!;
+  assert.ok(Array.isArray((draft.inputSchema.properties as any).purpose.enum));
+});

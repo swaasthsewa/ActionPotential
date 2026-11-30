@@ -1,6 +1,7 @@
 // Minimal MCP JSON-RPC 2.0 adapter over newline-delimited messages (initialize, tools/list, tools/call). No SDK is needed
 // for these three methods. The MCP_Key comes from the process that starts the adapter (the Kiro power passes it by environment
 // reference), never from the model's arguments.
+import { PURPOSES } from "../src/modules/drafts/index.ts";
 import { TOOL_DESCRIPTIONS, TOOL_NAMES, type McpServer } from "./server.ts";
 
 export const PROTOCOL_VERSION = "2024-11-05";
@@ -15,7 +16,7 @@ const SCHEMAS: Record<string, Record<string, unknown>> = {
   draft_follow_up: {
     personId: { type: "string" },
     channel: { type: "string", enum: ["email", "whatsapp"] },
-    purpose: { type: "string" },
+    purpose: { type: "string", enum: [...PURPOSES] },
     body: { type: "string" },
     subject: { type: "string" },
   },
@@ -62,7 +63,13 @@ export async function handleRpc(server: McpServer, key: string | null, line: str
       return reply({ tools: toolList() });
     case "tools/call": {
       const name = typeof req.params?.name === "string" ? req.params.name : "";
-      const r = await server.call(key, name, req.params?.arguments);
+      let r: Awaited<ReturnType<McpServer["call"]>>;
+      try {
+        r = await server.call(key, name, req.params?.arguments);
+      } catch {
+        // Never leak internals to the client; the process owner sees the failure in its own logs.
+        return JSON.stringify({ jsonrpc: "2.0", id: req.id, error: { code: -32603, message: "Internal error" } });
+      }
       const text = JSON.stringify(r.ok ? r.data : { refused: r.kind, message: r.message });
       return reply({ content: [{ type: "text", text }], isError: !r.ok });
     }

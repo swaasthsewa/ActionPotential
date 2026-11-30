@@ -54,7 +54,7 @@ export async function createBoothEvent(page: Page): Promise<string> {
   await page.goto("/settings");
   await page.locator("input[name=grievanceContact]").fill("grievance@example.com");
   await page.getByRole("button", { name: "Save settings" }).click();
-  await page.waitForURL(/\/settings/);
+  await page.waitForURL(/\/settings\?saved=1/);
 
   await page.goto("/events/new");
   await page.locator("input[name=name]").fill("E2E trade show");
