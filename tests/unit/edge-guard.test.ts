@@ -137,5 +137,15 @@ test("the Visitor_Form, Receipt_Page and their POST routes are public, rate limi
   const g = createEdgeGuard({ now: () => 0, ipLimit: 100, receiptLimit: 1 });
   assert.equal(g({ path: "/c/r/tok", forwardedFor: "1.1.1.1" }).allowed, true);
   assert.equal(g({ path: "/api/c/r/tok", forwardedFor: "2.2.2.2" }).status, 429, "the page and its POST route share the token's limit");
-  assert.equal(g({ path: "/c/e/other", forwardedFor: "3.3.3.3" }).allowed, true, "another token has its own limit");
+  assert.equal(g({ path: "/c/r/other", forwardedFor: "3.3.3.3" }).allowed, true, "another token has its own limit");
+});
+
+test("the shared booth token has no per-token bucket: many visitors pass, one IP is still limited", () => {
+  const g = createEdgeGuard({ now: () => 0, ipLimit: 3, receiptLimit: 1 });
+  for (let i = 1; i <= 30; i++) {
+    assert.equal(g({ path: i % 2 ? "/c/e/booth" : "/api/c/e/booth", forwardedFor: `9.9.9.${i}` }).allowed, true, `visitor ${i}`);
+  }
+  for (let i = 0; i < 3; i++) assert.equal(g({ path: "/c/e/booth", forwardedFor: "8.8.8.8" }).allowed, true);
+  assert.equal(g({ path: "/c/e/booth", forwardedFor: "8.8.8.8" }).status, 429, "a script from one IP is limited by the IP bucket");
+  assert.equal(g({ path: "/c/e/booth", forwardedFor: "7.7.7.7" }).allowed, true, "and other visitors are unaffected");
 });

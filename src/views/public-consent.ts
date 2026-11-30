@@ -156,44 +156,63 @@ export interface VisitorInput {
   ticked?: string[];
 }
 
-export type VisitorResult = { ok: true; receiptToken: string; receiptCount: number } | { ok: false; error: string; status: 400 | 404 };
+/** Short codes for rejected submits. The redirect carries the code, never the text, so a link cannot show arbitrary words on the page. */
+export const FORM_ERRORS: Record<string, string> = {
+  invalid: INVALID_LINK,
+  rejected: GENERIC_REJECTION,
+  pow: "Wait a moment for the form to get ready, then send it again. The form needs JavaScript turned on.",
+  name: `Enter your name, up to ${FIELD_MAX} characters.`,
+  organisation: `Keep the organisation or college under ${FIELD_MAX} characters.`,
+  contact: "Enter a phone number or an email address.",
+  phone: "Enter a phone number with the country code, for example +91 98765 43210.",
+  email: "Enter a valid email address.",
+  needemail: "Add your email address to tick that box.",
+  needphone: "Add your phone number to tick that box.",
+  tick: "Tick at least one box so that we know what you agreed to.",
+  unavailable: "The form could not be sent right now. Try again.",
+};
+
+/** The fixed words for a ?error= code, or null when the code is unknown. */
+export const formErrorText = (code: string | undefined): string | null => (code && Object.hasOwn(FORM_ERRORS, code) ? FORM_ERRORS[code] : null);
+
+export type VisitorResult = { ok: true; receiptToken: string; receiptCount: number } | { ok: false; error: string; code: string; status: 400 | 404 };
 
 export async function submitVisitor(deps: VisitorDeps, token: string, input: VisitorInput): Promise<VisitorResult> {
   const found = await eventFor(deps, token);
-  if (!found) return { ok: false, error: INVALID_LINK, status: 404 };
+  if (!found) return { ok: false, error: INVALID_LINK, code: "invalid", status: 404 };
   const { workspaceId, ec } = found;
   // A filled honeypot or a missing or wrong proof gets the same words as a bad form, and nothing is stored.
-  if ((input.website ?? "") !== "") return { ok: false, error: GENERIC_REJECTION, status: 400 };
+  if ((input.website ?? "") !== "") return { ok: false, error: GENERIC_REJECTION, code: "rejected", status: 400 };
   if (!verifyPow(deps.powSecret, input.powChallenge, input.powNonce, deps.nowMs()).ok) {
-    return { ok: false, error: "Wait a moment for the form to get ready, then send it again. The form needs JavaScript turned on.", status: 400 };
+    return { ok: false, error: FORM_ERRORS.pow, code: "pow", status: 400 };
   }
   const name = (input.name ?? "").trim();
   const organisation = (input.organisation ?? "").trim();
   const rawPhone = (input.phone ?? "").trim();
   const rawEmail = (input.email ?? "").trim();
-  if (name === "" || name.length > FIELD_MAX) return { ok: false, error: `Enter your name, up to ${FIELD_MAX} characters.`, status: 400 };
-  if (organisation.length > FIELD_MAX) return { ok: false, error: `Keep the organisation or college under ${FIELD_MAX} characters.`, status: 400 };
-  if (rawPhone === "" && rawEmail === "") return { ok: false, error: "Enter a phone number or an email address.", status: 400 };
+  if (name === "" || name.length > FIELD_MAX) return { ok: false, error: FORM_ERRORS.name, code: "name", status: 400 };
+  if (organisation.length > FIELD_MAX) return { ok: false, error: FORM_ERRORS.organisation, code: "organisation", status: 400 };
+  if (rawPhone === "" && rawEmail === "") return { ok: false, error: FORM_ERRORS.contact, code: "contact", status: 400 };
   const phone = rawPhone === "" ? null : normalisePhone(rawPhone);
-  if (rawPhone !== "" && !phone) return { ok: false, error: "Enter a phone number with the country code, for example +91 98765 43210.", status: 400 };
+  if (rawPhone !== "" && !phone) return { ok: false, error: FORM_ERRORS.phone, code: "phone", status: 400 };
   const email = rawEmail === "" ? null : normaliseEmail(rawEmail);
-  if (rawEmail !== "" && !email) return { ok: false, error: "Enter a valid email address.", status: 400 };
+  if (rawEmail !== "" && !email) return { ok: false, error: FORM_ERRORS.email, code: "email", status: 400 };
 
   const offers = offersFor(ec.event.kind);
   const ticks: { purpose: ConsentPurpose; channel: Channel }[] = [];
   for (const id of new Set(input.ticked ?? [])) {
     const offer = offers.find((o) => o.id === id);
-    if (!offer) return { ok: false, error: GENERIC_REJECTION, status: 400 };
+    if (!offer) return { ok: false, error: GENERIC_REJECTION, code: "rejected", status: 400 };
     // A fixed channel needs that contact; otherwise one receipt per contact the visitor gave.
     const channels: Channel[] = offer.channel ? [offer.channel] : [...(email ? (["email"] as const) : []), ...(phone ? (["whatsapp"] as const) : [])];
     for (const channel of channels) {
       if ((channel === "email" && !email) || (channel === "whatsapp" && !phone)) {
-        return { ok: false, error: `Add your ${channel === "email" ? "email address" : "phone number"} to tick "${offer.label}".`, status: 400 };
+        return { ok: false, error: `Add your ${channel === "email" ? "email address" : "phone number"} to tick "${offer.label}".`, code: channel === "email" ? "needemail" : "needphone", status: 400 };
       }
       ticks.push({ purpose: offer.purpose, channel });
     }
   }
-  if (ticks.length === 0) return { ok: false, error: "Tick at least one box so that we know what you agreed to.", status: 400 };
+  if (ticks.length === 0) return { ok: false, error: FORM_ERRORS.tick, code: "tick", status: 400 };
 
   const personal: Record<string, string> = { name };
   if (organisation !== "") personal.organisation = organisation;
@@ -358,6 +377,13 @@ export async function withdrawAction(deps: ReceiptDeps, token: string, which: st
   const business = await deps.business(workspaceId);
   if (!business) return { ok: false, location: "/", status: 404, message: INVALID_LINK };
   const purpose = which === "all" ? "all" : (which as ConsentPurpose);
+  // A purpose that is already withdrawn is not recorded again; the visitor still gets the confirmation.
+  const events = await deps.consent.eventsForReceipts(workspaceId, mine.map((r) => r.id));
+  const stillHeld = (p: string): boolean => mine.filter((r) => r.purpose === p).some((r) => receiptState(r, mine, events) === "active");
+  const anyHeld = which === "all" ? [...new Set(mine.map((r) => r.purpose))].some(stillHeld) : stillHeld(which);
+  if (!anyHeld) {
+    return { ok: true, location: `${here}?withdrawn=${encodeURIComponent(which)}&at=${encodeURIComponent(new Date().toISOString())}`, status: 200, message: "Withdrawn." };
+  }
   const result = await deps.withdrawal.withdraw({ personId: first.personId, purpose, actor: `person:${first.personId}` }, business.ctx);
   return { ok: true, location: `${here}?withdrawn=${encodeURIComponent(which)}&at=${encodeURIComponent(result.at)}`, status: 200, message: "Withdrawn." };
 }

@@ -30,9 +30,9 @@ export async function POST(req: Request, ctx: { params: Promise<{ eventToken: st
       ticked: data.getAll("ticked").filter((v): v is string => typeof v === "string"),
     });
     if (result.ok) return see(`/c/r/${encodeURIComponent(result.receiptToken)}?new=1`);
-    return see(`${here}?error=${encodeURIComponent(result.error)}`);
+    return see(`${here}?error=${result.code}`);
   } catch (e) {
     logFailure("/api/c/e", e);
-    return see(`${here}?error=${encodeURIComponent("The form could not be sent right now. Try again.")}`);
+    return see(`${here}?error=unavailable`);
   }
 }

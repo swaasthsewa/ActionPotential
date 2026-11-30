@@ -86,21 +86,35 @@ export interface SettingsInput {
   timezone?: string;
 }
 
-export type SettingsParse = { ok: true; value: WorkspaceSettings } | { ok: false; error: string };
+/** Short codes carried in /settings?error=; the page maps them to these fixed words, so a link cannot show arbitrary text. */
+export const SETTINGS_ERRORS: Record<string, string> = {
+  name: `Enter a workspace name of up to ${NAME_MAX} characters.`,
+  contact: "Enter a grievance contact.",
+  contactlong: `Keep the grievance contact under ${CONTACT_MAX} characters.`,
+  notice: `Keep the consent notice under ${NOTICE_MAX} characters.`,
+  stall: `Enter a stall window from 1 to ${MAX_STALL_DAYS} days.`,
+  timezone: "Enter a timezone such as Asia/Kolkata.",
+  unavailable: "Settings could not be saved right now. Try again.",
+};
+
+export const settingsErrorText = (code: string | undefined): string | null => (code && Object.hasOwn(SETTINGS_ERRORS, code) ? SETTINGS_ERRORS[code] : null);
+
+export type SettingsParse = { ok: true; value: WorkspaceSettings } | { ok: false; error: string; code: string };
+const bad = (code: string): { ok: false; error: string; code: string } => ({ ok: false, error: SETTINGS_ERRORS[code], code });
 
 export function parseSettings(input: SettingsInput): SettingsParse {
   const name = (input.name ?? "").trim();
-  if (name === "" || name.length > NAME_MAX) return { ok: false, error: `Enter a workspace name of up to ${NAME_MAX} characters.` };
+  if (name === "" || name.length > NAME_MAX) return bad("name");
   const contact = (input.grievanceContact ?? "").trim();
-  if (contact === "") return { ok: false, error: "Enter a grievance contact." };
-  if (contact.length > CONTACT_MAX) return { ok: false, error: `Keep the grievance contact under ${CONTACT_MAX} characters.` };
+  if (contact === "") return bad("contact");
+  if (contact.length > CONTACT_MAX) return bad("contactlong");
   const notice = (input.consentNoticeDefault ?? "").trim();
-  if (notice.length > NOTICE_MAX) return { ok: false, error: `Keep the consent notice under ${NOTICE_MAX} characters.` };
+  if (notice.length > NOTICE_MAX) return bad("notice");
   const raw = (input.stallWindowDays ?? "").trim();
   const days = Number(raw);
-  if (!/^\d+$/.test(raw) || days < 1 || days > MAX_STALL_DAYS) return { ok: false, error: `Enter a stall window from 1 to ${MAX_STALL_DAYS} days.` };
+  if (!/^\d+$/.test(raw) || days < 1 || days > MAX_STALL_DAYS) return bad("stall");
   const timezone = (input.timezone ?? "").trim();
-  if (!validTimezone(timezone)) return { ok: false, error: "Enter a timezone such as Asia/Kolkata." };
+  if (!validTimezone(timezone)) return bad("timezone");
   return { ok: true, value: { name, grievanceContact: contact, consentNoticeDefault: notice === "" ? null : notice, stallWindowDays: days, timezone } };
 }
 
@@ -123,7 +137,7 @@ export async function saveSettings(
     throw e;
   }
   const parsed = parseSettings(input);
-  if (!parsed.ok) return { ok: false, location: `/settings?error=${encodeURIComponent(parsed.error)}`, message: parsed.error };
+  if (!parsed.ok) return { ok: false, location: `/settings?error=${parsed.code}`, message: parsed.error };
   const before = await store.get(session.workspaceId);
   if (!before) return { ok: false, location: "/settings?error=unavailable", message: "Settings could not be loaded." };
   const changed = (Object.keys(parsed.value) as (keyof WorkspaceSettings)[]).some((k) => parsed.value[k] !== before[k]);

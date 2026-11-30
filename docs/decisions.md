@@ -690,3 +690,19 @@ Provisional, pending owner confirmation.
 
 
 **Decision: "You owe a reply" rule.** A thread is listed when none of the user's addresses wrote in it. Options: (a) last sender is not the user; (b) the user never wrote in the thread. Pros of (b): matches "the user never replied" in AC-R6.7 exactly. Cons: a thread where the user wrote early and the other side answered last is not listed. Impact: fewer false alarms in an old mailbox. Recommendation: (b), provisional.
+
+
+### 2026-12-10 | Review follow-up: settings shell and public pages
+
+**Decision: booth routes are limited per IP only.** `/c/e/` and `/api/c/e/` skip the per-token bucket, because the token is shared by every visitor and a small bucket lets one script lock the form. Option A (taken, recommended): per-IP limit only (60/min). Option B: a high per-token limit (for example 600/min). Cons of B: still lockable by a determined script, and needs a number chosen without traffic data. Receipt routes keep the 20/min per-token limit. Recommendation: A.
+
+**Decision: `?error=` carries a code, never text.** The Visitor_Form and `/settings` map codes to fixed words (`FORM_ERRORS`, `SETTINGS_ERRORS`); unknown codes show nothing. Recommendation: keep.
+
+**Decision: withdrawal is idempotent.** A purpose already withdrawn is not recorded again; the visitor still sees the confirmation. Recommendation: keep.
+
+**Open: re-activation of a withdrawn person from an unverified contact.** Anyone who knows a phone or email and the booth address can set a withdrawn person back to `active` and record a new `self_qr` grant. Options: (A, recommended) leave `status` as `withdrawn` and record the new receipt, but let the Consent_Gate treat it as pending until the contact is verified by a message to that contact (needs the verification flow); (B) keep today's behaviour (a fresh, signed re-consent is still a consent); (C) refuse the form for a withdrawn contact with a neutral message. Pros of A: a third party cannot undo a withdrawal. Cons: needs verification. Impact: `createPgPersonWriter.ensure`, Consent_Gate. Needs owner decision; provisional behaviour is B.
+
+**Open: receipt tokens never expire.** Options: (A, recommended) set `expires_at` to the retention end of the receipt and delete tokens when a person is erased; (B) expire after a fixed period such as 90 days and offer "send me a new link". Pros of A: matches retention. Cons: needs the retention job and erase flow (Post-GP). Provisional: no expiry.
+
+**Open: proof of work shares `CONSENT_MASTER_KEY`.** The `pow:v1:` prefix separates domains, so this is hygiene. Options: (A, recommended) add `POW_SECRET` as its own env value; (B) derive a subkey with HKDF from the master key and a label. B needs no new secret to manage. Recommendation: B if a new env value is unwelcome, otherwise A. Provisional: shared key.
+

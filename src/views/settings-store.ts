@@ -35,8 +35,11 @@ export function createPgSettingsStore(client: TxClient): SettingsStore {
         const row = rowsOf(await tx.query("SELECT name, grievance_contact, default_notice_text, stall_window_days, timezone FROM workspaces WHERE id = $1::uuid", [ws]))[0];
         return row ? toSettings(row) : null;
       }),
-    update: (ws, actor, before, after) =>
+    update: (ws, actor, _before, after) =>
       withWorkspace(client, ws, async (tx) => {
+        // The audit "before" is read here, under the row lock, so concurrent owner edits record the true previous values.
+        const prior = rowsOf(await tx.query("SELECT name, grievance_contact, default_notice_text, stall_window_days, timezone FROM workspaces WHERE id = $1::uuid FOR UPDATE", [ws]))[0];
+        const before = prior ? toSettings(prior) : _before;
         await tx.query(
           "UPDATE workspaces SET name = $2, grievance_contact = $3, default_notice_text = $4, stall_window_days = $5, timezone = $6 WHERE id = $1::uuid",
           [ws, after.name, after.grievanceContact, after.consentNoticeDefault, after.stallWindowDays, after.timezone],

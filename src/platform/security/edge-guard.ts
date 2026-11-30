@@ -10,6 +10,12 @@ import { checkPublicRoute, createRateLimiter, type RateLimiter } from "./rate-li
  */
 export const PUBLIC_PREFIXES = ["/v/", "/r/", "/w/", "/c/e/", "/c/r/", "/api/c/e/", "/api/c/r/"] as const;
 
+/**
+ * Booth routes: the token is printed on a poster and shared by every visitor, so it cannot have its own small bucket (one script
+ * would lock the form for everyone). These routes are limited per IP only.
+ */
+export const BOOTH_PREFIXES = ["/c/e/", "/api/c/e/"] as const;
+
 export interface GuardRequest {
   path: string;
   /** Value of the X-Forwarded-For header, if any. */
@@ -86,7 +92,7 @@ export function createEdgeGuard(opts: GuardOptions): (req: GuardRequest) => Guar
     }
     const ip = clientIp(req);
     if (ip === null) return { allowed: false, status: 400, headers, retryAfterSeconds: 0 };
-    const r = checkPublicRoute(ipLimiter, receiptLimiter, ip, token || undefined);
+    const r = checkPublicRoute(ipLimiter, receiptLimiter, ip, BOOTH_PREFIXES.some((p) => req.path.startsWith(p)) ? undefined : token || undefined);
     if (r.allowed) return { allowed: true, status: 200, headers, retryAfterSeconds: 0 };
     return { allowed: false, status: 429, headers: { ...headers, "Retry-After": String(r.retryAfterSeconds) }, retryAfterSeconds: r.retryAfterSeconds };
   };

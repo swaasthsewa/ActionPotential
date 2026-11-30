@@ -1,7 +1,7 @@
 // /settings (task 11.3), owner only. UNVERIFIED: Next.js is not installed here. The logic is in src/views/settings.ts.
 import { redirect } from "next/navigation";
 import { sessionOrRedirect, settingsStore } from "../../src/web-data.ts";
-import { settingsView } from "../../src/views/settings.ts";
+import { settingsErrorText, settingsView } from "../../src/views/settings.ts";
 import { Field, LegalBanner, PageSummary } from "../../components/shell.tsx";
 
 export const dynamic = "force-dynamic";
@@ -16,10 +16,8 @@ export default async function SettingsPage({ searchParams }: { searchParams?: Pr
       <h1>Settings</h1>
       <PageSummary sentence={view.sentence} fallback="Settings for your workspace." />
       {q.saved ? <p role="status">Saved.</p> : null}
-      {q.error ? (
-        <p role="alert" className="app-error">
-          {q.error === "unavailable" ? "Settings could not be saved right now. Try again." : q.error}
-        </p>
+      {settingsErrorText(q.error) ? (
+        <p role="alert" className="app-error">{settingsErrorText(q.error)}</p>
       ) : null}
       {view.needsGrievance ? <p role="status" className="app-status">{view.needsGrievance}</p> : null}
       {view.state === "ready" ? (

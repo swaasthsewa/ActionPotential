@@ -544,7 +544,7 @@ Conventions (AC-R15.2):
     - _Depends on: 11.1_
     - Done when: tests pass
 
-  - [x] 11.3 [GP] Build the Settings_Page fields the golden path needs
+  - [ ] 11.3 [GP] Build the Settings_Page fields the golden path needs
     - `/settings` (owner only): workspace name, grievance contact, default Consent_Notice text, stall window,
       timezone (default `Asia/Kolkata`, stall window default 45 days); changes go to the Audit_Log
     - Refuse the first Event or Import until a grievance contact is set, and ask for it
@@ -553,7 +553,7 @@ Conventions (AC-R15.2):
     - _Depends on: 11.2, 8.4_
     - Done when: tests pass
     - Build notes: `src/views/settings.ts` (owner-only view, validation, `saveSettings`, `requireGrievanceContact` guard), `src/views/settings-store.ts` (Postgres store; audit row records field presence and lengths, never contact or notice text), `app/settings/page.tsx`, `app/api/settings/route.ts`, migration `0014` adds `workspaces.default_notice_text`; `tests/unit/settings.test.ts`.
-    - Remaining: e2e test not written (no browser); the page, route and SQL are unverified; `requireGrievanceContact` is called by Event creation (task 15.1) but not yet by Import creation (`/imports/new` cannot upload); the default notice text is read when an Event is created (task 15.1) and copied onto the Event.
+    - Remaining: e2e test not written (no browser); the page, route and SQL are unverified; `requireGrievanceContact` is called by Event creation (task 15.1) and shown on `/imports/new`, which refuses without a contact, but Import creation itself does not exist yet (no upload or import-start path), so the Import half of the refusal is not enforced; the default notice text is read when an Event is created (task 15.1) and copied onto the Event.
 
 - [ ] 12. [GP] Deploy to AWS early
   - [ ] 12.1 [GP] Define the AWS_Stack with the AWS CDK in `/infra`

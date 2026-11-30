@@ -102,7 +102,7 @@ test("an unknown, short or wrong-kind token gives the invalid view and stores no
   assert.equal((await visitorFormView(visitor, "nope")).state, "invalid");
   assert.equal((await visitorFormView(visitor, "x".repeat(30))).state, "invalid");
   const r = await submitVisitor(visitor, "x".repeat(30), filled());
-  assert.deepEqual(r, { ok: false, error: INVALID_LINK, status: 404 });
+  assert.deepEqual(r, { ok: false, error: INVALID_LINK, code: "invalid", status: 404 });
 });
 
 test("a submit with ticked purposes creates the person and one receipt per ticked purpose and contact, and returns a receipt token (AC-R12.5, AC-R36.1)", async () => {
@@ -147,7 +147,7 @@ test("a filled honeypot, a missing proof and a forged proof create no person and
     assert.equal(r.ok, false);
   }
   const honey = await submitVisitor(visitor, EVENT_TOKEN, filled({ website: "x" }));
-  assert.deepEqual(honey, { ok: false, error: GENERIC_REJECTION, status: 400 });
+  assert.deepEqual(honey, { ok: false, error: GENERIC_REJECTION, code: "rejected", status: 400 });
   assert.equal(people.size, 0);
   assert.equal((await b.store.allReceipts(WS)).length, 0);
 });
@@ -271,4 +271,31 @@ test("withdrawalNotice ignores unknown purposes and bad times", () => {
   assert.equal(withdrawalNotice("bogus", new Date().toISOString()), null);
   assert.equal(withdrawalNotice("all", "not-a-date"), null);
   assert.equal(withdrawalNotice("<script>", new Date().toISOString()), null);
+});
+
+test("withdrawing an already withdrawn purpose records nothing more but still confirms", async () => {
+  const { b, receipt, token, people } = await submitted(["follow_up", "event_updates"], { phone: "" });
+  const personId = [...people.values()][0];
+  const count = async (): Promise<number> => {
+    const rs = await b.store.receiptsForPerson(WS, personId);
+    return (await b.store.eventsForReceipts(WS, rs.map((r) => r.id))).filter((e) => e.kind === "withdrawn").length;
+  };
+  assert.ok((await withdrawAction(receipt, token, "follow_up")).ok);
+  const once = await count();
+  const again = await withdrawAction(receipt, token, "follow_up");
+  assert.ok(again.ok);
+  assert.match(again.location, /withdrawn=follow_up&at=/);
+  assert.equal(await count(), once);
+  assert.ok((await withdrawAction(receipt, token, "all")).ok);
+  const all = await count();
+  assert.ok((await withdrawAction(receipt, token, "all")).ok);
+  assert.equal(await count(), all);
+});
+
+test("rejected submits carry a short code that maps to fixed words; unknown codes show nothing", async () => {
+  const { formErrorText, FORM_ERRORS } = await import("../../src/views/public-consent.ts");
+  assert.equal(formErrorText("pow"), FORM_ERRORS.pow);
+  assert.equal(formErrorText("Call +91 99999 now"), null);
+  assert.equal(formErrorText("__proto__"), null);
+  assert.equal(formErrorText(undefined), null);
 });

@@ -3,7 +3,7 @@
 // that posts to /api/c/e/[eventToken]; the proof-of-work script runs under the per-request CSP nonce.
 import { headers } from "next/headers";
 import { publicDeps } from "../../../../src/web-data.ts";
-import { visitorFormView } from "../../../../src/views/public-consent.ts";
+import { formErrorText, visitorFormView } from "../../../../src/views/public-consent.ts";
 import { POW_SCRIPT } from "../../../../src/platform/security/pow.ts";
 import { Field } from "../../../../components/shell.tsx";
 
@@ -37,7 +37,7 @@ export default async function VisitorFormPage({ params, searchParams }: { params
       <h1>{view.eventName}</h1>
       <p className="app-lede">{view.businessName}</p>
       <p>{view.message}</p>
-      {q.error ? <p role="alert" className="app-error">{q.error}</p> : null}
+      {formErrorText(q.error) ? <p role="alert" className="app-error">{formErrorText(q.error)}</p> : null}
       <section className="app-card" aria-label="Consent notice">
         <h2>What happens to your details</h2>
         <p>{view.noticeText}</p>
