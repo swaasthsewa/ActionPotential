@@ -319,3 +319,8 @@ Append-only. Add new entries at the end. Never edit or remove an earlier entry (
 - Addressed review 2026-11-30-201520. Fixed issues 1 to 5, 7, 8, 11. Issues 6, 9, 10 deferred with reasons in docs/decisions.md.
 - **Verified:** `npm test` 456 passing; 8 new tests in pg-adapters, pipeline, upload and mailbox-parser fail without the src changes.
 - **Not verified:** Postgres run, `tsc`, ESLint, CI.
+
+## S3 StoragePort adapter (FEAT-001 of task-s3-adapter-scheduler-jobs)
+- **Changed:** added `src/platform/storage/s3.ts` (`createS3Storage`, `presignUrl`, `ecsTaskRoleCredentials`) and `tests/unit/s3-storage.test.ts` (10 tests). SigV4 with `node:crypto`, no AWS SDK. Requirement ids: AC-R28.1a, AC-R29.1, AC-R29.5a. tasks.md: 18.1 and 9.1 left open (private bucket, content-length policy and the wiring into a composition root remain).
+- **Verified:** the presigned GET output equals the AWS documented example signature; expiry cap, encoding, 404, error and secret-leak tests pass.
+- **Not verified:** any call to real S3, the ECS credentials endpoint, `tsc`, ESLint, CI.
