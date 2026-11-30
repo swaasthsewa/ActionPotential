@@ -380,3 +380,10 @@ Append-only. Add new entries at the end. Never edit or remove an earlier entry.
 - **Word limit twice.** The engine re-checks 70 words and "Re:" without a thread after the gateway guard, so a gateway without the guard cannot slip one through.
   The stop line is added by the DraftService after the body and is not counted. An email subject is "Re: <thread subject>" only with a real thread.
 - **Purpose.** Revival drafts use the consent purpose `follow_up`.
+
+## Review fixes for next-action and revival
+- **One exclusion rule.** `revivalExclusion` in the revival module returns `said_no`, `minor`, `cooldown` or null. Next action treats any cause as excluded; the draft maps each cause to its refusal text. The 90 day constant lives in revival.
+- **`draftable` means a Draft can be offered.** False for `no_contact`, `review` and `nurture`; true for `follow_up` and `revive`.
+- **Unknown Person is a refusal,** like every other failure, so a daily job looping over candidates keeps going.
+- **Evidence is checked in `stallReason`,** not in the schema, so a stated reason always has a non-empty quote and source id.
+- **Time zone.** The Clock only has a day offset, so the caller passes `utcOffsetMinutes` in the facts (for example 330 for +05:30). Without it the date is UTC.

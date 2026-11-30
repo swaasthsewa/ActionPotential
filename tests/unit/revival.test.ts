@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  createRevivalEngine, detectStalled, score, stallReason, STALL_REASONS, wordCount,
+  createRevivalEngine, detectStalled, revivalExclusion, score, stallReason, STALL_REASONS, wordCount,
   type Opportunity, type RevivalRequest,
 } from "../../src/modules/revival/index.ts";
 import { GatewayError, type Gateway, type PurposeInput } from "../../src/platform/ai-gateway/index.ts";
@@ -266,4 +266,27 @@ test("a gateway refusal or an empty body gives a reason and no draft", async () 
   assert.equal(r2.ok, false);
   const bug = await engine({ out: new TypeError("bug") });
   await assert.rejects(bug.revival.draftRevival(req(), CTX), /bug/);
+});
+
+test("stallReason falls back to unclear with no Evidence when the quote or source id is empty or missing (AC-R10.2)", async () => {
+  const unclear = { reason: "unclear", evidence: null, confidence: "low" };
+  for (const bad of [{ quote: "" }, { quote: "  " }, { sourceId: "" }, { quote: undefined }, { sourceId: undefined }]) {
+    const g = gw((async () => ({ reason: "timing", quote: "after April", sourceId: "msg:1", confidence: "high", ...bad })) as Gateway["run"]);
+    assert.deepEqual(await stallReason(g, opp(), CTX), unclear, JSON.stringify(bad));
+  }
+});
+
+test("refuses with a reason, without throwing, for an unknown Person", async () => {
+  const reason = await refusal({}, (e) => void e.b.peopleRows.delete(PERSON));
+  assert.match(reason, /could not be found/);
+});
+
+test("revivalExclusion names the cause once for both callers (AC-R10.5)", () => {
+  const f = { saidNo: false, isMinor: false, lastRevivedAt: null };
+  assert.equal(revivalExclusion(f, AT), null);
+  assert.equal(revivalExclusion({ ...f, saidNo: true, isMinor: true }, AT), "said_no");
+  assert.equal(revivalExclusion({ ...f, isMinor: true }, AT), "minor");
+  assert.equal(revivalExclusion({ ...f, lastRevivedAt: daysAgo(89) }, AT), "cooldown");
+  assert.equal(revivalExclusion({ ...f, lastRevivedAt: daysAgo(90) }, AT), null);
+  assert.equal(revivalExclusion({ ...f, lastRevivedAt: "not a date" }, AT), "cooldown");
 });

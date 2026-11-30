@@ -106,3 +106,19 @@ test("nextActionNow reads the Clock including the workspace offset", () => {
   assert.equal(nextActionNow(f, { clockOffsetDays: 0 }, sys).kind, "nurture");
   assert.equal(nextActionNow(f, { clockOffsetDays: 5 }, sys).kind, "follow_up");
 });
+
+test("only follow_up and revive are draftable; no_contact, review and nurture are not", () => {
+  assert.equal(nextAction(facts({ status: "withdrawn" }), AT).draftable, false);
+  assert.equal(nextAction(facts({ hasFollowUpBasis: false }), AT).draftable, false);
+  assert.equal(nextAction(facts({ awaitingMyReply: true }), AT).draftable, true);
+  assert.equal(nextAction(facts({ opportunity: stalled }), AT).draftable, true);
+  assert.equal(nextAction(facts(), AT).draftable, false);
+});
+
+test("the withdrawal date is shown in the workspace offset, not UTC", () => {
+  const w = "2026-03-01T20:00:00Z";
+  assert.equal(nextAction(facts({ status: "withdrawn", withdrawnAt: w }), AT).reason, "They withdrew on 2026-03-01");
+  assert.equal(nextAction(facts({ status: "withdrawn", withdrawnAt: w, utcOffsetMinutes: 330 }), AT).reason, "They withdrew on 2026-03-02");
+  assert.equal(nextAction(facts({ status: "withdrawn", withdrawnAt: "2026-03-01T22:00:00Z", utcOffsetMinutes: -300 }), AT).reason, "They withdrew on 2026-03-01");
+  assert.equal(nextAction(facts({ status: "withdrawn", withdrawnAt: "2026-03-01T02:00:00Z", utcOffsetMinutes: -300 }), AT).reason, "They withdrew on 2026-02-28");
+});
