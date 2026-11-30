@@ -75,7 +75,7 @@ test("approve and handOver after a withdrawal are refused (blocked drafts stay b
 test("it is one transaction: a failure while blocking drafts undoes the withdrawn event", async () => {
   const b = await setup();
   const d = await b.drafts.create(draftIn("follow_up"), CTX);
-  const failing = { ...b.draftStore, save: async () => { throw new Error("write failed"); } };
+  const failing = { ...b.draftStore, saveIf: async () => { throw new Error("write failed"); } };
   const svc = createWithdrawalService({ recorder: b.recorder, consent: b.store, store: failing, people: b.people, tx: b.tx, system: b.system });
   await assert.rejects(svc.withdraw({ personId: PERSON, purpose: "follow_up", actor: "person" }, CTX), /write failed/);
   assert.deepEqual(b.events.get(CTX.workspaceId)!.map((e) => e.kind), ["granted", "granted"]);
@@ -90,4 +90,23 @@ test("a purpose with no receipt records no event but still blocks its drafts; ba
   assert.equal(b.events.get(CTX.workspaceId)!.length, 2);
   await assert.rejects(b.withdrawal.withdraw({ personId: PERSON, purpose: "sms" as never, actor: "p" }, CTX), /unknown consent purpose/);
   await assert.rejects(b.withdrawal.withdraw({ personId: "", purpose: "all", actor: "p" }, CTX), /person is required/);
+});
+
+test("a hand over that wins on the last retry is still reported and keeps its status", async () => {
+  const b = await setup();
+  const d = await b.drafts.create(draftIn("follow_up"), CTX);
+  let reads = 0;
+  const racing = {
+    ...b.draftStore,
+    saveIf: async () => false,
+    get: async (w: string, id: string) => {
+      const cur = (await b.draftStore.get(w, id))!;
+      reads++;
+      return reads < 3 ? cur : { ...cur, status: "handed_over" as const, handedOverAt: "2026-12-02T08:00:00.000Z" };
+    },
+  };
+  const svc = createWithdrawalService({ recorder: b.recorder, consent: b.store, store: racing, people: b.people, tx: b.tx, system: b.system });
+  const r = await svc.withdraw({ personId: PERSON, purpose: "follow_up", actor: "person" }, CTX);
+  assert.deepEqual(r.handedOverDraftIds, [d.id]);
+  assert.deepEqual(r.blockedDraftIds, []);
 });

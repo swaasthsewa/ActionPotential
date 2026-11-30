@@ -210,3 +210,28 @@ Append-only. Add new entries at the end. Never edit or remove an earlier entry (
 - **Verified:** `npm test` 295 passing. Properties 4 and 15 run 150 iterations each and print the seed on failure. check:copy,
   scan:secrets and spec:sync exit 0. tasks.md 17.1 to 17.3 ticked; 17.4 (Review_Queue page) is not built.
 - **Not verified:** `tsc`, ESLint, CI, any Postgres store for people and merges.
+
+
+## Review fixes for drafts and identity (FEAT-001 of task-review-fixes-whatsapp-parser)
+- **Changed:** `src/modules/drafts/index.ts` (withdrawal `saveIf` with bounded retry, `block` returns `CHANGED_REASON` on a lost race,
+  per-line `stripFooter`, `DraftStore` comment), `src/modules/identity/index.ts` (undone pairs hold for whole clusters). Tests added in
+  `drafts`, `identity`; `withdrawal` stub now fails `saveIf`. Requirement ids: AC-R8.3, AC-R12.4b, AC-R11.10.
+- **Verified:** `npm test` 304 passing; each new test fails with the source changes stashed. check:copy, scan:secrets, spec:sync exit 0.
+- **Not verified:** Postgres `UPDATE ... WHERE status = $expected` behaviour, `tsc`, ESLint, CI.
+
+
+## WhatsApp_Parser and its property test (FEAT-002 of task-review-fixes-whatsapp-parser)
+- **Changed:** new `src/modules/import-whatsapp/index.ts` (pure parser, zip reader), `tests/unit/whatsapp-parser.test.ts` (16 per-variant
+  tests), `tests/unit/whatsapp-parser-property.test.ts` (Property 2: bytes never throw; rendered chats round-trip in all
+  platform, clock, date-order, year and pad variants; 150 iterations each, seed printed in test name and failures, `FAST_CHECK_SEED`
+  replays). tasks.md 19.1 and 19.2 ticked. Requirement ids: AC-R5.1, AC-R5.2, AC-R5.3a, AC-R5.6, AC-R5.14.
+- **Verified:** `npm test` 322 passing; property passes for seeds 1, 2, 3, 99, 12345 and fails when the PM offset is removed.
+  check:copy, scan:secrets, spec:sync exit 0.
+- **Not verified:** `tsc`, ESLint, CI, real WhatsApp exports from phones in other locales, the H1 hook on save.
+
+## Review fixes: parser date order, zip encryption, last-attempt hand over
+
+- **Changed:** `src/modules/import-whatsapp/index.ts` (`chooseOrder` validity first, encrypted flag check), `src/modules/drafts/index.ts`
+  (last-attempt `handed_over` reported, `saveIf` transaction note). Tests added in withdrawal, identity and whatsapp-parser tests.
+- **Verified:** `npm test` 327 passing; the four new fix tests fail with the src changes stashed.
+- **Not verified:** a Postgres adapter joining the withdrawal transaction.

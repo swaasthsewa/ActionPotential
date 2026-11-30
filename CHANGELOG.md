@@ -16,6 +16,8 @@ One entry per feature (AC-R32.12). Newest first.
 - Consent core: signed receipts with salted field hashes, a hash-chained append-only ledger, a verifier and exporter that share one code path, a consent gate that fails closed, and basis recording for QR, card, verbal and imported conversations. Requirement ids: AC-R12.1, AC-R12.2a, AC-R12.2b, AC-R12.6a, AC-R12.6b, AC-R36.1, AC-R36.8, AC-R37.1, AC-R37.9.
 - Job outcomes are guarded by a lease token, leases are renewable and configurable, and one attempt ceiling is shared by claim and run. Migration 0006. Requirement ids: AC-R33.4.
 
+- WhatsApp parser: reads a `.txt` or `.zip` export (media never opened), Android and iPhone lines, 12 and 24-hour times, day-first and month-first dates (reports when both remain possible), multi-line messages, system lines, media and deleted placeholders, right-to-left and Indian-language text; never throws. Requirement ids: AC-R5.1, AC-R5.2, AC-R5.3a, AC-R5.6, AC-R5.14.
+
 - Drafts and withdrawal: every draft checks the consent gate when created, approved and handed over, opens in the user's own WhatsApp or mail app and is recorded as handed over, never sent; each message carries the sender (email) and the stop line linked to the receipt page; withdrawing a purpose blocks its open drafts in one transaction. Also: the worker renews a job lease while its handler runs, QR consent is recorded all-or-nothing, and ledger verification reports whether keys were pinned. Requirement ids: AC-R11.2a, AC-R11.5, AC-R11.10, AC-R12.4b, AC-R12.4d, AC-R36.10, AC-R39.3, AC-R39.4.
 
 ## Kiro showcase scaffolding (2026-11-30)
@@ -25,3 +27,6 @@ One entry per feature (AC-R32.12). Newest first.
 - Requirement ids: AC-R15.1, AC-R16.1, AC-R17.1, AC-R18.1, AC-R21.1, AC-R49.3, AC-R49.4, AC-R49.5
 
 - Identity resolution: people sharing a normalised email or phone merge automatically with a snapshot so a merge can be undone exactly; name and organisation matches, role addresses (info@, sales@ and similar) and phones held by 3 or more names are proposed for review instead. Import order does not change the result. Requirement ids: AC-R8.1, AC-R8.2, AC-R8.3, AC-R8.4, AC-R8.5, AC-R8.6.
+
+- Review fixes: withdrawal no longer overwrites a draft that was handed over first, a lost race when blocking reports that the draft changed, a retyped footer is not duplicated on edit, and a merge you undid stays undone even when a third person links both. Requirement ids: AC-R8.3, AC-R11.10, AC-R12.4b.
+- Review fixes: the WhatsApp parser no longer calls a file ambiguous because of one out-of-order line and lists only valid date orders, encrypted zip entries give a clear zip error, and withdrawal reports a draft handed over on its last retry. Requirement ids: AC-R5.2, AC-R5.3a, AC-R12.4b.

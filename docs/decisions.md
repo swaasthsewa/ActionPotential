@@ -279,3 +279,48 @@ Append-only. Add new entries at the end. Never edit or remove an earlier entry.
   renewal only when a caller passes `renewClient`, and nobody does yet, so production behaviour is unchanged.
 - **`keysTrusted` (not changed):** no export route or UI exists to consume it. The export work must show "verified" only when
   `ok && keysTrusted`, and must add a test for that path.
+
+## Review fixes: withdrawal race, block reason, footer lines, undone pairs
+
+- **Undone pairs hold for whole clusters (fixed):** `resolve` keeps each undone pair as the source items on both sides of its snapshot
+  and skips any candidate whose two clusters would put one side with the other. A third person who links both ends no longer rejoins
+  them; that person ends up with one of them. Review decisions beyond undone merges are still not stored.
+- **Withdrawal uses `saveIf` (fixed):** each draft is blocked with a compare-and-set on the status read. On a lost race the draft is
+  re-read: `waiting` or `approved` is retried (three attempts, then the withdrawal throws and the transaction rolls back), `handed_over`
+  is left untouched and listed in `handedOverDraftIds`, `blocked` or `skipped` is left alone.
+- **Lost race while blocking (fixed):** when `saveIf` fails in approve, hand over or edit, the result carries `CHANGED_REASON`, so
+  `ok: false` never pairs the gate's reason with a draft in another status.
+- **Retyped footer (fixed):** `stripFooter` also drops trailing lines equal to a generated footer line, with the `---` separator and
+  blank lines around them. A body whose own last line equals a footer line is trimmed too; that is accepted.
+
+## WhatsApp_Parser (tasks 19.1, 19.2)
+
+- **Zip reader written in place (no package):** `parse` reads a `.zip` through the central directory, supports stored and deflate
+  entries with `node:zlib`, picks `_chat.txt` or the first `.txt` (skips `__MACOSX/`), and never opens media entries. Output is capped
+  at 64 MiB. Zip64 and encrypted archives are reported as `issue: "zip_unreadable"`; a zip with no `.txt` gives `zip_no_txt`.
+- **Result shape:** `{messages, unparsed, dateOrder, issue}`. System lines are messages with `sender: null` and `kind: "system"`;
+  media and deleted placeholders keep their original wording in `text` with `kind` set. `at` is a zone-less local
+  `YYYY-MM-DDTHH:MM:SS` because exports carry no zone; the import flow decides the zone.
+- **Date order:** validity decides first: an order is possible only if every dated line is a valid date under it. One valid order
+  resolves, even if a line is out of sequence. When both are valid, non-decreasing sequence picks one; if that does not separate them,
+  `status: "ambiguous"`, `possible` lists both and `at` is `null` on every message until the caller passes `{dateOrder}` (AC-R5.3b is
+  the import flow's question, task 19.3). If neither order is valid, `possible` is empty. A header whose date fits the chosen order
+  is the only one kept; others are unparsed.
+- **Sender heuristic:** text after the timestamp is `Name: text` when the part before the first `: ` is 1 to 64 characters without a
+  colon; otherwise a system line. The encryption notice and security-code lines are system lines even with a colon. A system line
+  containing `: ` after 64 or fewer characters is read as a message from that "sender". Accepted; localized placeholders
+  (non-English "media omitted") are read as plain text.
+- **Not covered:** exports with other bracket or dash styles (for example `.`-separated times), 3-letter month names, and
+  group-chat sender attribution beyond the first-colon rule.
+- **H1 hook (spec "Done when" for 19.1/19.2 is tests pass and 100+ iterations):** a hook run on save cannot be checked in this
+  environment; the tasks are ticked on the tests alone.
+
+## Review fixes (parser and withdrawal, second pass)
+
+- **Last-attempt hand over (fixed):** a `handed_over` status seen on the final re-read is added to `handedOverDraftIds`.
+- **Date order (fixed):** see the WhatsApp_Parser date order entry; one stray line no longer makes a file ambiguous and `possible`
+  never names an invalid order.
+- **Encrypted zip entries (fixed):** general-purpose flag bit 0 in the central directory gives `zip_unreadable`.
+- **Transaction contract:** the `DraftStore.saveIf` comment now says an adapter must join the withdrawal transaction. No test with a
+  second joining store was added; the in-memory test store already shares the transaction.
+- **Not tested:** `maxOutputLength` overflow, since it needs a 64 MiB fixture.
