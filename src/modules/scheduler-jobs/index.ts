@@ -34,9 +34,15 @@ export interface RevivalJobDeps {
   system?: () => Date;
 }
 
+/** Pages per cleanup run. Each page widens the query by the skip list, so the cap bounds the cost; the next hourly run continues. */
+export const MAX_CLEANUP_PAGES = 50;
+export const MAX_REPORTED_FAILURES = 5;
 /** Aggregates per-item failures so one bad item does not stop the rest, then fails the job so it retries. */
 function failIfAny(what: string, failures: string[]): void {
-  if (failures.length > 0) throw new Error(`${what} failed for ${failures.length} item(s): ${failures.join("; ")}`);
+  if (failures.length === 0) return;
+  const shown = failures.slice(0, MAX_REPORTED_FAILURES).join("; ");
+  const more = failures.length > MAX_REPORTED_FAILURES ? `; and ${failures.length - MAX_REPORTED_FAILURES} more` : "";
+  throw new Error(`${what} failed for ${failures.length} item(s): ${shown}${more}`);
 }
 
 /** AC-R32.6, AC-R10.1, AC-R10.3a: finds stalled open Opportunities, reads the stall reason, scores and saves. */
@@ -60,9 +66,26 @@ export function revivalDailyHandler(deps: RevivalJobDeps): Handler {
   };
 }
 
+/** Thrown by `DemoCopyStore.delete` when the copy is already gone, so concurrent or repeated runs are harmless. */
+export class DemoCopyGone extends Error {
+  constructor() {
+    super("demo copy already deleted");
+    this.name = "DemoCopyGone";
+  }
+}
+
+/** Thrown by `DemoCopyStore.delete` when the database clock says the copy is not yet expired (app and database clocks differ slightly). Not a failure: a later run takes it. */
+export class DemoCopyNotDue extends Error {
+  constructor() {
+    super("demo copy not yet expired by the database clock");
+    this.name = "DemoCopyNotDue";
+  }
+}
+
 export interface DemoCopyStore {
-  /** Ids of Demo_Copies whose expiry is at or before `at`. */
-  listExpired(at: Date): Promise<string[]>;
+  /** Ids of Demo_Copies whose expiry is at or before `at`, oldest first, never including `skip`. May return a bounded page. */
+  listExpired(at: Date, skip?: readonly string[]): Promise<string[]>;
+  /** Deletes one copy. Throws DemoCopyGone when it no longer exists, DemoCopyNotDue when the database clock does not yet consider it expired. */
   delete(id: string): Promise<void>;
 }
 
@@ -73,18 +96,28 @@ export interface DemoCleanupDeps {
 
 /**
  * AC-R13.2b: deletes Demo_Copies at or past their expiry (24 hours after creation). The job's own workspace is skipped so the
- * job row is not deleted under the running handler; another workspace's hourly job removes it. One failing copy does not
- * stop the others; the job then fails and retries only what is left.
+ * job row is not deleted under the running handler; the hourly job of any other workspace removes it. A lone expired copy
+ * therefore survives until some other workspace runs the cleanup: schedule it from a non-demo workspace.
+ * Already-deleted copies count as done, so the same list can be processed by several workspaces' jobs. One failing copy does
+ * not stop the others and is skipped for the rest of the run, so a page of permanently failing ids cannot hide later ones
+ * (the list is paged oldest first). The job then fails and retries what is left.
  */
 export function demoCleanupHandler(deps: DemoCleanupDeps): Handler {
   return async (job) => {
     const failures: string[] = [];
-    for (const id of await deps.store.listExpired(deps.now())) {
-      if (id === job.workspaceId) continue;
-      try {
-        await deps.store.delete(id);
-      } catch (e) {
-        failures.push(`${id}: ${e instanceof Error ? e.message : String(e)}`);
+    const skip = new Set<string>([job.workspaceId]);
+    const at = deps.now();
+    for (let pages = 0; pages < MAX_CLEANUP_PAGES; pages++) {
+      const page = (await deps.store.listExpired(at, [...skip])).filter((id) => !skip.has(id));
+      if (page.length === 0) break;
+      for (const id of page) {
+        skip.add(id); // deleted, gone or failed: not handled again in this run
+        try {
+          await deps.store.delete(id);
+        } catch (e) {
+          if (e instanceof DemoCopyGone || e instanceof DemoCopyNotDue) continue;
+          failures.push(`${id}: ${e instanceof Error ? e.message : String(e)}`);
+        }
       }
     }
     failIfAny("demo cleanup", failures);

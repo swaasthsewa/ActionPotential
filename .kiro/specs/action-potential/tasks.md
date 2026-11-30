@@ -879,7 +879,7 @@ Conventions (AC-R15.2):
     - _Depends on: 23.4, 10.3_
     - Done when: tests pass
 
-  - [ ] 23.6 [GP] Add the Scheduler jobs
+  - [x] 23.6 [GP] Add the Scheduler jobs
     - Enqueue the daily stall detection and revival scoring job and the hourly deletion of Demo_Copies 24 hours old
     - Write integration tests with a fake Clock
     - _Requirements: AC-R32.6, AC-R13.2b_

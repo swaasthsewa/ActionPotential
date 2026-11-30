@@ -8,8 +8,8 @@ const dir = "db/migrations";
 const files = readdirSync(dir).filter((f) => f.endsWith(".sql")).sort();
 const all = files.map((f) => readFileSync(`${dir}/${f}`, "utf8")).join("\n").replace(/--[^\n]*/g, "");
 
-test("migrations are numbered 0001 to 0007 in order", () => {
-  assert.deepEqual(files.map((f) => f.slice(0, 4)), ["0001", "0002", "0003", "0004", "0005", "0006", "0007"]);
+test("migrations are numbered 0001 to 0010 in order", () => {
+  assert.deepEqual(files.map((f) => f.slice(0, 4)), ["0001", "0002", "0003", "0004", "0005", "0006", "0007", "0008", "0009", "0010"]);
 });
 
 test("every tenant table has workspace_id, forced RLS and a policy; append-only triggers exist", () => {
@@ -28,7 +28,8 @@ test("the app role has no BYPASSRLS and the definer functions are narrow", () =>
   // Plus the claim_job(integer) with an attempt ceiling (0005).
   // Plus claim_job(integer, integer) and renew_job_lease (0006).
   // Plus expired_demo_workspaces (0007, ids only).
-  assert.equal((all.match(/SECURITY DEFINER/g) ?? []).length, 7);
+  // Plus purge_demo_workspace (0010, owned by ap_demo_purger).
+  assert.equal((all.match(/SECURITY DEFINER/g) ?? []).length, 8);
   assert.match(all, /CREATE OR REPLACE FUNCTION claim_job[\s\S]*?locked_until/);
   assert.doesNotMatch(all, /GRANT[^;]*(UPDATE|DELETE)[^;]* ON (audit_log|consent_receipts|consent_events|ledger_checkpoints)\b/);
 });
@@ -68,4 +69,117 @@ test("0006 adds the lease token, a renewal function, and restores owner and gran
   assert.match(sql, /REVOKE ALL ON FUNCTION renew_job_lease\(uuid, uuid, integer\) FROM PUBLIC/);
   assert.match(sql, /GRANT EXECUTE ON FUNCTION renew_job_lease\(uuid, uuid, integer\) TO ap_app/);
   assert.match(sql, /GRANT EXECUTE ON FUNCTION claim_job\(integer, integer\) TO ap_app/);
+});
+
+test("0008 adds the pipeline columns to facts and a review_items table with forced RLS", () => {
+  const sql = readFileSync(`${dir}/0008_pipeline_facts_review_items.sql`, "utf8").replace(/--[^\n]*/g, "");
+  for (const col of ["import_ref text", "source_ref text", "quote text", "confidence_label text CHECK"]) assert.ok(sql.includes(`ALTER TABLE facts ADD COLUMN ${col}`), col);
+  assert.match(sql, /CREATE TABLE review_items[\s\S]*workspace_id uuid NOT NULL REFERENCES workspaces \(id\)[\s\S]*fact_id uuid REFERENCES facts \(id\)/);
+  assert.match(sql, /ALTER TABLE review_items FORCE ROW LEVEL SECURITY/);
+  assert.deepEqual(rls(sql), []);
+});
+
+test("0009 gives facts and review_items an insertion ordinal that the pg stores order by", () => {
+  const sql = readFileSync(`${dir}/0009_pipeline_read_order.sql`, "utf8").replace(/--[^\n]*/g, "");
+  for (const t of ["facts", "review_items"]) assert.ok(sql.includes(`ALTER TABLE ${t} ADD COLUMN ord bigint GENERATED ALWAYS AS IDENTITY`), t);
+  const store = readFileSync("src/modules/extract/pipeline/pg-store.ts", "utf8");
+  assert.ok(!/ORDER BY created_at/.test(store));
+  assert.equal((store.match(/ORDER BY ord/g) ?? []).length, 2);
+});
+
+const purgeSql = readFileSync(`${dir}/0010_demo_copy_purge.sql`, "utf8").replace(/--[^\n]*/g, "");
+
+/** Tables created in 0001..0009 with the tables each one REFERENCES (workspaces excluded) and whether it has a workspace_id column. */
+function tenantTables(): Map<string, { refs: string[]; hasWorkspaceId: boolean }> {
+  const out = new Map<string, { refs: string[]; hasWorkspaceId: boolean }>();
+  for (const f of files.filter((x) => !x.startsWith("0010"))) {
+    const sql = readFileSync(`${dir}/${f}`, "utf8").replace(/--[^\n]*/g, "");
+    for (const m of sql.matchAll(/CREATE TABLE (\w+) \(([\s\S]*?)\n\);/g)) {
+      const refs = [...m[2].matchAll(/REFERENCES (\w+) \(/g)].map((r) => r[1]).filter((t) => t !== "workspaces");
+      out.set(m[1], { refs, hasWorkspaceId: /\bworkspace_id uuid NOT NULL/.test(m[2]) });
+    }
+  }
+  return out;
+}
+
+function purgeList(): string[] {
+  const m = /v_tables text\[\] := ARRAY\[([\s\S]*?)\];/.exec(purgeSql);
+  assert.ok(m, "purge table list");
+  return [...m[1].matchAll(/'(\w+)'/g)].map((x) => x[1]);
+}
+
+test("0010 purge list covers every table with a workspace_id column", () => {
+  const expected = [...tenantTables()].filter(([, v]) => v.hasWorkspaceId).map(([t]) => t).sort();
+  assert.ok(expected.length >= 20, "table discovery found the schema");
+  assert.deepEqual([...purgeList()].sort(), expected);
+  assert.equal(new Set(purgeList()).size, purgeList().length, "no duplicates");
+  assert.ok(!purgeList().includes("workspaces"), "workspaces is deleted last by id");
+  assert.ok(purgeSql.indexOf("DELETE FROM public.workspaces") > purgeSql.indexOf("FOREACH v_table"));
+});
+
+test("0010 purge list deletes a referencing table before the table it references", () => {
+  const list = purgeList();
+  const tables = tenantTables();
+  for (const [t, v] of tables) {
+    for (const ref of v.refs) {
+      assert.ok(list.indexOf(t) < list.indexOf(ref), `${t} must come before ${ref}`);
+    }
+  }
+});
+
+test("0010 grants the purger only SELECT and DELETE on the purge list and workspaces", () => {
+  const grants = [...purgeSql.matchAll(/GRANT ([^;]*?) ON\s+([^;]*?)\s+TO ap_demo_purger/g)];
+  const onTables = grants.filter((g) => !/ON SCHEMA/.test(g[0]) && g[1] !== "CREATE");
+  assert.equal(onTables.length, 1);
+  assert.equal(onTables[0][1].replace(/\s+/g, " "), "SELECT, DELETE");
+  const granted = onTables[0][2].split(",").map((x) => x.trim()).sort();
+  assert.deepEqual(granted, [...purgeList(), "workspaces"].sort());
+  assert.doesNotMatch(purgeSql, /GRANT[^;]*\b(INSERT|UPDATE|TRUNCATE|ALL)\b[^;]*TO ap_demo_purger/);
+  assert.match(purgeSql, /CREATE ROLE ap_demo_purger NOLOGIN BYPASSRLS/);
+});
+
+test("0010 purge function is a definer owned by ap_demo_purger, callable only by ap_app", () => {
+  assert.match(purgeSql, /CREATE FUNCTION purge_demo_workspace\(p_workspace_id uuid\) RETURNS jsonb/);
+  assert.match(purgeSql, /SECURITY DEFINER SET search_path = pg_catalog, public/);
+  assert.match(purgeSql, /ALTER FUNCTION purge_demo_workspace\(uuid\) OWNER TO ap_demo_purger/);
+  assert.match(purgeSql, /REVOKE CREATE ON SCHEMA public FROM ap_demo_purger/);
+  assert.match(purgeSql, /REVOKE ALL ON FUNCTION purge_demo_workspace\(uuid\) FROM PUBLIC/);
+  assert.match(purgeSql, /GRANT EXECUTE ON FUNCTION purge_demo_workspace\(uuid\) TO ap_app/);
+  assert.doesNotMatch(purgeSql, /GRANT EXECUTE ON FUNCTION purge_demo_workspace[^;]*TO (PUBLIC|ap_definer)/);
+});
+
+test("0010 purge refuses unless the demo has expired by the database clock", () => {
+  const fn = /CREATE FUNCTION purge_demo_workspace[\s\S]*?\n\$\$;/.exec(purgeSql)?.[0] ?? "";
+  assert.ok(fn, "function body");
+  assert.doesNotMatch(fn.split("RETURNS")[0], /timestamp/i, "no timestamp parameter");
+  assert.match(fn, /v_expires IS NULL OR v_expires > now\(\)/);
+  assert.match(fn, /RAISE EXCEPTION[^;]*ERRCODE = 'insufficient_privilege'/);
+  assert.match(fn, /pg_advisory_xact_lock\(hashtextextended\(p_workspace_id::text, 0\)\)/);
+  assert.match(fn, /set_config\('ap\.demo_purge_workspace', p_workspace_id::text, true\)/);
+  assert.match(fn, /RETURN NULL/);
+  assert.match(fn, /RAISE LOG 'purged demo workspace %: %', p_workspace_id, v_counts/);
+});
+
+test("0010 trigger function allows only a flagged row DELETE by ap_demo_purger and still rejects TRUNCATE", () => {
+  const fn = /CREATE OR REPLACE FUNCTION reject_mutation[\s\S]*?\n\$\$;/.exec(purgeSql)?.[0] ?? "";
+  assert.ok(fn, "function body");
+  assert.match(fn, /TG_OP = 'DELETE' AND TG_LEVEL = 'ROW'/);
+  assert.match(fn, /current_user = 'ap_demo_purger'/);
+  assert.match(fn, /OLD\.workspace_id::text = nullif\(current_setting\('ap\.demo_purge_workspace', true\), ''\)/);
+  assert.match(fn, /RETURN OLD;[\s\S]*RAISE EXCEPTION '% is append-only/);
+  // The TRUNCATE triggers from 0003 are not replaced, and TRUNCATE has no OLD row, so it reaches the RAISE.
+  assert.doesNotMatch(purgeSql, /DROP TRIGGER[^;]*truncate/i);
+  assert.doesNotMatch(purgeSql, /TRUNCATE\s+TO/i);
+  // Never DROP TRIGGER (a window without the guard); CREATE OR REPLACE TRIGGER is atomic and keeps the H3 check satisfied.
+  assert.doesNotMatch(purgeSql, /DROP TRIGGER/i);
+  for (const t of ["cr_append_only_rows", "ce_append_only_rows", "ledger_checkpoints_no_update_delete", "audit_log_no_update_delete"]) {
+    assert.match(purgeSql, new RegExp(`CREATE OR REPLACE TRIGGER ${t} BEFORE UPDATE OR DELETE ON \\w+\\s+FOR EACH ROW`));
+  }
+});
+
+test("0010 makes workspaces.demo_expires_at immutable after insert", () => {
+  const fn = /CREATE OR REPLACE FUNCTION workspaces_demo_expiry_immutable[\s\S]*?\n\$\$;/.exec(purgeSql)?.[0] ?? "";
+  assert.match(fn, /NEW\.demo_expires_at IS DISTINCT FROM OLD\.demo_expires_at/);
+  assert.match(fn, /RAISE EXCEPTION/);
+  assert.match(purgeSql, /CREATE TRIGGER workspaces_demo_expiry_immutable BEFORE UPDATE ON workspaces\s+FOR EACH ROW/);
 });

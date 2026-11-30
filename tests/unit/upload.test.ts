@@ -1,4 +1,5 @@
 // Upload_Service: one test per refusal and per rule. AC-R29.1, AC-R29.2, AC-R29.3, AC-R29.4, AC-R29.5a, AC-R29.7, AC-R29.8, AC-R41.2
+import { S3ObjectTooLarge } from "../../src/platform/ports/index.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -275,4 +276,22 @@ test("a failed raw file delete keeps the import result and is reported for a ret
 test("a zip64 archive gets its own refusal, not the expansion bomb message (AC-R29.4)", () => {
   const r = inspect("whatsapp", zip([{ name: "_chat.txt", data: CHAT, usize: 0xffffffff, csize: 0xffffffff }]));
   assert.ok(!r.ok && r.code === "zip64_unsupported" && !/bomb/.test(r.reason));
+});
+
+test("process reads with the kind's size limit and maps S3ObjectTooLarge to the typed refusal", async () => {
+  const seen: unknown[] = [];
+  const storage = {
+    kind: "s3" as const,
+    presignPut: async () => "u",
+    get: async (_k: string, o?: { maxBytes?: number }) => {
+      seen.push(o?.maxBytes);
+      throw new S3ObjectTooLarge(o!.maxBytes!);
+    },
+    delete: async () => {},
+  };
+  const svc = createUploadService({ storage, hashes: createInMemoryUploadHashStore() });
+  const r = await svc.process(`${CTX.workspaceId}/x`, "image", CTX, async () => 1);
+  assert.ok(!r.ok && r.code === "too_large");
+  assert.match(r.reason, /10 MB/);
+  assert.deepEqual(seen, [SIZE_LIMITS.image]);
 });

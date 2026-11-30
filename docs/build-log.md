@@ -329,3 +329,26 @@ Append-only. Add new entries at the end. Never edit or remove an earlier entry (
 - **Changed:** added `src/modules/scheduler-jobs/{index,pg-store}.ts`, `db/migrations/0007_expired_demo_workspaces.sql`, `tests/unit/scheduler-jobs.test.ts` (8 tests); `tests/unit/migrations.test.ts` updated for 0007 and 7 definer functions. Requirement ids: AC-R32.6, AC-R13.2b, AC-R10.1. tasks.md 23.6 left open (pg delete missing, see decisions.md).
 - **Verified:** `npm test` 473 passing (466 before); check:migrations, check:copy, scan:secrets, spec:sync exit 0.
 - **Not verified:** Postgres (migration 0007, pg store), `tsc`, ESLint, CI.
+
+## Review fixes: S3 adapter, upload size, scheduler cleanup (FEAT-001 of task-review-fixes-pg-fact-store)
+- **Changed:** `src/platform/storage/s3.ts`, `src/platform/ports/index.ts`, `src/modules/upload/index.ts`, `src/modules/scheduler-jobs/{index,pg-store}.ts`; 9 new tests in s3-storage, upload and scheduler-jobs tests, and the pg demo store test updated for the new query. Requirement ids: AC-R29.1, AC-R29.5a, AC-R13.2b, AC-R32.6. tasks.md unchanged (18.1 and 23.6 stay open).
+- **Verified:** every new test fails with `src` stashed. check:copy, scan:secrets, spec:sync exit 0. `npm test`: only `migrations are numbered 0001 to 0007` fails, because an untracked `db/migrations/0008_pipeline_facts_review_items.sql` from other work is in the tree; not part of this commit.
+- **Not verified:** real S3, ECS endpoint, Postgres, `tsc`, ESLint, CI.
+
+## Postgres fact store, review queue, composition root (FEAT-002 of task-review-fixes-pg-fact-store)
+- **Changed:** added `db/migrations/0008_pipeline_facts_review_items.sql` (facts gain `import_ref`, `source_ref`, `quote`, `confidence_label`; new `review_items` with forced RLS), `src/modules/extract/pipeline/pg-store.ts` (`createPgFactStore`, `createPgReviewQueue`), `src/composition.ts` (`compose`: S3 adapter into `selectPorts`, pipeline and scheduler handlers keyed by queue, schedules), `tests/unit/pg-fact-store.test.ts`, `tests/unit/composition.test.ts`, `tests/unit/ledger-concurrent-pg.test.ts`; `tests/unit/migrations.test.ts` updated for 0008. Requirement ids: AC-R31.5, AC-R31.6, AC-R25.1, AC-R28.1a, AC-R28.2b, AC-R32.6, AC-R12.2b, AC-R37.7.
+- **Property 14 (task 14.3):** the Postgres test runs 100 iterations of 2 to 12 parallel `recordCardGiven` calls in a fresh workspace and checks `seq` 1..N, the `prev_hash` chain from the genesis value and each recomputed hash. It skips unless `AP_TEST_DATABASE_URL` is set and imports `pg`, which is not installed. It has never run. **14.3 stays unticked** because the property has not run against a real Postgres.
+- **Verified:** the fake-client tests and composition tests pass; the property test reports as skipped.
+- **Not verified:** migration 0008, both pg stores, the property test, the composition root against real S3 and the ECS endpoint, `tsc`, ESLint, CI. Revival persistence (pg-store) exists; the Worker is not started anywhere, so nothing calls `compose` yet.
+
+## Review fixes round 2 (task-review-fixes-pg-fact-store)
+- Production compose refuses simulated storage; pg stores order by a new identity column (migration 0009); cleanup failures capped and pages bounded; `S3ObjectTooLarge` moved to the ports module. Decisions recorded in docs/decisions.md. Postgres paths remain unverified.
+
+## Demo_Copy purge function (task-demo-copy-purge)
+- **Changed:** added `db/migrations/0010_demo_copy_purge.sql` (role `ap_demo_purger`, `purge_demo_workspace(uuid)` SECURITY DEFINER, `reject_mutation()` allows a flagged row DELETE by that role only), `tests/unit/demo-purge-pg.test.ts` (5 guarded Postgres tests); `createPgDemoCopyStore.delete` now calls the function and takes an optional `onPurged(id, counts)`; new tests in scheduler-jobs and migrations (purge list covers every `workspace_id` table in foreign-key order, ownership, grants, expiry guard, trigger guard). Decision in docs/decisions.md. Requirement ids: AC-R13.2b, AC-R32.6. tasks.md: 23.6 ticked on the unit tests.
+- **Verified:** `npm test` 506 passing, 6 skipped (the Postgres tests); check:migrations, check:append-only, check:copy, scan:secrets, spec:sync exit 0.
+- **Not verified:** migration 0010 and the purge function against Postgres (the SQL was reviewed by reading only), the guarded Postgres test, `tsc`, ESLint, CI.
+
+## Review fixes for the Demo_Copy purge (task-demo-copy-purge, review 2026-12-07-120000)
+- **Changed:** 0010 edited in place (the PR is unmerged, so it is applied nowhere): ledger trigger DROP/CREATE replaced by atomic CREATE OR REPLACE TRIGGER (H3 check needs a trigger in the file), new `workspaces_demo_expiry_immutable` trigger. `DemoCopyNotDue` added to scheduler-jobs; the handler skips it without failing. `createPgDemoCopyStore` documents the autocommit requirement. `docs/decisions.md`: earlier "Open gap" bullet restored, corrections appended. New tests in migrations, scheduler-jobs and a guarded pg test. `failIfAny` doc comment moved back above the function.
+- **Not verified:** migrations 0008 to 0010 and the pg tests against Postgres (not installed), `tsc`, ESLint, CI.

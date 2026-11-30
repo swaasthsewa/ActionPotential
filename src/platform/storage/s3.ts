@@ -2,7 +2,7 @@
 // SigV4 is done with node:crypto. Not run against real S3 (no network here); the presign path is checked against the
 // AWS documented example in tests/unit/s3-storage.test.ts.
 import { createHash, createHmac } from "node:crypto";
-import type { StoragePort } from "../ports/index.ts";
+import { S3ObjectTooLarge, type StoragePort } from "../ports/index.ts";
 
 export const MAX_PRESIGN_SECONDS = 300; // matches URL_TTL_SECONDS in the upload module
 
@@ -13,7 +13,7 @@ export interface S3Credentials {
 }
 export type CredentialSource = S3Credentials | (() => Promise<S3Credentials>);
 
-type FetchLike = (url: string, init?: { method?: string; headers?: Record<string, string> }) => Promise<Response>;
+type FetchLike = (url: string, init?: { method?: string; headers?: Record<string, string>; signal?: AbortSignal }) => Promise<Response>;
 
 export interface S3Options {
   region: string;
@@ -23,6 +23,8 @@ export interface S3Options {
   host?: string;
   fetch?: FetchLike;
   now?: () => Date;
+  /** Per-request timeout for GET and DELETE, body read included. Default 30 seconds. */
+  timeoutMs?: number;
 }
 
 export class S3Error extends Error {
@@ -34,14 +36,8 @@ export class S3Error extends Error {
   }
 }
 
-export class S3ObjectTooLarge extends Error {
-  readonly maxBytes: number;
-  constructor(maxBytes: number) {
-    super(`S3 object is larger than ${maxBytes} bytes`);
-    this.name = "S3ObjectTooLarge";
-    this.maxBytes = maxBytes;
-  }
-}
+// Defined beside StoragePort so callers depend on the port only; re-exported for existing importers.
+export { S3ObjectTooLarge };
 
 const sha256 = (s: string | Uint8Array): string => createHash("sha256").update(s).digest("hex");
 const hmac = (key: string | Buffer, data: string): Buffer => createHmac("sha256", key).update(data).digest();
@@ -49,7 +45,12 @@ const EMPTY_SHA256 = sha256("");
 
 /** RFC 3986 encoding as SigV4 requires (also encodes ! ' ( ) *). */
 const enc = (s: string): string => encodeURIComponent(s).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
-const encPath = (key: string): string => "/" + key.split("/").map(enc).join("/");
+/** Refuses "." and ".." segments: fetch normalises them away, so the signed path would differ from the one requested. */
+const encPath = (key: string): string => {
+  const parts = key.split("/");
+  if (parts.some((p) => p === "." || p === "..")) throw new Error("invalid storage key");
+  return "/" + parts.map(enc).join("/");
+};
 
 const amzDate = (d: Date): string => d.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
 
@@ -123,12 +124,13 @@ export function createS3Storage(opts: S3Options): S3Storage {
   const host = opts.host ?? `${opts.bucket}.s3.${opts.region}.amazonaws.com`;
   const doFetch: FetchLike = opts.fetch ?? ((url, init) => fetch(url, init));
   const now = opts.now ?? ((): Date => new Date());
+  const timeoutMs = opts.timeoutMs ?? 30_000;
   const creds = async (): Promise<S3Credentials> => (typeof opts.credentials === "function" ? opts.credentials() : opts.credentials);
 
   async function send(method: "GET" | "DELETE", key: string): Promise<Response> {
     const path = encPath(key);
     const headers = signRequest(method, host, path, opts.region, await creds(), now());
-    return doFetch(`https://${host}${path}`, { method, headers });
+    return doFetch(`https://${host}${path}`, { method, headers, signal: AbortSignal.timeout(timeoutMs) });
   }
 
   return {
@@ -187,16 +189,35 @@ export function createS3Storage(opts: S3Options): S3Storage {
   };
 }
 
+const isStr = (v: unknown): v is string => typeof v === "string" && v.length > 0;
+
 /** Credentials from the ECS task role endpoint (AWS_CONTAINER_CREDENTIALS_RELATIVE_URI). Refreshes before expiry. */
-export function ecsTaskRoleCredentials(relativeUri: string, fetchFn: FetchLike = (u, i) => fetch(u, i), now: () => Date = () => new Date()): () => Promise<S3Credentials> {
+export function ecsTaskRoleCredentials(
+  relativeUri: string,
+  fetchFn: FetchLike = (u, i) => fetch(u, i),
+  now: () => Date = () => new Date(),
+  timeoutMs = 5_000,
+): () => Promise<S3Credentials> {
   let cached: { creds: S3Credentials; expires: number } | null = null;
+  let inflight: Promise<S3Credentials> | null = null;
+  async function refresh(): Promise<S3Credentials> {
+    const res = await fetchFn(`http://169.254.170.2${relativeUri}`, { signal: AbortSignal.timeout(timeoutMs) });
+    if (!res.ok) throw new S3Error("credentials", res.status);
+    const j = (await res.json()) as Record<string, unknown> | null;
+    const exp = j?.Expiration === undefined ? undefined : Date.parse(String(j.Expiration));
+    if (!j || !isStr(j.AccessKeyId) || !isStr(j.SecretAccessKey) || (j.Token !== undefined && !isStr(j.Token)) || (exp !== undefined && !Number.isFinite(exp))) {
+      throw new Error("ECS credentials response is malformed"); // the body is not echoed
+    }
+    const creds: S3Credentials = { accessKeyId: j.AccessKeyId, secretAccessKey: j.SecretAccessKey, sessionToken: j.Token as string | undefined };
+    cached = { creds, expires: exp ?? now().getTime() + 60_000 };
+    return creds;
+  }
   return async () => {
     if (cached && cached.expires - now().getTime() > 60_000) return cached.creds;
-    const res = await fetchFn(`http://169.254.170.2${relativeUri}`);
-    if (!res.ok) throw new S3Error("credentials", res.status);
-    const j = (await res.json()) as { AccessKeyId: string; SecretAccessKey: string; Token?: string; Expiration?: string };
-    const creds: S3Credentials = { accessKeyId: j.AccessKeyId, secretAccessKey: j.SecretAccessKey, sessionToken: j.Token };
-    cached = { creds, expires: j.Expiration ? Date.parse(j.Expiration) : now().getTime() + 60_000 };
-    return creds;
+    // Concurrent callers share one refresh; a failure is not cached.
+    inflight ??= refresh().finally(() => {
+      inflight = null;
+    });
+    return inflight;
   };
 }

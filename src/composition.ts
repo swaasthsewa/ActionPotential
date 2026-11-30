@@ -1,0 +1,63 @@
+// Composition root for the Worker (AC-R28.1a, AC-R28.2b, AC-R32.6). Passes the S3 adapter to selectPorts and registers the
+// pipeline and scheduler job handlers by queue. No process.env reads here: the caller passes the config and the ECS
+// credentials URI. UNVERIFIED against real S3 and Postgres; tests use simulators and fakes.
+import type { Config } from "./platform/config/index.ts";
+import type { Handler } from "./platform/jobs/index.ts";
+import { selectPorts, type LiveAdapters, type Ports } from "./platform/ports/index.ts";
+import { createS3Storage, ecsTaskRoleCredentials, type S3Credentials, type S3Options } from "./platform/storage/s3.ts";
+import { createPipeline, type PipelineDeps } from "./modules/extract/pipeline/index.ts";
+import {
+  DEMO_CLEANUP_QUEUE, REVIVAL_QUEUE, demoCleanupHandler, revivalDailyHandler, schedulerJobSchedules,
+  type DemoCleanupDeps, type RevivalJobDeps,
+} from "./modules/scheduler-jobs/index.ts";
+import type { Schedule } from "./scheduler.ts";
+
+export interface CompositionOptions {
+  config: Config;
+  /** AWS_CONTAINER_CREDENTIALS_RELATIVE_URI of the ECS task. Without it (and without `s3Credentials`) no S3 adapter is built. */
+  ecsCredentialsUri?: string;
+  /** Static credentials or a provider, for tests and S3-compatible endpoints. Wins over `ecsCredentialsUri`. */
+  s3Credentials?: S3Options["credentials"];
+  s3?: Pick<S3Options, "host" | "fetch" | "now">;
+  /** Other live adapters, passed through to selectPorts. */
+  live?: Omit<LiveAdapters, "storage">;
+  pipeline: PipelineDeps;
+  revival: RevivalJobDeps;
+  demoCleanup: DemoCleanupDeps;
+}
+
+export interface Composition {
+  ports: Ports;
+  /** Handlers keyed by queue name, ready for RunDeps.handlers. */
+  handlers: Record<string, Handler>;
+  /** Schedules the Scheduler process ticks. */
+  schedules: Schedule[];
+}
+
+/** Builds the S3 adapter, or returns undefined when bucket, region or credentials are missing. `compose` keeps the simulator outside production and throws in production. */
+export function s3Factory(o: CompositionOptions): (() => ReturnType<typeof createS3Storage>) | undefined {
+  const bucket = o.config.get("S3_BUCKET");
+  const region = o.config.get("AWS_REGION");
+  const credentials: S3Options["credentials"] | undefined =
+    o.s3Credentials ?? (o.ecsCredentialsUri ? ecsTaskRoleCredentials(o.ecsCredentialsUri) : undefined);
+  if (!bucket || !region || !credentials) return undefined;
+  return () => createS3Storage({ bucket, region, credentials: credentials as S3Credentials | (() => Promise<S3Credentials>), ...o.s3 });
+}
+
+export function compose(o: CompositionOptions): Composition {
+  const storage = s3Factory(o);
+  // Fail closed: a production deploy missing bucket, region or credentials must not keep uploads in process memory.
+  if (!storage && o.config.get("NODE_ENV") === "production") {
+    throw new Error("production needs S3_BUCKET, AWS_REGION and S3 credentials (ecsCredentialsUri or s3Credentials); refusing to start with simulated storage");
+  }
+  const ports = selectPorts(o.config, { ...o.live, ...(storage ? { storage } : {}) });
+  const handlers: Record<string, Handler> = {};
+  const register = (queue: string, h: Handler): void => {
+    if (handlers[queue]) throw new Error(`two handlers registered for queue ${queue}`);
+    handlers[queue] = h;
+  };
+  for (const [queue, h] of Object.entries(createPipeline(o.pipeline).handlers())) register(queue, h);
+  register(REVIVAL_QUEUE, revivalDailyHandler(o.revival));
+  register(DEMO_CLEANUP_QUEUE, demoCleanupHandler(o.demoCleanup));
+  return { ports, handlers, schedules: schedulerJobSchedules };
+}
