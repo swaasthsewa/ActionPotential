@@ -688,3 +688,5 @@ Provisional, pending owner confirmation.
 
 **Decision: re-consent reactivates a withdrawn person.** When a form matches an existing person by email or phone, no fields are overwritten, missing identities are added, and a person with status `withdrawn` becomes `active`. An `erased` person is not revived. Recommendation: keep.
 
+
+**Decision: "You owe a reply" rule.** A thread is listed when none of the user's addresses wrote in it. Options: (a) last sender is not the user; (b) the user never wrote in the thread. Pros of (b): matches "the user never replied" in AC-R6.7 exactly. Cons: a thread where the user wrote early and the other side answered last is not listed. Impact: fewer false alarms in an old mailbox. Recommendation: (b), provisional.

@@ -812,7 +812,8 @@ Conventions (AC-R15.2):
     - _Depends on: 18.1, 10.3_
     - Done when: tests pass
     - Remaining: `/imports`, `/imports/[id]` and `/imports/new` exist at view-model level. `/imports/new` cannot
-      upload yet; e2e and a11y entries are not written.
+      upload yet (no storage adapter or import-start path in the Web process); `/imports/new` now shows the export help
+      and refuses without a grievance contact. e2e and a11y entries are not written.
 
 - [ ] 19. [GP] Build the WhatsApp Chat-to-Pipeline import
   - [x] 19.1 [GP] Implement the WhatsApp_Parser
@@ -847,6 +848,9 @@ Conventions (AC-R15.2):
     - _Requirements: AC-R5.3b, AC-R5.4, AC-R5.5, AC-R5.7c, AC-R5.8, AC-R5.9, AC-R5.10, AC-R36.7, AC-R41.2_
     - _Depends on: 19.1, 18.2, 18.3_
     - Done when: tests pass
+    - Remaining: `src/views/import-flows.ts` covers the sender question, date order question, counts and range, and the
+      group chat refusal (unit tested). Not built: `chat_extract` windows, promise list with overdue marks, recording
+      `import_existing_conversation`, forms and routes for the answers, e2e tests.
 
   - [ ] 19.4 [GP] Write the chat import performance test
     - A 1,000-message chat in Sandbox_Mode is ready for review within 60 seconds of processing
@@ -873,6 +877,9 @@ Conventions (AC-R15.2):
     - _Requirements: AC-R6.4b, AC-R6.6, AC-R6.7, AC-R36.7_
     - _Depends on: 20.1, 18.2, 19.3_
     - Done when: tests pass
+    - Remaining: `mailboxFlowView` gives the filter report, threads and "You owe a reply" (unit tested). Not built:
+      `email_extract` per thread, recording `import_existing_conversation`, the result page wiring, e2e tests. The
+      user's own addresses are not stored yet.
 
   - [ ] 20.3 [GP] Write the property test for import idempotency
     - **Property 3: Import idempotency (AC-P3)**
@@ -881,6 +888,8 @@ Conventions (AC-R15.2):
     - **Validates: Requirements AC-R29.7**
     - _Depends on: 19.3, 20.2_
     - Done when: the property runs at least 100 iterations; tests pass
+    - Remaining: `import-idempotency-property.test.ts` runs 150 iterations for parse and flow results only. Stored
+      people, identities, facts, interactions and source items need the import pipeline and Postgres.
 
 - [ ] 21. [GP] Build Expo Mode and card extraction
   - [ ] 21.1 [GP] Implement the Card_Extractor and card review
