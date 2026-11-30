@@ -8,9 +8,9 @@ type Row = Record<string, unknown>;
 const rowsOf = (r: unknown): Row[] => ((r as { rows?: Row[] })?.rows ?? []) as Row[];
 const iso = (v: unknown): string => (v instanceof Date ? v.toISOString() : String(v));
 
-const EVENT_COLS =
+export const EVENT_COLS =
   "id, workspace_id, receipt_id, seq, kind, at, actor, encode(payload_digest, 'hex') AS payload_digest, encode(prev_hash, 'hex') AS prev_hash, encode(hash, 'hex') AS hash";
-const RECEIPT_COLS =
+export const RECEIPT_COLS =
   "id, workspace_id, person_id, purpose, channel, basis, method, notice_version, captured_by, captured_at, evidence_ref, field_hashes, field_salts, encode(payload_digest, 'hex') AS payload_digest, key_id, encode(signature, 'hex') AS signature";
 
 const toEvent = (r: Row): ConsentEvent => ({
@@ -26,7 +26,7 @@ const toEvent = (r: Row): ConsentEvent => ({
   hash: String(r.hash),
 });
 
-const toReceipt = (r: Row): SignedReceipt => ({
+export const toReceipt = (r: Row): SignedReceipt => ({
   id: String(r.id),
   workspaceId: String(r.workspace_id),
   personId: String(r.person_id),

@@ -4,8 +4,11 @@ import { securityHeaders } from "./headers.ts";
 import { tokenFromCookieHeader } from "../auth/cookie.ts";
 import { checkPublicRoute, createRateLimiter, type RateLimiter } from "./rate-limit.ts";
 
-/** Public route prefixes: Visitor_Form, Receipt_Page, withdrawal. The second path segment is the public token. */
-export const PUBLIC_PREFIXES = ["/v/", "/r/", "/w/"] as const;
+/**
+ * Public route prefixes: Visitor_Form, Receipt_Page, withdrawal. The segment after the prefix is the public token.
+ * "/c/e/" and "/c/r/" are the pages (tasks 15.2, 15.3) and "/api/c/e/" and "/api/c/r/" their POST routes; the others are older names kept.
+ */
+export const PUBLIC_PREFIXES = ["/v/", "/r/", "/w/", "/c/e/", "/c/r/", "/api/c/e/", "/api/c/r/"] as const;
 
 export interface GuardRequest {
   path: string;

@@ -1,0 +1,48 @@
+// Tasks 15.2, 15.3: SQL shape of the public consent adapters, against a recording fake client.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { createPgPersonWriter, createPgPublicResolver, issueReceiptToken, receiptById } from "../../src/views/public-store.ts";
+
+const WS = "11111111-1111-4111-8111-111111111111";
+
+function recorder(rowsFor: (sql: string) => Record<string, unknown>[] = () => []) {
+  const calls: { sql: string; params: unknown[] }[] = [];
+  return { calls, client: { query: async (sql: string, params: unknown[] = []) => (calls.push({ sql, params }), { rows: rowsFor(sql) }) } };
+}
+
+test("the resolver calls resolve_public_token with the hash and kind, outside any workspace transaction", async () => {
+  const hash = Buffer.alloc(32, 7);
+  const r = recorder(() => [{ workspace_id: WS, target_id: "t1" }]);
+  assert.deepEqual(await createPgPublicResolver(r.client).resolve("receipt", hash), { workspaceId: WS, targetId: "t1" });
+  assert.equal(r.calls.length, 1);
+  assert.match(r.calls[0].sql, /resolve_public_token\(\$1::bytea, \$2\)/);
+  assert.deepEqual(r.calls[0].params, [hash, "receipt"]);
+  assert.equal(await createPgPublicResolver(recorder().client).resolve("visitor_form", hash), null);
+});
+
+test("the person writer reuses a person found by email or phone and adds missing identities without overwriting", async () => {
+  const r = recorder((sql) => (sql.includes("SELECT person_id") ? [{ person_id: "p1" }] : []));
+  const id = await createPgPersonWriter(r.client).ensure(WS, { name: "Asha", organisation: null, phone: "+919876543210", email: "a@example.com" });
+  assert.equal(id, "p1");
+  assert.ok(!r.calls.some((c) => c.sql.includes("INSERT INTO people")));
+  assert.ok(r.calls.some((c) => c.sql.includes("UPDATE people SET status = 'active'") && c.sql.includes("status = 'withdrawn'")));
+  assert.equal(r.calls.filter((c) => c.sql.includes("INSERT INTO identities")).length, 2);
+  assert.ok(r.calls.filter((c) => c.sql.includes("INSERT INTO identities")).every((c) => c.sql.includes("ON CONFLICT") && c.sql.includes("DO NOTHING")));
+});
+
+test("the person writer creates a person when nothing matches", async () => {
+  const r = recorder((sql) => (sql.includes("RETURNING id") ? [{ id: "new1" }] : []));
+  const id = await createPgPersonWriter(r.client).ensure(WS, { name: "Asha", organisation: "Rao", phone: null, email: "a@example.com" });
+  assert.equal(id, "new1");
+  assert.equal(r.calls.filter((c) => c.sql.includes("INSERT INTO identities")).length, 1);
+});
+
+test("issueReceiptToken stores a receipt token row and receiptById refuses a non-uuid", async () => {
+  const hash = Buffer.alloc(32, 1);
+  const r = recorder();
+  await issueReceiptToken(r.client, WS, "22222222-2222-4222-8222-222222222222", hash);
+  const ins = r.calls.find((c) => c.sql.includes("INSERT INTO public_tokens"))!;
+  assert.match(ins.sql, /'receipt'/);
+  assert.deepEqual(ins.params, [WS, hash, "22222222-2222-4222-8222-222222222222"]);
+  assert.equal(await receiptById(r.client, WS, "not-a-uuid"), null);
+});

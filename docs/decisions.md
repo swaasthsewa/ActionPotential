@@ -657,3 +657,34 @@ Provisional, pending owner confirmation.
 
 **Decision: shell components as pure models plus thin React.**
 - Option A (taken, recommended): logic in `components/shell-model.ts` (unit tested offline), React in `shell.tsx`. Pros: testable without React installed. Cons: React layer is unverified. Recommendation: A. Option B (React-only with a DOM test library) needs packages that cannot be installed here.
+
+## Events, Visitor_Form and Receipt_Page (task-settings-shell-public-pages FEAT-002)
+
+Provisional, pending owner confirmation.
+
+**Decision: how the Booth_QR is drawn.**
+- Option A (taken, recommended for now): the poster prints the booth address in large type; no QR image. Pros: nothing wrong can be printed; no unscannable code. Cons: Done-when of 15.1 is not met, so 15.1 stays open. Impact: `PosterView.qrImage` is `null`. Recommendation: A until a library is available.
+- Option B: add the `qrcode` package and render an SVG server-side. Pros: small, maintained, scannable. Cons: needs `npm install`, which this sandbox cannot run; a licence and `check:licences` pass is needed. Impact: one dependency and one component. Recommendation: do this on a networked machine and tick 15.1.
+- Option C: hand-write a QR encoder. Pros: no dependency. Cons: Reed-Solomon, masking and format bits cannot be checked without a scanner here; a wrong code printed on a poster fails silently. Recommendation: reject.
+
+**Decision: the event token is derived, not drawn at random.**
+- Option A (taken, recommended): token = first 128 bits of HMAC-SHA-256(master key, workspace id and event id); only the hash is stored (public_tokens and events.qr_token_hash). Pros: `/events/[id]` can print the same booth address again without storing the token; still 128 unguessable bits. Cons: AC-R25.6 says "random"; the token is only as secret as `CONSENT_MASTER_KEY`, and rotating the key changes every booth address. Impact: `eventToken` in `src/views/events.ts`. Recommendation: A.
+- Option B: random token, shown once at creation. Pros: matches AC-R25.6 literally. Cons: the poster cannot be reprinted; a lost address means a new token and a new poster. Recommendation: B only if the owner wants strict AC-R25.6.
+- Option C: store the token in plain text. Pros: simple. Cons: breaks "only the hash is stored". Recommendation: reject.
+
+**Decision: proof of work needs JavaScript.**
+- Option A (taken, recommended): honeypot plus a 16-bit SHA-256 proof solved by an inline script under the CSP nonce, plus the per-IP and per-token rate limits. Pros: no third party; costs a phone well under a second. Cons: a visitor with JavaScript off cannot submit; a solved challenge can be reused until it expires (30 minutes), bounded by the rate limit. Impact: `src/platform/security/pow.ts`, `app/c/e/[eventToken]/page.tsx`. Recommendation: A.
+- Option B: proof optional, rate limit only. Pros: works without JavaScript. Cons: weaker against scripted posting. Recommendation: B if booth staff report problems.
+
+**Decision: one receipt token per form submission.**
+- Option A (taken, recommended): the `receipt` token targets the first receipt of the submission; the page shows only receipts of that person with the same `evidence_ref` (`event:<id>;form:<id>`). Pros: someone who enters another person's email on a form gets a page showing only their own submission. Cons: a person who submits twice has two links. Impact: `receiptPageView`. Recommendation: A.
+- Option B: one link per person. Pros: one link. Cons: a second submitter using a known email would see that person's receipts. Recommendation: reject.
+- Known gap: the form does not verify email or phone ownership, so a visitor can record consent for a contact that is not theirs. The Consent_Gate and drafts stay as they were. Verification is not in this scope.
+
+**Decision: the notice text is copied onto the Event.**
+- Option A (taken, recommended): migration 0015 adds `events.notice_text`; the Workspace default (or the standard text) is copied at creation and `notice_version` is a hash of it. Pros: the form, poster and receipt keep the words that were shown. Cons: editing the Workspace text does not change existing events. Recommendation: A.
+
+**Decision: withdrawal confirmation after a redirect.** The POST records the withdrawal and blocks drafts in one transaction, then redirects (303) to the receipt page, which shows the confirmation from `?withdrawn=` and `&at=`. Pros: a refresh does not repeat the action. Cons: two HTTP requests, though one write. Recommendation: keep.
+
+**Decision: re-consent reactivates a withdrawn person.** When a form matches an existing person by email or phone, no fields are overwritten, missing identities are added, and a person with status `withdrawn` becomes `active`. An `erased` person is not revived. Recommendation: keep.
+

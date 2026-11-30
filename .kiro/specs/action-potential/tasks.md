@@ -553,7 +553,7 @@ Conventions (AC-R15.2):
     - _Depends on: 11.2, 8.4_
     - Done when: tests pass
     - Build notes: `src/views/settings.ts` (owner-only view, validation, `saveSettings`, `requireGrievanceContact` guard), `src/views/settings-store.ts` (Postgres store; audit row records field presence and lengths, never contact or notice text), `app/settings/page.tsx`, `app/api/settings/route.ts`, migration `0014` adds `workspaces.default_notice_text`; `tests/unit/settings.test.ts`.
-    - Remaining: e2e test not written (no browser); the page, route and SQL are unverified; `requireGrievanceContact` is not yet called by Event or Import creation because those flows do not exist (`/imports/new` cannot upload); the default notice text is stored but not yet read by the consent notice flow.
+    - Remaining: e2e test not written (no browser); the page, route and SQL are unverified; `requireGrievanceContact` is called by Event creation (task 15.1) but not yet by Import creation (`/imports/new` cannot upload); the default notice text is read when an Event is created (task 15.1) and copied onto the Event.
 
 - [ ] 12. [GP] Deploy to AWS early
   - [ ] 12.1 [GP] Define the AWS_Stack with the AWS CDK in `/infra`
@@ -664,6 +664,8 @@ Conventions (AC-R15.2):
     - _Requirements: AC-R2.1a, AC-R2.1b, AC-R2.2a, AC-R2.2b, AC-R2.6, AC-R14.2, AC-R35.1_
     - _Depends on: 11.3, 8.2, 10.3_
     - Done when: tests pass
+    - Build notes: `src/views/events.ts` (kinds, validation, notice text and version, derived event token, `createEventAction` with owner check and `requireGrievanceContact`, list, new and poster view-models), `src/views/events-store.ts` (event, `visitor_form` token and audit row in one transaction), `app/events/page.tsx`, `app/events/new/page.tsx`, `app/events/[id]/page.tsx` (print CSS for A5 in `components/public.css`), `app/api/events/route.ts`, migration `0015` (`events.notice_text`); `tests/unit/events.test.ts`.
+    - Remaining: the Booth_QR is not drawn. No QR encoder is installed and a hand-written one could not be scanned here, so the poster prints the booth address in large type (see `docs/decisions.md`). e2e tests and the a11y suite entries are not written. Pages, route, CSS and SQL are unverified under Next.js and Postgres.
 
   - [ ] 15.2 [GP] Build the Visitor_Form
     - `/c/e/[eventToken]` (public): name, phone or email, organisation or college, and Consent_Purposes, each unticked
@@ -674,6 +676,8 @@ Conventions (AC-R15.2):
     - _Requirements: AC-R12.5, AC-R12.5b, AC-R36.1, AC-R36.2, AC-R30.1, AC-R30.2, AC-R25.4, AC-R41.3_
     - _Depends on: 15.1, 14.6, 7.5_
     - Done when: tests pass
+    - Build notes: `src/views/public-consent.ts` (`visitorFormView`, `submitVisitor`: token via the `resolve_public_token` port, honeypot, proof of work, validation, Person and `self_qr` receipts for exactly the ticked purposes and contacts in one transaction, receipt token), `src/platform/security/pow.ts`, `src/views/public-store.ts`, `publicDeps` in `src/web-data.ts`, `app/c/e/[eventToken]/page.tsx`, `app/api/c/e/[eventToken]/route.ts`, public prefixes `/c/e/`, `/c/r/`, `/api/c/e/`, `/api/c/r/` in `src/platform/security/edge-guard.ts` (rate limited per IP and per token); `tests/unit/public-consent.test.ts`, `pow.test.ts`, `public-store.test.ts`, `edge-guard.test.ts`.
+    - Remaining: e2e tests not written. The page, route, inline proof-of-work script and SQL are unverified under Next.js, a browser and Postgres. The form needs JavaScript for the proof of work (see `docs/decisions.md`).
 
   - [ ] 15.3 [GP] Build the Receipt_Page and withdrawal
     - `/c/r/[receiptToken]` (public, no sign-in, rate limited, no other person's data): business name; what the
@@ -685,6 +689,8 @@ Conventions (AC-R15.2):
     - _Requirements: AC-R12.3, AC-R12.4a, AC-R12.4c, AC-R37.10, AC-R37.11, AC-R39.5, AC-R30.1_
     - _Depends on: 15.2, 16.2_
     - Done when: tests pass
+    - Build notes: `receiptPageView`, `withdrawAction`, `withdrawalNotice` in `src/views/public-consent.ts` (only the holder's own receipts from that one form; purposes in words with when, where, how, channel; retention; rights; grievance contact; one Withdraw per purpose and Withdraw everything; calls `createWithdrawalService`, which blocks drafts in one transaction), `app/c/r/[receiptToken]/page.tsx`, `app/api/c/r/[receiptToken]/route.ts`; `tests/unit/public-consent.test.ts`.
+    - Remaining: e2e tests not written; nothing has run under Next.js or Postgres. The confirmation shows on the page the POST redirects to, not in the POST response body. Retention wording is taken from the requirements table and is not yet enforced (open item OI-1).
 
 - [ ] 16. [GP] Build drafts, the Approval_Desk and hand-over
   - [x] 16.1 [GP] Implement the DraftService

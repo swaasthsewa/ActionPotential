@@ -6,6 +6,7 @@ import { headers } from "next/headers";
 import "../styles/tokens.css";
 import "./auth.css";
 import "../components/shell.css";
+import "../components/public.css";
 import { INIT_SCRIPT } from "../src/platform/theme/init-script.ts";
 
 export const metadata = { title: "ActionPotential" };
