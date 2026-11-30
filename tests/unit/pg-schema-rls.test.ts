@@ -11,9 +11,9 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { createPgTx, type PgPool } from "../../src/platform/tenancy/pg-tx.ts";
 import { withWorkspace, type TxClient } from "../../src/platform/tenancy/index.ts";
-import { claim, enqueue } from "../../src/platform/jobs/index.ts";
+import { enqueue } from "../../src/platform/jobs/index.ts";
 import { newToken } from "../../src/platform/security/tokens.ts";
-import { asRole, hasCode, openPool, skip, type Pool } from "./pg-helpers.ts";
+import { asRole, claimMineEventually, hasCode, openPool, skip, type Pool } from "./pg-helpers.ts";
 import { mulberry32 } from "./consent-fakes.ts";
 
 const ITERATIONS = 100;
@@ -237,11 +237,10 @@ test(`Property 1: tenant isolation holds for random reads, the public-token path
       // Job-claim path: claim_job names the job's own workspace and exposes no other columns; the claimed row is invisible from
       // the other workspace. Settle the job afterwards so the next iteration's claim finds its own job first.
       const target = rnd() < 0.5 ? a : b;
-      let claimed = null as Awaited<ReturnType<typeof claim>>;
-      for (let k = 0; k < 20 && claimed?.queue !== target.jobQueue; k++) claimed = await claim(client);
-      assert.equal(claimed?.queue, target.jobQueue, `iteration ${i}: the seeded job was claimed`);
-      assert.equal(claimed?.workspaceId, target.ws);
-      const hidden = await asRole(pool, "ap_app", (target === a ? b : a).ws, async (q) => (await q("SELECT id FROM jobs WHERE id = $1::uuid", [claimed!.id])).rows);
+      // claim_job is global, so jobs seeded by pg-jobs-sessions may come back first; claimMineEventually puts them back.
+      const claimed = await claimMineEventually(client, (j) => j.queue === target.jobQueue);
+      assert.equal(claimed.workspaceId, target.ws);
+      const hidden = await asRole(pool, "ap_app", (target === a ? b : a).ws, async (q) => (await q("SELECT id FROM jobs WHERE id = $1::uuid", [claimed.id])).rows);
       assert.equal(hidden.length, 0, `iteration ${i}: the claimed job is invisible to the other workspace`);
       await asRole(pool, "ap_app", a.ws, (q) => q("UPDATE jobs SET status = 'done' WHERE workspace_id = $1::uuid", [a.ws]));
       await asRole(pool, "ap_app", b.ws, (q) => q("UPDATE jobs SET status = 'done' WHERE workspace_id = $1::uuid", [b.ws]));

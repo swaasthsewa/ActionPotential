@@ -7,9 +7,9 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { createPgTx, type PgPool } from "../../src/platform/tenancy/pg-tx.ts";
 import { withWorkspace, type TxClient } from "../../src/platform/tenancy/index.ts";
-import { backoffMs, claim, enqueue, renewLease, runJob, type ClaimedJob } from "../../src/platform/jobs/index.ts";
+import { backoffMs, enqueue, renewLease, runJob, type ClaimedJob } from "../../src/platform/jobs/index.ts";
 import { tick } from "../../src/scheduler.ts";
-import { asRole, hasCode, newWorkspace, openPool, skip, type Conn, type Pool, type Row } from "./pg-helpers.ts";
+import { asRole, claimMine, claimMineEventually, hasCode, newWorkspace, openPool, skip, type Conn, type Pool, type Row } from "./pg-helpers.ts";
 
 const LONG_AGO = new Date("2000-01-01T00:00:00Z");
 
@@ -28,11 +28,7 @@ async function enqueueAndClaim(pool: Pool, client: TxClient, ws: string, queue: 
     await enqueue(tx, { workspaceId: ws, queue, runAfter: LONG_AGO }, key);
     return String(((await tx.query("SELECT id FROM jobs WHERE workspace_id = $1::uuid AND queue = $2 AND idempotency_key = $3", [ws, queue, key])) as { rows: Row[] }).rows[0].id);
   });
-  for (let i = 0; i < 20; i++) {
-    const job = await claim(client, opts);
-    if (job?.id === id) return { id, job };
-  }
-  throw new Error("the enqueued job was never claimed");
+  return { id, job: await claimMineEventually(client, (j) => j.id === id, opts) };
 }
 
 test("enqueue with a repeated idempotency key inserts once per workspace and queue", { skip }, async () => {
@@ -70,7 +66,7 @@ test("claim_job returns only the job columns and its workspace, and the app role
 
     // The function's output columns are exactly these: no last_error, locked_until or status.
     const described = await asRole(pool, "ap_app", null, async (q) =>
-      (await q("SELECT proargnames AS names, proargmodes AS modes FROM pg_proc WHERE proname = 'claim_job'")).rows[0],
+      (await q("SELECT proargnames::text[] AS names, proargmodes::text[] AS modes FROM pg_proc WHERE proname = 'claim_job'")).rows[0],
     );
     const outputs = (described.names as string[]).filter((_, i) => (described.modes as string[])[i] === "t");
     assert.deepEqual(outputs, ["id", "workspace_id", "queue", "payload", "idempotency_key", "attempts", "lease_token"]);
@@ -106,13 +102,11 @@ test("a failing job retries with backoff, then fails at the attempt ceiling, and
     assert.ok(Math.abs(delay - backoffMs(1)) < 5, `run_after is now plus the backoff for attempt 1 (got ${delay} ms)`);
 
     // Not due yet: claim_job must not hand it out. Then make it due and run the second, final attempt.
-    for (let i = 0; i < 3; i++) assert.notEqual((await claim(client))?.id, first.id);
+    assert.equal(await claimMine(client, (j) => j.id === first.id), null, "a job that is not due is not handed out");
     await asRole(pool, "ap_app", ws, (q) => q("UPDATE jobs SET run_after = $2::timestamptz WHERE id = $1::uuid", [first.id, LONG_AGO.toISOString()]));
-    let second: ClaimedJob | null = null;
-    for (let i = 0; i < 20 && second?.id !== first.id; i++) second = await claim(client);
-    assert.equal(second?.id, first.id);
-    assert.equal(second?.attempts, 2);
-    assert.equal(await runJob(client, second!, deps), "failed");
+    const second = await claimMineEventually(client, (j) => j.id === first.id);
+    assert.equal(second.attempts, 2);
+    assert.equal(await runJob(client, second, deps), "failed");
     const failed = await jobRow(pool, ws, first.id);
     assert.equal(failed.status, "failed");
     assert.equal(failed.last_error, "boom");
@@ -144,13 +138,11 @@ test("lease renewal extends the lease for the owner only, and an expired lease i
 
     // Expire the lease and claim again: the same job comes back with attempts 2 and a new token; the old token is dead.
     await asRole(pool, "ap_app", ws, (q) => q("UPDATE jobs SET locked_until = now() - interval '1 second' WHERE id = $1::uuid", [id]));
-    let again: ClaimedJob | null = null;
-    for (let i = 0; i < 20 && again?.id !== id; i++) again = await claim(client);
-    assert.equal(again?.id, id);
-    assert.equal(again?.attempts, 2);
-    assert.notEqual(again?.leaseToken, job.leaseToken);
+    const again = await claimMineEventually(client, (j) => j.id === id);
+    assert.equal(again.attempts, 2);
+    assert.notEqual(again.leaseToken, job.leaseToken);
     assert.equal(await renewLease(pool, job, 600), false, "the old owner lost the lease");
-    assert.equal(await renewLease(pool, again!, 600), true);
+    assert.equal(await renewLease(pool, again, 600), true);
 
     // The old owner cannot settle the job either: its token no longer matches.
     const stale = await runJob(client, job, { handlers: { "lease-q": async () => undefined }, now: () => new Date() });
@@ -168,7 +160,7 @@ test("a running job that used its attempts and lost its lease is failed by claim
     const ws = await newWorkspace(pool);
     const { id } = await enqueueAndClaim(pool, client, ws, "ceiling-q", "k1");
     await asRole(pool, "ap_app", ws, (q) => q("UPDATE jobs SET locked_until = now() - interval '1 second', attempts = 5 WHERE id = $1::uuid", [id]));
-    for (let i = 0; i < 3; i++) assert.notEqual((await claim(client))?.id, id);
+    assert.equal(await claimMine(client, (j) => j.id === id), null, "the exhausted job is failed, not handed out");
     const row = await jobRow(pool, ws, id);
     assert.equal(row.status, "failed");
     assert.match(String(row.last_error), /lease expired after 5 attempts/);

@@ -748,3 +748,13 @@ Provisional, pending owner confirmation.
 - **Key format:** `apmcp_` plus 128 random bits (base64url) from `newToken()`; only the SHA-256 hash is stored. The key is returned once in the POST response with `Cache-Control: no-store`, never in a URL. The Audit_Log row records `created` and `replaced`, not the key or hash.
 - Recommendation: A.
 
+
+## 2026-12-14 | Parallel Postgres test files and the global job queue (review fixes)
+
+- **Decision: Postgres tests that claim jobs use `claimMine` in `tests/unit/pg-helpers.ts`, which holds jobs it did not enqueue while it searches and then puts them back (status `queued`, `locked_until` null, `attempts` minus 1).**
+- Option A (taken, recommended): hold-then-restore, with a retry and short sleep when another file holds the job under test. Pros: files stay parallel and `claim_job` is tested as shipped. Cons: a foreign job is briefly `running`, so the other file retries; a foreign job that was a lease-expired re-claim comes back as `queued`.
+- Option B: run the pg files one at a time (`--test-concurrency=1`). Pros: no interference. Cons: slows all of `npm test` and hides the cross-file case.
+- Option C: put each foreign job back immediately. Reject: the next claim returns the same job, so the loop never reaches its own.
+- `purge_expired_sessions()` deletes every expired session. No other test file inserts an expired session and expects it to survive (checked `pg-integration`, `demo-purge-pg`), so the shared side effect is accepted.
+- Card_Extractor now validates model output (array `fields`, known field name, region that was sent, confidence 0 to 1) and returns `failed` with code `invalid_output` when `fields` is missing. A non-owner POST to the MCP key route now gets 403 with the refusal message.
+- Recommendation: A.

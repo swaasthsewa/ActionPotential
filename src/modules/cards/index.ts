@@ -78,6 +78,23 @@ interface ModelOutput {
 
 const squash = (s: string): string => s.toLowerCase().replace(/[\s\-().,]/g, "");
 
+const FIELD_NAMES: readonly string[] = ["name", "title", "organisation", "phone", "email", "website", "address"];
+
+/** Keeps only fields the model reported well: a known name, a non-empty string value, a region that was sent, a confidence in 0 to 1. */
+function validFields(raw: unknown, regionIds: Set<string>): ModelField[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.filter((f): f is ModelField => {
+    if (typeof f !== "object" || f === null) return false;
+    const m = f as Partial<ModelField>;
+    return (
+      typeof m.name === "string" && FIELD_NAMES.includes(m.name) &&
+      typeof m.value === "string" && m.value.trim() !== "" &&
+      typeof m.region === "string" && regionIds.has(m.region) &&
+      typeof m.confidence === "number" && m.confidence >= 0 && m.confidence <= 1
+    );
+  });
+}
+
 function build(input: CardInput, fields: ModelField[]): ExtractedCard {
   const boxes = new Map(input.regions.map((r) => [r.id, r.box]));
   const field = (f: ModelField): CardField => ({ value: f.value, confidence: f.confidence, regionId: f.region, box: boxes.get(f.region)! });
@@ -122,8 +139,10 @@ export async function extractCard(gateway: Gateway, input: CardInput, ctx: Works
     if (e instanceof GatewayError) return { cardId, status: "failed", code: e.code };
     throw e;
   }
+  if (typeof output !== "object" || output === null) return { cardId, status: "failed", code: "invalid_output" };
   if (output.unreadable === true) return { cardId, status: "unreadable" };
-  const card = build({ cardId, regions: readable }, output.fields);
+  if (!Array.isArray(output.fields)) return { cardId, status: "failed", code: "invalid_output" };
+  const card = build({ cardId, regions: readable }, validFields(output.fields, new Set(readable.map((r) => r.id))));
   if (!looksLikeCard(card)) return { cardId, status: "not_a_card" };
   return { cardId, status: "extracted", card };
 }

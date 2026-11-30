@@ -134,3 +134,17 @@ test("an empty batch gives an empty result", async () => {
   const { gw } = await gateway();
   assert.deepEqual(await extractCards(gw, [], CTX), { outcomes: [], counts: { extracted: 0, unreadable: 0, notACard: 0, failed: 0 } });
 });
+
+test("malformed model output never throws: a missing fields array fails the card, bad fields are dropped", async () => {
+  const reply = (out: unknown) => ({ run: async () => out }) as unknown as Parameters<typeof extractCard>[0];
+  const c = card("c8", ["Asha Rao", "asha@rao.example"]);
+  assert.deepEqual(await extractCard(reply({}), c, CTX), { cardId: "c8", status: "failed", code: "invalid_output" });
+  assert.deepEqual(await extractCard(reply(null), c, CTX), { cardId: "c8", status: "failed", code: "invalid_output" });
+  const mixed = { fields: [field("name", "Asha Rao", "c8_r1", 1.4), field("name", "Asha Rao", "nope"), field("name", "Asha Rao", "c8_r1", Number.NaN), field("email", "asha@rao.example", "c8_r2", 0.8), null] };
+  const r = await extractCard(reply(mixed), c, CTX);
+  assert.equal(r.status, "extracted");
+  if (r.status !== "extracted") return;
+  assert.equal(r.card.name, null);
+  assert.equal(r.card.emails[0]?.regionId, "c8_r2");
+  assert.ok(r.card.emails[0]?.box);
+});

@@ -15,7 +15,7 @@ export async function POST(req: Request): Promise<Response> {
   if (!gate.ok) return see(gate.redirect);
   try {
     const result = await createMcpKey(await mcpKeyStore(), gate.session);
-    if (!result.ok) return see("/");
+    if (!result.ok) return new Response(result.message, { status: 403, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" } });
     // The key is base64url with a fixed prefix, so it needs no HTML escaping.
     const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Your MCP key</title></head><body><main><h1>Your MCP key</h1><p>${result.notice}</p><p><code>${result.key}</code></p><p><a href="/settings">Back to settings</a></p></main></body></html>`;
     return new Response(html, { status: 200, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } });
