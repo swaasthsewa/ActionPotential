@@ -89,3 +89,10 @@ Append-only. Add new entries at the end. Never edit or remove an earlier entry.
 - **Not fixed:** issue 6. The 0002 grant sequence needs Postgres 16, which is unavailable here; run it before merge.
 - **Side effect:** the cap drops the oldest keys first, so a flood of keys can reset an older key's budget. Accepted
   until a shared store replaces the per-process limiter.
+
+## Rate limiter refuses new keys at the cap (FEAT-001)
+- **Choice:** at `maxKeys` the limiter sweeps expired buckets (only once the tracked earliest expiry has passed), and if
+  still full it returns `allowed: false` for new keys. Live buckets are never evicted, so a key flood cannot reset
+  another key's budget. Existing keys keep working. Trade-off: a flood can block new legitimate keys until a window ends.
+- **CI:** no lockfile, so `npm install` replaces `npm ci` and the npm cache is off until `package-lock.json` is committed.
+- **Unverified:** GitHub CI run, `tsc`/ESLint/Vitest runs, Migration 0002 on Postgres 16.

@@ -116,3 +116,11 @@ Append-only. Add new entries at the end. Never edit or remove an earlier entry (
   check roles, definer functions, grants, uniques and columns; `withWorkspace` tested with a fake client.
   **Not run:** the SQL on Postgres 16 (none available), Drizzle wiring, integration tests for unknown tokens, function
   column limits, append-only rejection and AC-P1 (tasks 8.2, 8.3, 8.6 "Done when" is not met).
+
+## 2026-11-30 | Platform gateway FEAT-001: review fixes
+- **Changed:** `package.json` devDependencies (eslint, typescript, vitest, fast-check, @types/node), CI installs with
+  `npm install` and no npm cache (no lockfile yet), push runs on all branches with a cancelling concurrency group,
+  `tsconfig.json` and `vitest.config.ts` added (vitest skips node:test and e2e files), rate limiter rejects new keys at
+  the cap instead of evicting live buckets, with three regression tests.
+- **Tests run:** node:test suite (107 passing), `scan-secrets.ts`, package.json parses.
+- **Not verified:** CI on GitHub, `npm install`, `tsc`, ESLint and Vitest (no registry), Migration 0002 on Postgres 16.

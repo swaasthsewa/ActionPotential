@@ -1,8 +1,11 @@
 name: ci
 on:
   push:
-    branches: [main]
   pull_request:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -18,8 +21,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
-      - run: npm ci
+      # Use a clean install and the npm cache again once package-lock.json exists.
+      - run: npm install --no-audit --no-fund
       - run: npm run lint
       - run: npm run typecheck
       - name: Unit and property tests
@@ -51,9 +54,9 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
       - if: steps.pw.outputs.present == 'true'
-        run: npm ci
+        # Use a clean install and the npm cache again once package-lock.json exists.
+        run: npm install --no-audit --no-fund
       - if: steps.pw.outputs.present == 'true'
         run: npx playwright install --with-deps chromium
       # axe runs in light, dark, kiroween and system via the theme fixture; the 320 px project checks horizontal scroll
