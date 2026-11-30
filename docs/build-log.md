@@ -124,3 +124,17 @@ Append-only. Add new entries at the end. Never edit or remove an earlier entry (
   the cap instead of evicting live buckets, with three regression tests.
 - **Tests run:** node:test suite (107 passing), `scan-secrets.ts`, package.json parses.
 - **Not verified:** CI on GitHub, `npm install`, `tsc`, ESLint and Vitest (no registry), Migration 0002 on Postgres 16.
+
+## 2026-12-01 | Platform gateway FEAT-002: tasks 8.4, 8.5, 9.1, 9.2, 9.3, 9.6
+- **Produced:** `src/platform/audit` (`maskPersonal`, `recordAudit`), `src/platform/jobs` (`enqueue`, `claim`, `runJob`,
+  `backoffMs`), `src/worker.ts` (`drain`), `src/scheduler.ts` (`tick`, enqueue only), `src/platform/ports` (`selectPorts`),
+  `src/platform/simulators`, `src/platform/injection-check`, `src/platform/ai-gateway` (`createGateway`, `run`,
+  `estimateBatchCost`), and tests `audit`, `jobs`, `ports`, `injection-check`, `ai-gateway`, `evidence-property`.
+- **Requirement ids served:** AC-R26.2, AC-R26.5, AC-R32.3, AC-R32.4, AC-R25.5, AC-R28.1a, AC-R28.2a, AC-R28.3, AC-R28.5,
+  AC-R28.8, AC-R31.1, AC-R31.2, AC-R31.3a, AC-R31.3b, AC-R31.4, AC-P10
+- **Tests run:** node:test suite (140 passing), `scan-secrets.ts`, `check-copy.ts`. Each gateway rejection path (budget,
+  injection, provider, schema, evidence, secret, prompt leak, guard) has its own test. Property test: 300 iterations.
+- **Not verified:** SQL against Postgres 16 (audit insert, `ON CONFLICT`, `claim_job()`, retry updates), integration tests
+  for 8.4 and 8.5, Zod schemas (a structural `Schema` is used), live AI and S3 adapters (not written), fast-check, Vitest.
+  Tasks 8.4, 8.5, 9.1 and 9.3 are not ticked in tasks.md because their "Done when" or scope needs Postgres, the S3
+  adapter or prompt schemas. 9.2 and 9.6 are unit-level only.

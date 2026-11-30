@@ -96,3 +96,19 @@ Append-only. Add new entries at the end. Never edit or remove an earlier entry.
   another key's budget. Existing keys keep working. Trade-off: a flood can block new legitimate keys until a window ends.
 - **CI:** no lockfile, so `npm install` replaces `npm ci` and the npm cache is off until `package-lock.json` is committed.
 - **Unverified:** GitHub CI run, `tsc`/ESLint/Vitest runs, Migration 0002 on Postgres 16.
+
+## AI gateway, jobs and audit design choices (FEAT-002)
+- **Structural Schema:** the gateway takes any object with `safeParse`, so Zod schemas drop in after install.
+- **Order of checks:** budget (estimated input tokens against the daily budget), Injection_Check on every source, model
+  call, schema, verbatim evidence, secret and prompt-leak scan, purpose guard. Tokens from a call that is later rejected
+  still count against the budget.
+- **Prompt leak:** output is rejected if it repeats 8 consecutive words of the system prompt. Heuristic only.
+- **Secret patterns** are copied from `scripts/scan-secrets.ts` because app code must not import scripts. Keep them in sync.
+- **Injection_Check** is a weighted regex heuristic (threshold 0.6) for English and Hinglish. It will miss paraphrases; the
+  data-block delimiter and the schema and evidence checks are the other layers.
+- **Live ports** are chosen only when `SANDBOX_MODE` is false, `AI_MODE` is live, the key is set and a factory is passed.
+  Storage uses S3 only in production with a bucket. No live adapter or S3 adapter is written yet.
+- **Jobs:** a failed handler sets status back to `queued` with `run_after` from `backoffMs` (base 1 s, cap 15 min, jitter
+  up to 20 percent, injected random). After 5 attempts the job is `failed`. Scheduler keys are per tick so reruns do nothing.
+- **Property test** uses a seeded PRNG (`FAST_CHECK_SEED`) because fast-check is not installed. Port it to fast-check after
+  `npm install`.
