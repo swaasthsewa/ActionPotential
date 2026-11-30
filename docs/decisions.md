@@ -186,3 +186,34 @@ Append-only. Add new entries at the end. Never edit or remove an earlier entry.
 - **`last_error` text (reduced):** `describeError` also masks email addresses and digit runs of six or more. Free text
   that quotes a name still passes. Handlers must not put customer text in error messages; recheck when handlers exist.
 - **`$1` type inference (fixed):** both `ai_usage` statements cast `$1::uuid`. Still unrun against Postgres.
+
+## Job lease token and renewal (supersedes "Lease not renewed")
+- **Lease token:** migration 0006 adds `jobs.lease_token`. `claim_job(p_max_attempts, p_lease_seconds)` stamps a new token per
+  claim and returns it. Every outcome `UPDATE` in `runJob` has `AND lease_token = $n RETURNING id`; zero rows means the lease was
+  lost, so the result is `unsettled`, `onError` is told, and the new owner's state is not overwritten.
+- **Renewal:** `renew_job_lease(job_id, token, seconds)` extends `locked_until` and returns false when the token is stale.
+  `renewLease(client, job, seconds)` must be called with a separate pooled client, because the handler's transaction connection
+  is busy. The handler (or a timer the worker entry point starts) is responsible for calling it; nothing renews automatically.
+- **One attempt ceiling:** `claim(client, { maxAttempts, leaseSeconds })` and `runJob` read the same `RunDeps.maxAttempts`;
+  `drain` passes it to both, both default to `DEFAULT_MAX_ATTEMPTS`.
+- **Steering fix:** `.kiro/steering/tech.md` now says node:test with a seeded property helper. The wording in `.kiro/specs`
+  design and tasks that mentions Vitest or fast-check is left as written and is superseded by this note.
+- **Not verified:** migration 0006 and the renewal SQL on Postgres 16.
+
+## Consent core design choices (FEAT-002)
+- **Hex in the domain:** hashes, digests and signatures are lowercase hex strings; `pg-store.ts` maps them with `encode` and
+  `decode` to `bytea`. The `prev_hash` of event 1 is the genesis value (`SHA-256("action-potential/consent-ledger/genesis/v1:" +
+  workspace_id)`), not NULL.
+- **Receipt and first event in one locked section:** `ledger.append` takes the optional receipt and inserts it and its event
+  inside one `withLock`, so a receipt never exists without its `granted` event. The gate ignores a receipt with no granted event.
+- **Digest covers the id and the salted hashes only for personal data:** salts are not in the digest, so erasure can null
+  personal columns and salts and the digest, chain and signature still verify. Guardian details are hashed like other personal
+  fields; the `guardian` jsonb column is left null for now.
+- **Withdrawal is per purpose, all channels:** the gate takes the highest `withdrawn` seq among the person's receipts for the
+  purpose and allows only a receipt on the asked channel with a `granted` event after it. A new grant after a withdrawal
+  reopens that purpose for its own channel only. The withdrawal event is anchored to the newest receipt for the purpose.
+- **Verifier keys:** an export carries public keys, so a forger could swap them. `verify(source, {trustedPublicKeys})` lets the
+  caller pin keys; `verifyStored` derives keys locally through the key service. First break is by position: `seq` must equal
+  index + 1. Dropping the newest events is still not detected (OI-2, checkpoints are Post-GP).
+- **Async ports:** the design shows sync signatures; the gate, ledger and exporter are async because the store is a port.
+- **Task 14.3 left open:** needs real Postgres; the in-memory model proves the logic, not the advisory lock.

@@ -497,7 +497,7 @@ Conventions (AC-R15.2):
   - Done when: CI and the deployed health check are green; tests pass
 
 - [ ] 14. [GP] Build the consent core
-  - [ ] 14.1 [GP] Implement the ReceiptSigner (receipt digest seam)
+  - [x] 14.1 [GP] Implement the ReceiptSigner (receipt digest seam)
     - `src/modules/consent/receipt`: canonical JSON (sorted keys, UTF-8, no insignificant whitespace); a random salt
       and hash per personal field; `payload_digest` = SHA-256 over non-personal fields plus salted field hashes;
       Ed25519 signature over the digest with the key id stored
@@ -507,7 +507,7 @@ Conventions (AC-R15.2):
     - _Depends on: 7.3, 8.3_
     - Done when: tests pass
 
-  - [ ] 14.2 [GP] Implement the Consent_Ledger append
+  - [x] 14.2 [GP] Implement the Consent_Ledger append
     - `src/modules/consent/ledger`: per-workspace advisory lock, read head, write next gap-free `seq`,
       `hash = SHA-256(prev_hash || canonical event)` where the canonical event holds the `payload_digest` and no
       personal fields; a fixed genesis value per Workspace
@@ -522,7 +522,7 @@ Conventions (AC-R15.2):
     - _Depends on: 14.2_
     - Done when: the property runs at least 100 iterations; tests pass
 
-  - [ ] 14.4 [GP] Implement the Ledger_Verifier and Ledger_Export
+  - [x] 14.4 [GP] Implement the Ledger_Verifier and Ledger_Export
     - `LedgerExporter.export(ctx)`: JSON of Consent_Events, receipt digests and signatures, and public keys
       (checkpoints added with task 33)
     - `LedgerVerifier.verify(source)`: one code path for a stored ledger and an export; recompute the chain and
@@ -531,7 +531,7 @@ Conventions (AC-R15.2):
     - _Depends on: 14.2_
     - Done when: tests pass
 
-  - [ ] 14.5 [GP] Write the property test for single-change tamper detection
+  - [x] 14.5 [GP] Write the property test for single-change tamper detection
     - **Property 8: Single-change tamper detection (AC-P8a)**
     - A valid ledger of N events; one random change to one event's digest, order, hash or signature; assert
       `firstBreakSeq` is that event and the untouched ledger verifies, for stored and exported copies
@@ -539,7 +539,7 @@ Conventions (AC-R15.2):
     - _Depends on: 14.4_
     - Done when: the property runs at least 100 iterations; tests pass
 
-  - [ ] 14.6 [GP] Implement the Consent_Gate and basis recording
+  - [x] 14.6 [GP] Implement the Consent_Gate and basis recording
     - `ConsentGate.allow({personId, purpose, channel}, ctx)`: allow only when a valid receipt covers the Person,
       Consent_Purpose and channel at that moment; no off switch; fails closed with a reason
     - Basis recorder per the lawful-basis table: `self_qr` for exactly the ticked purposes and channels;
