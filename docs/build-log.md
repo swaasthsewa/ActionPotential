@@ -343,3 +343,8 @@ Append-only. Add new entries at the end. Never edit or remove an earlier entry (
 
 ## Review fixes round 2 (task-review-fixes-pg-fact-store)
 - Production compose refuses simulated storage; pg stores order by a new identity column (migration 0009); cleanup failures capped and pages bounded; `S3ObjectTooLarge` moved to the ports module. Decisions recorded in docs/decisions.md. Postgres paths remain unverified.
+
+## Demo_Copy purge function (task-demo-copy-purge)
+- **Changed:** added `db/migrations/0010_demo_copy_purge.sql` (role `ap_demo_purger`, `purge_demo_workspace(uuid)` SECURITY DEFINER, `reject_mutation()` allows a flagged row DELETE by that role only), `tests/unit/demo-purge-pg.test.ts` (5 guarded Postgres tests); `createPgDemoCopyStore.delete` now calls the function and takes an optional `onPurged(id, counts)`; new tests in scheduler-jobs and migrations (purge list covers every `workspace_id` table in foreign-key order, ownership, grants, expiry guard, trigger guard). Decision in docs/decisions.md. Requirement ids: AC-R13.2b, AC-R32.6. tasks.md: 23.6 ticked on the unit tests.
+- **Verified:** `npm test` 506 passing, 6 skipped (the Postgres tests); check:migrations, check:append-only, check:copy, scan:secrets, spec:sync exit 0.
+- **Not verified:** migration 0010 and the purge function against Postgres (the SQL was reviewed by reading only), the guarded Postgres test, `tsc`, ESLint, CI.

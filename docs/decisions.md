@@ -448,7 +448,7 @@ Append-only. Add new entries at the end. Never edit or remove an earlier entry.
 - **Revival handler.** Finds stalled open Opportunities with `detectStalled` (workspace stall window and clock offset), reads the reason with `stallReason`, scores with `score`, saves through a store port. One failing Opportunity does not stop the rest; the job then throws and retries.
 - **Demo cleanup (AC-R13.2b).** Port `DemoCopyStore {listExpired, delete}`. Copies at or past `demo_expires_at` (created + 24 hours) are deleted; each failure is isolated. The handler skips its own workspace so its job row survives; another workspace's hourly job removes it.
 - **Migration 0007** adds `expired_demo_workspaces(now, limit)`, SECURITY DEFINER, returning ids only, because RLS limits `workspaces` to one row per connection. Unverified against Postgres.
-- **Open gap: the Postgres `delete` is not implemented.** `consent_receipts`, `consent_events`, `ledger_checkpoints` and `audit_log` are append-only (0003), so a workspace row cannot be removed until the erasure design says how. `createPgDemoCopyStore.delete` throws, so the job fails visibly rather than silently. Task 23.6 stays unticked for this reason.
+- **Postgres `delete` (closed by migration 0010):** `createPgDemoCopyStore.delete` calls `purge_demo_workspace()`. See "Demo_Copy delete: option 2 chosen" below. Until 0010 the delete threw because the ledgers are append-only (0003).
 - **Not wired:** nothing registers these handlers in a Worker or runs `tick` on a timer; no composition root exists. `loadWorkspaceContext` (pg) is unexecuted.
 
 ## Review fixes: S3 adapter, upload size, scheduler cleanup (task-review-fixes-pg-fact-store FEAT-001)
@@ -468,17 +468,33 @@ Append-only. Add new entries at the end. Never edit or remove an earlier entry.
 - **Review items.** `review_items.fact_id` references `facts`, so `save` must run before `add` (the pipeline already does). Both must use a `createPgTx` client inside `runner.run`, so a retried or failed job leaves neither half. This closes the open part of earlier review issue 10 for the stores; the job wiring that calls `runner.run` is still not written.
 - **Composition root.** `src/composition.ts` builds the S3 adapter only when `S3_BUCKET`, `AWS_REGION` and credentials exist, and passes it to `selectPorts` (which still requires production). Credentials come from the caller (`ecsCredentialsUri` or `s3Credentials`); the root reads no environment variables. Two handlers for one queue throw at start up. Unverified against real S3.
 
-## Demo_Copy delete: options (no choice made) (AC-R13.2b, AC-R12.2b, AC-R26.1a)
-Problem: `createPgDemoCopyStore.delete` throws. `consent_receipts`, `consent_events`, `ledger_checkpoints` and `audit_log` reject UPDATE and DELETE (0003), and `jobs` and every tenant table reference `workspaces`, so a `DELETE FROM workspaces` fails. The handler also cannot delete its own workspace, because its job row lives there. The owner needs to pick one.
+## Demo_Copy delete: option 2 chosen (AC-R13.2b, AC-R12.2b, AC-R26.1a)
+Choice: the owner chose option 2 (SECURITY DEFINER purge), on the recommendation below. Implemented in migration 0010 and `createPgDemoCopyStore.delete`. Problem as it stood: `createPgDemoCopyStore.delete` threw. `consent_receipts`, `consent_events`, `ledger_checkpoints` and `audit_log` reject UPDATE and DELETE (0003), and `jobs` and every tenant table reference `workspaces`, so a `DELETE FROM workspaces` fails. The handler also cannot delete its own workspace, because its job row lives there. The three options considered:
 1. **Tombstone the workspace.** Add `workspaces.deleted_at`; a SECURITY DEFINER function deletes every mutable tenant row (people, facts, drafts, source items, jobs) and sets the tombstone, leaving the append-only rows and the workspace row. Pros: no change to the append-only triggers; the ledger of a Demo_Copy stays verifiable. Cons: demo ledger rows are kept forever, which may not meet "deleted at 24 hours" in AC-R13.2b; the workspace row stays.
 2. **Cascade exception through a SECURITY DEFINER purge.** A definer function owned by a role that may disable the append-only triggers for rows of workspaces where `demo_expires_at` is set, deletes everything including ledgers, then the workspace. Pros: real deletion. Cons: the first deliberate hole in the append-only rule; it needs a narrow check (demo workspaces only, expired only) and a test that a non-demo workspace is untouched; `ON DELETE CASCADE` or ordered deletes on all FKs.
 3. **Separate demo ledger.** Demo workspaces write consent and audit rows to parallel tables without append-only triggers (or to a partitioned table that can be dropped per workspace). Pros: no exception in the real ledgers; deletion is plain. Cons: two code paths for the ledger and verifier, so demo behaviour can drift from production; larger change to the consent store.
-Trade-off summary: option 2 gives true deletion at the cost of a guard exception, option 1 keeps the guard but not true deletion, option 3 keeps both at the cost of duplicated paths. Task 23.6 stays unticked until one is chosen. All Postgres code above is unverified.
+Trade-off summary: option 2 gives true deletion at the cost of a guard exception, option 1 keeps the guard but not true deletion, option 3 keeps both at the cost of duplicated paths.
+
+**Why option 2.** AC-R13.2b asks for deletion, and only option 2 removes the ledger rows and the workspace row. The hole in the append-only rule is made narrow instead of switching triggers off.
+
+**Guards (migration 0010).**
+- `purge_demo_workspace(uuid)` acts only on a workspace whose `demo_expires_at` is set and in the past by the database `now()`. It takes no time argument, so a caller cannot move the clock. Otherwise it raises `insufficient_privilege`. A missing workspace returns NULL, which the store reports as `DemoCopyGone`.
+- `reject_mutation()` lets a row DELETE through only when all three hold: the current user is `ap_demo_purger`, the statement is a row-level DELETE, and the transaction-local flag `ap.demo_purge_workspace` equals the row's `workspace_id`. UPDATE and TRUNCATE always raise. A flag set by `ap_app` has no effect because `current_user` differs.
+- `ap_demo_purger` is a NOLOGIN role with BYPASSRLS and only SELECT and DELETE on the tenant tables and `workspaces`. It owns the function (moved with the 0007 pattern) and `CREATE` on the schema is revoked again.
+- EXECUTE is revoked from PUBLIC and granted to `ap_app`. A transaction advisory lock on the workspace id serialises concurrent purges. `RAISE LOG` writes the workspace id and per-table counts, never row content.
+- The handler still skips the workspace that owns the running job, because that job row is deleted by the purge. A lone expired copy waits for another workspace's job to run.
+
+**Residual risks.**
+- `ap_app` can call the function for any expired demo workspace id it knows. It cannot touch a non-demo or unexpired one.
+- `ap_demo_purger` has BYPASSRLS; the function's own checks are the only scoping.
+- A table added later with a `workspace_id` column must be added to the purge list (children first) and the grant. `tests/unit/migrations.test.ts` fails when a table is missing or out of foreign-key order.
+- Everything here is unrun against Postgres: migration 0010, the function, the trigger change and `tests/unit/demo-purge-pg.test.ts` (skipped without `AP_TEST_DATABASE_URL`).
+- The purge removes the demo ledger permanently, which is the intent for a Demo_Copy and must never be applied to a real workspace (`demo_expires_at` is NULL there).
 
 ## Review fixes round 2 (task-review-fixes-pg-fact-store, review 2026-12-06-120000)
 - **Fixed, issue 1:** `compose` throws when `NODE_ENV` is production and the S3 adapter cannot be built (missing bucket, region or credentials). The simulator fallback stays for other environments.
 - **Fixed, issue 2:** migration 0009 adds an identity column `ord` to `facts` and `review_items`; the pg stores read `ORDER BY ord`, which is insertion order and survives upserts. Not run against Postgres.
-- **Partly fixed, issue 3:** the cleanup failure message lists the first 5 failures and a count of the rest. The pg `delete` still throws until the owner picks an option above; until then the hourly job fails by design and retries.
+- **Partly fixed, issue 3:** the cleanup failure message lists the first 5 failures and a count of the rest. Superseded: the pg `delete` now calls `purge_demo_workspace()` (migration 0010, option 2 above); the previous throwing delete is gone. Unverified against Postgres.
 - **Fixed, issue 4:** `S3ObjectTooLarge` is defined in `src/platform/ports/index.ts` beside `StoragePort`; `upload` imports it from there. `platform/storage/s3.ts` re-exports it.
 - **Documented, issue 5:** the upsert note above now says an error is likely.
 - **Fixed, issue 6:** a cleanup run handles at most `MAX_CLEANUP_PAGES` (50) pages; the next hourly run continues.

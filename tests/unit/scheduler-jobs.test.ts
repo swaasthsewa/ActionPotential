@@ -118,7 +118,7 @@ test("a lone expired copy whose own workspace runs the job is left, then removed
   assert.deepEqual(deleted, [WS]);
 });
 
-test("pg demo store lists through the definer function and refuses to delete", async () => {
+test("pg demo store lists through the definer function", async () => {
   const calls: { sql: string; params: unknown[] }[] = [];
   const store = createPgDemoCopyStore({ query: async (sql: string, params: unknown[] = []) => (calls.push({ sql, params }), { rows: [{ id: "x" }] }) });
   assert.deepEqual(await store.listExpired(new Date("2026-12-02T00:00:00Z")), ["x"]);
@@ -127,7 +127,36 @@ test("pg demo store lists through the definer function and refuses to delete", a
   // Skipped ids widen the page and are dropped, so later ids stay reachable.
   assert.deepEqual(await store.listExpired(new Date("2026-12-02T00:00:00Z"), ["x"]), []);
   assert.deepEqual(calls[1].params, ["2026-12-02T00:00:00.000Z", 101]);
-  await assert.rejects(() => store.delete("x"), /not implemented/);
+});
+
+function purgeClient(result: () => { rows: unknown[] }) {
+  const calls: { sql: string; params: unknown[] }[] = [];
+  return { calls, client: { query: async (sql: string, params: unknown[] = []) => (calls.push({ sql, params }), result()) } };
+}
+
+test("pg demo store delete calls the purge function with the id", async () => {
+  const { calls, client } = purgeClient(() => ({ rows: [{ counts: { people: 2, workspaces: 1 } }] }));
+  await createPgDemoCopyStore(client).delete(WS);
+  assert.equal(calls.length, 1);
+  assert.match(calls[0].sql, /purge_demo_workspace\(\$1::uuid\)/);
+  assert.deepEqual(calls[0].params, [WS]);
+});
+
+test("pg demo store delete throws DemoCopyGone when the function returns null", async () => {
+  await assert.rejects(() => createPgDemoCopyStore(purgeClient(() => ({ rows: [{ counts: null }] })).client).delete(WS), DemoCopyGone);
+  await assert.rejects(() => createPgDemoCopyStore(purgeClient(() => ({ rows: [] })).client).delete(WS), DemoCopyGone);
+});
+
+test("pg demo store delete propagates a database error", async () => {
+  const client = { query: async () => { throw new Error("workspace is not an expired demo copy"); } };
+  await assert.rejects(() => createPgDemoCopyStore(client).delete(WS), /not an expired demo copy/);
+});
+
+test("pg demo store delete reports the id and counts only", async () => {
+  const seen: unknown[][] = [];
+  const { client } = purgeClient(() => ({ rows: [{ counts: { people: 2 }, display_name: "Asha" }] }));
+  await createPgDemoCopyStore(client, (...args) => { seen.push(args); }).delete(WS);
+  assert.deepEqual(seen, [[WS, { people: 2 }]]);
 });
 
 const opp = (id: string, over: Partial<Opportunity> = {}): Opportunity => ({
