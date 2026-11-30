@@ -349,7 +349,7 @@ Conventions (AC-R15.2):
     - Build notes: migrations 0001 to 0015 and `src/platform/tenancy`; Drizzle is not used (plain SQL migrations,
       applied by `scripts/migrate.ts`, owner decision in docs/decisions.md). verified on CI postgres:16, PR #18: 15 migrations applied, re-run idempotent, 712 tests pass with AP_TEST_DATABASE_URL.
 
-  - [ ] 8.2 [GP] Add the `SECURITY DEFINER` functions and public tokens
+  - [x] 8.2 [GP] Add the `SECURITY DEFINER` functions and public tokens
     - Migration `0002`: `resolve_public_token(token_hash, kind)` returning only `{workspace_id, target_id}`, and
       `claim_job()` returning the job with only its `workspace_id`
     - `src/platform/security/tokens`: 128 random bits per token, store only the hash
@@ -357,13 +357,9 @@ Conventions (AC-R15.2):
     - _Requirements: AC-R25.4, AC-R25.5, AC-R25.6_
     - _Depends on: 8.1_
     - Done when: tests pass
-    - Remaining: migration 0002 and `src/platform/security/tokens.ts` exist. verified on CI postgres:16, PR #18: 15 migrations applied, re-run idempotent, 712 tests pass with AP_TEST_DATABASE_URL. Covered:
-      `resolve_public_token` by kind and hash, an unknown hash returns nothing, and the result holds only
-      `workspaceId` and `targetId` (`pg-integration`). Not covered, so not ticked: `claim_job()` has no pg test
-      (no check that it returns only `workspace_id`). Update: the `claim_job` pg test now exists in
-      `tests/unit/pg-jobs-sessions.test.ts`; tick this once the CI postgres job passes it.
+    - Build notes: migration 0002 and `src/platform/security/tokens.ts` exist. verified on CI postgres:16, PR #19: 16 migrations, 751 tests pass. `pg-integration` and `pg-jobs-sessions` cover `resolve_public_token` by kind and hash (unknown hash returns nothing, result holds only `workspaceId` and `targetId`) and `claim_job` (returns only the job columns and its workspace; the app role cannot read the job without that workspace).
 
-  - [ ] 8.3 [GP] Create the core schema and append-only triggers
+  - [x] 8.3 [GP] Create the core schema and append-only triggers
     - Migration `0003`: `events`, `imports` (unique workspace_id, source, file_hash), `source_items` (with
       `client_capture_id`), `people`, `identities` (unique workspace_id, kind, value_normalised), `merges`,
       `organisations`, `facts`, `interactions`, `opportunities`, `next_actions`, `drafts`, `consent_receipts` with the
@@ -376,10 +372,7 @@ Conventions (AC-R15.2):
     - _Requirements: AC-R25.1, AC-R26.1a, AC-R26.2, AC-R33.9, AC-R37.12_
     - _Depends on: 8.2_
     - Done when: H2 and H3 pass on the migration; tests pass
-    - Remaining: migration 0003 exists and H2 and H3 scripts pass on it; it applies on postgres:16 (verified on CI postgres:16, PR #18: 15 migrations applied, re-run idempotent, 712 tests pass with AP_TEST_DATABASE_URL). The pg tests for UPDATE, DELETE and TRUNCATE rejection on `consent_receipts` and `consent_events` and for forced RLS on every tenant table now exist in `tests/unit/pg-schema-rls.test.ts`; tick this once the CI postgres job passes them.
-      Covered: `audit_log` DELETE refused by grant and by the append-only trigger (`demo-purge-pg`). Not covered,
-      so not ticked: UPDATE and DELETE rejection on `consent_receipts` and `consent_events`, and a test that every
-      tenant table has forced RLS (only the static `check:migrations` script checks this).
+    - Build notes: migration 0003 exists and the H2 and H3 scripts pass on it. verified on CI postgres:16, PR #19: 16 migrations, 751 tests pass. `pg-schema-rls` rejects UPDATE, DELETE and TRUNCATE on `consent_receipts` and `consent_events`, `demo-purge-pg` covers `audit_log`, and a pg test checks forced RLS and a policy on every table with a `workspace_id`.
 
   - [x] 8.4 [GP] Implement the Audit_Log module
     - `src/platform/audit`: record actor, action, time, before and after values with personal fields masked, and the
@@ -392,7 +385,7 @@ Conventions (AC-R15.2):
       `pg-integration` "settings update ..." writes `audit_log` rows through the real store and reads them back
       under RLS. verified on CI postgres:16, PR #18: 15 migrations applied, re-run idempotent, 712 tests pass with AP_TEST_DATABASE_URL.
 
-  - [ ] 8.5 [GP] Implement the job queue, Worker and Scheduler processes
+  - [x] 8.5 [GP] Implement the job queue, Worker and Scheduler processes
     - `src/platform/jobs`: enqueue with an idempotency key, claim through `claim_job()`, run under the job's workspace
       context, retry with backoff
     - Entry points `src/worker.ts` and `src/scheduler.ts` (the Scheduler only enqueues jobs)
@@ -400,19 +393,16 @@ Conventions (AC-R15.2):
     - _Requirements: AC-R32.3, AC-R32.4, AC-R25.5_
     - _Depends on: 8.2, 7.2_
     - Done when: tests pass
-    - Remaining: `src/platform/jobs`, `src/worker.ts`, `src/scheduler.ts`, `src/main-worker.ts` and their fake-
-      client tests pass. No pg test runs `claim_job`, lease renewal or the idempotency key and backoff against
-      Postgres, so this stays unticked. Update: those pg tests now exist in `tests/unit/pg-jobs-sessions.test.ts`
-      (helpers in `tests/unit/pg-helpers.ts`); tick this once the CI postgres job passes them. The AI-backed queues cannot complete until a live AI Gateway exists.
+    - Build notes: `src/platform/jobs`, `src/worker.ts`, `src/scheduler.ts`, `src/main-worker.ts` and their fake-client tests pass. verified on CI postgres:16, PR #19: 16 migrations, 751 tests pass. `pg-jobs-sessions` covers a repeated idempotency key running once, `claim_job`, retry with backoff to the attempt ceiling, lease renewal and re-claim, and the Scheduler tick. The AI-backed queues cannot complete until a live AI Gateway exists.
 
-  - [ ] 8.6 [GP] Write the property test for tenant isolation
+  - [x] 8.6 [GP] Write the property test for tenant isolation
     - **Property 1: Tenant isolation (AC-P1)**
     - Two workspaces seeded with random people, identities, facts and receipts; random read queries through the app
       role, including the public-token and job-claim paths, against a real Postgres with RLS
     - **Validates: Requirements AC-R1.3, AC-R25.7**
     - _Depends on: 8.3, 8.2_
     - Done when: the property runs at least 100 iterations; tests pass
-    - Remaining: the tenant isolation property test now exists in `tests/unit/pg-schema-rls.test.ts` (Property 1, random reads, public-token and job-claim paths). Tick this once the CI postgres job passes it.
+    - Build notes: Property 1 is in `tests/unit/pg-schema-rls.test.ts` (random reads, public-token and job-claim paths, 100 iterations). verified on CI postgres:16, PR #19: 16 migrations, 751 tests pass.
 
 - [ ] 9. [GP] Build provider ports, Simulators and the AI gateway
   - [ ] 9.1 [GP] Implement the provider ports and Simulators
@@ -527,7 +517,7 @@ Conventions (AC-R15.2):
     - Remaining: not started. There is no `/docs/*` route.
 
 - [ ] 11. [GP] Build sign-in, workspaces, roles and settings
-  - [ ] 11.1 [GP] Implement email and password sign-in with better-auth
+  - [x] 11.1 [GP] Implement email and password sign-in with better-auth
     - better-auth (MIT) with its Drizzle adapter, a memory-hard password hash and sessions in Postgres; email and
       password is the only method; sign-up creates the account and a Workspace with the person as Owner
     - Pages `/signin` and `/signup`
@@ -535,9 +525,7 @@ Conventions (AC-R15.2):
     - _Requirements: AC-R1.1a, AC-R1.1b, AC-R33.7, AC-R35.1_
     - _Depends on: 8.3, 10.2_
     - Done when: tests pass
-    - Remaining: `pg-integration` now runs the auth functions and `createPgAuthStore` on postgres:16 (PR #18, 712 tests pass). The pg tests for sign-up creating the workspace and owner member, `purge_expired_sessions` and keep-newest-10 sessions now exist in `tests/unit/pg-jobs-sessions.test.ts`; tick this once the CI postgres job passes them. Sign-in and sign-up are built on our own scrypt, session and Postgres store
-      (`src/platform/auth`, migrations 0011 and 0012, `tests/unit/auth.test.ts` with fakes), not better-auth
-      with Drizzle (owner decision in docs/decisions.md). The integration tests against Postgres have not run.
+    - Build notes: verified on CI postgres:16, PR #19: 16 migrations, 751 tests pass. `pg-integration` and `pg-jobs-sessions` cover the auth functions, `createPgAuthStore`, sign-up creating the workspace and owner member, `purge_expired_sessions` and keep-newest-10 sessions. Sign-in and sign-up use our own scrypt, session and Postgres store (`src/platform/auth`, migrations 0011 and 0012, `tests/unit/auth.test.ts`), not better-auth with Drizzle (owner decision in docs/decisions.md). The 'no magic-link route exists' check is in the unit tests, not in a pg test.
 
   - [x] 11.2 [GP] Implement owner and staff roles
     - Role `owner` or `staff` per Member; guards refusing Staff on settings, export, erase and invite with "only an
@@ -1042,7 +1030,7 @@ Conventions (AC-R15.2):
   - Done when: tests pass
 
 - [ ] 25. [GP] Build the demo: seed, personas and actions
-  - [ ] 25.1 [GP] Write the synthetic Seed
+  - [x] 25.1 [GP] Write the synthetic Seed
     - `seed/`: the Workspace "Sharma Educational Supplies"; an Event that ended the day before the Demo_Copy was
       created and an earlier Event holding the expo Capture of "Priya Nair"; an `institutional` Event for the
       admissions officer; a sample one-to-one WhatsApp chat of 600 Hinglish messages in which the counterpart names
@@ -1054,6 +1042,7 @@ Conventions (AC-R15.2):
     - _Requirements: AC-R13.4, AC-R13.7, AC-R13.8, AC-R49.12, AC-R24.7_
     - _Depends on: 19.3, 20.2, 21.3, 23.4_
     - Done when: H9 rebuilds the seed on save; tests pass
+    - Build notes: built (`seed/index.ts`, `seed/whatsapp.ts`, `seed/mailbox.ts`, `seed/check.ts`, `npm run demo:refresh` for H9, `tests/unit/seed.test.ts`). Unit tests pass in the sandbox: the chat parses to 600 messages with 4 people, 2 organisations, 3 prices and 2 promises (one overdue) each tied to its quoting message; the mailbox parses to 140 mails, 96 newsletters, 9 threads and one owed reply; the stalled deal scores 82 with the shipped `score()`; the secret scan passes on `seed/` and on the generated text. `tsc` and eslint run first on CI.
 
   - [ ] 25.2 [GP] Implement the Demo_Service personas and Demo_Copies
     - One-click sign-in for owner, booth staff and admissions officer; each opens a private Demo_Copy in Sandbox_Mode
@@ -1063,6 +1052,7 @@ Conventions (AC-R15.2):
     - _Requirements: AC-R13.1, AC-R13.2a, AC-R13.2c, AC-R13.8, AC-R27.6, AC-R46.1, AC-R49.6, AC-R49.12_
     - _Depends on: 25.1, 11.1_
     - Done when: tests pass
+    - Build notes: partly built (`src/modules/demo/index.ts`, `tests/unit/demo.test.ts`): personas, `planDemoCopy` (own `signing_key_id`, `demo_expires_at` 24 hours ahead, dates from the Clock, institutional Event for the admissions officer, no payment fields), `signInAsPersona` over a `DemoStore` port. Unit tests show two sign-ins give different workspaces, key ids and derived keys. Remaining: the Postgres `DemoStore`, the sign-in route and the integration test against Postgres (needs CI). See `docs/build-log.md`.
 
   - [ ] 25.3 [GP] Implement the [GP] Demo_Actions
     - "Import the sample WhatsApp chat", "Import the sample mailbox", "Simulate a visitor consenting at the booth"
@@ -1073,15 +1063,16 @@ Conventions (AC-R15.2):
     - _Requirements: AC-R13.3a, AC-R13.3d, AC-R13.5, AC-R26.4, AC-R46.2, AC-R46.3, AC-R46.9, AC-R46.10_
     - _Depends on: 25.2, 15.3, 24_
     - Done when: tests pass
+    - Build notes: partly built (`src/modules/demo/actions.ts`, `tests/unit/demo.test.ts`): all five actions over ports, with unit tests for each outcome, including the stored ledger unchanged after tamper and the waiting Draft blocked after the visitor withdraws. Remaining: the importer and booth-token adapters, the buttons and routes, and integration tests on Postgres (needs CI). See `docs/build-log.md`.
 
 - [ ] 26. [GP] Build the ActionPotential MCP server
-  - [ ] 26.1 [GP] Add MCP_Key creation on the Settings_Page
+  - [x] 26.1 [GP] Add MCP_Key creation on the Settings_Page
     - Owner creates the MCP_Key; show it once, store only its hash, replace any previous key of the Workspace (OI-6)
     - Write unit tests
     - _Requirements: AC-R14.4a_
     - _Depends on: 11.3, 8.2_
     - Done when: tests pass
-    - Remaining: built (`src/modules/mcp-key`, migration 0016, `tests/unit/mcp-key.test.ts`, `tests/unit/pg-mcp-key.test.ts`). Tick once the CI `postgres` job passes `pg-mcp-key` and `tsc` and `next build` pass on the new files.
+    - Build notes: built (`src/modules/mcp-key`, migration 0016, `tests/unit/mcp-key.test.ts`, `tests/unit/pg-mcp-key.test.ts`). verified on CI postgres:16, PR #19: 16 migrations, 751 tests pass; `pg-mcp-key` passes, and `tsc` and `next build` pass on the new files.
 
   - [ ] 26.2 [GP] Implement the MCP_Server and its tools
     - `mcp/`: tools `today`, `search_people`, `get_timeline`, `import_status`, `explain_consent`,
@@ -1096,6 +1087,7 @@ Conventions (AC-R15.2):
       AC-R32.3_
     - _Depends on: 26.1, 23.2, 23.4, 24, 16.1, 18.3_
     - Done when: tests pass
+    - Build notes: partly built (`mcp/server.ts`, `mcp/rpc.ts`, `tests/unit/mcp-server.test.ts`): eight tools, key check, refusals with reasons, withdrawn-person rule, Simulated label, JSON-RPC adapter, 20 unit tests passing. Remaining: Postgres adapters for timeline, import status and revival candidates, the RLS scope binder and the stdio entry. See `docs/build-log.md`.
 
 - [ ] 27. [GP] Build the Kiro power
   - `power/`: manifest, `mcp.json` pointing at the MCP_Server with the MCP_Key from an environment reference, skill

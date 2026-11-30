@@ -758,3 +758,41 @@ Provisional, pending owner confirmation.
 - `purge_expired_sessions()` deletes every expired session. No other test file inserts an expired session and expects it to survive (checked `pg-integration`, `demo-purge-pg`), so the shared side effect is accepted.
 - Card_Extractor now validates model output (array `fields`, known field name, region that was sent, confidence 0 to 1) and returns `failed` with code `invalid_output` when `fields` is missing. A non-owner POST to the MCP key route now gets 403 with the refusal message.
 - Recommendation: A.
+
+
+## 2026-12-15 | Browser tests with Playwright (batch 5)
+
+- **Decision: Playwright (`@playwright/test`) with `@axe-core/playwright`, three Chromium projects (`desktop-1440`, `mobile-360`, `narrow-320`), the app served by `next start` from the config's `webServer`, and each spec creating its own data through the real UI.**
+- Option A (taken, recommended): drive the real flows. A spec signs up, signs in, sets the grievance contact, adds an event, reads the booth address from the poster, submits the Visitor_Form and lands on the Receipt_Page. Pros: no SQL that must track the schema, and the signed receipt, token hash and consent ledger are the product's own; each test has its own account, so tests run in parallel. Cons: slower than SQL seeding; a regression in sign-up fails every spec after it.
+- Option B: seed the event, token and receipt with SQL. Pros: fast, isolated from the sign-up flow. Cons: receipts are signed and chained, so SQL would copy that logic and drift from it. Reject for receipts; revisit for large fixtures (task seed data).
+- Option C: `next dev` instead of `next start`. Pros: no build step. Cons: different CSP and caching than production, slower first requests, and dev mode supplies a fallback client address that hides the missing-address refusal. Reject.
+- **Environment:** the e2e job starts a `postgres:16` service, runs `npm run db:migrate`, creates two login users (`ap_e2e_app` in role `ap_app`, `ap_e2e_web` in role `ap_web_login`) because the migrations create those roles as NOLOGIN, then builds. The values (`DATABASE_URL`, `AUTH_DATABASE_URL`, `AUTH_SECRET`, `CONSENT_MASTER_KEY`, `APP_BASE_URL`) are throwaway strings for a job-local database. The app does not connect as the `postgres` superuser, which would bypass row level security.
+- **Client address:** production refuses public and auth requests without an `X-Forwarded-For` entry. The fixtures send a random one per test, which also keeps the per-IP rate limits apart.
+- **Axe:** WCAG 2 A and AA rules, in light, dark, kiroween and system, on sign-in, sign-up, Visitor_Form and Receipt_Page. If a rule fails on first CI run, fix the page or list the rule here with the reason; do not skip the theme.
+- **Licences:** `@playwright/test` is Apache-2.0 and `@axe-core/playwright` is MPL-2.0, neither banned by `check:licences`.
+- Unit tests are unaffected: `npm test` globs `tests/unit/*.test.ts` and the specs are `tests/e2e/*.spec.ts`.
+- Recommendation: A.
+
+
+## 2026-12-15 | MCP_Server shape (task 26.2, AC-R19)
+
+- **Decision: `mcp/server.ts` is a transport-free `createMcpServer(deps).call(key, tool, args)` over ports bound to one Workspace by `deps.scope`; `mcp/rpc.ts` adds a small JSON-RPC 2.0 adapter (initialize, tools/list, tools/call). The MCP_Key is read by the process that starts the adapter, never from tool arguments.**
+- Option A (taken, recommended): own pure core plus a thin adapter. Pros: every tool and refusal is unit tested with fakes; no SDK needed (none is installable here); the same ports the UI uses (`todaySummary`, `searchPeople`, `DraftService`, `LedgerVerifier`, `ConsentStore`). Cons: the adapter covers only the three methods Kiro needs; a stdio loop and the Postgres wiring still have to be added.
+- Option B: depend on `@modelcontextprotocol/sdk`. Pros: full protocol. Cons: cannot be installed or tested in this sandbox, new dependency and licence check.
+- Option C: HTTP routes in Next.js. Pros: one deployment. Cons: Kiro's `mcp.json` launches a local command with the key from the environment; an HTTP route would need a second auth path.
+- **Refusals:** a call with no key, or a key that matches no hash (wrong, or replaced by a newer key; there is no revoke before OI-6 ships) is refused with a reason before any data port is touched. Any tool name that contains approve, hand over, send, withdraw, delete, erase, remove, purge or destroy is refused with "The action is a click in the App". The server holds no port that can do those things, so the refusal is also structural.
+- **Withdrawn and erased people:** `search_people` returns `{status}` only. `get_timeline` does the same for any non-active person, and `explain_consent` for an erased one states only that the details were erased. This goes one step past AC-R19.5 so a timeline tool cannot read around the rule.
+- **Sandbox label:** a revival candidate or import finding carries `simulated: true` when a Simulator produced it, and the server adds `label: "Simulated"` only while the Workspace is in Sandbox_Mode.
+- Recommendation: A.
+
+
+## 2026-12-15 | Seed and Demo_Service shape (tasks 25.1 to 25.3)
+
+- **Decision: the Seed is generated code (`seed/`, `buildSeed(at)`) with the sample chat and mbox built as text at run time from the Clock reading, not stored data files. A Demo_Copy is a pure `DemoCopyPlan` handed to a `DemoStore` port.**
+- Option A (taken, recommended): generate. Pros: every date follows the Clock (AC-R13.8) with no fixture to rewrite; 600 messages and 140 mails stay small in the repository; the secret scan covers the generator and the tests scan its output; counts are asserted by parsing the output with the real parsers. Cons: the sample is less readable than a text file; H9 needs `demo:refresh` to re-check it.
+- Option B: committed `.txt` and `.mbox` files with date placeholders. Pros: easy to read. Cons: a placeholder pass is a second generator, and 740 lines of data in the repository.
+- Option C: absolute dates. Reject: AC-R13.8 needs them relative.
+- **Revival score:** the stalled deal (negotiating, last message from them, 10 messages, 3 meetings, 4 lakh rupees quoted, 120 days quiet, reason `went_quiet_after_price`) gives 82 from the shipped `score()`. A test pins this.
+- **Personas:** owner signs in as role `owner`; booth staff and the admissions officer as `staff` (least privilege; the owner pages stay closed). Owner sees all three Events and the stalled deal; booth staff sees the two trade shows; the admissions officer sees only the `institutional` Event. Each copy has `signing_key_id` = `demo-` plus 96 random bits, so its derived key is its own. Members have `@demo.test` addresses and no password.
+- **Tamper:** the action exports the ledger, flips the first character of one middle event's `payloadDigest` in the clone, and verifies the clone against keys derived locally. The `DemoActionDeps` type has no write port that reaches an append-only table.
+- Recommendation: A.

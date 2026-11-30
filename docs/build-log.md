@@ -517,3 +517,21 @@ Append-only. Add new entries at the end. Never edit or remove an earlier entry (
 - **Behaviour:** owner only; the key is shown once on the response page; only its SHA-256 hash is stored; a new key deletes the old one in the same transaction; one `mcp_key.create` Audit_Log row with no key material.
 - **Left unticked:** 26.1 added a migration, so it waits for the CI `postgres` job to pass `pg-mcp-key`. `tsc`, eslint and `next build` have not run on the new files, and the route response page is unverified in a browser.
 
+
+
+## Batch 5 FEAT-001 Playwright and ticks (branch feat/batch5-e2e-seed-mcp)
+
+- **Built:** `playwright.config.ts`, `tests/e2e/{fixtures,auth.spec,public-consent.spec}.ts`, the e2e job in `.github/workflows/ci.yml`, devDependencies `@playwright/test` and `@axe-core/playwright`. Ticked 8.2, 8.3, 8.5, 8.6, 11.1 and 26.1 after checking each Done-when against the pg tests. `claimMine` restore now adds `AND status = 'running'`; the lease renewal test uses a 30 s lease.
+- **Blocker, unverified:** the sandbox has no registry, Postgres or browser, so the specs, `tsc` on them and the e2e job have never run. Selectors come from reading the pages. First CI run may need fixes: axe findings, the receipt withdrawal redirect text, and login role creation. `package-lock.json` is not regenerated (CI uses `npm install`).
+
+
+## Batch 5 FEAT-002 Seed, Demo_Service, Demo_Actions, MCP_Server (branch feat/batch5-e2e-seed-mcp)
+
+- **Built:** `mcp/server.ts` (eight tools, auth, refusals), `mcp/rpc.ts` (JSON-RPC adapter), `seed/` (`buildSeed`, `checkSeed`, `refresh.ts`, chat and mailbox generators), `src/modules/demo/index.ts` (personas, `planDemoCopy`, `signInAsPersona`, `DemoStore` port), `src/modules/demo/actions.ts` (five Demo_Actions), `npm run demo:refresh` (hook H9 is now live because `src/modules/demo` exists). Tests: `tests/unit/mcp-server.test.ts` (20), `tests/unit/seed.test.ts` (8), `tests/unit/demo.test.ts` (15). `mcp/` and `seed/` were added to `tsconfig.json` `include`.
+- **Verified in the sandbox:** `npm test` (794 tests, 0 fail, the rest skipped without `AP_TEST_DATABASE_URL`), `check:copy`, `check:kiro`, `scan:secrets`, `check:contrast`, `check:migrations`, `check:append-only`, `spec:sync`, `redteam`, `demo:refresh`.
+- **Not verified:** `tsc`, eslint and `next build` have not run (no registry). CI is the first run of these files.
+- **Parked, 25.1:** none. Ticked; the Done-when (H9 rebuilds the seed on save, tests pass) holds.
+- **Parked, 25.2:** the Postgres `DemoStore` (insert workspace, member, events with `visitor_form` tokens, captures as people and receipts, the opportunity) and the sign-in route (`POST /api/demo/<persona>` that sets the session cookie) are not built. Without them there is no integration test of "two sign-ins give two isolated copies"; the unit test proves the plans and derived keys differ. Needs a decision on how seeded captures get consent receipts (signed with the copy's key through `recordCardGiven` or `recordSelfQr`).
+- **Parked, 25.3:** the `SampleImporter` adapter (feed the seed text through the upload and pipeline path), the `boothToken` adapter (`eventToken(masterKey, ws, eventId)` of the open Event), the Demo_Action buttons and routes, and pg integration tests. The unit tests cover each outcome against the in-memory consent, draft and receipt fakes, including the stored ledger unchanged after tamper.
+- **Parked, 26.2:** Postgres adapters for `TimelineStore`, `ImportStatusStore` and `RevivalCandidateSource` (compose `OpportunityStore`, `detectStalled`, `stallReason`, `score`), the `McpScope` binder (`withWorkspace` plus the stores that already exist), and the stdio entry (`mcp/main.ts`: read `MCP_KEY` through the Config_Module, newline-delimited JSON on stdin and stdout). Unit tests cover every tool, every refusal and the adapter.
+- **Not ticked:** 25.2, 25.3 and 26.2 stay open for the parked parts above. 25.2 and 25.3 also need CI Postgres to verify their integration tests.

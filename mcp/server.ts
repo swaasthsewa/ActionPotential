@@ -1,0 +1,212 @@
+// MCP_Server (AC-R19.1 to AC-R19.9). Transport-free: `call` takes an MCP_Key, a tool name and arguments, and returns a result.
+// Every tool calls the same module action the UI calls, through ports bound to one Workspace's RLS transaction by `deps.scope`
+// (AC-R19.4). The server holds read and draft rights only: it has no port that approves, hands over, sends, withdraws or deletes.
+import { verifyMcpKey, type McpKeyStore } from "../src/modules/mcp-key/index.ts";
+import { todaySummary, type TodayStore } from "../src/modules/today/index.ts";
+import { searchPeople, type PeopleSearchStore } from "../src/modules/people/search.ts";
+import { PURPOSES, CHANNELS, type DraftService, type PersonDirectory } from "../src/modules/drafts/index.ts";
+import type { ConsentStore } from "../src/modules/consent/ledger/index.ts";
+import type { LedgerVerifier } from "../src/modules/consent/verifier/index.ts";
+import type { Basis, Channel, ConsentPurpose, Method } from "../src/modules/consent/types.ts";
+import type { WorkspaceContext } from "../src/platform/clock/index.ts";
+
+export const TOOL_NAMES = ["today", "search_people", "get_timeline", "import_status", "explain_consent", "revival_candidates", "draft_follow_up", "verify_ledger"] as const;
+export type ToolName = (typeof TOOL_NAMES)[number];
+
+export const SIMULATED_LABEL = "Simulated";
+export const APP_CLICK_REFUSAL = "The action is a click in the App. This server can read and draft, and it never approves, hands over, sends, withdraws on someone's behalf or deletes.";
+export const NO_KEY_MESSAGE = "No MCP key was given. Create one on the Settings page and pass it with the call.";
+export const BAD_KEY_MESSAGE = "This MCP key is not recognised. It may be wrong, or a newer key may have replaced it. Create a new key on the Settings page.";
+
+export interface TimelineEntry {
+  at: string;
+  source: string;
+  summary: string;
+  /** The quote or source id that supports the entry (AC-R5.x Evidence). */
+  evidence: string | null;
+}
+export interface TimelineStore {
+  entries(workspaceId: string, personId: string): Promise<TimelineEntry[]>;
+}
+export interface ImportStatus {
+  importId: string;
+  source: string;
+  state: string;
+  processed: number;
+  total: number;
+  findings: string[];
+  /** True when a Simulator produced the findings. */
+  simulated?: boolean;
+}
+export interface ImportStatusStore {
+  /** One import by id, or the newest one when `importId` is null. */
+  status(workspaceId: string, importId: string | null): Promise<ImportStatus | null>;
+}
+export interface RevivalCandidate {
+  personId: string;
+  name: string;
+  score: number;
+  /** Plain-language stall reason. */
+  reason: string;
+  evidence: string | null;
+  simulated?: boolean;
+}
+export interface RevivalCandidateSource {
+  candidates(ctx: WorkspaceContext): Promise<RevivalCandidate[]>;
+}
+
+/** Ports for one Workspace, valid inside one `scope` call. */
+export interface McpScope {
+  ctx: WorkspaceContext;
+  sandbox: boolean;
+  today: TodayStore;
+  people: PeopleSearchStore;
+  directory: PersonDirectory;
+  timeline: TimelineStore;
+  imports: ImportStatusStore;
+  consent: ConsentStore;
+  revival: RevivalCandidateSource;
+  drafts: DraftService;
+  verifier: LedgerVerifier;
+}
+
+export interface McpDeps {
+  keys: McpKeyStore;
+  scope<T>(workspaceId: string, fn: (scope: McpScope) => Promise<T>): Promise<T>;
+}
+
+export type McpResult =
+  | { ok: true; tool: ToolName; data: Record<string, unknown> }
+  | { ok: false; kind: "auth" | "refused" | "bad_request" | "unknown_tool"; message: string };
+
+export interface McpServer {
+  call(key: string | null | undefined, tool: string, args?: unknown): Promise<McpResult>;
+}
+
+export const TOOL_DESCRIPTIONS: Record<ToolName, string> = {
+  today: "What needs you: reviews waiting, follow-ups due, revival candidates, drafts waiting.",
+  search_people: "Find people by name, organisation, event or tag. A withdrawn person shows only the status withdrawn.",
+  get_timeline: "One person's timeline across sources, with evidence.",
+  import_status: "Progress and findings of an import. Without an id, the newest import.",
+  explain_consent: "The basis, receipts and history of consent for a person, in plain words. Changes nothing.",
+  revival_candidates: "Ranked stalled deals with the reason each stalled.",
+  draft_follow_up: "Create a draft for your approval. It goes through the consent check and is never sent.",
+  verify_ledger: "Verify the workspace's consent chain and report the first break, if any.",
+};
+
+const WRITE_VERB = /(approv|hand[\s_-]?over|send|withdraw|delete|erase|remov|purge|destroy)/i;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const MAX_TEXT = 4000;
+const MAX_CANDIDATES = 20;
+
+const bad = (message: string): McpResult => ({ ok: false, kind: "bad_request", message });
+const argsOf = (a: unknown): Record<string, unknown> => (a && typeof a === "object" && !Array.isArray(a) ? (a as Record<string, unknown>) : {});
+const str = (v: unknown, max = MAX_TEXT): string | null => (typeof v === "string" && v.trim() !== "" && v.length <= max ? v : null);
+
+const BASIS_WORDS: Record<Basis, string> = { consent: "they gave consent", voluntary_provision: "they handed over their details voluntarily" };
+const METHOD_WORDS: Record<Method, string> = {
+  self_qr: "on their own phone through the QR code",
+  card_given: "by giving a card",
+  staff_verbal: "by telling staff in person",
+  import_existing_conversation: "through an existing conversation that was imported",
+};
+const PURPOSE_WORDS: Record<ConsentPurpose, string> = {
+  follow_up: "follow-up messages",
+  marketing_email: "marketing email",
+  marketing_whatsapp: "marketing WhatsApp messages",
+  event_updates: "event updates",
+  admissions_updates: "admissions updates",
+};
+
+/** Marks a value with the Simulated label when Sandbox_Mode is on and a Simulator produced it (AC-R19.9). */
+const labelled = <T extends object>(sandbox: boolean, simulated: boolean | undefined, v: T): T & { label?: string } => (sandbox && simulated ? { ...v, label: SIMULATED_LABEL } : v);
+
+export function createMcpServer(deps: McpDeps): McpServer {
+  async function run(scope: McpScope, tool: ToolName, a: Record<string, unknown>): Promise<McpResult> {
+    const ok = (data: Record<string, unknown>): McpResult => ({ ok: true, tool, data });
+    const { ctx } = scope;
+    switch (tool) {
+      case "today":
+        return ok({ ...(await todaySummary(scope.today, ctx)) });
+      case "search_people": {
+        const q = str(a.query, 200);
+        if (!q) return bad("search_people needs a non-empty text `query` of at most 200 characters.");
+        return ok({ hits: await searchPeople(scope.people, ctx.workspaceId, q) });
+      }
+      case "get_timeline": {
+        const id = str(a.personId, 64);
+        if (!id || !UUID.test(id)) return bad("get_timeline needs a `personId` that is a UUID.");
+        const person = await scope.directory.get(ctx.workspaceId, id);
+        if (!person) return bad("No person with that id in this workspace.");
+        if (person.status !== "active") return ok({ status: person.status });
+        return ok({ status: "active", entries: await scope.timeline.entries(ctx.workspaceId, id) });
+      }
+      case "import_status": {
+        const id = a.importId === undefined || a.importId === null ? null : str(a.importId, 64);
+        if (a.importId !== undefined && a.importId !== null && !id) return bad("`importId` must be a short text when given.");
+        const s = await scope.imports.status(ctx.workspaceId, id);
+        if (!s) return bad("No import found.");
+        return ok({ import: labelled(scope.sandbox, s.simulated, { ...s }) });
+      }
+      case "explain_consent": {
+        const id = str(a.personId, 64);
+        if (!id || !UUID.test(id)) return bad("explain_consent needs a `personId` that is a UUID.");
+        const person = await scope.directory.get(ctx.workspaceId, id);
+        if (!person) return bad("No person with that id in this workspace.");
+        if (person.status === "erased") return ok({ status: "erased", explanation: "This person's details were erased. Only the fact of the erasure is kept." });
+        const receipts = await scope.consent.receiptsForPerson(ctx.workspaceId, id);
+        const events = await scope.consent.eventsForReceipts(ctx.workspaceId, receipts.map((r) => r.id));
+        const lines = receipts.map((r) => {
+          const evs = events.filter((e) => e.receiptId === r.id).sort((x, y) => x.seq - y.seq);
+          const last = evs[evs.length - 1];
+          const state = last?.kind === "withdrawn" ? `withdrawn on ${last.at}` : "still in force";
+          return `For ${PURPOSE_WORDS[r.purpose]} by ${r.channel}: ${BASIS_WORDS[r.basis]} ${METHOD_WORDS[r.method]} on ${r.capturedAt}; ${state}.`;
+        });
+        const explanation = receipts.length === 0 ? "There is no consent record for this person, so no message can be drafted for them." : lines.join(" ");
+        return ok({
+          status: person.status,
+          explanation,
+          receipts: receipts.map((r) => ({ id: r.id, purpose: r.purpose, channel: r.channel, basis: r.basis, method: r.method, capturedAt: r.capturedAt })),
+          history: events.map((e) => ({ receiptId: e.receiptId, seq: e.seq, kind: e.kind, at: e.at })),
+        });
+      }
+      case "revival_candidates": {
+        const all = await scope.revival.candidates(ctx);
+        const ranked = [...all].sort((x, y) => y.score - x.score).slice(0, MAX_CANDIDATES);
+        return ok({ candidates: ranked.map((c) => labelled(scope.sandbox, c.simulated, { personId: c.personId, name: c.name, score: c.score, reason: c.reason, evidence: c.evidence })) });
+      }
+      case "draft_follow_up": {
+        const personId = str(a.personId, 64);
+        if (!personId || !UUID.test(personId)) return bad("draft_follow_up needs a `personId` that is a UUID.");
+        const channel = a.channel as Channel;
+        if (!CHANNELS.includes(channel)) return bad("`channel` must be email or whatsapp.");
+        const purpose = (a.purpose === undefined ? "follow_up" : a.purpose) as ConsentPurpose;
+        if (!PURPOSES.includes(purpose)) return bad("`purpose` is not a known consent purpose.");
+        const body = str(a.body);
+        if (!body) return bad("draft_follow_up needs the message `body`.");
+        const subject = a.subject === undefined ? undefined : (str(a.subject, 200) ?? undefined);
+        if (a.subject !== undefined && subject === undefined) return bad("`subject` must be a short text when given.");
+        // The DraftService asks the Consent_Gate and returns status waiting or blocked with the reason (AC-R19.7).
+        const d = await scope.drafts.create({ personId, channel, purpose, body, ...(subject === undefined ? {} : { subject }) }, ctx);
+        return ok({ draft: { id: d.id, personId: d.personId, channel: d.channel, purpose: d.purpose, status: d.status, blockedReason: d.blockedReason, subject: d.subject, body: d.body } });
+      }
+      case "verify_ledger": {
+        const r = await scope.verifier.verifyStored(ctx);
+        return ok(r.ok ? { ok: true, message: "The consent chain is intact." } : { ok: false, firstBreakSeq: r.firstBreakSeq, message: r.reason });
+      }
+    }
+  }
+
+  return {
+    async call(key, tool, args) {
+      if (typeof key !== "string" || key === "") return { ok: false, kind: "auth", message: NO_KEY_MESSAGE };
+      const who = await verifyMcpKey(deps.keys, key);
+      if (!who) return { ok: false, kind: "auth", message: BAD_KEY_MESSAGE };
+      if (!(TOOL_NAMES as readonly string[]).includes(tool)) {
+        if (WRITE_VERB.test(tool)) return { ok: false, kind: "refused", message: APP_CLICK_REFUSAL };
+        return { ok: false, kind: "unknown_tool", message: `Unknown tool. The tools are: ${TOOL_NAMES.join(", ")}.` };
+      }
+      return deps.scope(who.workspaceId, (scope) => run(scope, tool as ToolName, argsOf(args)));
+    },
+  };
+}
