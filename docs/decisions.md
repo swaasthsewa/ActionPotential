@@ -350,8 +350,10 @@ Append-only. Add new entries at the end. Never edit or remove an earlier entry.
 - **200 MB input cap.** Larger input returns `issue: "too_large"` with a `refusal` text. The `MailboxResult` shape gains `failed`.
 - **Per-mail isolation.** An exception in one mail adds its index to `failed`; other mails are kept. `internal_error` now covers
   only whole-file failures.
-- **Closing phrase.** Text after "Thanks" is a signature only if it starts with a name-like line or holds a phone, title or
+- **Closing phrase.** Text after "Thanks" is a signature only if it starts with a name-like line (every word capitalised, at most four words) or holds a phone, title or
   organisation. Otherwise it stays in the body.
 - **Charset.** An unknown charset decodes as UTF-8. Bytes that are not valid UTF-8 are read as windows-1252.
 - **Not changed:** `Precedence: list` still skips as newsletter (stated rule). The mbox separator is still any `From ` line after a
-  blank line, and `Date` headers without a zone use the host zone. A `Validates` line without a closing `**` is not tested.
+  blank line, and `Date` headers without a zone are read as UTC (not the host zone). A `Validates` line without a closing `**` is not tested.
+- **Threading safety.** Union-find `find` is iterative, so a 30,000-mail newest-first chain threads. If threading throws anyway, every
+  kept mail is returned as a single-mail thread with issue `threading_error`. That path has no test because no input reaches it.

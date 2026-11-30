@@ -267,3 +267,28 @@ test("bytes that are not valid UTF-8 are read as windows-1252, not replacement c
   const bytes = Uint8Array.from([...head, 0xe9]);
   assert.equal(parseMailbox(bytes, { format: "eml" }).kept[0].body, "café");
 });
+
+test("a long reply chain listed newest-first is threaded without overflowing the stack", () => {
+  const n = 30000;
+  const parts: string[] = [];
+  for (let i = n; i >= 1; i--) parts.push(mail({ "Message-ID": `<m${i}@x>`, ...(i > 1 ? { "In-Reply-To": `<m${i - 1}@x>` } : {}), Subject: `s${i}` }, `body ${i}`));
+  const r = parseMailbox(mbox(...parts));
+  assert.equal(r.issue, null);
+  assert.equal(r.kept.length, n);
+  assert.equal(r.threads.length, 1);
+});
+
+test("a short unpunctuated sentence after a closing phrase stays in the body", () => {
+  for (const tail of ["See you on Friday", "Let me know", "Talk soon"]) {
+    const r = parseMailbox(mail({}, `Hello\nThanks\n${tail}`));
+    assert.equal(r.kept[0].body, `Hello\nThanks\n${tail}`);
+    assert.equal(r.kept[0].signature.raw, "");
+  }
+  assert.equal(parseMailbox(mail({}, "Hello\nThanks\nAsha Rao")).kept[0].signature.raw, "Asha Rao");
+});
+
+test("a Date header without a timezone is read as UTC whatever the host zone", () => {
+  const r = parseMailbox(mail({ Date: "Mon, 01 Jan 2024 10:00:00" }));
+  assert.equal(r.kept[0].at, "2024-01-01T10:00:00.000Z");
+  assert.equal(parseMailbox(mail({ Date: "Mon, 01 Jan 2024 10:00:00 +0530" })).kept[0].at, "2024-01-01T04:30:00.000Z");
+});

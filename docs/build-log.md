@@ -260,3 +260,9 @@ Append-only. Add new entries at the end. Never edit or remove an earlier entry (
 - **Not verified:** `tsc` (`@types/node` missing, `Buffer` is used for the size check), ESLint, CI, real mail-client mbox exports,
   and the Latin-1 fallback against a real export.
 
+
+## Mailbox parser review fixes v2 (task-spec-sync-parser-mailbox)
+- **Changed:** iterative union-find, `threading_error` fallback around `buildThreads`, every-word-capitalised name check for the
+  signature guard, zone-less `Date` read as UTC. Tests added for a 30,000-mail reversed chain, short closing sentences and zone-less dates.
+- **Verified:** `npm test` 364 passing (also under `TZ=Asia/Kolkata`); check:copy, scan:secrets, spec:sync exit 0.
+- **Not verified:** `tsc`, ESLint, CI, real mbox exports. The `threading_error` fallback is untested (no input triggers it).

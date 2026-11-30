@@ -50,7 +50,7 @@ export interface MailboxResult {
   threads: MailThread[];
   /** Indexes of mails that could not be parsed; the other mails are still returned. */
   failed: number[];
-  issue: "internal_error" | "too_large" | null;
+  issue: "internal_error" | "too_large" | "threading_error" | null;
   /** User-facing text when the input is refused (issue "too_large"). */
   refusal?: string;
 }
@@ -102,7 +102,7 @@ export function parseMailbox(input: Uint8Array | string, options: MailboxOptions
         return;
       }
       const stripped = stripQuotedAndSignature(decodeBody(headers, body));
-      const parsedAt = Date.parse(headers.get("date") ?? "");
+      const parsedAt = parseMailDate(headers.get("date") ?? "");
       kept.push({
         index,
         messageId,
@@ -118,10 +118,23 @@ export function parseMailbox(input: Uint8Array | string, options: MailboxOptions
         failed.push(index);
       }
     });
-    return { kept, skipped, threads: buildThreads(kept), failed, issue: null };
+    try {
+      return { kept, skipped, threads: buildThreads(kept), failed, issue: null };
+    } catch {
+      // Threading failed: keep every mail, one single-mail thread each.
+      const threads = kept.map((m): MailThread => ({ mailIndexes: [m.index], basis: "single", subject: normaliseSubject(m.subject) }));
+      return { kept, skipped, threads, failed, issue: "threading_error" };
+    }
   } catch {
     return { kept: [], skipped: [], threads: [], failed: [], issue: "internal_error" };
   }
+}
+
+/** Date header to epoch ms. A date with no zone is read as UTC so results do not depend on the host. */
+function parseMailDate(value: string): number {
+  const v = value.replace(/\([^)]*\)\s*$/, "").trim();
+  const hasZone = /(?:[+-]\d{2}:?\d{2}|\b(?:GMT|UTC?|Z|[ECMP][SD]T))$/i.test(v);
+  return Date.parse(hasZone ? v : `${v} UTC`);
 }
 
 // ---------- splitting ----------
@@ -307,7 +320,8 @@ export function stripQuotedAndSignature(text: string): { body: string; signature
 function looksLikeSignature(block: string[]): boolean {
   const lines = block.map((l) => l.trim()).filter((l) => l !== "");
   if (lines.length === 0) return true;
-  const nameLike = /^\p{L}[\p{L}.'-]*(?: \p{L}[\p{L}.'-]*){0,3}$/u.test(lines[0]) && !/[.!?]$/.test(lines[0].replace(/\b\p{L}\.$/u, "X"));
+  // Every word must start with a non-lowercase letter, so "See you on Friday" or "Let me know" is not a name.
+  const nameLike = /^\p{L}[\p{L}.'-]*(?: \p{L}[\p{L}.'-]*){0,3}$/u.test(lines[0]) && lines[0].split(" ").every((w) => !/^\p{Ll}/u.test(w)) && !/[.!?]$/.test(lines[0].replace(/\b\p{L}\.$/u, "X"));
   return nameLike || (lines.some((l) => PHONE.test(l) || TITLE.test(l.split(/\s*[,|]\s*/)[0]) || ORG.test(l)) && lines.every((l) => l.length <= 80));
 }
 
@@ -362,7 +376,17 @@ export function normaliseSubject(subject: string): string {
 
 function buildThreads(mails: ParsedMail[]): MailThread[] {
   const parent = mails.map((_, i) => i);
-  const find = (i: number): number => (parent[i] === i ? i : (parent[i] = find(parent[i])));
+  // Iterative with path compression: a long reply chain must not overflow the stack.
+  const find = (i: number): number => {
+    let root = i;
+    while (parent[root] !== root) root = parent[root];
+    while (parent[i] !== root) {
+      const next = parent[i];
+      parent[i] = root;
+      i = next;
+    }
+    return root;
+  };
   const union = (a: number, b: number) => {
     parent[find(a)] = find(b);
   };
