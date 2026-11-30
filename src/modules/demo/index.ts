@@ -1,0 +1,138 @@
+// Demo_Service: the Demo_Personas and their private Demo_Copies (AC-R13.1, AC-R13.2a, AC-R13.2c, AC-R13.8, AC-R27.6, AC-R46.1,
+// AC-R49.6, AC-R49.12; task 25.2). `planDemoCopy` is pure: it turns the Seed and the Clock reading into the rows of one copy.
+// `signInAsPersona` hands the plan to a DemoStore port and starts a session, so one click gives a private Workspace in
+// Sandbox_Mode with its own `signing_key_id`, `demo_expires_at` 24 hours ahead and every date relative to the Clock.
+// The plan holds no payment details. UNVERIFIED against Postgres: the Postgres DemoStore is not built yet (see docs/build-log.md).
+import { randomBytes, randomUUID } from "node:crypto";
+import { buildSeed, WORKSPACE_NAME, type Seed, type SeedCapture, type SeedStalledDeal } from "../../../seed/index.ts";
+import { now, type WorkspaceContext } from "../../platform/clock/index.ts";
+import { newSession, type NewSession } from "../../platform/auth/session.ts";
+import type { Role } from "../../platform/auth/roles.ts";
+import { eventToken, noticeFor, type EventKind } from "../../views/events.ts";
+
+export const DEMO_PERSONAS = ["owner", "booth_staff", "admissions_officer"] as const;
+export type DemoPersona = (typeof DEMO_PERSONAS)[number];
+
+export const DEMO_COPY_HOURS = 24;
+const HOUR_MS = 3_600_000;
+
+export const PERSONA_LABELS: Record<DemoPersona, string> = {
+  owner: "Owner",
+  booth_staff: "Booth staff",
+  admissions_officer: "Admissions officer",
+};
+
+/** The role each persona signs in with. Only the owner sees the owner pages; the other two are staff (least privilege). */
+export const PERSONA_ROLES: Record<DemoPersona, Role> = { owner: "owner", booth_staff: "staff", admissions_officer: "staff" };
+
+export const isDemoPersona = (v: unknown): v is DemoPersona => typeof v === "string" && (DEMO_PERSONAS as readonly string[]).includes(v);
+
+export interface DemoEventPlan {
+  id: string;
+  key: string;
+  name: string;
+  kind: EventKind;
+  venue: string;
+  startsOn: string;
+  endsOn: string;
+  noticeText: string;
+  noticeVersion: string;
+  tokenHash: Buffer;
+  captures: SeedCapture[];
+}
+
+export interface DemoCopyPlan {
+  persona: DemoPersona;
+  workspace: {
+    id: string;
+    name: string;
+    /** Always true: a Demo_Copy runs on the Simulators (AC-R13.1, AC-R49.12). */
+    sandbox: true;
+    signingKeyId: string;
+    timezone: "Asia/Kolkata";
+    clockOffsetDays: 0;
+    /** ISO time, 24 hours after creation. */
+    demoExpiresAt: string;
+  };
+  member: { userId: string; email: string; role: Role; displayName: string };
+  events: DemoEventPlan[];
+  /** Only the owner Demo_Persona's copy holds the stalled deal the Revival page shows. */
+  stalledDeal: SeedStalledDeal | null;
+  createdAt: string;
+}
+
+export interface PlanDeps {
+  /** The consent master key, used only to derive each Event's public token (the same derivation the Events page uses). */
+  masterKey: string;
+  system?: () => Date;
+  newId?: () => string;
+  /** Source of a copy's `signing_key_id`. */
+  newSigningKeyId?: () => string;
+}
+
+/** `demo-` and 96 random bits: unique per copy, so each copy derives its own Ed25519 key (AC-R27.6). */
+export const randomSigningKeyId = (): string => `demo-${randomBytes(12).toString("hex")}`;
+
+/** Events a persona sees in its copy. The admissions officer gets the `institutional` Event (AC-R13.2c). */
+export function eventKeysFor(persona: DemoPersona): string[] {
+  if (persona === "owner") return ["expo", "earlier_expo", "open_house"];
+  if (persona === "booth_staff") return ["expo", "earlier_expo"];
+  return ["open_house"];
+}
+
+export function planDemoCopy(persona: DemoPersona, ctx: Pick<WorkspaceContext, "clockOffsetDays">, deps: PlanDeps, seed?: Seed): DemoCopyPlan {
+  if (!isDemoPersona(persona)) throw new Error("unknown demo persona");
+  const at = now(ctx, deps.system);
+  const newId = deps.newId ?? randomUUID;
+  const workspaceId = newId();
+  const s = seed ?? buildSeed(at);
+  const notice = noticeFor({ consentNoticeDefault: null });
+  const wanted = eventKeysFor(persona);
+  const events: DemoEventPlan[] = s.events
+    .filter((e) => wanted.includes(e.key))
+    .map((e) => {
+      const id = newId();
+      return { id, key: e.key, name: e.name, kind: e.kind, venue: e.venue, startsOn: e.startsOn, endsOn: e.endsOn, noticeText: notice.text, noticeVersion: notice.version, tokenHash: eventToken(deps.masterKey, workspaceId, id).hash, captures: e.captures };
+    });
+  return {
+    persona,
+    workspace: {
+      id: workspaceId,
+      name: s.workspaceName || WORKSPACE_NAME,
+      sandbox: true,
+      signingKeyId: (deps.newSigningKeyId ?? randomSigningKeyId)(),
+      timezone: "Asia/Kolkata",
+      clockOffsetDays: 0,
+      demoExpiresAt: new Date(at.getTime() + DEMO_COPY_HOURS * HOUR_MS).toISOString(),
+    },
+    // A reserved .test address that never receives mail; there is no password, sign-in is by the persona button only.
+    member: { userId: newId(), email: `${persona.replace("_", "-")}-${workspaceId.slice(0, 8)}@demo.test`, role: PERSONA_ROLES[persona], displayName: PERSONA_LABELS[persona] },
+    events,
+    stalledDeal: persona === "owner" ? s.stalledDeal : null,
+    createdAt: at.toISOString(),
+  };
+}
+
+export interface DemoStore {
+  /** Writes the whole plan (workspace, owner or staff member, events with their visitor_form tokens, captures, deal) in one transaction. */
+  create(plan: DemoCopyPlan): Promise<void>;
+  /** Starts a session for the plan's member. */
+  createSession(userId: string, tokenHash: string, expiresAt: Date): Promise<void>;
+}
+
+export interface DemoSignIn {
+  plan: DemoCopyPlan;
+  session: NewSession;
+  /** Where the browser goes next. */
+  location: string;
+}
+
+/** One-click sign-in (AC-R13.2a, AC-R46.1): a new private copy per click, so two sign-ins never share data. */
+export async function signInAsPersona(store: DemoStore, persona: unknown, deps: PlanDeps): Promise<DemoSignIn> {
+  if (!isDemoPersona(persona)) throw new Error("unknown demo persona");
+  const plan = planDemoCopy(persona, { clockOffsetDays: 0 }, deps);
+  await store.create(plan);
+  const session = newSession(now({ clockOffsetDays: 0 }, deps.system));
+  await store.createSession(plan.member.userId, session.tokenHash, session.expiresAt);
+  return { plan, session, location: persona === "admissions_officer" ? "/events" : "/today" };
+}
