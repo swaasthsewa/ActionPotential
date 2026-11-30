@@ -387,3 +387,8 @@ Append-only. Add new entries at the end. Never edit or remove an earlier entry.
 - **Unknown Person is a refusal,** like every other failure, so a daily job looping over candidates keeps going.
 - **Evidence is checked in `stallReason`,** not in the schema, so a stated reason always has a non-empty quote and source id.
 - **Time zone.** The Clock only has a day offset, so the caller passes `utcOffsetMinutes` in the facts (for example 330 for +05:30). Without it the date is UTC.
+
+## Mailbox parser gaps
+- **HTML-only mail.** Tags are stripped to text (script, style and head removed, block tags become line breaks, common entities decoded). A mail whose body is still empty is kept with `bodyEmpty: true` so a caller can flag it; it is not dropped silently.
+- **mbox separator.** A line starts a new message only if it matches the `From_` pattern with a day, month, day of month and time. A blank line before it is no longer required, and "From the desk" in a body no longer splits, even after a blank line. A mailbox whose separators use another date format is read as one message; we accept that.
+- **Closing line after Thanks.** Already handled by the earlier review fix (only a name-like line is a signature); now covered by a test.

@@ -292,3 +292,10 @@ Append-only. Add new entries at the end. Never edit or remove an earlier entry (
 - **Verified:** `npm test` 401 passing; check:copy, scan:secrets, spec:sync exit 0. With the src changes stashed, the two new next-action tests fail and
   the revival test file fails to load (it imports the new `revivalExclusion`).
 - **Not verified:** `tsc`, ESLint, CI. `prompts/stall_reason/schema.ts` uses `str(...)` with a max length only and was not changed, so empty strings pass it; the check is in `stallReason`.
+
+## Mailbox parser gaps (FEAT-002 of task-review-items-revival-mailbox)
+- **Changed:** `src/modules/import-mailbox/index.ts`: HTML bodies (single or multipart with no text/plain part) are reduced to text; `ParsedMail.bodyEmpty` flags a kept mail with no body text;
+  the mbox separator is a real `From_` line (`From addr Day Mon dd hh:mm:ss yyyy`) with or without a blank line before it; the closing `--BB--` multipart part no longer counts as an empty text/plain part.
+  Tests added in `tests/unit/mailbox-parser.test.ts`.
+- **Verified:** `npm test` 404 passing; check:copy, scan:secrets, spec:sync exit 0. With the src change stashed, the HTML and mbox tests fail. The closing-line-after-Thanks test passes on the old code too: that gap was already fixed, so it is a regression guard only.
+- **Not verified:** `tsc`, ESLint, CI. Real-world HTML (nested tables, inline CSS) is only covered by the simple cases in the tests.
