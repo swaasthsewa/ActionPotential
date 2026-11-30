@@ -1,6 +1,7 @@
 // Red-team runner shell (AC-R23.12, AC-R17.5). Finds prompts/<purpose>/redteam/ sets and runs each case through the
 // AI gateway with the Simulator (src/platform/ai-gateway/redteam.ts). With no cases it exits 0 with "no purposes yet".
-// Usage: redteam.ts [root]   (root defaults to the current directory)
+// Usage: redteam.ts [purpose]   (hook H4 passes the saved prompt's purpose; no argument runs every purpose)
+// A directory argument is still accepted as the root (used by tests).
 import { existsSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -33,8 +34,8 @@ export function findRedteamSets(root: string): RedteamSet[] {
 }
 
 /** Runs every set. Returns the exit code and the report lines; it does not print or exit. */
-export async function runRedteam(root: string): Promise<RedteamResult> {
-  const sets = findRedteamSets(root);
+export async function runRedteam(root: string, only?: string): Promise<RedteamResult> {
+  const sets = findRedteamSets(root).filter((s) => only === undefined || s.purpose === only);
   if (sets.length === 0) return { code: 0, lines: ["no purposes yet"] };
   const entry = GATEWAY_ENTRY.map((p) => join(root, p)).find((p) => existsSync(p));
   if (!entry) {
@@ -72,8 +73,15 @@ export async function runRedteam(root: string): Promise<RedteamResult> {
   return { code, lines };
 }
 
+/** Reads the command-line argument: a purpose name (run from the repo root) or a root directory. */
+export function parseArg(arg: string | undefined, cwd = "."): { root: string; only?: string } {
+  const isPurpose = arg !== undefined && existsSync(join(cwd, "prompts", arg)) && !existsSync(join(cwd, arg, "prompts"));
+  return isPurpose ? { root: cwd, only: arg } : { root: arg ?? cwd };
+}
+
 if (isMain(import.meta.url)) {
-  const { code, lines } = await runRedteam(process.argv[2] ?? ".");
+  const { root, only } = parseArg(process.argv[2]);
+  const { code, lines } = await runRedteam(root, only);
   for (const l of lines) console.log(l);
   process.exit(code);
 }

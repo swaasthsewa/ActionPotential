@@ -4,10 +4,16 @@ import noRawDate from "./eslint-rules/no-raw-date.js";
 import noRawHex from "./eslint-rules/no-raw-hex.js";
 
 export default [
+  { ignores: ["node_modules/**", ".next/**", "out/**", "coverage/**", "playwright-report/**", "test-results/**", ".agents/**", "next-env.d.ts"] },
   {
     files: ["**/*.{ts,tsx,js,mjs}"],
     languageOptions: { parser: tsParser },
     plugins: { ap: { rules: { "no-process-env": noProcessEnv, "no-raw-date": noRawDate, "no-raw-hex": noRawHex } } },
     rules: { "ap/no-process-env": "error", "ap/no-raw-date": "error", "ap/no-raw-hex": "error" },
+  },
+  {
+    // Tests may read FAST_CHECK_SEED and wall-clock time (timing assertions, replaying a seed); the rules guard product code.
+    files: ["tests/**"],
+    rules: { "ap/no-process-env": "off", "ap/no-raw-date": "off" },
   },
 ];
