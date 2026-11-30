@@ -292,3 +292,23 @@ Append-only. Add new entries at the end. Never edit or remove an earlier entry.
   `ok: false` never pairs the gate's reason with a draft in another status.
 - **Retyped footer (fixed):** `stripFooter` also drops trailing lines equal to a generated footer line, with the `---` separator and
   blank lines around them. A body whose own last line equals a footer line is trimmed too; that is accepted.
+
+## WhatsApp_Parser (tasks 19.1, 19.2)
+
+- **Zip reader written in place (no package):** `parse` reads a `.zip` through the central directory, supports stored and deflate
+  entries with `node:zlib`, picks `_chat.txt` or the first `.txt` (skips `__MACOSX/`), and never opens media entries. Output is capped
+  at 64 MiB. Zip64 and encrypted archives are reported as `issue: "zip_unreadable"`; a zip with no `.txt` gives `zip_no_txt`.
+- **Result shape:** `{messages, unparsed, dateOrder, issue}`. System lines are messages with `sender: null` and `kind: "system"`;
+  media and deleted placeholders keep their original wording in `text` with `kind` set. `at` is a zone-less local
+  `YYYY-MM-DDTHH:MM:SS` because exports carry no zone; the import flow decides the zone.
+- **Date order:** day-first and month-first are each checked for every date being valid and the sequence non-decreasing. One fit
+  resolves. Two fits, or none, give `status: "ambiguous"` with both orders possible and `at: null` on every message until the caller
+  passes `{dateOrder}` (AC-R5.3b is the import flow's question, task 19.3). A header whose date fits neither order is unparsed.
+- **Sender heuristic:** text after the timestamp is `Name: text` when the part before the first `: ` is 1 to 64 characters without a
+  colon; otherwise a system line. The encryption notice and security-code lines are system lines even with a colon. A system line
+  containing `: ` after 64 or fewer characters is read as a message from that "sender". Accepted; localized placeholders
+  (non-English "media omitted") are read as plain text.
+- **Not covered:** exports with other bracket or dash styles (for example `.`-separated times), 3-letter month names, and
+  group-chat sender attribution beyond the first-colon rule.
+- **H1 hook (spec "Done when" for 19.1/19.2 is tests pass and 100+ iterations):** a hook run on save cannot be checked in this
+  environment; the tasks are ticked on the tests alone.

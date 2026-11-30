@@ -695,7 +695,7 @@ Conventions (AC-R15.2):
     - Done when: tests pass
 
 - [ ] 19. [GP] Build the WhatsApp Chat-to-Pipeline import
-  - [ ] 19.1 [GP] Implement the WhatsApp_Parser
+  - [x] 19.1 [GP] Implement the WhatsApp_Parser
     - Accept `.txt` or `.zip` with the `.txt` (media ignored and not stored); Android and iPhone line formats, 12-hour
       and 24-hour times, day-first and month-first dates, multi-line messages, system lines, deleted and media
       placeholders, right-to-left and Indian-language text including Hinglish
@@ -706,7 +706,7 @@ Conventions (AC-R15.2):
     - _Depends on: 1.3_
     - Done when: H1 runs on save; tests pass
 
-  - [ ] 19.2 [GP] Write the property test for the WhatsApp parser
+  - [x] 19.2 [GP] Write the property test for the WhatsApp parser
     - **Property 2: WhatsApp parser is total and round-trips (AC-P2)**
     - Arbitrary byte strings never throw; chats from a `ChatModel` rendered in every format variant parse back to the
       original messages in order

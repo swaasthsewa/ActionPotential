@@ -218,3 +218,13 @@ Append-only. Add new entries at the end. Never edit or remove an earlier entry (
   `drafts`, `identity`; `withdrawal` stub now fails `saveIf`. Requirement ids: AC-R8.3, AC-R12.4b, AC-R11.10.
 - **Verified:** `npm test` 304 passing; each new test fails with the source changes stashed. check:copy, scan:secrets, spec:sync exit 0.
 - **Not verified:** Postgres `UPDATE ... WHERE status = $expected` behaviour, `tsc`, ESLint, CI.
+
+
+## WhatsApp_Parser and its property test (FEAT-002 of task-review-fixes-whatsapp-parser)
+- **Changed:** new `src/modules/import-whatsapp/index.ts` (pure parser, zip reader), `tests/unit/whatsapp-parser.test.ts` (16 per-variant
+  tests), `tests/unit/whatsapp-parser-property.test.ts` (Property 2: bytes never throw; rendered chats round-trip in all
+  platform, clock, date-order, year and pad variants; 150 iterations each, seed printed in test name and failures, `FAST_CHECK_SEED`
+  replays). tasks.md 19.1 and 19.2 ticked. Requirement ids: AC-R5.1, AC-R5.2, AC-R5.3a, AC-R5.6, AC-R5.14.
+- **Verified:** `npm test` 322 passing; property passes for seeds 1, 2, 3, 99, 12345 and fails when the PM offset is removed.
+  check:copy, scan:secrets, spec:sync exit 0.
+- **Not verified:** `tsc`, ESLint, CI, real WhatsApp exports from phones in other locales, the H1 hook on save.
