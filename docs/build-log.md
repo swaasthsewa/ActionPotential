@@ -177,3 +177,14 @@ Append-only. Add new entries at the end. Never edit or remove an earlier entry (
   `src/worker.ts`, `.kiro/steering/tech.md`, tests in `jobs.test.ts` and `migrations.test.ts`.
 - **Verified:** 218 `node:test` cases pass; check:migrations, check:append-only, scan:secrets and check:copy exit 0.
 - **Not verified:** migration 0006 on Postgres 16, `renew_job_lease` against a real pool, `tsc`, ESLint, CI.
+
+## Consent core (FEAT-002, tasks 14.1, 14.2, 14.4, 14.5, 14.6)
+- **Changed:** `src/modules/consent/` (`types.ts`, `receipt`, `ledger` with `pg-store.ts`, `verifier`, `gate` with `basis.ts`) and
+  tests `consent-receipt`, `consent-ledger`, `consent-verifier`, `consent-gate`, `consent-ledger-property` plus the helper
+  `tests/unit/consent-fakes.ts`. Requirement ids: AC-R12.1, AC-R12.2a, AC-R12.2b, AC-R12.4d, AC-R12.6a, AC-R12.6b, AC-R36.1 to
+  AC-R36.9, AC-R36.13, AC-R37.1 to AC-R37.9, AC-R37.12.
+- **Verified:** `npm test` passes; Property 8 (tamper, stored and exported) and the swap check run 150 iterations each, seed
+  printed on failure (`FAST_CHECK_SEED` replays). Removing the lock from the in-memory store makes the concurrency model fail.
+  tasks.md 14.1, 14.2, 14.4, 14.5 and 14.6 ticked.
+- **Not verified:** `createPgConsentStore` SQL (no Postgres), `tsc`, ESLint. Task 14.3 is not ticked: the property here is an
+  in-memory model of the serialised append, not N parallel appends against real Postgres.
