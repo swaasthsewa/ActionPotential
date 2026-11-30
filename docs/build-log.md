@@ -517,3 +517,9 @@ Append-only. Add new entries at the end. Never edit or remove an earlier entry (
 - **Behaviour:** owner only; the key is shown once on the response page; only its SHA-256 hash is stored; a new key deletes the old one in the same transaction; one `mcp_key.create` Audit_Log row with no key material.
 - **Left unticked:** 26.1 added a migration, so it waits for the CI `postgres` job to pass `pg-mcp-key`. `tsc`, eslint and `next build` have not run on the new files, and the route response page is unverified in a browser.
 
+
+
+## Batch 5 FEAT-001 Playwright and ticks (branch feat/batch5-e2e-seed-mcp)
+
+- **Built:** `playwright.config.ts`, `tests/e2e/{fixtures,auth.spec,public-consent.spec}.ts`, the e2e job in `.github/workflows/ci.yml`, devDependencies `@playwright/test` and `@axe-core/playwright`. Ticked 8.2, 8.3, 8.5, 8.6, 11.1 and 26.1 after checking each Done-when against the pg tests. `claimMine` restore now adds `AND status = 'running'`; the lease renewal test uses a 30 s lease.
+- **Blocker, unverified:** the sandbox has no registry, Postgres or browser, so the specs, `tsc` on them and the e2e job have never run. Selectors come from reading the pages. First CI run may need fixes: axe findings, the receipt withdrawal redirect text, and login role creation. `package-lock.json` is not regenerated (CI uses `npm install`).

@@ -90,8 +90,33 @@ jobs:
   e2e:
     runs-on: ubuntu-latest
     strategy:
+      fail-fast: false
       matrix:
         project: [desktop-1440, mobile-360, narrow-320]
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          # Throwaway service container, reachable only from this job. Not a secret.
+          POSTGRES_PASSWORD: ci_only_postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      # Throwaway values for a job-local database and a local server. None of them is a secret and none is used outside CI.
+      ADMIN_DATABASE_URL: postgres://postgres:ci_only_postgres@localhost:5432/postgres
+      NEXT_TELEMETRY_DISABLED: "1"
+      APP_BASE_URL: http://localhost:3000
+      DATABASE_URL: postgres://ap_e2e_app:ci_only_e2e_app@localhost:5432/postgres
+      AUTH_DATABASE_URL: postgres://ap_e2e_web:ci_only_e2e_web@localhost:5432/postgres
+      AUTH_SECRET: ci-only-auth-value-0123456789abcdef0123456789
+      CONSENT_MASTER_KEY: ci-only-consent-value-0123456789abcdef0123
+      SANDBOX_MODE: "true"
+      AI_MODE: simulator
     steps:
       - uses: actions/checkout@v5
       # Steps are skipped until a Playwright config exists (hashFiles is not available in a job-level if).
@@ -106,7 +131,31 @@ jobs:
         # Use a clean install and the npm cache again once package-lock.json exists.
         run: npm install --no-audit --no-fund
       - if: steps.pw.outputs.present == 'true'
+        name: Apply migrations
+        run: npm run db:migrate -- "$ADMIN_DATABASE_URL"
+      - if: steps.pw.outputs.present == 'true'
+        # The migrations create ap_app and ap_web_login as NOLOGIN roles. The app needs login users that inherit them.
+        name: Create the app login users
+        run: |
+          psql "$ADMIN_DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE ROLE ap_e2e_app LOGIN PASSWORD 'ci_only_e2e_app' NOSUPERUSER NOBYPASSRLS IN ROLE ap_app;
+          CREATE ROLE ap_e2e_web LOGIN PASSWORD 'ci_only_e2e_web' NOSUPERUSER NOBYPASSRLS IN ROLE ap_web_login;
+          SQL
+      - if: steps.pw.outputs.present == 'true'
+        name: next build
+        run: npm run build
+      - if: steps.pw.outputs.present == 'true'
         run: npx playwright install --with-deps chromium
-      # axe runs in light, dark, kiroween and system via the theme fixture; the 320 px project checks horizontal scroll
+      # axe runs in light, dark, kiroween and system (the specs set data-theme); every project checks horizontal scroll.
+      # Playwright starts `next start` itself (webServer in playwright.config.ts).
       - if: steps.pw.outputs.present == 'true'
         run: npx playwright test --project=${{ matrix.project }}
+      - if: always() && steps.pw.outputs.present == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report-${{ matrix.project }}
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7
+          if-no-files-found: ignore

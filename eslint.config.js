@@ -16,4 +16,9 @@ export default [
     files: ["tests/**"],
     rules: { "ap/no-process-env": "off", "ap/no-raw-date": "off" },
   },
+  {
+    // The Playwright config reads CI and E2E_PORT; it is test tooling, not product code.
+    files: ["playwright.config.ts"],
+    rules: { "ap/no-process-env": "off" },
+  },
 ];

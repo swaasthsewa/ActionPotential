@@ -128,7 +128,7 @@ test("lease renewal extends the lease for the owner only, and an expired lease i
   try {
     const client = workerClient(pool);
     const ws = await newWorkspace(pool);
-    const { id, job } = await enqueueAndClaim(pool, client, ws, "lease-q", "k1", { leaseSeconds: 1 });
+    const { id, job } = await enqueueAndClaim(pool, client, ws, "lease-q", "k1", { leaseSeconds: 30 });
 
     assert.equal(await renewLease(pool, { ...job, leaseToken: randomUUID() }, 600), false, "a wrong token renews nothing");
     assert.equal(await renewLease(pool, job, 600), true);

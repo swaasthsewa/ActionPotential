@@ -71,7 +71,7 @@ export async function claimMine(client: TxClient, isMine: (job: ClaimedJob) => b
   } finally {
     for (const j of foreign) {
       await withWorkspace(client, j.workspaceId, (tx) =>
-        tx.query("UPDATE jobs SET status = 'queued', locked_until = NULL, attempts = greatest(attempts - 1, 0) WHERE id = $1::uuid AND lease_token = $2::uuid", [j.id, j.leaseToken]),
+        tx.query("UPDATE jobs SET status = 'queued', locked_until = NULL, attempts = greatest(attempts - 1, 0) WHERE id = $1::uuid AND lease_token = $2::uuid AND status = 'running'", [j.id, j.leaseToken]),
       );
     }
   }

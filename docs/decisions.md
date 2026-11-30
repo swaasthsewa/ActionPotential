@@ -758,3 +758,17 @@ Provisional, pending owner confirmation.
 - `purge_expired_sessions()` deletes every expired session. No other test file inserts an expired session and expects it to survive (checked `pg-integration`, `demo-purge-pg`), so the shared side effect is accepted.
 - Card_Extractor now validates model output (array `fields`, known field name, region that was sent, confidence 0 to 1) and returns `failed` with code `invalid_output` when `fields` is missing. A non-owner POST to the MCP key route now gets 403 with the refusal message.
 - Recommendation: A.
+
+
+## 2026-12-15 | Browser tests with Playwright (batch 5)
+
+- **Decision: Playwright (`@playwright/test`) with `@axe-core/playwright`, three Chromium projects (`desktop-1440`, `mobile-360`, `narrow-320`), the app served by `next start` from the config's `webServer`, and each spec creating its own data through the real UI.**
+- Option A (taken, recommended): drive the real flows. A spec signs up, signs in, sets the grievance contact, adds an event, reads the booth address from the poster, submits the Visitor_Form and lands on the Receipt_Page. Pros: no SQL that must track the schema, and the signed receipt, token hash and consent ledger are the product's own; each test has its own account, so tests run in parallel. Cons: slower than SQL seeding; a regression in sign-up fails every spec after it.
+- Option B: seed the event, token and receipt with SQL. Pros: fast, isolated from the sign-up flow. Cons: receipts are signed and chained, so SQL would copy that logic and drift from it. Reject for receipts; revisit for large fixtures (task seed data).
+- Option C: `next dev` instead of `next start`. Pros: no build step. Cons: different CSP and caching than production, slower first requests, and dev mode supplies a fallback client address that hides the missing-address refusal. Reject.
+- **Environment:** the e2e job starts a `postgres:16` service, runs `npm run db:migrate`, creates two login users (`ap_e2e_app` in role `ap_app`, `ap_e2e_web` in role `ap_web_login`) because the migrations create those roles as NOLOGIN, then builds. The values (`DATABASE_URL`, `AUTH_DATABASE_URL`, `AUTH_SECRET`, `CONSENT_MASTER_KEY`, `APP_BASE_URL`) are throwaway strings for a job-local database. The app does not connect as the `postgres` superuser, which would bypass row level security.
+- **Client address:** production refuses public and auth requests without an `X-Forwarded-For` entry. The fixtures send a random one per test, which also keeps the per-IP rate limits apart.
+- **Axe:** WCAG 2 A and AA rules, in light, dark, kiroween and system, on sign-in, sign-up, Visitor_Form and Receipt_Page. If a rule fails on first CI run, fix the page or list the rule here with the reason; do not skip the theme.
+- **Licences:** `@playwright/test` is Apache-2.0 and `@axe-core/playwright` is MPL-2.0, neither banned by `check:licences`.
+- Unit tests are unaffected: `npm test` globs `tests/unit/*.test.ts` and the specs are `tests/e2e/*.spec.ts`.
+- Recommendation: A.
