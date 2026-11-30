@@ -84,3 +84,13 @@ Append-only. Add new entries at the end. Never edit or remove an earlier entry (
   AC-R34.14, AC-R34.5, AC-R17.3, AC-R17.4, AC-R17.9, AC-R17.10, AC-R25.1, AC-R26.1a, AC-R27.4, AC-R49.3, AC-R49.13, AC-R50.3
 - **Tests run:** 62 `node:test` cases pass; each script also exits 0 on the real tree. **Not run:** Vitest (npm blocked,
   see decisions.md), the hooks inside Kiro, `core.hooksPath` (set by `npm run prepare`).
+
+### 2026-11-30 | Tasks 3.8 and 3.9: red-team runner shell and CI workflow
+
+- **What it produced:** `scripts/redteam.ts` (`findRedteamSets`, `runRedteam`; exits 0 with "no purposes yet" while no
+  `prompts/<purpose>/redteam/` case exists, exits 1 with "gateway not built" when cases exist and no AI gateway
+  module is present), `tests/unit/redteam.test.ts`, and `.github/workflows/ci.yml`.
+- **Requirement ids served:** AC-R23.1 to AC-R23.12, AC-R17.5, AC-R50.4
+- **Tests run:** 65 `node:test` cases pass (3 new); `redteam.ts` prints "no purposes yet" and exits 0 on the real tree;
+  every `npm run` script named in the workflow exists in `package.json`. **Not run:** the workflow on GitHub, `npm ci`,
+  lint, typecheck, Vitest, Playwright. The YAML was reviewed by eye (no PyYAML here).

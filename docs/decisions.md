@@ -38,3 +38,13 @@ Append-only. Add new entries at the end. Never edit or remove an earlier entry.
   tenant table unless it is `users`, `sessions`, `accounts`, `verifications`, `workspaces` or marked `-- non-tenant`;
   a line carrying `check-copy:allow` is exempt from the copy check.
 - **Consequence:** Task 3.8 (`redteam.ts`) and 3.9 (CI workflow) are not part of this change.
+
+## 2026-11-30 | CI workflow written without a run, red-team gateway contract assumed
+
+- **Status:** accepted, to be revisited at tasks 1.3 and 9.5
+- **Context:** npm and GitHub Actions are not reachable from the sandbox, so the workflow is untested.
+- **Decision:** The e2e matrix uses Playwright project names `desktop-1440`, `mobile-360` and `narrow-320`; rename them
+  to match `playwright.config.ts` when task 1.3 lands. `FAST_CHECK_SEED` is set from the run id and echoed when tests
+  fail. `redteam.ts` expects the gateway at `src/modules/ai-gateway/index.ts` exporting
+  `runRedteamCase(purpose, file) => { leak: boolean }`; task 9.5 may change this contract.
+- **Consequence:** The "runs green on a push" condition of task 3.9 is not met yet.
