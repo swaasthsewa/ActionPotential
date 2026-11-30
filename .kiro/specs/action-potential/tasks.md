@@ -677,7 +677,7 @@ Conventions (AC-R15.2):
     - _Depends on: 9.1, 8.5_
     - Done when: tests pass
 
-  - [ ] 18.2 [GP] Implement the shared pipeline orchestrator
+  - [x] 18.2 [GP] Implement the shared pipeline orchestrator
     - `src/modules/extract/pipeline`: after each importer, run extract (AI_Gateway, Facts with Source_Item, quote or
       region and confidence), Review_Queue routing for low confidence and flags, identity resolution and the basis
       check as Worker jobs; the next-action and draft steps are attached by tasks 21.5 and 23.1
@@ -838,7 +838,7 @@ Conventions (AC-R15.2):
     - _Depends on: 18.2, 21.5, 7.2_
     - Done when: tests pass
 
-  - [ ] 23.2 [GP] Implement the Today summary and people search queries
+  - [x] 23.2 [GP] Implement the Today summary and people search queries
     - Today summary: reviews waiting, follow-ups due, revival candidates and Drafts waiting, used by each page's opening
       sentence (for example "12 people need a follow-up this week; 3 imports are waiting for your review")
     - People search by name, organisation, Event or tag, returning only the status "withdrawn" for a withdrawn Person

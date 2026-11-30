@@ -299,3 +299,23 @@ Append-only. Add new entries at the end. Never edit or remove an earlier entry (
   Tests added in `tests/unit/mailbox-parser.test.ts`.
 - **Verified:** `npm test` 404 passing; check:copy, scan:secrets, spec:sync exit 0. With the src change stashed, the HTML and mbox tests fail. The closing-line-after-Thanks test passes on the old code too: that gap was already fixed, so it is a regression guard only.
 - **Not verified:** `tsc`, ESLint, CI. Real-world HTML (nested tables, inline CSS) is only covered by the simple cases in the tests.
+
+## Postgres adapters for drafts, identity, revival and tenancy (FEAT-001 of task-pg-adapters-upload-pipeline)
+- **Changed:** added `src/platform/tenancy/pg-tx.ts`, `src/modules/drafts/pg-store.ts`, `src/modules/identity/pg-store.ts`, `src/modules/revival/pg-store.ts`; `TxClient` in `src/platform/tenancy/index.ts` gained optional `scoped`. Tests in `tests/unit/pg-adapters.test.ts` (recording fake client): saveIf SQL shape and false on rowCount 0, subject round trip, parameterised SQL and no writes to append-only tables, identity uuid mapping and merge pruning, one transaction per call chain, rollback and release on throw. Requirement ids: AC-R11.2a, AC-R12.4a, AC-R12.4b, AC-R25.1, AC-R26.1a.
+- **Verified:** baseline `npm test` 404 passing before the change; `npm test` 414 passing after (10 new); check:copy, scan:secrets, spec:sync exit 0. No adapter was run against Postgres.
+- **Not verified: Postgres run.** Also not verified: `tsc`, ESLint, a real `pg.Pool` (the `PgPool` and `PgConnection` shapes follow node-postgres from memory), and concurrent behaviour of `saveIf` under real locking.
+
+## Upload_Service and shared pipeline (FEAT-002 of task-pg-adapters-upload-pipeline)
+- **Changed:** added `src/modules/upload/index.ts`, `src/modules/extract/pipeline/index.ts`, `tests/unit/upload.test.ts` (17 tests, one per refusal) and `tests/unit/pipeline.test.ts` (6 tests over Simulator fixtures). tasks.md: 18.2 ticked; 18.1 left open because the S3 adapter and private bucket are not built. Requirement ids: AC-R29.1 to AC-R29.5a, AC-R29.7, AC-R29.8, AC-R41.2, AC-R31.5, AC-R31.6, AC-R32.4, AC-R32.5, AC-R36.8.
+- **Verified:** `npm test` 437 passing (414 before); check:copy, scan:secrets, spec:sync exit 0. Both new test files fail to load without their modules.
+- **Not verified:** S3, Postgres and a real Worker run; `tsc`, ESLint, CI. Hooks for next action and drafts are empty until 21.5 and 23.1.
+
+## Today summary, people search, mailbox notes (FEAT-003 of task-pg-adapters-upload-pipeline)
+- **Changed:** added `src/modules/today/index.ts`, `src/modules/people/search.ts`, `tests/unit/today.test.ts`, `tests/unit/people-search.test.ts`; `src/modules/import-mailbox/index.ts` (blockquote dropped in HTML, empty text/plain falls back to HTML, `counts` with `bodyEmpty` on the result); tests added to `mailbox-parser.test.ts` and `next-action.test.ts` (UTC fallback pin). tasks.md: 23.2 ticked. Requirement ids: AC-R9.4c, AC-R9.5, AC-R34.9, AC-R6.3a.
+- **Verified:** `npm test` 448 passing (437 before); check:copy, scan:secrets, spec:sync exit 0. With the mailbox src change stashed, the three new mailbox tests fail; the two new modules' tests cannot load without their modules. The UTC fallback test is a pin and passes on old code.
+- **Not verified:** Postgres stores for both ports, `tsc`, ESLint, CI.
+
+## Review fixes: pg ids, extract validation, basis check scope, hash lease, delete, blockquotes, zip64
+- Addressed review 2026-11-30-201520. Fixed issues 1 to 5, 7, 8, 11. Issues 6, 9, 10 deferred with reasons in docs/decisions.md.
+- **Verified:** `npm test` 456 passing; 8 new tests in pg-adapters, pipeline, upload and mailbox-parser fail without the src changes.
+- **Not verified:** Postgres run, `tsc`, ESLint, CI.

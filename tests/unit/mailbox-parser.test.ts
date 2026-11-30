@@ -325,3 +325,35 @@ test("mbox From_ line splits without a blank line before it; body lines like 'Fr
   assert.equal(r.kept[0].body, "one\nFrom the desk of Asha\n\nFrom the top");
   assert.equal(r.kept[1].body, "two");
 });
+
+test("HTML blockquote (quoted reply) is dropped, nested ones too", () => {
+  const html = "<p>Yes, Friday works.</p><blockquote>On Mon Asha wrote:<blockquote>older text</blockquote>quoted text</blockquote><p>See you</p>";
+  const r = parseMailbox(mail({ "Content-Type": "text/html" }, html), { format: "eml" });
+  assert.equal(r.kept[0].body, "Yes, Friday works.\nSee you");
+  const only = parseMailbox(mail({ "Content-Type": "text/html" }, "<blockquote>all quoted</blockquote>"), { format: "eml" });
+  assert.equal(only.kept[0].bodyEmpty, true);
+});
+
+test("multipart with an empty text/plain falls back to the HTML part", () => {
+  const body = "--BB\nContent-Type: text/plain\n\n \n--BB\nContent-Type: text/html\n\n<p>Real content</p>\n--BB--";
+  const r = parseMailbox(mail({ "Content-Type": 'multipart/alternative; boundary="BB"' }, body), { format: "eml" });
+  assert.equal(r.kept[0].body, "Real content");
+  const both = "--BB\nContent-Type: text/plain\n\nPlain wins\n--BB\nContent-Type: text/html\n\n<p>Html</p>\n--BB--";
+  assert.equal(parseMailbox(mail({ "Content-Type": 'multipart/alternative; boundary="BB"' }, both), { format: "eml" }).kept[0].body, "Plain wins");
+});
+
+test("counts in the result include how many kept mails have no body text", () => {
+  const r = parseMailbox(mbox(mail({ "Message-ID": "<a@x>" }, "Hi"), mail({ "Message-ID": "<b@x>", "Content-Type": "text/html" }, "<p> </p>"), mail({ "Message-ID": "<c@x>", "Auto-Submitted": "auto-replied" })));
+  assert.deepEqual(r.counts, { kept: 2, skipped: 1, failed: 0, threads: 1, bodyEmpty: 1 });
+  assert.equal(parseMailbox("", { format: "eml" }).counts.bodyEmpty, 0);
+});
+
+test("deeply nested blockquotes are dropped in linear time (AC-R6.3a)", () => {
+  const n = 50_000;
+  const html = "<p>Keep</p>" + "<blockquote>".repeat(n) + "quoted" + "</blockquote>".repeat(n) + "<p>End</p>";
+  const t0 = Date.now();
+  const r = parseMailbox(mail({ "Content-Type": "text/html" }, html), { format: "eml" });
+  assert.ok(Date.now() - t0 < 2000);
+  const text = JSON.stringify(r);
+  assert.ok(text.includes("Keep") && text.includes("End") && !text.includes("quoted"));
+});

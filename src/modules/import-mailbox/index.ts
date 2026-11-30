@@ -53,8 +53,22 @@ export interface MailboxResult {
   /** Indexes of mails that could not be parsed; the other mails are still returned. */
   failed: number[];
   issue: "internal_error" | "too_large" | "threading_error" | null;
+  /** Counts for the import summary. `bodyEmpty` is the number of kept mails with no readable body text, so the summary can say how many were kept without text. */
+  counts: MailboxCounts;
   /** User-facing text when the input is refused (issue "too_large"). */
   refusal?: string;
+}
+
+export interface MailboxCounts {
+  kept: number;
+  skipped: number;
+  failed: number;
+  threads: number;
+  bodyEmpty: number;
+}
+
+export function summarise(r: Pick<MailboxResult, "kept" | "skipped" | "failed" | "threads">): MailboxCounts {
+  return { kept: r.kept.length, skipped: r.skipped.length, failed: r.failed.length, threads: r.threads.length, bodyEmpty: r.kept.filter((m) => m.bodyEmpty).length };
 }
 
 export interface MailboxOptions {
@@ -83,7 +97,7 @@ function decodeInput(input: Uint8Array | string): string {
 export function parseMailbox(input: Uint8Array | string, options: MailboxOptions = {}): MailboxResult {
   try {
     const size = typeof input === "string" ? Buffer.byteLength(input, "utf8") : input.length;
-    if (size > MAX_MAILBOX_BYTES) return { kept: [], skipped: [], threads: [], failed: [], issue: "too_large", refusal: TOO_LARGE };
+    if (size > MAX_MAILBOX_BYTES) return { kept: [], skipped: [], threads: [], failed: [], issue: "too_large", counts: summarise({ kept: [], skipped: [], threads: [], failed: [] }), refusal: TOO_LARGE };
     const text = decodeInput(input);
     const normalised = text.replace(/\r\n?/g, "\n");
     const format = options.format === "mbox" || options.format === "eml" ? options.format : /^From /.test(normalised) ? "mbox" : "eml";
@@ -122,14 +136,15 @@ export function parseMailbox(input: Uint8Array | string, options: MailboxOptions
       }
     });
     try {
-      return { kept, skipped, threads: buildThreads(kept), failed, issue: null };
+      const threads = buildThreads(kept);
+      return { kept, skipped, threads, failed, issue: null, counts: summarise({ kept, skipped, threads, failed }) };
     } catch {
       // Threading failed: keep every mail, one single-mail thread each.
       const threads = kept.map((m): MailThread => ({ mailIndexes: [m.index], basis: "single", subject: normaliseSubject(m.subject) }));
-      return { kept, skipped, threads, failed, issue: "threading_error" };
+      return { kept, skipped, threads, failed, issue: "threading_error", counts: summarise({ kept, skipped, threads, failed }) };
     }
   } catch {
-    return { kept: [], skipped: [], threads: [], failed: [], issue: "internal_error" };
+    return { kept: [], skipped: [], threads: [], failed: [], issue: "internal_error", counts: summarise({ kept: [], skipped: [], threads: [], failed: [] }) };
   }
 }
 
@@ -264,8 +279,15 @@ function decodeBody(headers: Map<string, string>, body: string): string {
   if (type.startsWith("multipart/") && boundary) {
     const parts = body.split(`--${boundary}`).slice(1).filter((p) => !p.startsWith("--"));
     const decoded = parts.map((p) => splitMessage(p.replace(/^\n/, ""))).map((p) => ({ type: (p.headers.get("content-type") ?? "text/plain").toLowerCase(), p }));
-    const plain = decoded.find((d) => d.type.startsWith("text/plain")) ?? decoded.find((d) => d.type.startsWith("multipart/")) ?? decoded.find((d) => d.type.startsWith("text/html"));
-    return plain ? decodeBody(plain.p.headers, plain.p.body) : "";
+    // Preference: text/plain, nested multipart, text/html. A part that decodes to blank text is skipped, so an empty
+    // text/plain beside a real HTML part falls back to the HTML.
+    for (const kind of ["text/plain", "multipart/", "text/html"]) {
+      for (const d of decoded.filter((x) => x.type.startsWith(kind))) {
+        const text = decodeBody(d.p.headers, d.p.body);
+        if (text.trim() !== "") return text;
+      }
+    }
+    return "";
   }
   if (!type.startsWith("text/")) return "";
   const charset = /charset="?([\w-]+)"?/i.exec(headers.get("content-type") ?? "")?.[1] ?? "utf-8";
@@ -282,9 +304,31 @@ function decodeBody(headers: Map<string, string>, body: string): string {
 
 const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };
 
-/** Tags removed, block tags become line breaks, common entities decoded. */
+/** Removes every blockquote with its content, nested ones included, in one linear scan with a depth counter (AC-R6.3a). An unclosed quote drops the rest. */
+function dropBlockquotes(html: string): string {
+  const tag = /<(\/?)blockquote\b[^>]*>/gi;
+  let out = "";
+  let last = 0;
+  let depth = 0;
+  for (let m = tag.exec(html); m; m = tag.exec(html)) {
+    if (m[1] === "") {
+      if (depth === 0) out += html.slice(last, m.index);
+      depth++;
+    } else if (depth > 0) {
+      depth--;
+      if (depth === 0) last = m.index + m[0].length;
+    } else {
+      // A stray closing tag outside any quote is plain markup.
+      out += html.slice(last, m.index);
+      last = m.index + m[0].length;
+    }
+  }
+  return depth === 0 ? out + html.slice(last) : out;
+}
+
+/** Quoted replies (blockquote) dropped, tags removed, block tags become line breaks, common entities decoded. */
 function htmlToText(html: string): string {
-  return html
+  return dropBlockquotes(html)
     .replace(/<(script|style|head)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, "")
     .replace(/<!--[\s\S]*?-->/g, "")
     .replace(/<br\s*\/?>|<\/(p|div|li|tr|h[1-6]|blockquote)\s*>/gi, "\n")
