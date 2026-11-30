@@ -161,3 +161,19 @@ test("resolve keeps an undone merge undone on the next run", async () => {
   assert.deepEqual(again.merges.map((m) => m.status), ["undone"]);
   assert.deepEqual((await store.load(CTX.workspaceId)).people, again.people);
 });
+
+test("a third person cannot bring an undone pair back together", async () => {
+  const { resolver } = setup();
+  const ab: SourceItem[] = [
+    { id: "b", email: "x@example.com" },
+    { id: "c", email: "x@example.com" },
+  ];
+  const first = await resolver.resolve(ab, CTX);
+  await resolver.undoMerge(first.merges[0].id, CTX);
+  // A has the lowest id and links to B by phone and to C by email.
+  const items: SourceItem[] = [{ id: "b", email: "x@example.com", phone: "9876543210" }, { id: "c", email: "y@example.com" }, { id: "a", email: "y@example.com", phone: "9876543210" }];
+  const again = await resolver.resolve(items, CTX);
+  const together = again.people.some((p) => p.sourceItemIds.includes("b") && p.sourceItemIds.includes("c"));
+  assert.equal(together, false);
+  assert.equal(again.people.length, 2);
+});

@@ -39,7 +39,8 @@ export interface DraftStore {
   /**
    * Compare-and-set: writes `draft` only if the stored row still has status `expected`, and returns whether it did.
    * A Postgres adapter must use `UPDATE ... WHERE id = $1 AND status = $expected` so a concurrent withdrawal's `blocked`
-   * cannot be overwritten by approve, edit, hand over or skip.
+   * cannot be overwritten by approve, edit, hand over or skip. Withdrawal uses it too, so a hand over that commits
+   * first keeps its `handed_over` status and `handedOverAt`. Callers that must not lose a write use `saveIf`, not `save`.
    */
   saveIf(draft: Draft, expected: DraftStatus): Promise<boolean>;
   forPerson(workspaceId: string, personId: string): Promise<Draft[]>;
@@ -77,6 +78,7 @@ export type HandOver =
 export const HANDED_OVER_LABEL = "Handed over to your own app, not sent";
 export const WHATSAPP_REMINDER = "WhatsApp's own policy expects people to have agreed to be contacted.";
 const FOOTER_SEPARATOR = "\n\n---\n";
+const WITHDRAW_ATTEMPTS = 3;
 const E164 = /^\+[1-9]\d{6,14}$/;
 const EMAIL = /^[^\s@<>,;]+@[^\s@<>,;]+\.[^\s@<>,;]+$/;
 
@@ -123,10 +125,25 @@ function footerFor(args: { channel: Channel; identity: string; link: string; fir
   return lines.join("\n");
 }
 
-/** Removes only the exact footer the service generated, so user text after a `---` line is kept. */
+/**
+ * Removes the footer the service generated. An exact tail goes first. Otherwise trailing lines that equal a generated
+ * footer line (and the blank lines and `---` separator around them) go, so a retyped footer is not followed by a second one.
+ * User text after a `---` line is kept.
+ */
 const stripFooter = (text: string, footer: string): string => {
   const tail = `${FOOTER_SEPARATOR}${footer}`;
-  return (text.endsWith(tail) ? text.slice(0, -tail.length) : text).trimEnd();
+  if (text.endsWith(tail)) return text.slice(0, -tail.length).trimEnd();
+  const footerLines = new Set(footer.split("\n").map((l) => l.trim()));
+  const lines = text.trimEnd().split("\n");
+  let removed = false;
+  while (lines.length > 0) {
+    const last = lines[lines.length - 1].trim();
+    if (footerLines.has(last) && last !== "") removed = true;
+    else if (!(removed && last === "")) break;
+    lines.pop();
+  }
+  if (removed && lines.length > 0 && lines[lines.length - 1].trim() === "---") lines.pop();
+  return (removed ? lines.join("\n") : text).trimEnd();
 };
 export const CHANGED_REASON = "This draft changed while you were working on it. Reload it and try again.";
 
@@ -166,9 +183,10 @@ export function createDraftService(deps: DraftDeps): DraftService {
     return { ok: false, draft: await load(prev.id, ctx) };
   };
 
-  const block = async (draft: Draft, reason: string, ctx: WorkspaceContext): Promise<Draft> => {
+  /** Blocks the draft. On a lost race the draft is whatever won, so the reason says it changed instead of repeating the gate's. */
+  const block = async (draft: Draft, reason: string, ctx: WorkspaceContext): Promise<{ ok: false; draft: Draft; reason: string }> => {
     const r = await commit(draft, { ...draft, status: "blocked", blockedReason: reason }, ctx);
-    return r.draft;
+    return { ok: false, draft: r.draft, reason: r.ok ? reason : CHANGED_REASON };
   };
 
   const needsOpen = (d: Draft, allowed: DraftStatus[], what: string): void => {
@@ -217,7 +235,7 @@ export function createDraftService(deps: DraftDeps): DraftService {
       const draft = await load(draftId, ctx);
       needsOpen(draft, ["waiting"], "approved");
       const v = await decide(draft, ctx);
-      if (!v.ok) return { ok: false, draft: await block(draft, v.reason, ctx), reason: v.reason };
+      if (!v.ok) return block(draft, v.reason, ctx);
       const r = await commit(draft, { ...draft, status: "approved", approvedBy }, ctx);
       return r.ok ? r : { ok: false, draft: r.draft, reason: CHANGED_REASON };
     },
@@ -226,7 +244,7 @@ export function createDraftService(deps: DraftDeps): DraftService {
       const draft = await load(draftId, ctx);
       needsOpen(draft, ["approved"], "handed over");
       const v = await decide(draft, ctx);
-      if (!v.ok) return { ok: false, draft: await block(draft, v.reason, ctx), reason: v.reason };
+      if (!v.ok) return block(draft, v.reason, ctx);
       const person = await deps.people.get(ctx.workspaceId, draft.personId);
       if (!person) throw new Error("person not found");
       let link: string;
@@ -249,7 +267,7 @@ export function createDraftService(deps: DraftDeps): DraftService {
       const draft = await load(draftId, ctx);
       needsOpen(draft, ["waiting", "approved"], "edited");
       const v = await decide(draft, ctx);
-      if (!v.ok) return { ok: false, draft: await block(draft, v.reason, ctx), reason: v.reason };
+      if (!v.ok) return block(draft, v.reason, ctx);
       const i = draft.body.lastIndexOf(FOOTER_SEPARATOR);
       const footer = i >= 0 ? draft.body.slice(i + FOOTER_SEPARATOR.length) : stopLine(await deps.receiptLink(ctx, draft.personId));
       const next: Draft = {
@@ -286,6 +304,8 @@ export interface WithdrawalResult {
   /** Purposes for which a withdrawn event was appended. */
   withdrawn: ConsentPurpose[];
   blockedDraftIds: string[];
+  /** Drafts a hand over reached first. They stay `handed_over` with their `handedOverAt`. */
+  handedOverDraftIds: string[];
   at: string;
 }
 
@@ -316,14 +336,31 @@ export function createWithdrawalService(deps: WithdrawalDeps): WithdrawalService
         }
         const reason = withdrawnReason(at);
         const blockedDraftIds: string[] = [];
-        for (const d of await deps.store.forPerson(ctx.workspaceId, input.personId)) {
-          if ((d.status === "waiting" || d.status === "approved") && (input.purpose === "all" || d.purpose === input.purpose)) {
-            await deps.store.save({ ...d, status: "blocked", blockedReason: reason });
-            blockedDraftIds.push(d.id);
+        const handedOverDraftIds: string[] = [];
+        const inScope = (d: Draft): boolean => input.purpose === "all" || d.purpose === input.purpose;
+        for (const first of await deps.store.forPerson(ctx.workspaceId, input.personId)) {
+          if (!inScope(first)) continue;
+          // Compare-and-set on the status we saw; on a lost race re-read and decide again, a bounded number of times.
+          let d: Draft | null = first;
+          for (let attempt = 0; d && attempt < WITHDRAW_ATTEMPTS; attempt++) {
+            if (d.status === "handed_over") {
+              handedOverDraftIds.push(d.id);
+              d = null;
+            } else if (d.status !== "waiting" && d.status !== "approved") {
+              d = null;
+            } else if (await deps.store.saveIf({ ...d, status: "blocked", blockedReason: reason }, d.status)) {
+              blockedDraftIds.push(d.id);
+              d = null;
+            } else {
+              d = await deps.store.get(ctx.workspaceId, d.id);
+              if (d && attempt === WITHDRAW_ATTEMPTS - 1 && (d.status === "waiting" || d.status === "approved")) {
+                throw new Error("a draft kept changing during withdrawal; try again");
+              }
+            }
           }
         }
         if (input.purpose === "all") await deps.people.setStatus(ctx.workspaceId, input.personId, "withdrawn");
-        return { withdrawn, blockedDraftIds, at: at.toISOString() };
+        return { withdrawn, blockedDraftIds, handedOverDraftIds, at: at.toISOString() };
       });
     },
   };

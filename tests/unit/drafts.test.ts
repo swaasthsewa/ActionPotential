@@ -237,3 +237,73 @@ test("approve and handOver lose to a withdrawal that lands after their gate chec
   assert.equal(h.ok, false);
   assert.equal((await b.draftStore.get(CTX.workspaceId, d2.id))!.status, "blocked");
 });
+
+async function racingWithdrawal(mutate: (rows: Map<string, import("../../src/modules/drafts/index.ts").Draft>, id: string) => void, status: "approve" | "waiting") {
+  const b = await withConsent();
+  const d = await b.drafts.create(input("whatsapp"), CTX);
+  if (status === "approve") await b.drafts.approve(d.id, STAFF, CTX);
+  let hit = false;
+  const store = {
+    ...b.draftStore,
+    saveIf: async (x: never, s: never) => {
+      if (!hit) {
+        hit = true;
+        mutate(b.draftRows, d.id);
+      }
+      return b.draftStore.saveIf(x, s);
+    },
+  };
+  const r = await b.makeWithdrawal(store).withdraw({ personId: PERSON, purpose: "all", actor: PERSON }, CTX);
+  return { b, d, r };
+}
+
+test("withdrawal keeps a draft that a hand over reached first as handed_over with its time", async () => {
+  const { b, d, r } = await racingWithdrawal((rows, id) => rows.set(id, { ...rows.get(id)!, status: "handed_over", handedOverAt: "2026-12-01T10:00:00.000Z" }), "approve");
+  const row = (await b.draftStore.get(CTX.workspaceId, d.id))!;
+  assert.equal(row.status, "handed_over");
+  assert.equal(row.handedOverAt, "2026-12-01T10:00:00.000Z");
+  assert.deepEqual(r.blockedDraftIds, []);
+  assert.deepEqual(r.handedOverDraftIds, [d.id]);
+});
+
+test("withdrawal retries when a draft moved from waiting to approved and then blocks it", async () => {
+  const { b, d, r } = await racingWithdrawal((rows, id) => rows.set(id, { ...rows.get(id)!, status: "approved", approvedBy: STAFF }), "waiting");
+  assert.equal((await b.draftStore.get(CTX.workspaceId, d.id))!.status, "blocked");
+  assert.deepEqual(r.blockedDraftIds, [d.id]);
+});
+
+test("withdrawal gives up loudly when a draft keeps changing", async () => {
+  const b = await withConsent();
+  const d = await b.drafts.create(input("whatsapp"), CTX);
+  const store = { ...b.draftStore, saveIf: async () => { b.draftRows.set(d.id, { ...b.draftRows.get(d.id)!, approvedBy: String(Math.random()) }); return false; } };
+  await assert.rejects(b.makeWithdrawal(store).withdraw({ personId: PERSON, purpose: "all", actor: PERSON }, CTX), /kept changing/);
+});
+
+test("a lost race while blocking returns the changed-draft reason, not the gate reason", async () => {
+  const b = await withConsent();
+  const mod = await import("../../src/modules/drafts/index.ts");
+  const d = await b.drafts.create(input("whatsapp"), CTX);
+  const store = { ...b.draftStore, saveIf: async (x: never, s: never) => { b.draftRows.set(d.id, { ...b.draftRows.get(d.id)!, status: "approved", approvedBy: STAFF }); return b.draftStore.saveIf(x, s); } };
+  const svc = mod.createDraftService({
+    gate: { allow: async () => ({ allowed: false, reason: "no consent" }) as never }, store, people: b.people, consent: b.store,
+    senderIdentity: async () => "Asha Traders", receiptLink: async () => "https://x/r", system: b.system,
+  });
+  const r = await svc.approve(d.id, STAFF, CTX);
+  assert.equal(r.ok, false);
+  assert.ok(!r.ok && r.reason === mod.CHANGED_REASON);
+  assert.equal(r.draft.status, "approved");
+});
+
+test("edit strips a retyped footer line by line so no second footer is added", async () => {
+  const b = await withConsent();
+  const d = await b.drafts.create(input("whatsapp"), CTX);
+  const stop = d.body.split("\n").pop()!;
+  const e = await b.drafts.edit(d.id, { body: `New text.\n\n${stop}` }, CTX);
+  assert.ok(e.ok);
+  assert.equal(e.draft.body.split("To stop further messages").length, 2);
+  assert.ok(e.draft.body.startsWith("New text.\n\n---\n"));
+  const f = await b.drafts.edit(d.id, { body: `Other.\n---\n${stop}\n` }, CTX);
+  assert.ok(f.ok);
+  assert.equal(f.draft.body.split("To stop further messages").length, 2);
+  assert.ok(f.draft.body.startsWith("Other.\n\n---\n"));
+});

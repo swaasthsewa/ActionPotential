@@ -200,7 +200,12 @@ export function createIdentityResolver(deps: { store: IdentityStore }): Identity
 
       // Merges the user undid stay undone: they are carried over and their pair is not merged again.
       const undone = (await deps.store.load(ctx.workspaceId)).merges.filter((m) => m.status === "undone");
-      const undoneKeys = new Set(undone.map((m) => `${m.survivorId}|${m.mergedId}`));
+      // Each undone pair is kept as the source items on both sides, so it holds for whole clusters and not only for two roots.
+      const undoneSides = undone.map((m) => [new Set(m.snapshot.survivor.sourceItemIds), new Set(m.snapshot.merged.sourceItemIds)] as const);
+      const splitsUndone = (x: IdentityPerson, y: IdentityPerson): boolean => {
+        const has = (side: ReadonlySet<string>, p: IdentityPerson) => p.sourceItemIds.some((id) => side.has(id));
+        return undoneSides.some(([s, m]) => (has(s, x) && has(m, y)) || (has(s, y) && has(m, x)));
+      };
       const merges: Merge[] = undone.map((m) => structuredClone(m));
       const usedIds = new Set(merges.map((m) => m.id));
       for (const c of candidates) {
@@ -210,7 +215,7 @@ export function createIdentityResolver(deps: { store: IdentityStore }): Identity
         const [lo, hi] = ra < rb ? [ra, rb] : [rb, ra];
         const survivor = people.get(lo)!;
         const merged = people.get(hi)!;
-        if (undoneKeys.has(`${survivor.id}|${merged.id}`)) continue;
+        if (splitsUndone(survivor, merged)) continue;
         merges.push({
           id: usedIds.has(`merge_${merged.id}`) ? `merge_${merged.id}_${merges.length + 1}` : `merge_${merged.id}`,
           seq: merges.length + 1,

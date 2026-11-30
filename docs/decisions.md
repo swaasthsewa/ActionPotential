@@ -279,3 +279,16 @@ Append-only. Add new entries at the end. Never edit or remove an earlier entry.
   renewal only when a caller passes `renewClient`, and nobody does yet, so production behaviour is unchanged.
 - **`keysTrusted` (not changed):** no export route or UI exists to consume it. The export work must show "verified" only when
   `ok && keysTrusted`, and must add a test for that path.
+
+## Review fixes: withdrawal race, block reason, footer lines, undone pairs
+
+- **Undone pairs hold for whole clusters (fixed):** `resolve` keeps each undone pair as the source items on both sides of its snapshot
+  and skips any candidate whose two clusters would put one side with the other. A third person who links both ends no longer rejoins
+  them; that person ends up with one of them. Review decisions beyond undone merges are still not stored.
+- **Withdrawal uses `saveIf` (fixed):** each draft is blocked with a compare-and-set on the status read. On a lost race the draft is
+  re-read: `waiting` or `approved` is retried (three attempts, then the withdrawal throws and the transaction rolls back), `handed_over`
+  is left untouched and listed in `handedOverDraftIds`, `blocked` or `skipped` is left alone.
+- **Lost race while blocking (fixed):** when `saveIf` fails in approve, hand over or edit, the result carries `CHANGED_REASON`, so
+  `ok: false` never pairs the gate's reason with a draft in another status.
+- **Retyped footer (fixed):** `stripFooter` also drops trailing lines equal to a generated footer line, with the `---` separator and
+  blank lines around them. A body whose own last line equals a footer line is trimmed too; that is accepted.

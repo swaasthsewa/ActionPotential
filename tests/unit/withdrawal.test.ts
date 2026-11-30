@@ -75,7 +75,7 @@ test("approve and handOver after a withdrawal are refused (blocked drafts stay b
 test("it is one transaction: a failure while blocking drafts undoes the withdrawn event", async () => {
   const b = await setup();
   const d = await b.drafts.create(draftIn("follow_up"), CTX);
-  const failing = { ...b.draftStore, save: async () => { throw new Error("write failed"); } };
+  const failing = { ...b.draftStore, saveIf: async () => { throw new Error("write failed"); } };
   const svc = createWithdrawalService({ recorder: b.recorder, consent: b.store, store: failing, people: b.people, tx: b.tx, system: b.system });
   await assert.rejects(svc.withdraw({ personId: PERSON, purpose: "follow_up", actor: "person" }, CTX), /write failed/);
   assert.deepEqual(b.events.get(CTX.workspaceId)!.map((e) => e.kind), ["granted", "granted"]);

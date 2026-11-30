@@ -25,3 +25,5 @@ One entry per feature (AC-R32.12). Newest first.
 - Requirement ids: AC-R15.1, AC-R16.1, AC-R17.1, AC-R18.1, AC-R21.1, AC-R49.3, AC-R49.4, AC-R49.5
 
 - Identity resolution: people sharing a normalised email or phone merge automatically with a snapshot so a merge can be undone exactly; name and organisation matches, role addresses (info@, sales@ and similar) and phones held by 3 or more names are proposed for review instead. Import order does not change the result. Requirement ids: AC-R8.1, AC-R8.2, AC-R8.3, AC-R8.4, AC-R8.5, AC-R8.6.
+
+- Review fixes: withdrawal no longer overwrites a draft that was handed over first, a lost race when blocking reports that the draft changed, a retyped footer is not duplicated on edit, and a merge you undid stays undone even when a third person links both. Requirement ids: AC-R8.3, AC-R11.10, AC-R12.4b.

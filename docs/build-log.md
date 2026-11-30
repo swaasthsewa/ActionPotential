@@ -210,3 +210,11 @@ Append-only. Add new entries at the end. Never edit or remove an earlier entry (
 - **Verified:** `npm test` 295 passing. Properties 4 and 15 run 150 iterations each and print the seed on failure. check:copy,
   scan:secrets and spec:sync exit 0. tasks.md 17.1 to 17.3 ticked; 17.4 (Review_Queue page) is not built.
 - **Not verified:** `tsc`, ESLint, CI, any Postgres store for people and merges.
+
+
+## Review fixes for drafts and identity (FEAT-001 of task-review-fixes-whatsapp-parser)
+- **Changed:** `src/modules/drafts/index.ts` (withdrawal `saveIf` with bounded retry, `block` returns `CHANGED_REASON` on a lost race,
+  per-line `stripFooter`, `DraftStore` comment), `src/modules/identity/index.ts` (undone pairs hold for whole clusters). Tests added in
+  `drafts`, `identity`; `withdrawal` stub now fails `saveIf`. Requirement ids: AC-R8.3, AC-R12.4b, AC-R11.10.
+- **Verified:** `npm test` 304 passing; each new test fails with the source changes stashed. check:copy, scan:secrets, spec:sync exit 0.
+- **Not verified:** Postgres `UPDATE ... WHERE status = $expected` behaviour, `tsc`, ESLint, CI.
