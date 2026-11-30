@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { checkPublicRoute, createRateLimiter } from "../../src/platform/security/rate-limit.ts";
+import { checkPublicRoute, createRateLimiter, ipKeyOf } from "../../src/platform/security/rate-limit.ts";
 
 test("window expiry resets the count", () => {
   let t = 0;
@@ -61,4 +61,21 @@ test("an IP refusal does not spend receipt budget", () => {
   assert.equal(checkPublicRoute(ip, receipt, "1.1.1.1", "r").allowed, true);
   assert.equal(checkPublicRoute(ip, receipt, "1.1.1.1", "r2").allowed, false);
   assert.equal(receipt.hit("receipt:r2").allowed, true);
+});
+
+test("IPv6 addresses in one /64 share a key; IPv4 and mapped IPv4 are unchanged", () => {
+  assert.equal(ipKeyOf("203.0.113.9"), "203.0.113.9");
+  assert.equal(ipKeyOf("::ffff:203.0.113.9"), "203.0.113.9");
+  const a = ipKeyOf("2001:db8:1:2:aaaa:bbbb:cccc:dddd");
+  assert.equal(a, ipKeyOf("2001:0db8:0001:0002::1"));
+  assert.equal(a, ipKeyOf("2001:DB8:1:2:ffff:ffff:ffff:ffff"));
+  assert.notEqual(a, ipKeyOf("2001:db8:1:3::1"));
+  assert.equal(ipKeyOf("not an ip:"), "not an ip:");
+});
+
+test("one /64 cannot fill the key map with distinct addresses", () => {
+  const ip = createRateLimiter(1000, 60_000, () => 0, 3);
+  const receipt = createRateLimiter(1000, 60_000, () => 0, 3);
+  for (let i = 0; i < 50; i++) checkPublicRoute(ip, receipt, `2001:db8:1:2::${i.toString(16)}`);
+  assert.equal(checkPublicRoute(ip, receipt, "198.51.100.7").allowed, true);
 });

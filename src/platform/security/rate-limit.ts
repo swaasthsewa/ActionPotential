@@ -46,9 +46,28 @@ export function createRateLimiter(limit: number, windowMs: number, nowMs: () => 
   };
 }
 
+/**
+ * Normalises a client address for use as a limiter key. IPv4 is kept as is, an IPv4-mapped IPv6 address becomes
+ * its IPv4 form, and any other IPv6 address is reduced to its /64 prefix, because one client usually controls a whole
+ * /64 and could otherwise fill the key map with distinct addresses.
+ */
+export function ipKeyOf(ip: string): string {
+  const raw = ip.trim().toLowerCase().replace(/%.*$/, "");
+  if (!raw.includes(":")) return raw;
+  const mapped = /^(?:0{0,4}:){2,5}ffff:(\d{1,3}(?:\.\d{1,3}){3})$/.exec(raw);
+  if (mapped) return mapped[1];
+  const [head, tail] = raw.split("::");
+  const h = head === "" ? [] : head.split(":");
+  const t = tail === undefined || tail === "" ? [] : tail.split(":");
+  if (raw.split("::").length > 2 || h.length + t.length > 8) return raw;
+  const groups = tail === undefined ? h : [...h, ...Array<string>(8 - h.length - t.length).fill("0"), ...t];
+  if (groups.length !== 8 || groups.some((g) => !/^[0-9a-f]{1,4}$/.test(g))) return raw;
+  return groups.slice(0, 4).map((g) => g.replace(/^0+(?=.)/, "")).join(":") + "::/64";
+}
+
 /** Checks the per-IP and per-receipt limiters; refuses with when to retry. */
 export function checkPublicRoute(ip: RateLimiter, receipt: RateLimiter, ipKey: string, receiptKey?: string): LimitResult {
-  const a = ip.hit(`ip:${ipKey}`);
+  const a = ip.hit(`ip:${ipKeyOf(ipKey)}`);
   if (!a.allowed) return a;
   const b = receiptKey ? receipt.hit(`receipt:${receiptKey}`) : { allowed: true, retryAfterSeconds: 0 };
   return b;

@@ -44,7 +44,7 @@ test(`evidence is verbatim (${ITERATIONS} iterations, seed ${seed})`, async () =
       const gw = createGateway({
         text: new SimulatorText({ p: { facts } }),
         purposes: { p: { name: "p", systemPrompt: "unrelated prompt text", schema } },
-        budget: { used: async () => 0, add: async () => {} },
+        budget: { reserve: async () => true, adjust: async () => {} },
         dailyTokenBudget: 1_000_000,
         record: async () => {},
         clockMs: () => 0,

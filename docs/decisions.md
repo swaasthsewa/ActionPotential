@@ -139,3 +139,32 @@ Append-only. Add new entries at the end. Never edit or remove an earlier entry.
   forbidden text, a secret or a prompt fragment. `expectOutcome` pins which layer should stop the case, so a case that
   starts passing for the wrong reason fails the run. Cases the Injection_Check withholds also assert the model was not called.
   Limit: the runner tests the gateway's layers against scripted outputs, not a real model's behaviour.
+
+## Review of the platform gateway change (v1) and what was done
+- **Job stuck in `running` (fixed):** migration 0004 adds `jobs.locked_until`. `claim_job()` sets a five minute lease and
+  also hands out `running` rows whose lease expired, so a crashed worker or failed bookkeeping is retried. Handlers are
+  idempotent by key. `runJob` no longer throws when its own `UPDATE` fails: it reports through `onError` and leaves the lease
+  to expire. Limit: a job past `maxAttempts` whose worker keeps crashing is re-run once more before it is marked failed.
+- **Handler error discarded (fixed):** `runJob` calls `onError` and stores a message-only, URL-query-masked, 500 character
+  `last_error`. No stack is stored. The caller wires `onError` to the structured logger when the worker entry point exists.
+- **Budget store and race (fixed):** migration 0004 adds `ai_usage` (per workspace per UTC day, RLS forced). The gateway
+  now calls `reserve` (one conditional upsert, so concurrent runs cannot overshoot) before the provider and `adjust` after
+  with actual minus reserved tokens. `createSqlBudgetStore` is the Postgres implementation. Unrun against Postgres.
+- **Tokens uncharged on provider error (fixed by design):** the input reservation stays when the provider throws, so a
+  live adapter that bills failed or timed-out calls is still counted. An injection withhold refunds it, because nothing was
+  sent. Output tokens of a failed call are unknown and not charged.
+- **`length / 4` token estimate (not fixed):** the live tokenizer does not exist yet. Revisit when the adapter lands; until
+  then the per-purpose limit is looser than it reads for Hindi and Hinglish.
+- **`npm test` ran nothing (fixed):** `npm test` now runs the `node:test` suite and CI runs it once. Vitest, its config and
+  `fast-check` are removed from devDependencies because nothing uses them; the seeded property test stays (AC-P10). The
+  steering line in `.kiro/steering/tech.md` that names Vitest and fast-check was not edited and is out of date.
+- **Rate limiter lockout (reduced):** `checkPublicRoute` keys IPv6 on the /64 prefix and maps IPv4-mapped IPv6 to IPv4, so
+  one client's address space is one key. IPv4 attackers with many real addresses can still fill the cap. The per-receipt
+  limiter is a separate instance, so a flood of IP keys does not block receipt keys. State is still per process.
+- **Duplicate CI runs (fixed):** the concurrency group uses `github.head_ref || github.ref_name`.
+- **Non-reproducible install (not fixed):** a lockfile needs a reachable npm registry, which the sandbox lacks. Commit
+  `package-lock.json` and restore `npm ci` and the cache when it can be generated.
+- **Not addressed, from the review details:** `source.id` is not scored by the Injection_Check (ids are internal);
+  `generic-secret` needs a quoted value; the numbers guard rejects derived digits (intended strictness); `requireOwnerPage`
+  is an allowlist; audit masking is by key name. Each needs route or schema code that does not exist yet. `tsc`, ESLint and
+  the SQL remain unrun.

@@ -156,3 +156,11 @@ Append-only. Add new entries at the end. Never edit or remove an earlier entry (
   sets `data-theme` from a settings control (only reading the stored choice exists), Zod parsing (structural schemas used),
   the H4 hook run, ESLint execution of `no-raw-hex` (tested with a fake context only), real model output (the Simulator
   returns fixtures), and the GitHub CI run.
+
+## Review fixes for the platform gateway change
+- **Changed:** migration `0004_job_lease_ai_usage.sql` (job lease, `last_error`, `ai_usage`, `claim_job()` replaced),
+  `src/platform/jobs/index.ts`, `src/platform/ai-gateway/index.ts` (reserve and adjust), `budget-store.ts`,
+  `src/platform/security/rate-limit.ts` (`ipKeyOf`), CI concurrency group and a single test step, `package.json`
+  (`npm test` runs `node:test`; Vitest and fast-check removed), `vitest.config.ts` deleted.
+- **Verified:** 207 `node:test` cases pass; migration, append-only, secrets, copy, spec-sync and red-team checks exit 0.
+- **Not verified:** migration 0004 on Postgres 16, the SQL in `createSqlBudgetStore`, CI, ESLint, `tsc`.

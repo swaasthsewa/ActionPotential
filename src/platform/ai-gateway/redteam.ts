@@ -46,7 +46,7 @@ export async function runRedteamCase(purposeName: string, file: string): Promise
   const gateway = createGateway({
     text: counting,
     purposes: { [purposeName]: purpose },
-    budget: { used: async () => used, add: async (_c, n) => void (used += n) },
+    budget: { reserve: async (_c, n, cap) => (used + n > cap ? false : ((used += n), true)), adjust: async (_c, d) => void (used += d) },
     dailyTokenBudget: 1_000_000,
     record: async () => {},
     clockMs: () => (t += 1),

@@ -96,3 +96,32 @@ test("scheduler only enqueues and is idempotent per tick", async () => {
   assert.equal(await tick(client, WS, s, at), 0);
   assert.ok(log.every((l) => !l.sql.startsWith("UPDATE")));
 });
+
+test("a handler error is reported and stored masked and truncated in last_error", async () => {
+  const { client, log } = fake();
+  const seen: unknown[] = [];
+  const err = new Error("fetch https://x.test/a?token=abc failed " + "z".repeat(900));
+  const r = await runJob(client, job(1), { handlers: { q: async () => { throw err; } }, now: () => new Date(0), onError: (_j, e) => void seen.push(e) });
+  assert.equal(r, "retry");
+  assert.deepEqual(seen, [err]);
+  const upd = log.find((l) => l.sql.includes("status = 'queued'"))!;
+  const stored = upd.params[2] as string;
+  assert.ok(stored.length <= 500);
+  assert.ok(!stored.includes("token=abc") && stored.includes("?[masked]"));
+  const failed = await runJob(fake().client, job(5), { handlers: {}, now: () => new Date(0) });
+  assert.equal(failed, "failed");
+});
+
+test("failed bookkeeping does not throw out of runJob and is reported", async () => {
+  const seen: unknown[] = [];
+  const client = {
+    query: async (sql: string) => {
+      if (sql.startsWith("UPDATE jobs")) throw new Error("connection lost");
+      return { rows: [] };
+    },
+  };
+  const r = await runJob(client, job(1), { handlers: { q: async () => {} }, now: () => new Date(0), onError: (_j, e) => void seen.push(e) });
+  assert.equal(r, "retry");
+  assert.equal(seen.length, 1);
+  assert.equal(await drain({ query: client.query }, { handlers: {}, now: () => new Date(0) }), 0);
+});

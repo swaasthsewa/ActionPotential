@@ -1,4 +1,5 @@
 // Job queue (AC-R33.4, AC-R14.5): idempotent enqueue, claim through the definer function, run inside the job's workspace.
+import { maskUrl } from "../log/index.ts";
 import { withWorkspace, type TxClient } from "../tenancy/index.ts";
 
 export interface JobInput {
@@ -71,30 +72,52 @@ export interface RunDeps {
   maxAttempts?: number;
   now: () => Date;
   backoff?: BackoffOptions;
+  /** Called with the handler error, or with a bookkeeping error. Wire it to the structured logger. */
+  onError?: (job: ClaimedJob, error: unknown) => void;
 }
 
 export type RunResult = "done" | "retry" | "failed";
 
-/** Runs a claimed job inside its own workspace, then records the outcome. A throwing handler schedules a retry. */
+const MAX_ERROR_CHARS = 500;
+
+/** Stored failure reason: message only (no stack), URL query strings masked, truncated. */
+export function describeError(e: unknown): string {
+  const msg = e instanceof Error ? e.message : String(e);
+  return maskUrl(msg).slice(0, MAX_ERROR_CHARS);
+}
+
+/**
+ * Runs a claimed job inside its own workspace, then records the outcome. A throwing handler schedules a retry and
+ * stores the reason in last_error. If the bookkeeping itself throws, the error is reported and the job stays
+ * `running` until its lease expires, when claim_job() hands it out again.
+ */
 export async function runJob(client: TxClient, job: ClaimedJob, deps: RunDeps): Promise<RunResult> {
   const handler = deps.handlers[job.queue];
   const max = deps.maxAttempts ?? 5;
+  const book = (sql: string, params: unknown[]) => withWorkspace(client, job.workspaceId, (tx) => tx.query(sql, params));
+  let failure: unknown;
   try {
     if (!handler) throw new Error(`no handler for queue ${job.queue}`);
     await withWorkspace(client, job.workspaceId, (tx) => handler(job, tx));
-  } catch {
+  } catch (e) {
+    failure = e ?? new Error("job failed");
+    deps.onError?.(job, failure);
+  }
+  try {
+    if (failure === undefined) {
+      await book("UPDATE jobs SET status = 'done', last_error = NULL WHERE id = $1", [job.id]);
+      return "done";
+    }
+    const reason = describeError(failure);
     if (job.attempts >= max) {
-      await withWorkspace(client, job.workspaceId, (tx) =>
-        tx.query("UPDATE jobs SET status = 'failed' WHERE id = $1", [job.id]),
-      );
+      await book("UPDATE jobs SET status = 'failed', last_error = $2 WHERE id = $1", [job.id, reason]);
       return "failed";
     }
     const runAfter = new Date(deps.now().getTime() + backoffMs(job.attempts, deps.backoff));
-    await withWorkspace(client, job.workspaceId, (tx) =>
-      tx.query("UPDATE jobs SET status = 'queued', run_after = $2::timestamptz WHERE id = $1", [job.id, runAfter.toISOString()]),
-    );
+    await book("UPDATE jobs SET status = 'queued', run_after = $2::timestamptz, last_error = $3 WHERE id = $1", [job.id, runAfter.toISOString(), reason]);
     return "retry";
+  } catch (e) {
+    deps.onError?.(job, e);
+    return failure === undefined ? "retry" : job.attempts >= max ? "failed" : "retry";
   }
-  await withWorkspace(client, job.workspaceId, (tx) => tx.query("UPDATE jobs SET status = 'done' WHERE id = $1", [job.id]));
-  return "done";
 }

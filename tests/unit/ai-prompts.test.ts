@@ -21,7 +21,7 @@ async function gatewayFor(name: string, output: unknown) {
   return createGateway({
     text: new SimulatorText({ [name]: output }),
     purposes: { [name]: purpose },
-    budget: { used: async () => used, add: async (_c, n) => void (used += n) },
+    budget: { reserve: async (_c, n, cap) => (used + n > cap ? false : ((used += n), true)), adjust: async (_c, d) => void (used += d) },
     dailyTokenBudget: 1_000_000,
     record: async () => {},
     clockMs: () => 0,

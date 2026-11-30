@@ -4,7 +4,7 @@ on:
   pull_request:
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.head_ref || github.ref_name }}
   cancel-in-progress: true
 
 permissions:
@@ -14,7 +14,7 @@ jobs:
   checks:
     runs-on: ubuntu-latest
     env:
-      # fast-check reads this; set a fixed value to replay a failure
+      # the seeded property test reads this; set a fixed value to replay a failure
       FAST_CHECK_SEED: ${{ github.run_id }}
     steps:
       - uses: actions/checkout@v4
@@ -25,10 +25,8 @@ jobs:
       - run: npm install --no-audit --no-fund
       - run: npm run lint
       - run: npm run typecheck
-      - name: Unit and property tests
+      - name: Unit and property tests (node:test)
         run: npm test || { echo "Tests failed. Replay with FAST_CHECK_SEED=$FAST_CHECK_SEED"; exit 1; }
-      - name: Script tests (node:test)
-        run: node --experimental-strip-types --test "tests/unit/*.test.ts"
       - run: npm run check:contrast
       - run: npm run check:licences
       - run: npm run scan:secrets

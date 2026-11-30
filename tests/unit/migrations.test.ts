@@ -8,8 +8,8 @@ const dir = "db/migrations";
 const files = readdirSync(dir).filter((f) => f.endsWith(".sql")).sort();
 const all = files.map((f) => readFileSync(`${dir}/${f}`, "utf8")).join("\n").replace(/--[^\n]*/g, "");
 
-test("migrations are numbered 0001 to 0003 in order", () => {
-  assert.deepEqual(files.map((f) => f.slice(0, 4)), ["0001", "0002", "0003"]);
+test("migrations are numbered 0001 to 0004 in order", () => {
+  assert.deepEqual(files.map((f) => f.slice(0, 4)), ["0001", "0002", "0003", "0004"]);
 });
 
 test("every tenant table has workspace_id, forced RLS and a policy; append-only triggers exist", () => {
@@ -24,7 +24,9 @@ test("the app role has no BYPASSRLS and the definer functions are narrow", () =>
   assert.match(all, /CREATE ROLE ap_app NOLOGIN NOBYPASSRLS/);
   assert.match(all, /CREATE FUNCTION resolve_public_token[\s\S]*?RETURNS TABLE \(workspace_id uuid, target_id uuid\)/);
   assert.match(all, /CREATE FUNCTION claim_job/);
-  assert.equal((all.match(/SECURITY DEFINER/g) ?? []).length, 2);
+  // resolve_public_token, claim_job (0002) and the claim_job replacement with a lease (0004).
+  assert.equal((all.match(/SECURITY DEFINER/g) ?? []).length, 3);
+  assert.match(all, /CREATE OR REPLACE FUNCTION claim_job[\s\S]*?locked_until/);
   assert.doesNotMatch(all, /GRANT[^;]*(UPDATE|DELETE)[^;]* ON (audit_log|consent_receipts|consent_events|ledger_checkpoints)\b/);
 });
 

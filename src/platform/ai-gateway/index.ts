@@ -48,9 +48,10 @@ export class GatewayError extends Error {
 }
 
 export interface BudgetStore {
-  /** Tokens already used today in the workspace. */
-  used(ctx: WorkspaceContext): Promise<number>;
-  add(ctx: WorkspaceContext, tokens: number): Promise<void>;
+  /** Atomically adds `tokens` to today's use when the total stays within `cap`. Returns false (and adds nothing) otherwise. */
+  reserve(ctx: WorkspaceContext, tokens: number, cap: number): Promise<boolean>;
+  /** Corrects today's use by a signed delta, for example actual minus reserved tokens, or a refund. */
+  adjust(ctx: WorkspaceContext, delta: number): Promise<void>;
 }
 
 export interface GatewayRecord {
@@ -149,13 +150,17 @@ export function createGateway(deps: GatewayDeps): Gateway {
     if (purpose.maxInputTokens !== undefined && inputTokens > purpose.maxInputTokens) {
       return reject("budget", `purpose budget ${purpose.maxInputTokens} would be exceeded (needs ${inputTokens})`);
     }
-    const used = await deps.budget.used(ctx);
-    if (used + inputTokens > deps.dailyTokenBudget) {
-      return reject("budget", `daily token budget ${deps.dailyTokenBudget} would be exceeded (used ${used}, needs ${inputTokens})`);
+    // Reserve before the call so concurrent runs cannot both pass the check. A provider error keeps the
+    // reservation: a live adapter may bill failed or timed-out calls, so they must count against the cap.
+    if (!(await deps.budget.reserve(ctx, inputTokens, deps.dailyTokenBudget))) {
+      return reject("budget", `daily token budget ${deps.dailyTokenBudget} would be exceeded (needs ${inputTokens})`);
     }
 
     for (const s of input.sources) {
-      if (injectionCheck(s.text, deps.injectionThreshold) === "withhold") return reject("injection_withheld", `source ${s.id} withheld by Injection_Check`);
+      if (injectionCheck(s.text, deps.injectionThreshold) === "withhold") {
+        await deps.budget.adjust(ctx, -inputTokens); // nothing was sent to the provider
+        return reject("injection_withheld", `source ${s.id} withheld by Injection_Check`);
+      }
     }
 
     let response;
@@ -165,7 +170,7 @@ export function createGateway(deps: GatewayDeps): Gateway {
       return reject("provider", e instanceof Error ? e.message : "provider error");
     }
     tokens = response.tokens;
-    await deps.budget.add(ctx, tokens);
+    await deps.budget.adjust(ctx, tokens - inputTokens);
 
     const parsed = purpose.schema.safeParse(response.output);
     if (!parsed.success) return reject("schema", "output failed schema validation");
