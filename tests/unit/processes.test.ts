@@ -3,7 +3,6 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { runProcesses } from "../../src/processes.ts";
-import { jobDeps } from "../../src/main-worker.ts";
 import { createPgWorkspaceLister } from "../../src/modules/scheduler-jobs/pg-store.ts";
 import type { Handler } from "../../src/platform/jobs/index.ts";
 
@@ -84,7 +83,6 @@ test("createPgWorkspaceLister pages by id until a short page", async () => {
   assert.deepEqual(calls[1], [first[499].id, 500]);
 });
 
-test("the entry fails at start-up while the pipeline and revival adapters are missing, and package.json starts it", () => {
-  assert.throws(() => jobDeps(), /not wired to Postgres yet/);
+test("package.json starts the entry", () => {
   assert.match(readFileSync("package.json", "utf8"), /"start:worker": "node --experimental-strip-types src\/main-worker\.ts"/);
 });

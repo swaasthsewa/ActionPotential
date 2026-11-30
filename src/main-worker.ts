@@ -1,13 +1,14 @@
 // Process entry for the Worker and Scheduler (task 8.5): `npm run start:worker`. UNVERIFIED: written without `pg`, Postgres or S3.
 // Reads config once, opens the ap_app pool, composes the handlers and runs both loops until SIGTERM or SIGINT.
 //
-// OPEN GAP: `jobDeps` below cannot be built yet. The pipeline needs an ImportSources adapter and a Gateway with its purposes and
-// text port, and the revival job needs a RevivalJobStore that joins interactions; none of these exist in Postgres form (see
-// docs/decisions.md, "Worker and Scheduler entry"). The entry fails at start-up with that message rather than run without them.
+// Job dependencies come from src/job-deps.ts. The AI Gateway has no live text adapter yet, so the pipeline and revival queues
+// fail each job with a retryable GatewayUnavailableError while the Worker, the Scheduler and the demo cleanup run normally.
 import { createPgClient } from "./pg-client.ts";
 import { createPgTx } from "./platform/tenancy/pg-tx.ts";
 import type { TxClient } from "./platform/tenancy/index.ts";
-import { compose, type CompositionOptions } from "./composition.ts";
+import { compose } from "./composition.ts";
+import { buildJobDeps } from "./job-deps.ts";
+import type { Ports } from "./platform/ports/index.ts";
 import { ecsCredentialsUriFromEnv, loadConfig, type Config } from "./platform/config/index.ts";
 import { createLogger } from "./platform/log/index.ts";
 import { systemNow } from "./platform/clock/index.ts";
@@ -16,11 +17,6 @@ import { runProcesses } from "./processes.ts";
 import { abortableSleep, abortOnSignals } from "./worker.ts";
 
 const HOUR_MS = 3_600_000;
-
-/** The dependencies that have no Postgres adapter yet. */
-export function jobDeps(): Pick<CompositionOptions, "pipeline" | "revival"> {
-  throw new Error("worker start-up: pipeline (ImportSources, Gateway) and revival (RevivalJobStore) dependencies are not wired to Postgres yet");
-}
 
 export async function main(config: Config = loadConfig()): Promise<void> {
   const log = createLogger((line) => console.log(line));
@@ -31,12 +27,15 @@ export async function main(config: Config = loadConfig()): Promise<void> {
   const controller = new AbortController();
   const detach = abortOnSignals(controller, process);
   try {
+    let ports: Ports | undefined;
     const composition = compose({
       config,
       ecsCredentialsUri: ecsCredentialsUriFromEnv(),
-      ...jobDeps(),
+      ...buildJobDeps({ client, storage: () => ports?.storage }),
       demoCleanup: { store: createPgDemoCopyStore(pg.client, (id) => log.log("info", "demo copy purged", { workspaceId: id })), now: systemNow },
     });
+    ports = composition.ports;
+    log.log("warn", "AI gateway not wired: pipeline and revival jobs will fail and retry until a live adapter exists", {});
     await runProcesses({
       composition,
       client,
