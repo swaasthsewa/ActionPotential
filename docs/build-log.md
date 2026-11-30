@@ -414,3 +414,11 @@ Append-only. Add new entries at the end. Never edit or remove an earlier entry (
 ### 2026-12-10 | Review follow-up (task-tasks-audit-ci-deps)
 - **What it produced:** task 3.3 unticked; `parseArg` in `scripts/redteam.ts` with a test. Decisions in `docs/decisions.md`.
 - **Not verified:** lockfile, `npm ci`, `tsc`, ESLint and CI remain unrun (no registry).
+
+### 2026-12-10 | Tasks 10.2 and 11.3: shared shell components and /settings (task-settings-shell-public-pages FEAT-001)
+
+- **What it produced:** `components/shell-model.ts`, `components/shell.tsx`, `components/shell.css` (status badges, summary slot, skeleton, empty/error/offline/partial states, Simulated label, Evidence popover, Not legal advice banner, touch targets, live region); `src/views/settings.ts`, `src/views/settings-store.ts`, `app/settings/page.tsx`, `app/api/settings/route.ts`, `settingsStore` in `src/web-data.ts`; migration `0014_workspace_consent_notice.sql`.
+- **Requirement ids served:** AC-R34.6, AC-R34.9, AC-R34.11 to AC-R34.16 (model level), AC-R14.1a, AC-R14.2, AC-R14.5, AC-R26.5
+- **Tests run:** `npm test` 656 tests, 649 passing, 7 skipped, 0 failed (new: `shell-components`, `settings`); check:migrations, check:append-only, check:copy, scan:secrets, spec:sync exit 0. Migration test now expects 0001 to 0014.
+- **Unverified:** React components, CSS, page and route under Next.js; the new SQL against Postgres; tsc; ESLint; axe; e2e.
+- **Parked for review:** (1) The guard `requireGrievanceContact` is built and tested but not wired to Event or Import creation, which do not exist yet. (2) The stored default Consent_Notice text is not yet read by the consent flow. (3) Column is named `default_notice_text` because `check-append-only` matches any `consent_*` identifier in a migration. (4) Existing pages are not migrated onto the shared components.

@@ -6,6 +6,7 @@ import { loadConfig } from "./platform/config/index.ts";
 import { requireSession } from "./auth-server.ts";
 import type { SessionInfo } from "./platform/auth/session.ts";
 import { createPgImportsReader } from "./views/imports-store.ts";
+import { createPgSettingsStore } from "./views/settings-store.ts";
 
 let pg: Promise<PgClient> | undefined;
 export const dataClient = async (): Promise<PgClient["client"]> => {
@@ -24,6 +25,7 @@ export async function sessionOrRedirect(): Promise<SessionInfo> {
 }
 
 export const importsReader = async () => createPgImportsReader(await dataClient());
+export const settingsStore = async () => createPgSettingsStore(await dataClient());
 
 import type { RevivalEngine } from "./modules/revival/index.ts";
 import type { ReviveDeps } from "./views/revival.ts";

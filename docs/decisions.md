@@ -642,3 +642,18 @@ All items are **provisional, pending owner confirmation**, and **unverified**: t
 - **Fixed: `redteam.ts` argument.** The purpose-or-root rule moved into `parseArg` with a unit test over both branches.
 - **Not fixed: lockfile and `npm ci`.** A lockfile cannot be generated without a registry, and `npm ci` without one fails CI outright. Needs a networked machine: run `npm install`, commit `package-lock.json`, then change both CI install steps to `npm ci`. Owner action.
 - **Not fixed: tsconfig widening.** Cannot be compiled here. The fallback (narrow `include` to `src`, `tests`, `scripts`) stays as logged; decide once `tsc` output exists.
+
+## Settings page storage and shell components (task-settings-shell-public-pages FEAT-001)
+
+Provisional, pending owner confirmation.
+
+**Decision: where to store the default Consent_Notice text.**
+- Option A (taken, recommended): nullable column `workspaces.default_notice_text` (migration 0014). Pros: one row per Workspace, existing forced RLS and UPDATE grant apply, no new table. Cons: one text version only, no history beyond the Audit_Log. Impact: small forward-only migration. Recommendation: A.
+- Option B: a versioned `notice_versions` table. Pros: history and per-purpose versions. Cons: larger design, needs the consent flow to pick versions. Impact: new table, RLS, tests. Recommendation: revisit when the consent notice flow (task 14.x) lands.
+
+**Decision: what the Audit_Log records for settings changes.**
+- Option A (taken, recommended): workspace name, stall window and timezone as values; grievance contact and notice text as set/length only. Pros: no personal data in the append-only log. Cons: the log cannot show the old contact. Impact: `auditView` in `settings-store.ts`. Recommendation: A.
+- Option B: store full values. Pros: full history. Cons: personal data in an append-only table that cannot be erased. Recommendation: reject.
+
+**Decision: shell components as pure models plus thin React.**
+- Option A (taken, recommended): logic in `components/shell-model.ts` (unit tested offline), React in `shell.tsx`. Pros: testable without React installed. Cons: React layer is unverified. Recommendation: A. Option B (React-only with a DOM test library) needs packages that cannot be installed here.

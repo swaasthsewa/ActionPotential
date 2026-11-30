@@ -492,7 +492,7 @@ Conventions (AC-R15.2):
     - _Depends on: 6_
     - Done when: `check:contrast` passes on the real tokens; tests pass
 
-  - [ ] 10.2 [GP] Build the shared shell components
+  - [x] 10.2 [GP] Build the shared shell components
     - Status badges with a plain word, colour and icon: *Needs review*, *Confirmed*, *Merged*, *Consent valid*,
       *Consent withdrawn*, *No basis to contact*, *Draft waiting*, *Handed over*
     - Page summary sentence slot (AC-R34.9), loading skeletons, empty state with one button, error state with retry,
@@ -504,7 +504,8 @@ Conventions (AC-R15.2):
       AC-R32.10, AC-R49.8, AC-R49.11_
     - _Depends on: 10.1_
     - Done when: tests pass
-    - Remaining: not started. `components/` holds only `.gitkeep`; pages use local styles in `app/auth.css`.
+    - Build notes: `components/shell-model.ts` (pure view-models for badges, summary slot, skeleton, empty/error/offline/partial states, Simulated label, Evidence popover, Not legal advice banner, 44 px touch target, live region) with `tests/unit/shell-components.test.ts`; `components/shell.tsx` and `shell.css` render them with tokens only.
+    - Remaining: React components and CSS are unverified under Next.js, axe and a browser; existing pages still use their local markup and are not yet moved onto the shared components; no original icon artwork yet (icons are CSS shapes).
 
   - [ ] 10.3 [GP] Wire the accessibility, contrast and 320 px checks to the key pages
     - Playwright suite `tests/e2e/a11y`: axe on every key page in every theme (fail on serious or critical), and a
@@ -543,7 +544,7 @@ Conventions (AC-R15.2):
     - _Depends on: 11.1_
     - Done when: tests pass
 
-  - [ ] 11.3 [GP] Build the Settings_Page fields the golden path needs
+  - [x] 11.3 [GP] Build the Settings_Page fields the golden path needs
     - `/settings` (owner only): workspace name, grievance contact, default Consent_Notice text, stall window,
       timezone (default `Asia/Kolkata`, stall window default 45 days); changes go to the Audit_Log
     - Refuse the first Event or Import until a grievance contact is set, and ask for it
@@ -551,7 +552,8 @@ Conventions (AC-R15.2):
     - _Requirements: AC-R14.1a, AC-R14.2, AC-R14.5, AC-R26.5_
     - _Depends on: 11.2, 8.4_
     - Done when: tests pass
-    - Remaining: not started. There is no `/settings` page.
+    - Build notes: `src/views/settings.ts` (owner-only view, validation, `saveSettings`, `requireGrievanceContact` guard), `src/views/settings-store.ts` (Postgres store; audit row records field presence and lengths, never contact or notice text), `app/settings/page.tsx`, `app/api/settings/route.ts`, migration `0014` adds `workspaces.default_notice_text`; `tests/unit/settings.test.ts`.
+    - Remaining: e2e test not written (no browser); the page, route and SQL are unverified; `requireGrievanceContact` is not yet called by Event or Import creation because those flows do not exist (`/imports/new` cannot upload); the default notice text is stored but not yet read by the consent notice flow.
 
 - [ ] 12. [GP] Deploy to AWS early
   - [ ] 12.1 [GP] Define the AWS_Stack with the AWS CDK in `/infra`
