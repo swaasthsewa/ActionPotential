@@ -170,7 +170,16 @@ test("0010 trigger function allows only a flagged row DELETE by ap_demo_purger a
   // The TRUNCATE triggers from 0003 are not replaced, and TRUNCATE has no OLD row, so it reaches the RAISE.
   assert.doesNotMatch(purgeSql, /DROP TRIGGER[^;]*truncate/i);
   assert.doesNotMatch(purgeSql, /TRUNCATE\s+TO/i);
+  // Never DROP TRIGGER (a window without the guard); CREATE OR REPLACE TRIGGER is atomic and keeps the H3 check satisfied.
+  assert.doesNotMatch(purgeSql, /DROP TRIGGER/i);
   for (const t of ["cr_append_only_rows", "ce_append_only_rows", "ledger_checkpoints_no_update_delete", "audit_log_no_update_delete"]) {
-    assert.match(purgeSql, new RegExp(`CREATE TRIGGER ${t} BEFORE UPDATE OR DELETE ON \\w+\\s+FOR EACH ROW`));
+    assert.match(purgeSql, new RegExp(`CREATE OR REPLACE TRIGGER ${t} BEFORE UPDATE OR DELETE ON \\w+\\s+FOR EACH ROW`));
   }
+});
+
+test("0010 makes workspaces.demo_expires_at immutable after insert", () => {
+  const fn = /CREATE OR REPLACE FUNCTION workspaces_demo_expiry_immutable[\s\S]*?\n\$\$;/.exec(purgeSql)?.[0] ?? "";
+  assert.match(fn, /NEW\.demo_expires_at IS DISTINCT FROM OLD\.demo_expires_at/);
+  assert.match(fn, /RAISE EXCEPTION/);
+  assert.match(purgeSql, /CREATE TRIGGER workspaces_demo_expiry_immutable BEFORE UPDATE ON workspaces\s+FOR EACH ROW/);
 });

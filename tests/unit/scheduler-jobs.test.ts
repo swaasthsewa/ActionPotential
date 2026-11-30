@@ -5,7 +5,7 @@ import { tick } from "../../src/scheduler.ts";
 import type { ClaimedJob } from "../../src/platform/jobs/index.ts";
 import type { Gateway } from "../../src/platform/ai-gateway/index.ts";
 import {
-  DEMO_CLEANUP_QUEUE, REVIVAL_QUEUE, DemoCopyGone, demoCleanupHandler, revivalDailyHandler, schedulerJobSchedules, type DemoCopyStore, type RevivalJobStore,
+  DEMO_CLEANUP_QUEUE, REVIVAL_QUEUE, DemoCopyGone, DemoCopyNotDue, demoCleanupHandler, revivalDailyHandler, schedulerJobSchedules, type DemoCopyStore, type RevivalJobStore,
   MAX_CLEANUP_PAGES,
 } from "../../src/modules/scheduler-jobs/index.ts";
 import { createPgDemoCopyStore } from "../../src/modules/scheduler-jobs/pg-store.ts";
@@ -145,6 +145,17 @@ test("pg demo store delete calls the purge function with the id", async () => {
 test("pg demo store delete throws DemoCopyGone when the function returns null", async () => {
   await assert.rejects(() => createPgDemoCopyStore(purgeClient(() => ({ rows: [{ counts: null }] })).client).delete(WS), DemoCopyGone);
   await assert.rejects(() => createPgDemoCopyStore(purgeClient(() => ({ rows: [] })).client).delete(WS), DemoCopyGone);
+});
+
+test("pg demo store maps the not-expired refusal to DemoCopyNotDue and propagates other 42501 errors", async () => {
+  const refuse = (message: string) => purgeClient(() => { throw Object.assign(new Error(message), { code: "42501" }); }).client;
+  await assert.rejects(() => createPgDemoCopyStore(refuse("workspace is not an expired demo copy")).delete(WS), DemoCopyNotDue);
+  await assert.rejects(() => createPgDemoCopyStore(refuse("permission denied for table x")).delete(WS), /permission denied/);
+});
+
+test("cleanup treats DemoCopyNotDue as not a failure", async () => {
+  const store: DemoCopyStore = { listExpired: async (_at, skip = []) => ["a"].filter((x) => !skip.includes(x)), delete: async () => { throw new DemoCopyNotDue(); } };
+  await demoCleanupHandler({ store, now: () => new Date() })(job(DEMO_CLEANUP_QUEUE, "w1"), undefined as never);
 });
 
 test("pg demo store delete propagates a database error", async () => {

@@ -1,6 +1,6 @@
 // Postgres side of the Scheduler jobs (AC-R32.6, AC-R13.2b). UNVERIFIED: written without a database.
 import { withWorkspace, type TxClient } from "../../platform/tenancy/index.ts";
-import { DemoCopyGone, type DemoCopyStore } from "./index.ts";
+import { DemoCopyGone, DemoCopyNotDue, type DemoCopyStore } from "./index.ts";
 
 const PAGE = 100;
 type Row = Record<string, unknown>;
@@ -12,7 +12,8 @@ const rowsOf = (r: unknown): Row[] => ((r as { rows?: Row[] })?.rows ?? []) as R
  * delete calls purge_demo_workspace() (migration 0010, SECURITY DEFINER, owned by ap_demo_purger). The function re-checks in the
  * database that the workspace is a Demo_Copy past demo_expires_at (database clock), removes every tenant row including the
  * append-only ledgers, and returns per-table counts, or NULL when the workspace is already gone (reported as DemoCopyGone).
- * `onPurged` receives the id and counts only, never row content. demoCleanupHandler still skips the workspace that owns the
+ * The client must autocommit (a pool connection, not an open transaction), so one failed purge cannot abort the copies after it;
+ * each purge is then its own transaction. `onPurged` receives the id and counts only, never row content. demoCleanupHandler still skips the workspace that owns the
  * running job, because that job row would be deleted under it; a lone expired copy waits for another workspace's job.
  */
 export function createPgDemoCopyStore(client: Pick<TxClient, "query">, onPurged?: (id: string, counts: Record<string, number>) => void): DemoCopyStore {
@@ -25,7 +26,14 @@ export function createPgDemoCopyStore(client: Pick<TxClient, "query">, onPurged?
         .filter((id) => !skip.includes(id))
         .slice(0, PAGE),
     delete: async (id) => {
-      const counts = rowsOf(await client.query("SELECT purge_demo_workspace($1::uuid) AS counts", [id]))[0]?.counts;
+      let counts: unknown;
+      try {
+        counts = rowsOf(await client.query("SELECT purge_demo_workspace($1::uuid) AS counts", [id]))[0]?.counts;
+      } catch (e) {
+        // 42501 is the function's refusal for a copy the database clock does not yet call expired (clock skew with the app).
+        if ((e as { code?: string }).code === "42501" && /not an expired demo copy/.test((e as Error).message)) throw new DemoCopyNotDue();
+        throw e;
+      }
       if (counts === null || counts === undefined) throw new DemoCopyGone();
       onPurged?.(id, counts as Record<string, number>);
     },

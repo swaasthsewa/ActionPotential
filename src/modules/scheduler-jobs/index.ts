@@ -34,10 +34,10 @@ export interface RevivalJobDeps {
   system?: () => Date;
 }
 
-/** Aggregates per-item failures so one bad item does not stop the rest, then fails the job so it retries. */
 /** Pages per cleanup run. Each page widens the query by the skip list, so the cap bounds the cost; the next hourly run continues. */
 export const MAX_CLEANUP_PAGES = 50;
 export const MAX_REPORTED_FAILURES = 5;
+/** Aggregates per-item failures so one bad item does not stop the rest, then fails the job so it retries. */
 function failIfAny(what: string, failures: string[]): void {
   if (failures.length === 0) return;
   const shown = failures.slice(0, MAX_REPORTED_FAILURES).join("; ");
@@ -74,10 +74,18 @@ export class DemoCopyGone extends Error {
   }
 }
 
+/** Thrown by `DemoCopyStore.delete` when the database clock says the copy is not yet expired (app and database clocks differ slightly). Not a failure: a later run takes it. */
+export class DemoCopyNotDue extends Error {
+  constructor() {
+    super("demo copy not yet expired by the database clock");
+    this.name = "DemoCopyNotDue";
+  }
+}
+
 export interface DemoCopyStore {
   /** Ids of Demo_Copies whose expiry is at or before `at`, oldest first, never including `skip`. May return a bounded page. */
   listExpired(at: Date, skip?: readonly string[]): Promise<string[]>;
-  /** Deletes one copy. Throws DemoCopyGone when it no longer exists. */
+  /** Deletes one copy. Throws DemoCopyGone when it no longer exists, DemoCopyNotDue when the database clock does not yet consider it expired. */
   delete(id: string): Promise<void>;
 }
 
@@ -107,7 +115,7 @@ export function demoCleanupHandler(deps: DemoCleanupDeps): Handler {
         try {
           await deps.store.delete(id);
         } catch (e) {
-          if (e instanceof DemoCopyGone) continue;
+          if (e instanceof DemoCopyGone || e instanceof DemoCopyNotDue) continue;
           failures.push(`${id}: ${e instanceof Error ? e.message : String(e)}`);
         }
       }

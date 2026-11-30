@@ -31,19 +31,32 @@ BEGIN
 END
 $$;
 
--- Recreated with the 0003 names so the append-only guard sees the triggers in this file.
-DROP TRIGGER IF EXISTS cr_append_only_rows ON consent_receipts;
-CREATE TRIGGER cr_append_only_rows BEFORE UPDATE OR DELETE ON consent_receipts
+-- Re-stated with CREATE OR REPLACE TRIGGER (PostgreSQL 14+, atomic, never a window without the guard) so the H3 append-only
+-- check (scripts/check-append-only.ts) sees the guard in this file. The behaviour change itself is the function above.
+CREATE OR REPLACE TRIGGER cr_append_only_rows BEFORE UPDATE OR DELETE ON consent_receipts
   FOR EACH ROW EXECUTE FUNCTION reject_mutation();
-DROP TRIGGER IF EXISTS ce_append_only_rows ON consent_events;
-CREATE TRIGGER ce_append_only_rows BEFORE UPDATE OR DELETE ON consent_events
+CREATE OR REPLACE TRIGGER ce_append_only_rows BEFORE UPDATE OR DELETE ON consent_events
   FOR EACH ROW EXECUTE FUNCTION reject_mutation();
-DROP TRIGGER IF EXISTS ledger_checkpoints_no_update_delete ON ledger_checkpoints;
-CREATE TRIGGER ledger_checkpoints_no_update_delete BEFORE UPDATE OR DELETE ON ledger_checkpoints
+CREATE OR REPLACE TRIGGER ledger_checkpoints_no_update_delete BEFORE UPDATE OR DELETE ON ledger_checkpoints
   FOR EACH ROW EXECUTE FUNCTION reject_mutation();
-DROP TRIGGER IF EXISTS audit_log_no_update_delete ON audit_log;
-CREATE TRIGGER audit_log_no_update_delete BEFORE UPDATE OR DELETE ON audit_log
+CREATE OR REPLACE TRIGGER audit_log_no_update_delete BEFORE UPDATE OR DELETE ON audit_log
   FOR EACH ROW EXECUTE FUNCTION reject_mutation();
+
+-- demo_expires_at is the purge guard, so it must not change after insert. ap_app holds UPDATE on workspaces (0001) and could
+-- otherwise back-date the column on its own row and purge it. A trigger is used because a column-level grant would break
+-- whenever a later migration widens the table grant.
+CREATE OR REPLACE FUNCTION workspaces_demo_expiry_immutable() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+  IF NEW.demo_expires_at IS DISTINCT FROM OLD.demo_expires_at THEN
+    RAISE EXCEPTION 'workspaces.demo_expires_at cannot be changed after insert' USING ERRCODE = 'integrity_constraint_violation';
+  END IF;
+  RETURN NEW;
+END
+$$;
+
+CREATE TRIGGER workspaces_demo_expiry_immutable BEFORE UPDATE ON workspaces
+  FOR EACH ROW EXECUTE FUNCTION workspaces_demo_expiry_immutable();
 
 CREATE FUNCTION purge_demo_workspace(p_workspace_id uuid) RETURNS jsonb
 LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, public AS $$

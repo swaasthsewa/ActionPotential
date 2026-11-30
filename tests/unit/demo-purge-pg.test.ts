@@ -134,6 +134,24 @@ test("purging one expired demo workspace leaves another expired one untouched", 
   }
 });
 
+test("ap_app cannot change demo_expires_at after insert, so it cannot make a real workspace purgeable", { skip }, async () => {
+  const pool = await openPool();
+  try {
+    const ws = randomUUID();
+    await seed(pool, ws, null);
+    await assert.rejects(
+      () => asApp(pool, ws, (q) => q("UPDATE workspaces SET demo_expires_at = now() - interval '1 second' WHERE id = $1::uuid", [ws])),
+      /demo_expires_at cannot be changed/,
+    );
+    await assert.rejects(
+      () => asApp(pool, ws, (q) => q("SELECT purge_demo_workspace($1::uuid)", [ws])),
+      /not an expired demo copy/,
+    );
+  } finally {
+    await pool.end();
+  }
+});
+
 test("ap_app cannot delete from audit_log directly and the append-only trigger still rejects it", { skip }, async () => {
   const pool = await openPool();
   try {
