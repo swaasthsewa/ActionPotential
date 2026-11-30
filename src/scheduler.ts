@@ -19,3 +19,44 @@ export async function tick(client: TxClient, workspaceId: string, schedules: Sch
   });
   return inserted;
 }
+
+export interface SchedulerLoopOptions {
+  client: TxClient;
+  schedules: Schedule[];
+  /**
+   * Workspace ids to tick. RLS hides other workspaces from the app role, so the real source is a SECURITY DEFINER function that
+   * does not exist yet (see docs/decisions.md, "Scheduler workspace listing"). Injected until the owner decides.
+   */
+  listWorkspaceIds: () => Promise<string[]>;
+  now: () => Date;
+  intervalMs?: number;
+  sleep: (ms: number, signal: AbortSignal) => Promise<void>;
+  signal: AbortSignal;
+  /** A failed tick for one workspace or a failed listing. Carries the workspace id, never row content. */
+  onLoopError?: (e: unknown, workspaceId?: string) => void;
+}
+
+/**
+ * Tick loop (AC-R32.3). Enqueues for every workspace each interval until the signal aborts. Idempotency keys make a repeated
+ * tick, or two Scheduler processes, enqueue each job once. One failing workspace does not stop the others.
+ */
+export async function runScheduler(o: SchedulerLoopOptions): Promise<void> {
+  const intervalMs = o.intervalMs ?? 60_000;
+  while (!o.signal.aborted) {
+    let ids: string[] = [];
+    try {
+      ids = await o.listWorkspaceIds();
+    } catch (e) {
+      o.onLoopError?.(e);
+    }
+    for (const id of ids) {
+      if (o.signal.aborted) break;
+      try {
+        await tick(o.client, id, o.schedules, o.now());
+      } catch (e) {
+        o.onLoopError?.(e, id);
+      }
+    }
+    if (!o.signal.aborted) await o.sleep(intervalMs, o.signal);
+  }
+}

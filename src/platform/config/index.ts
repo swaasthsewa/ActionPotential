@@ -98,3 +98,14 @@ export function parseEnv(env: Env): Config {
   if (problems.length) throw new ConfigError(problems);
   return { get: (key) => shape[key] };
 }
+
+/** The one place the process environment is read (AC-R27.1). Entry points call this and pass the result down. */
+export function loadConfig(): Config {
+  return parseEnv(process.env);
+}
+
+/** ECS injects this path for task-role credentials; S3 credentials resolve from it in composition. */
+export function ecsCredentialsUriFromEnv(): string | undefined {
+  const v = process.env.AWS_CONTAINER_CREDENTIALS_RELATIVE_URI;
+  return v === undefined || v === "" ? undefined : v;
+}
