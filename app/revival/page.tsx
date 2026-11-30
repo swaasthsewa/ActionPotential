@@ -1,18 +1,20 @@
 // /revival (task 23.5). UNVERIFIED: Next.js is not installed here. The logic is in src/views/revival.ts.
+import { logFailure } from "../../src/web-log.ts";
 import { dataClient, sessionOrRedirect } from "../../src/web-data.ts";
 import { loadRevivalData } from "../../src/views/revival-store.ts";
-import { revivalPageView } from "../../src/views/revival.ts";
+import { reviveErrorMessage, revivalPageView } from "../../src/views/revival.ts";
 
 export const dynamic = "force-dynamic";
 
 export default async function RevivalPage({ searchParams }: { searchParams?: Promise<{ error?: string | string[] }> }) {
   const session = await sessionOrRedirect();
   const q = await searchParams;
-  const flash = Array.isArray(q?.error) ? q?.error[0] : q?.error;
+  const flash = reviveErrorMessage(Array.isArray(q?.error) ? q?.error[0] : q?.error);
   let view;
   try {
     view = revivalPageView({ ok: true, data: await loadRevivalData(await dataClient(), session.workspaceId) });
-  } catch {
+  } catch (e) {
+    logFailure("/revival", e);
     view = revivalPageView({ ok: false });
   }
   return (
@@ -21,7 +23,7 @@ export default async function RevivalPage({ searchParams }: { searchParams?: Pro
       <p className="app-lede">{view.sentence}</p>
       {flash ? (
         <p className="app-error" role="alert">
-          {flash.slice(0, 300)}
+          {flash}
         </p>
       ) : null}
       {view.state === "error" ? (

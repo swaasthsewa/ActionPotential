@@ -1,4 +1,5 @@
 // /people/[id] (task 23.3). UNVERIFIED: Next.js is not installed here. The logic is in src/views/people.ts.
+import { logFailure } from "../../../src/web-log.ts";
 import { notFound } from "next/navigation";
 import { dataClient, sessionOrRedirect } from "../../../src/web-data.ts";
 import { loadPersonDetail } from "../../../src/views/people-store.ts";
@@ -12,7 +13,8 @@ export default async function PersonPage({ params }: { params: Promise<{ id: str
   let view;
   try {
     view = personDetailView(await loadPersonDetail(await dataClient(), session.workspaceId, id));
-  } catch {
+  } catch (e) {
+    logFailure("/people/[id]", e);
     view = personDetailView({ ok: false });
   }
   if (view.state === "missing") notFound();

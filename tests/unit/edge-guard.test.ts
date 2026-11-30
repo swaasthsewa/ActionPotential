@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { newNonce } from "../../src/platform/security/headers.ts";
-import { clientIp, createEdgeGuard, needsSession, publicRouteToken } from "../../src/platform/security/edge-guard.ts";
+import { clientIp, createEdgeGuard, devFallbackIp, needsSession, publicRouteToken } from "../../src/platform/security/edge-guard.ts";
 
 const SESSION = `ap_session=${"a".repeat(43)}`;
 
@@ -116,4 +116,12 @@ test("middleware.ts and the layout wire the nonce through x-nonce and the reques
   for (const f of ["src/platform/security/edge-guard.ts", "src/platform/security/headers.ts", "src/platform/security/rate-limit.ts", "src/platform/auth/cookie.ts"]) {
     assert.doesNotMatch(readFileSync(f, "utf8"), /from "node:/, f);
   }
+});
+
+test("only development gets a fallback client address", () => {
+  assert.equal(devFallbackIp("development"), "127.0.0.1");
+  assert.equal(devFallbackIp("production"), undefined);
+  assert.equal(devFallbackIp(undefined), undefined);
+  assert.equal(clientIp({ remoteIp: devFallbackIp("production") }), null);
+  assert.equal(clientIp({ remoteIp: devFallbackIp("development") }), "127.0.0.1");
 });

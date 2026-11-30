@@ -1,4 +1,5 @@
 // /imports (task 18.3). UNVERIFIED: Next.js is not installed here. The logic is in src/views/imports.ts.
+import { logFailure } from "../../src/web-log.ts";
 import { importsReader, sessionOrRedirect } from "../../src/web-data.ts";
 import { importsPageView, type ImportsLoad } from "../../src/views/imports.ts";
 
@@ -9,7 +10,8 @@ export default async function ImportsPage() {
   let load: ImportsLoad;
   try {
     load = { ok: true, records: await (await importsReader()).list(session.workspaceId) };
-  } catch {
+  } catch (e) {
+    logFailure("/imports", e);
     load = { ok: false };
   }
   const view = importsPageView(load);

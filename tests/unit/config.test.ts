@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { parseEnv, ConfigError } from "../../src/platform/config/index.ts";
+import { parseEnv, assertWebConfig, ConfigError } from "../../src/platform/config/index.ts";
 import noEnv from "../../eslint-rules/no-process-env.js";
 import noRawDate from "../../eslint-rules/no-raw-date.js";
 
@@ -34,6 +34,11 @@ test("bad values are reported together", () => {
     assert.ok(e instanceof ConfigError);
     assert.equal(e.problems.length, 4);
   }
+});
+
+test("the Web process refuses to start without AUTH_DATABASE_URL", () => {
+  assert.throws(() => assertWebConfig(parseEnv(good)), (e: unknown) => e instanceof ConfigError && e.problems.includes("AUTH_DATABASE_URL is required for the Web process"));
+  assert.doesNotThrow(() => assertWebConfig(parseEnv({ ...good, AUTH_DATABASE_URL: "postgres://web@localhost:5432/ap" })));
 });
 
 test(".env.example lists every variable the schema reads", () => {

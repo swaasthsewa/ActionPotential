@@ -1,7 +1,8 @@
 // POST /api/revival/revive (task 23.5). UNVERIFIED: Next.js is not installed here; the logic is in src/views/revival.ts.
+import { logFailure } from "../../../../src/web-log.ts";
 import { crossSite, requireSession } from "../../../../src/auth-server.ts";
 import { reviveDeps } from "../../../../src/web-data.ts";
-import { reviveAction, REVIVE_ERRORS } from "../../../../src/views/revival.ts";
+import { reviveAction } from "../../../../src/views/revival.ts";
 
 export const dynamic = "force-dynamic";
 
@@ -23,7 +24,8 @@ export async function POST(req: Request): Promise<Response> {
       reasonNow: field("reasonNow"),
     });
     return see(result.location);
-  } catch {
-    return see(`/revival?error=${encodeURIComponent(REVIVE_ERRORS.unavailable)}`);
+  } catch (e) {
+    logFailure("/api/revival/revive", e);
+    return see("/revival?error=unavailable");
   }
 }

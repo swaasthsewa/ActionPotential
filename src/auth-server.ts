@@ -2,10 +2,10 @@
 // src/platform/auth (unit tested). One lazily built pool and two limiters per process (AC-R32.3: one Web process).
 import { createPgClient, type PgClient } from "./pg-client.ts";
 import { headers } from "next/headers";
-import { loadConfig } from "./platform/config/index.ts";
+import { loadConfig, nodeEnvFromEnv } from "./platform/config/index.ts";
 import { createLogger } from "./platform/log/index.ts";
 import { createRateLimiter } from "./platform/security/rate-limit.ts";
-import { clientIp } from "./platform/security/edge-guard.ts";
+import { clientIp, devFallbackIp } from "./platform/security/edge-guard.ts";
 import { systemNow } from "./platform/clock/index.ts";
 import { createPgAuthStore } from "./platform/auth/pg-store.ts";
 import { isSameOrigin, sessionGate, type AuthForm, type AuthHandlerDeps, type AuthResponse } from "./platform/auth/handlers.ts";
@@ -48,9 +48,9 @@ export async function readForm(req: Request): Promise<AuthForm> {
   return { email: field("email"), password: field("password"), workspaceName: field("workspaceName") };
 }
 
-/** Null when there is no X-Forwarded-For entry. A route handler has no socket address, so the request is then refused. */
+/** Null when there is no X-Forwarded-For entry outside `next dev`. A route handler has no socket address, so the request is then refused. */
 export function requestIp(req: Request): string | null {
-  return clientIp({ forwardedFor: req.headers.get("x-forwarded-for") });
+  return clientIp({ forwardedFor: req.headers.get("x-forwarded-for"), remoteIp: devFallbackIp(nodeEnvFromEnv()) });
 }
 
 /** For server components: the session of the current request, or the path to redirect to. Pages call this and `redirect()` on `ok: false`. */

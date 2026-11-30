@@ -1,4 +1,5 @@
 // / is Today (task 39). UNVERIFIED: Next.js is not installed here. The logic is in src/views/today.ts.
+import { logFailure } from "../src/web-log.ts";
 import { loadToday, sessionOrRedirect } from "../src/web-data.ts";
 import { todayPageView } from "../src/views/today.ts";
 
@@ -9,7 +10,8 @@ export default async function TodayPage() {
   let view;
   try {
     view = todayPageView({ ok: true, summary: await loadToday(session.workspaceId) });
-  } catch {
+  } catch (e) {
+    logFailure("/", e);
     view = todayPageView({ ok: false });
   }
   return (

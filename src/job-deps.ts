@@ -78,9 +78,18 @@ export function createPgImportSources(client: TxClient, storage: () => StoragePo
 }
 
 /**
- * Open Opportunities with the interaction facts revival needs. Assumptions, to confirm against the importers: direction
- * 'outbound' means we wrote last; a clear no is not stored, so it reads as false (AC-R10.1 exclusion is not applied until it is).
+ * Nothing stores whether a person's last message was a clear "no" yet (AC-R10.1). Until the importers do, the answer is unknown and
+ * revival fails closed: every Opportunity counts as declined, so none is listed, scored or drafted. Set this to false only in the change
+ * that reads the real value.
  */
+export const CLEAR_NO_UNKNOWN = true;
+
+/**
+ * Open Opportunities with the interaction facts revival needs, at most MAX_OPEN_OPPORTUNITIES, in two queries however many there
+ * are. Assumptions, to confirm against the importers: direction 'outbound' means we wrote last; a clear no is not stored, so it
+ * reads as true (CLEAR_NO_UNKNOWN) and nothing is listed.
+ */
+export const MAX_OPEN_OPPORTUNITIES = 500;
 export function createPgRevivalStore(client: TxClient): RevivalJobStore {
   const opps = createPgOpportunityStore(client);
   return {
@@ -95,18 +104,29 @@ export function createPgRevivalStore(client: TxClient): RevivalJobStore {
               "(SELECT count(*) FROM interactions i WHERE i.person_id = o.person_id AND i.workspace_id = o.workspace_id AND i.channel = 'meeting') AS meetings, " +
               "(SELECT max(i.occurred_at) FROM interactions i WHERE i.person_id = o.person_id AND i.workspace_id = o.workspace_id) AS last_at, " +
               "(SELECT i.direction FROM interactions i WHERE i.person_id = o.person_id AND i.workspace_id = o.workspace_id ORDER BY i.occurred_at DESC, i.id DESC LIMIT 1) AS last_dir " +
-              "FROM opportunities o WHERE o.workspace_id = $1::uuid AND o.stage = ANY($2::text[]) ORDER BY o.id",
-            [ws, [...STAGES]],
+              "FROM opportunities o WHERE o.workspace_id = $1::uuid AND o.stage = ANY($2::text[]) ORDER BY o.id LIMIT $3::int",
+            [ws, [...STAGES], MAX_OPEN_OPPORTUNITIES],
           ),
         );
-        const out: Opportunity[] = [];
-        for (const r of base) {
-          const recent = rowsOf(
+        const personIds = [...new Set(base.map((r) => String(r.person_id)))];
+        const recentByPerson = new Map<string, Array<{ id: string; text: string }>>();
+        if (personIds.length > 0) {
+          const recentRows = rowsOf(
             await tx.query(
-              "SELECT id, summary FROM interactions WHERE person_id = $1::uuid AND workspace_id = $2::uuid AND summary IS NOT NULL ORDER BY occurred_at DESC, id DESC LIMIT 5",
-              [r.person_id, ws],
+              "SELECT person_id, id, summary FROM (SELECT person_id, id, summary, " +
+                "row_number() OVER (PARTITION BY person_id ORDER BY occurred_at DESC, id DESC) AS rn FROM interactions " +
+                "WHERE workspace_id = $1::uuid AND person_id = ANY($2::uuid[]) AND summary IS NOT NULL) t WHERE rn <= 5 ORDER BY person_id, rn",
+              [ws, personIds],
             ),
           );
+          for (const x of recentRows) {
+            const list = recentByPerson.get(String(x.person_id)) ?? [];
+            list.push({ id: String(x.id).replace(/-/g, ""), text: String(x.summary) });
+            recentByPerson.set(String(x.person_id), list);
+          }
+        }
+        const out: Opportunity[] = [];
+        for (const r of base) {
           const last = r.last_at ?? r.last_activity_at;
           if (last == null) continue; // no recorded activity: nothing to measure a stall against
           out.push({
@@ -116,11 +136,11 @@ export function createPgRevivalStore(client: TxClient): RevivalJobStore {
             stage: r.stage as Opportunity["stage"],
             lastInteractionAt: iso(last),
             lastMessageFrom: r.last_dir === "outbound" ? "us" : "them",
-            lastMessageClearNo: false,
+            lastMessageClearNo: CLEAR_NO_UNKNOWN,
             messageCount: Number(r.messages),
             meetingCount: Number(r.meetings),
             valueQuoted: r.value_minor == null ? null : Number(r.value_minor) / 100,
-            recent: recent.map((x) => ({ id: String(x.id).replace(/-/g, ""), text: String(x.summary) })),
+            recent: recentByPerson.get(String(r.person_id)) ?? [],
           });
         }
         return out;

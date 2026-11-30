@@ -1,4 +1,5 @@
 // /imports/[id] (task 18.3). UNVERIFIED: Next.js is not installed here. The logic is in src/views/imports.ts.
+import { logFailure } from "../../../src/web-log.ts";
 import { notFound } from "next/navigation";
 import { importsReader, sessionOrRedirect } from "../../../src/web-data.ts";
 import { importDetailView } from "../../../src/views/imports.ts";
@@ -11,7 +12,8 @@ export default async function ImportPage({ params }: { params: Promise<{ id: str
   let load: Parameters<typeof importDetailView>[0];
   try {
     load = { ok: true, record: await (await importsReader()).get(session.workspaceId, id) };
-  } catch {
+  } catch (e) {
+    logFailure("/imports/[id]", e);
     load = { ok: false };
   }
   const view = importDetailView(load, id);

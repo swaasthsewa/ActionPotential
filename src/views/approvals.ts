@@ -133,11 +133,18 @@ export const APPROVAL_ERRORS = {
   emptyText: "The message needs some text.",
   unavailable: "This could not be done right now. Nothing was changed. Try again later.",
   noLink: "A link to your own app could not be made for this person.",
+  tooLong: "Keep the message under 5000 characters.",
+  refused: "This was not allowed. The reason is shown on the draft.",
 } as const;
 export const MAX_BODY_CHARS = 5000;
 export const MAX_SUBJECT_CHARS = 200;
 
-const back = (error: string): ApprovalActionResult => ({ location: `/approvals?error=${encodeURIComponent(error)}`, error });
+export type ApprovalErrorCode = keyof typeof APPROVAL_ERRORS;
+/** The page shows only text from the fixed table above, never text taken from the URL. */
+export const approvalErrorMessage = (code: string | undefined): string | null =>
+  code !== undefined && Object.hasOwn(APPROVAL_ERRORS, code) ? APPROVAL_ERRORS[code as ApprovalErrorCode] : null;
+
+const back = (code: ApprovalErrorCode): ApprovalActionResult => ({ location: `/approvals?error=${code}`, error: APPROVAL_ERRORS[code] });
 const DESK: ApprovalActionResult = { location: "/approvals" };
 /** Only these links may leave the app, and only as the user's own WhatsApp or mail app (AC-R11.7). */
 export const safeHandOverLink = (l: string): boolean => /^https:\/\/wa\.me\/\d{6,15}\?text=/.test(l) || /^mailto:[^\s]+/.test(l);
@@ -146,11 +153,11 @@ export const safeHandOverLink = (l: string): boolean => /^https:\/\/wa\.me\/\d{6
 export async function approvalAction(deps: ApprovalActionDeps, form: ApprovalFormInput): Promise<ApprovalActionResult> {
   const id = typeof form.draftId === "string" ? form.draftId : "";
   const action = typeof form.action === "string" ? form.action : "";
-  if (!id || !["approve", "edit", "skip", "handover"].includes(action)) return back(APPROVAL_ERRORS.badForm);
+  if (!id || !["approve", "edit", "skip", "handover"].includes(action)) return back("badForm");
   try {
     if (action === "approve") {
       const r = await deps.service.approve(id, deps.memberId, deps.ctx);
-      return r.ok ? DESK : back(r.reason);
+      return r.ok ? DESK : back("refused");
     }
     if (action === "skip") {
       await deps.service.skip(id, deps.ctx);
@@ -158,16 +165,16 @@ export async function approvalAction(deps: ApprovalActionDeps, form: ApprovalFor
     }
     if (action === "edit") {
       const body = typeof form.body === "string" ? form.body.trim() : "";
-      if (!body) return back(APPROVAL_ERRORS.emptyText);
-      if (body.length > MAX_BODY_CHARS) return back(`Keep the message under ${MAX_BODY_CHARS} characters.`);
+      if (!body) return back("emptyText");
+      if (body.length > MAX_BODY_CHARS) return back("tooLong");
       const subject = typeof form.subject === "string" ? form.subject.trim().slice(0, MAX_SUBJECT_CHARS) : undefined;
       const r = await deps.service.edit(id, { body, subject }, deps.ctx);
-      return r.ok ? DESK : back(r.reason);
+      return r.ok ? DESK : back("refused");
     }
     const h = await deps.service.handOver(id, deps.ctx);
-    if (!h.ok) return back(h.reason);
-    return safeHandOverLink(h.link) ? { location: h.link } : back(APPROVAL_ERRORS.noLink);
+    if (!h.ok) return back("refused");
+    return safeHandOverLink(h.link) ? { location: h.link } : back("noLink");
   } catch {
-    return back(APPROVAL_ERRORS.unavailable);
+    return back("unavailable");
   }
 }

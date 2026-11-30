@@ -127,30 +127,36 @@ export const REVIVE_ERRORS = {
   notFound: "That deal could not be found.",
   tooLong: `Keep the reason under ${MAX_REASON_CHARS} characters.`,
   unavailable: "Drafting is not available right now. Nothing was changed. Try again later.",
+  refused: "A draft was not made. Nothing was changed.",
 } as const;
 
-const back = (error: string): ReviveResult => ({ location: `/revival?error=${encodeURIComponent(error)}`, error });
+export type ReviveErrorCode = keyof typeof REVIVE_ERRORS;
+/** The page shows only text from the fixed table above, never text taken from the URL. */
+export const reviveErrorMessage = (code: string | undefined): string | null =>
+  code !== undefined && Object.hasOwn(REVIVE_ERRORS, code) ? REVIVE_ERRORS[code as ReviveErrorCode] : null;
+
+const back = (code: ReviveErrorCode): ReviveResult => ({ location: `/revival?error=${code}`, error: REVIVE_ERRORS[code] });
 
 /** The caller has already checked the session and the same-origin rule. */
 export async function reviveAction(deps: ReviveDeps, form: ReviveForm): Promise<ReviveResult> {
   const id = typeof form.opportunityId === "string" ? form.opportunityId : "";
   const channel = REVIVE_CHANNELS.find((c) => c === form.channel);
   const reasonNow = typeof form.reasonNow === "string" ? form.reasonNow.trim() : "";
-  if (!id || !channel || !reasonNow || wordCount(reasonNow) === 0) return back(REVIVE_ERRORS.badForm);
-  if (reasonNow.length > MAX_REASON_CHARS) return back(REVIVE_ERRORS.tooLong);
+  if (!id || !channel || !reasonNow || wordCount(reasonNow) === 0) return back("badForm");
+  if (reasonNow.length > MAX_REASON_CHARS) return back("tooLong");
   const ws = deps.ctx.workspaceId;
   let result;
   try {
     const opportunity = await deps.loadOpportunity(ws, id);
-    if (!opportunity) return back(REVIVE_ERRORS.notFound);
+    if (!opportunity) return back("notFound");
     const reason = asReason(await deps.stallReason(ws, id));
     result = await deps.engine.draftRevival(
       { opportunity, stallReason: reason, channel, reasonNow, facts: [], threadId: null, saidNo: false, isMinor: false, lastRevivedAt: null },
       deps.ctx,
     );
   } catch {
-    return back(REVIVE_ERRORS.unavailable);
+    return back("unavailable");
   }
-  if (!result.ok) return back(result.reason);
+  if (!result.ok) return back("refused");
   return { location: "/approvals" };
 }

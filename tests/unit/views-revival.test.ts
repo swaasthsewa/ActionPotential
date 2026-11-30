@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { revivalPageView, revivalRows, reviveAction, REVIVE_ERRORS, type RevivalData, type ReviveDeps } from "../../src/views/revival.ts";
+import { revivalPageView, revivalRows, reviveAction, reviveErrorMessage, REVIVE_ERRORS, type RevivalData, type ReviveDeps } from "../../src/views/revival.ts";
 import type { Opportunity } from "../../src/modules/revival/index.ts";
 
 const AT = new Date("2026-03-10T12:00:00Z");
@@ -81,8 +81,11 @@ test("revive refuses bad input without calling the engine", async () => {
 
 test("engine refusal reason and engine failure both come back as plain messages", async () => {
   const refused = await reviveAction(deps({ engine: { draftRevival: async () => ({ ok: false, reason: "They withdrew, so no revival can be drafted" }) } }), { opportunityId: "a", channel: "email", reasonNow: "x" });
-  assert.equal(refused.error, "They withdrew, so no revival can be drafted");
-  assert.ok(refused.location.startsWith("/revival?error="));
+  assert.equal(refused.error, REVIVE_ERRORS.refused);
+  assert.equal(refused.location, "/revival?error=refused");
+  assert.equal(reviveErrorMessage("refused"), REVIVE_ERRORS.refused);
+  assert.equal(reviveErrorMessage("Call 555-0100 now"), null);
+  assert.equal(reviveErrorMessage("constructor"), null);
   const failed = await reviveAction(deps({ engine: { draftRevival: async () => { throw new Error("boom"); } } }), { opportunityId: "a", channel: "email", reasonNow: "x" });
   assert.equal(failed.error, REVIVE_ERRORS.unavailable);
 });

@@ -1,18 +1,20 @@
 // /approvals (task 16.5). UNVERIFIED: Next.js is not installed here. The logic is in src/views/approvals.ts.
+import { logFailure } from "../../src/web-log.ts";
 import { dataClient, sessionOrRedirect } from "../../src/web-data.ts";
 import { loadApprovals } from "../../src/views/approvals-store.ts";
-import { approvalsPageView } from "../../src/views/approvals.ts";
+import { approvalErrorMessage, approvalsPageView } from "../../src/views/approvals.ts";
 
 export const dynamic = "force-dynamic";
 
 export default async function ApprovalsPage({ searchParams }: { searchParams?: Promise<{ error?: string | string[] }> }) {
   const session = await sessionOrRedirect();
   const q = await searchParams;
-  const flash = Array.isArray(q?.error) ? q?.error[0] : q?.error;
+  const flash = approvalErrorMessage(Array.isArray(q?.error) ? q?.error[0] : q?.error);
   let view;
   try {
     view = approvalsPageView({ ok: true, records: await loadApprovals(await dataClient(), session.workspaceId) });
-  } catch {
+  } catch (e) {
+    logFailure("/approvals", e);
     view = approvalsPageView({ ok: false });
   }
   return (
@@ -21,7 +23,7 @@ export default async function ApprovalsPage({ searchParams }: { searchParams?: P
       <p className="app-lede">{view.sentence}</p>
       {flash ? (
         <p className="app-error" role="alert">
-          {flash.slice(0, 300)}
+          {flash}
         </p>
       ) : null}
       {view.state === "error" ? (

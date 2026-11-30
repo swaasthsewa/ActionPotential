@@ -1,4 +1,5 @@
 // /people (task 23.3). UNVERIFIED: Next.js is not installed here. The logic is in src/views/people.ts.
+import { logFailure } from "../../src/web-log.ts";
 import { dataClient, sessionOrRedirect } from "../../src/web-data.ts";
 import { loadPeople } from "../../src/views/people-store.ts";
 import { peoplePageView, type PeopleLoad } from "../../src/views/people.ts";
@@ -14,7 +15,8 @@ export default async function PeoplePage({ searchParams }: { searchParams?: Prom
   let load: PeopleLoad;
   try {
     load = await loadPeople(await dataClient(), session.workspaceId);
-  } catch {
+  } catch (e) {
+    logFailure("/people", e);
     load = { ok: false };
   }
   const view = await peoplePageView(load, q.slice(0, MAX_QUERY_CHARS));

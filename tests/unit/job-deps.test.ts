@@ -80,17 +80,17 @@ test("the demo cleanup job still succeeds", async () => {
   assert.deepEqual(errors, []);
 });
 
-test("the revival job fails per job with the gateway error when a stalled opportunity needs it", async () => {
+test("the revival job skips every opportunity while the clear no is unknown, so the gateway is never asked", async () => {
   const f = fakeClient((s) => {
     if (s.includes("FROM workspaces")) return [{ clock_offset_days: 0, stall_window_days: 14 }];
     if (s.includes("FROM opportunities o")) return [{ id: OPP, person_id: PERSON, stage: "quoted", value_minor: 500000, last_activity_at: null, messages: 3, meetings: 0, last_at: new Date("2026-01-01T00:00:00Z"), last_dir: "outbound" }];
-    if (s.includes("FROM interactions")) return [{ id: "77777777-7777-4777-8777-777777777777", summary: "Quote sent" }];
+    if (s.includes("FROM interactions")) return [{ person_id: PERSON, id: "77777777-7777-4777-8777-777777777777", summary: "Quote sent" }];
     return [{ id: "j1" }];
   });
   const errors: string[] = [];
   const c = composed(f.client);
   await runJob(f.client, job(REVIVAL_QUEUE), { handlers: c.handlers, now: () => new Date("2026-12-01T00:00:00Z"), onError: (_j, e) => errors.push((e as Error).message) });
-  assert.ok(errors.some((m) => /revival scoring failed for 1 item/.test(m) && /AI gateway is not configured/.test(m)), errors.join("|"));
+  assert.deepEqual(errors, []);
 });
 
 test("the revival store maps rows to opportunities and skips ones with no activity", async () => {
@@ -100,13 +100,29 @@ test("the revival store maps rows to opportunities and skips ones with no activi
         { id: OPP, person_id: PERSON, stage: "quoted", value_minor: 250000, last_activity_at: null, messages: "4", meetings: "1", last_at: "2026-01-02T00:00:00.000Z", last_dir: "inbound" },
         { id: "88888888-8888-4888-8888-888888888888", person_id: PERSON, stage: "new", value_minor: null, last_activity_at: null, messages: 0, meetings: 0, last_at: null, last_dir: null },
       ];
-    if (s.includes("FROM interactions")) return [{ id: "77777777-7777-4777-8777-777777777777", summary: "Asked for a discount" }];
+    if (s.includes("FROM interactions")) return [{ person_id: PERSON, id: "77777777-7777-4777-8777-777777777777", summary: "Asked for a discount" }];
     return [];
   });
   const list = await createPgRevivalStore(f.client).listOpen(WS);
   assert.equal(list.length, 1);
-  assert.deepEqual({ ...list[0], recent: undefined }, { id: OPP, personId: PERSON, status: "open", stage: "quoted", lastInteractionAt: "2026-01-02T00:00:00.000Z", lastMessageFrom: "them", lastMessageClearNo: false, messageCount: 4, meetingCount: 1, valueQuoted: 2500, recent: undefined });
+  assert.deepEqual({ ...list[0], recent: undefined }, { id: OPP, personId: PERSON, status: "open", stage: "quoted", lastInteractionAt: "2026-01-02T00:00:00.000Z", lastMessageFrom: "them", lastMessageClearNo: true, messageCount: 4, meetingCount: 1, valueQuoted: 2500, recent: undefined });
   assert.deepEqual(list[0].recent, [{ id: "77777777777747778777777777777777", text: "Asked for a discount" }]);
+});
+
+test("the revival store reads recent interactions for all people in one query, and fails closed on the unknown clear no", async () => {
+  const P2 = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+  const f = fakeClient((s) => {
+    if (s.includes("FROM opportunities o"))
+      return [OPP, "88888888-8888-4888-8888-888888888888", "99999999-9999-4999-8999-999999999999"].map((id, i) => ({ id, person_id: i === 0 ? PERSON : P2, stage: "quoted", value_minor: null, last_activity_at: null, messages: 1, meetings: 0, last_at: "2026-01-02T00:00:00.000Z", last_dir: "inbound" }));
+    if (s.includes("FROM interactions")) return [{ person_id: PERSON, id: "77777777-7777-4777-8777-777777777777", summary: "a" }, { person_id: P2, id: "66666666-6666-4666-8666-666666666666", summary: "b" }];
+    return [];
+  });
+  const list = await createPgRevivalStore(f.client).listOpen(WS);
+  assert.equal(list.length, 3);
+  assert.equal(f.sql.filter((q) => q.includes("row_number()")).length, 1, "one interactions query, not one per opportunity");
+  assert.equal(list[0].recent[0].text, "a");
+  assert.equal(list[2].recent[0].text, "b");
+  assert.ok(list.every((o) => o.lastMessageClearNo === true));
 });
 
 test("import sources pick the purpose, read text, and fall back to the storage port for a raw_ref", async () => {

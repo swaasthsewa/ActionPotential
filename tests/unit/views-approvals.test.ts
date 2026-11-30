@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { approvalAction, approvalRow, approvalsPageView, safeHandOverLink, APPROVAL_ERRORS, type ApprovalRecord } from "../../src/views/approvals.ts";
+import { approvalAction, approvalErrorMessage, approvalRow, approvalsPageView, safeHandOverLink, APPROVAL_ERRORS, type ApprovalRecord } from "../../src/views/approvals.ts";
 import { toApproval } from "../../src/views/approvals-store.ts";
 import { WHATSAPP_REMINDER, type Draft, type DraftService } from "../../src/modules/drafts/index.ts";
 
@@ -78,7 +78,15 @@ test("approve records the signed-in member; a gate refusal goes back with the re
   assert.deepEqual(await approvalAction(deps(service()), { action: "approve", draftId: "d1" }), { location: "/approvals" });
   assert.ok(calls.includes("approve d1 m1"));
   const r = await approvalAction(deps(service({ approve: async () => ({ ok: false, draft: draft(), reason: "consent was withdrawn for this purpose" }) })), { action: "approve", draftId: "d1" });
-  assert.equal(r.location, `/approvals?error=${encodeURIComponent("consent was withdrawn for this purpose")}`);
+  assert.equal(r.location, "/approvals?error=refused");
+});
+
+test("the flash is looked up by code, so text in the URL is never shown", () => {
+  assert.equal(approvalErrorMessage("refused"), APPROVAL_ERRORS.refused);
+  assert.equal(approvalErrorMessage("Your session expired, call 555-0100"), null);
+  assert.equal(approvalErrorMessage("constructor"), null);
+  assert.equal(approvalErrorMessage("toString"), null);
+  assert.equal(approvalErrorMessage(undefined), null);
 });
 
 test("edit and skip call the service; edit refuses empty text", async () => {

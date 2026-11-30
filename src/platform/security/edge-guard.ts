@@ -47,6 +47,9 @@ export function clientIp(req: Pick<GuardRequest, "forwardedFor" | "remoteIp">): 
   return parts.length > 0 ? parts[parts.length - 1] : req.remoteIp?.trim() || null;
 }
 
+/** Address to use when a request has none. Only `next dev` gets one (a local browser sends no X-Forwarded-For); production gets undefined and refuses such requests. */
+export const devFallbackIp = (nodeEnv: string | undefined): string | undefined => (nodeEnv === "development" ? "127.0.0.1" : undefined);
+
 const OPEN_PAGES = ["/signin", "/signup", "/api/health"];
 
 /**

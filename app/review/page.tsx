@@ -1,4 +1,5 @@
 // /review (task 17.4). UNVERIFIED: Next.js is not installed here. The logic is in src/views/review.ts. Read only for now.
+import { logFailure } from "../../src/web-log.ts";
 import { dataClient, sessionOrRedirect } from "../../src/web-data.ts";
 import { loadReviewRecords } from "../../src/views/review-store.ts";
 import { reviewPageView } from "../../src/views/review.ts";
@@ -10,7 +11,8 @@ export default async function ReviewPage() {
   let view;
   try {
     view = reviewPageView({ ok: true, records: await loadReviewRecords(await dataClient(), session.workspaceId) });
-  } catch {
+  } catch (e) {
+    logFailure("/review", e);
     view = reviewPageView({ ok: false });
   }
   return (

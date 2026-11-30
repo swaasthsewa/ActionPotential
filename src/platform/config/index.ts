@@ -102,10 +102,23 @@ export function parseEnv(env: Env): Config {
   return { get: (key) => shape[key] };
 }
 
+/** The Web process signs people in through the ap_web_login pool, so it cannot run without AUTH_DATABASE_URL (the Worker does not need it). */
+export function assertWebConfig(config: Config): void {
+  const problems: string[] = [];
+  if (!config.get("AUTH_DATABASE_URL")) problems.push("AUTH_DATABASE_URL is required for the Web process");
+  if (!config.get("DATABASE_URL")) problems.push("DATABASE_URL is required for the Web process");
+  if (problems.length) throw new ConfigError(problems);
+}
+
 /** The one place the process environment is read (AC-R27.1). Entry points call this and pass the result down. */
 export function loadConfig(): Config {
   return parseEnv(process.env);
 }
+
+/** NODE_ENV alone, for the Next.js middleware, which must not parse (or require) the whole environment. */
+export const nodeEnvFromEnv = (): string | undefined => process.env.NODE_ENV;
+/** True in the Next.js Node.js runtime (not the edge runtime). */
+export const isNodeRuntime = (): boolean => process.env.NEXT_RUNTIME === "nodejs";
 
 /** ECS injects this path for task-role credentials; S3 credentials resolve from it in composition. */
 export function ecsCredentialsUriFromEnv(): string | undefined {

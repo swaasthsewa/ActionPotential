@@ -1,7 +1,8 @@
 // POST /api/approvals (task 16.5): approve, edit, skip or hand over one Draft. UNVERIFIED: Next.js is not installed here; the logic is in src/views/approvals.ts.
+import { logFailure } from "../../../src/web-log.ts";
 import { crossSite, requireSession } from "../../../src/auth-server.ts";
 import { approvalDeps } from "../../../src/web-data.ts";
-import { approvalAction, APPROVAL_ERRORS } from "../../../src/views/approvals.ts";
+import { approvalAction } from "../../../src/views/approvals.ts";
 
 export const dynamic = "force-dynamic";
 
@@ -24,7 +25,8 @@ export async function POST(req: Request): Promise<Response> {
       subject: field("subject"),
     });
     return see(result.location);
-  } catch {
-    return see(`/approvals?error=${encodeURIComponent(APPROVAL_ERRORS.unavailable)}`);
+  } catch (e) {
+    logFailure("/api/approvals", e);
+    return see("/approvals?error=unavailable");
   }
 }
