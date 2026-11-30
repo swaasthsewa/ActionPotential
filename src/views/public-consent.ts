@@ -4,7 +4,7 @@
 // Tokens are resolved through resolve_public_token (the `resolve` port); everything after that runs under the workspace's RLS.
 // Nothing here is shown to anyone but the holder of the token, and the Receipt_Page only reads that person's own receipts.
 import { randomUUID } from "node:crypto";
-import type { WorkspaceContext } from "../platform/clock/index.ts";
+import { now, type WorkspaceContext } from "../platform/clock/index.ts";
 import { issueChallenge, verifyPow } from "../platform/security/pow.ts";
 import { hashToken, newToken } from "../platform/security/tokens.ts";
 import type { TxRunner } from "../platform/tenancy/index.ts";
@@ -382,7 +382,7 @@ export async function withdrawAction(deps: ReceiptDeps, token: string, which: st
   const stillHeld = (p: string): boolean => mine.filter((r) => r.purpose === p).some((r) => receiptState(r, mine, events) === "active");
   const anyHeld = which === "all" ? [...new Set(mine.map((r) => r.purpose))].some(stillHeld) : stillHeld(which);
   if (!anyHeld) {
-    return { ok: true, location: `${here}?withdrawn=${encodeURIComponent(which)}&at=${encodeURIComponent(new Date().toISOString())}`, status: 200, message: "Withdrawn." };
+    return { ok: true, location: `${here}?withdrawn=${encodeURIComponent(which)}&at=${encodeURIComponent(now(business.ctx).toISOString())}`, status: 200, message: "Withdrawn." };
   }
   const result = await deps.withdrawal.withdraw({ personId: first.personId, purpose, actor: `person:${first.personId}` }, business.ctx);
   return { ok: true, location: `${here}?withdrawn=${encodeURIComponent(which)}&at=${encodeURIComponent(result.at)}`, status: 200, message: "Withdrawn." };
