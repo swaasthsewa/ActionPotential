@@ -720,3 +720,11 @@ Provisional, pending owner confirmation.
 - **Not fixed, issue 3:** the pg tests leave rows behind by design (append-only tables). Header comments say to use a disposable database; CI uses a throwaway service container. No URL guard was added.
 - **Not fixed, issue 4:** the `expired_demo_workspaces(now(), 1000)` assertion only matters on a reused database with more than 1000 expired copies, which the CI container never has.
 - **Not fixed, issue 5:** tests for `claim_job`, lease renewal, `purge_expired_sessions` and the session cap stay parked, as listed in the build-log.
+
+
+## 2026-12-11 | First CI run on Postgres 16 and Next build (PR #18)
+
+- **Status:** accepted; supersedes the "unrun against Postgres" notes in the 2026-11-30 platform core entry (migrations, Migration 0002 grants, 0006 renewal SQL), the 14.3 "left open" note, and the Postgres adapter and withdrawal-atomicity notes that `pg-integration` now covers.
+- **Result:** `next build` passes in CI. Migrations 0001 to 0015 applied on postgres:16, a re-run applied 0, and 712 tests pass with `AP_TEST_DATABASE_URL`, 0 skipped. The `createPgTx` rollback, settings `FOR UPDATE` and `resolve_public_token` SQL ran for the first time and passed.
+- **Still unrun on Postgres:** `claim_job`, lease renewal (0006 renewal SQL), `purge_expired_sessions`, keep-newest-10 sessions, UPDATE/DELETE rejection on `consent_receipts` and `consent_events`, the budget store, and the tenant isolation property (8.6).
+- **Typecheck:** the one remaining `checks` error was a test passing `"withdrawal"` where `TokenKind` is `"visitor_form" | "receipt"`; fixed to `"visitor_form"`, keeping the assertion that a mismatched kind returns null.

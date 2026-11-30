@@ -338,7 +338,7 @@ Conventions (AC-R15.2):
     - Done when: tests pass
 
 - [ ] 8. [GP] Build the database with forced row-level security
-  - [ ] 8.1 [GP] Set up Drizzle, roles and tenancy
+  - [x] 8.1 [GP] Set up Drizzle, roles and tenancy
     - Drizzle with numbered, forward-only SQL migrations; a migrator role that owns the tables and an app role with
       no `BYPASSRLS` that owns no table
     - Migration `0001`: `workspaces` (name, sandbox, timezone default `Asia/Kolkata`, signing_key_id,
@@ -348,8 +348,8 @@ Conventions (AC-R15.2):
     - _Requirements: AC-R25.1, AC-R25.2, AC-R25.3, AC-R33.4, AC-R33.9, AC-R14.5_
     - _Depends on: 7.1_
     - Done when: migrations run on a fresh Postgres 16 and H2 reports no missing RLS; tests pass
-    - Remaining: migrations 0001 to 0013 and `src/platform/tenancy` exist; Drizzle is not used (plain SQL
-      migrations). They have never run on Postgres 16, so "migrations run on a fresh Postgres 16" is unmet.
+    - Build notes: migrations 0001 to 0015 and `src/platform/tenancy`; Drizzle is not used (plain SQL migrations,
+      applied by `scripts/migrate.ts`, owner decision in docs/decisions.md). verified on CI postgres:16, PR #18: 15 migrations applied, re-run idempotent, 712 tests pass with AP_TEST_DATABASE_URL.
 
   - [ ] 8.2 [GP] Add the `SECURITY DEFINER` functions and public tokens
     - Migration `0002`: `resolve_public_token(token_hash, kind)` returning only `{workspace_id, target_id}`, and
@@ -359,8 +359,10 @@ Conventions (AC-R15.2):
     - _Requirements: AC-R25.4, AC-R25.5, AC-R25.6_
     - _Depends on: 8.1_
     - Done when: tests pass
-    - Remaining: migration 0002 and `src/platform/security/tokens.ts` exist. The integration tests against
-      Postgres (unknown token returns nothing, no other column returned) are not written or run.
+    - Remaining: migration 0002 and `src/platform/security/tokens.ts` exist. verified on CI postgres:16, PR #18: 15 migrations applied, re-run idempotent, 712 tests pass with AP_TEST_DATABASE_URL. Covered:
+      `resolve_public_token` by kind and hash, an unknown hash returns nothing, and the result holds only
+      `workspaceId` and `targetId` (`pg-integration`). Not covered, so not ticked: `claim_job()` has no pg test
+      (no check that it returns only `workspace_id`).
 
   - [ ] 8.3 [GP] Create the core schema and append-only triggers
     - Migration `0003`: `events`, `imports` (unique workspace_id, source, file_hash), `source_items` (with
@@ -375,19 +377,21 @@ Conventions (AC-R15.2):
     - _Requirements: AC-R25.1, AC-R26.1a, AC-R26.2, AC-R33.9, AC-R37.12_
     - _Depends on: 8.2_
     - Done when: H2 and H3 pass on the migration; tests pass
-    - Remaining: migration 0003 exists and H2 and H3 scripts pass on it. The integration tests (update and
-      delete rejected on each append-only table, forced RLS on every tenant table) need Postgres and have not
-      run; `demo-purge-pg.test.ts` skips without `AP_TEST_DATABASE_URL`.
+    - Remaining: migration 0003 exists and H2 and H3 scripts pass on it; it applies on postgres:16 (verified on CI postgres:16, PR #18: 15 migrations applied, re-run idempotent, 712 tests pass with AP_TEST_DATABASE_URL).
+      Covered: `audit_log` DELETE refused by grant and by the append-only trigger (`demo-purge-pg`). Not covered,
+      so not ticked: UPDATE and DELETE rejection on `consent_receipts` and `consent_events`, and a test that every
+      tenant table has forced RLS (only the static `check:migrations` script checks this).
 
-  - [ ] 8.4 [GP] Implement the Audit_Log module
+  - [x] 8.4 [GP] Implement the Audit_Log module
     - `src/platform/audit`: record actor, action, time, before and after values with personal fields masked, and the
       request id, for person, consent, draft, approval, import and setting changes; corrections are new rows
     - Write unit tests for masking and an integration test that a change writes one row
     - _Requirements: AC-R26.5, AC-R26.2_
     - _Depends on: 8.3, 7.4_
     - Done when: tests pass
-    - Remaining: `src/platform/audit` and its unit tests (masking, one masked row, corrections as new rows, with
-      a fake client) pass. The integration test against Postgres has not run.
+    - Build notes: `src/platform/audit` and its unit tests (masking, one masked row, corrections as new rows) pass.
+      `pg-integration` "settings update ..." writes `audit_log` rows through the real store and reads them back
+      under RLS. verified on CI postgres:16, PR #18: 15 migrations applied, re-run idempotent, 712 tests pass with AP_TEST_DATABASE_URL.
 
   - [ ] 8.5 [GP] Implement the job queue, Worker and Scheduler processes
     - `src/platform/jobs`: enqueue with an idempotency key, claim through `claim_job()`, run under the job's workspace
@@ -398,8 +402,8 @@ Conventions (AC-R15.2):
     - _Depends on: 8.2, 7.2_
     - Done when: tests pass
     - Remaining: `src/platform/jobs`, `src/worker.ts`, `src/scheduler.ts`, `src/main-worker.ts` and their fake-
-      client tests pass. The integration tests against Postgres (idempotency key, backoff) have not run, and the
-      AI-backed queues cannot complete until a live AI Gateway exists.
+      client tests pass. No pg test runs `claim_job`, lease renewal or the idempotency key and backoff against
+      Postgres, so this stays unticked. The AI-backed queues cannot complete until a live AI Gateway exists.
 
   - [ ] 8.6 [GP] Write the property test for tenant isolation
     - **Property 1: Tenant isolation (AC-P1)**
@@ -408,7 +412,7 @@ Conventions (AC-R15.2):
     - **Validates: Requirements AC-R1.3, AC-R25.7**
     - _Depends on: 8.3, 8.2_
     - Done when: the property runs at least 100 iterations; tests pass
-    - Remaining: no tenant isolation property test exists. It needs a real Postgres.
+    - Remaining: no tenant isolation property test exists. A real Postgres is now available in CI (postgres job), but the test is still unwritten.
 
 - [ ] 9. [GP] Build provider ports, Simulators and the AI gateway
   - [ ] 9.1 [GP] Implement the provider ports and Simulators
@@ -531,7 +535,7 @@ Conventions (AC-R15.2):
     - _Requirements: AC-R1.1a, AC-R1.1b, AC-R33.7, AC-R35.1_
     - _Depends on: 8.3, 10.2_
     - Done when: tests pass
-    - Remaining: sign-in and sign-up are built on our own scrypt, session and Postgres store
+    - Remaining: `pg-integration` now runs the auth functions and `createPgAuthStore` on postgres:16 (PR #18, 712 tests pass). Not covered: sign-up creating the workspace and owner member, `purge_expired_sessions`, keep-newest-10 sessions. Sign-in and sign-up are built on our own scrypt, session and Postgres store
       (`src/platform/auth`, migrations 0011 and 0012, `tests/unit/auth.test.ts` with fakes), not better-auth
       with Drizzle (owner decision in docs/decisions.md). The integration tests against Postgres have not run.
 
@@ -616,14 +620,14 @@ Conventions (AC-R15.2):
     - _Depends on: 14.1_
     - Done when: tests pass
 
-  - [ ] 14.3 [GP] Write the property test for concurrent appends
+  - [x] 14.3 [GP] Write the property test for concurrent appends
     - **Property 14: Concurrent appends form one gap-free chain (AC-P13)**
     - N parallel appends in one Workspace against a real Postgres; assert `seq` is 1..N and each `prev_hash` matches
     - **Validates: Requirements AC-R12.2b, AC-R37.7**
     - _Depends on: 14.2_
     - Done when: the property runs at least 100 iterations; tests pass
-    - Remaining: `tests/unit/ledger-concurrent-pg.test.ts` implements the property (100 iterations) but skips
-      without `AP_TEST_DATABASE_URL` and has never run against Postgres.
+    - Build notes: `tests/unit/ledger-concurrent-pg.test.ts` runs the property (100 iterations) as `ap_app` under
+      forced RLS. verified on CI postgres:16, PR #18: 15 migrations applied, re-run idempotent, 712 tests pass with AP_TEST_DATABASE_URL.
 
   - [x] 14.4 [GP] Implement the Ledger_Verifier and Ledger_Export
     - `LedgerExporter.export(ctx)`: JSON of Consent_Events, receipt digests and signatures, and public keys
@@ -1020,6 +1024,9 @@ Conventions (AC-R15.2):
     - _Requirements: AC-R32.6, AC-R13.2b_
     - _Depends on: 23.4, 8.5_
     - Done when: tests pass
+    - Build notes: `demo-purge-pg.test.ts` now runs against Postgres: `purge_demo_workspace` removes every tenant
+      table including the append-only ones, and `pg-integration` covers `expired_demo_workspaces` and
+      `list_workspace_ids`. verified on CI postgres:16, PR #18: 15 migrations applied, re-run idempotent, 712 tests pass with AP_TEST_DATABASE_URL. Not covered: scheduler enqueue against Postgres.
 
 - [ ] 24. [GP] Build the `/consent` page
   - Owner only: the Consent_Ledger, verification of the stored ledger or an uploaded Ledger_Export with the first break

@@ -324,7 +324,7 @@ test("a receipt token is stored by hash and resolves through resolve_public_toke
     await issueReceiptToken(client, ws, receipt, hash);
     const resolver = createPgPublicResolver(pool);
     assert.deepEqual(await resolver.resolve("receipt", hash), { workspaceId: ws, targetId: receipt });
-    assert.equal(await resolver.resolve("withdrawal", hash), null, "the kind must match");
+    assert.equal(await resolver.resolve("visitor_form", hash), null, "the kind must match");
     assert.equal(await resolver.resolve("receipt", hashToken(`other-${randomUUID()}`)), null);
   } finally {
     await pool.end();

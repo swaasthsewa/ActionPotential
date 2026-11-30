@@ -470,3 +470,12 @@ Append-only. Add new entries at the end. Never edit or remove an earlier entry (
 - **Read-through changes to older pg tests:** `ledger-concurrent-pg` now opens its pool with `-c role=ap_app`, so RLS applies even though CI connects as a superuser (a superuser bypasses RLS). `demo-purge-pg` needed no SQL changes: its columns and grants match 0001 to 0015.
 - **Unverified:** none of this has run against Postgres from the sandbox (no registry, no Postgres). The first CI run is the first execution. If a new test fails there, the likely causes are a message or error-code assertion, or a grant this reading missed.
 - **Parked for review:** (1) Tasks 8.x and 14.3 stay unticked until the `postgres` job has passed once; then tick them from its log. (2) The pg tests leave workspaces behind (append-only tables block deletes); fine for the throwaway CI service, never point `AP_TEST_DATABASE_URL` at a shared database. (3) No test yet runs the Worker role (`claim_job`, lease renewal) or the `purge_expired_sessions` function against Postgres. (4) `auth_create_session`'s keep-newest-10 rule is not covered.
+
+
+## CI first run (PR #18, branch ci/build-and-postgres)
+
+- **Result:** `build` job: `next build` passes. `postgres` job: migrations 0001 to 0015 applied on postgres:16, the re-run applied 0, and `npm test` with `AP_TEST_DATABASE_URL` gave 712 pass, 0 fail, 0 skipped (including `ledger-concurrent-pg`, `demo-purge-pg`, `pg-integration`). `checks` job failed only at typecheck: `pg-integration.test.ts` line 327 passed `"withdrawal"`, which is not a `TokenKind` (`"visitor_form" | "receipt"`). The "kind must match" assertion now uses `"visitor_form"` with the same hash; it still expects null.
+- **Ticked in tasks.md:** 8.1, 8.4, 14.3. Task 23.6 (already ticked) got a build note.
+- **Left unticked, coverage missing:** 8.2 (no `claim_job` test), 8.3 (UPDATE/DELETE rejection on `consent_receipts` and `consent_events`, forced RLS test), 8.5 (`claim_job`, lease renewal, idempotency key, backoff), 8.6 (no property test), 11.1 (sign-up creating workspace and owner, `purge_expired_sessions`, keep-newest-10 sessions).
+- **Local run:** `npm test` 696 pass, 0 fail, 16 skipped (no local Postgres). `tsc` is not installed locally, so the typecheck fix is confirmed by CI only.
+- **Parked:** write pg tests for `claim_job`, lease renewal, `purge_expired_sessions`, session cap, append-only on the consent tables, forced-RLS check, tenant isolation property (8.6).
