@@ -38,3 +38,21 @@ test("query strings are masked in URLs and messages", () => {
   log.log("info", "GET /receipt?t=zzz", { url: "/w?t=zzz" });
   assert.ok(!lines[0].includes("zzz"));
 });
+
+test("caller fields cannot override reserved fields", () => {
+  const { lines, log } = capture();
+  log.log("info", "m", { request_id: "evil", level: "debug", msg: "x" });
+  const o = JSON.parse(lines[0]);
+  assert.equal(o.request_id, log.requestId);
+  assert.equal(o.level, "info");
+  assert.equal(o.msg, "m");
+});
+
+test("key identifiers pass but secret keys stay masked", () => {
+  const { lines, log } = capture();
+  log.log("info", "m", { idempotency_key: "i1", key_id: "k1", api_key: "s" });
+  const o = JSON.parse(lines[0]);
+  assert.equal(o.idempotency_key, "i1");
+  assert.equal(o.key_id, "k1");
+  assert.equal(o.api_key, "[masked]");
+});

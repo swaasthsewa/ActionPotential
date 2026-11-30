@@ -1,5 +1,8 @@
 name: ci
-on: [push, pull_request]
+on:
+  push:
+    branches: [main]
+  pull_request:
 
 permissions:
   contents: read
@@ -35,18 +38,24 @@ jobs:
 
   e2e:
     runs-on: ubuntu-latest
-    # Skipped until a Playwright config exists.
-    if: ${{ hashFiles('playwright.config.*') != '' }}
     strategy:
       matrix:
         project: [desktop-1440, mobile-360, narrow-320]
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      # Steps are skipped until a Playwright config exists (hashFiles is not available in a job-level if).
+      - id: pw
+        run: |
+          if ls playwright.config.* >/dev/null 2>&1; then echo "present=true" >> "$GITHUB_OUTPUT"; else echo "present=false" >> "$GITHUB_OUTPUT"; fi
+      - if: steps.pw.outputs.present == 'true'
+        uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
-      - run: npm ci
-      - run: npx playwright install --with-deps chromium
+      - if: steps.pw.outputs.present == 'true'
+        run: npm ci
+      - if: steps.pw.outputs.present == 'true'
+        run: npx playwright install --with-deps chromium
       # axe runs in light, dark, kiroween and system via the theme fixture; the 320 px project checks horizontal scroll
-      - run: npx playwright test --project=${{ matrix.project }}
+      - if: steps.pw.outputs.present == 'true'
+        run: npx playwright test --project=${{ matrix.project }}

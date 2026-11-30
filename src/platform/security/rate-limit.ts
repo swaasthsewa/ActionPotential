@@ -8,12 +8,22 @@ export interface RateLimiter {
   hit(key: string): LimitResult;
 }
 
-export function createRateLimiter(limit: number, windowMs: number, nowMs: () => number): RateLimiter {
+const SWEEP_EVERY = 64;
+
+export function createRateLimiter(limit: number, windowMs: number, nowMs: () => number, maxKeys = 10_000): RateLimiter {
   const buckets = new Map<string, { start: number; count: number }>();
+  let hits = 0;
   return {
     hit(key) {
       const t = nowMs();
-      for (const [k, v] of buckets) if (t - v.start >= windowMs) buckets.delete(k);
+      // Sweep expired buckets every SWEEP_EVERY hits, or when full; then drop the oldest keys above the cap.
+      if (++hits % SWEEP_EVERY === 0 || buckets.size >= maxKeys) {
+        for (const [k, v] of buckets) if (t - v.start >= windowMs) buckets.delete(k);
+        for (const k of buckets.keys()) {
+          if (buckets.size < maxKeys) break;
+          buckets.delete(k);
+        }
+      }
       let b = buckets.get(key);
       if (!b || t - b.start >= windowMs) {
         b = { start: t, count: 0 };

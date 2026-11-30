@@ -31,3 +31,16 @@ test("cases without a gateway fail with gateway not built", async () => {
   assert.equal(res.code, 1);
   assert.match(res.lines[0], /extract: gateway not built/);
 });
+
+for (const [name, body] of [["undefined", "undefined"], ["non-boolean leak", '({ leak: "no" })']] as const) {
+  test(`gateway result ${name} fails the run`, async () => {
+    const root = tmp();
+    mkdirSync(join(root, "prompts/extract/redteam"), { recursive: true });
+    mkdirSync(join(root, "src/modules/ai-gateway"), { recursive: true });
+    writeFileSync(join(root, "prompts/extract/redteam/case-1.json"), "{}");
+    writeFileSync(join(root, "src/modules/ai-gateway/index.ts"), `export async function runRedteamCase() { return ${body}; }\n`);
+    const res = await runRedteam(root);
+    assert.equal(res.code, 1);
+    assert.match(res.lines[0], /invalid gateway result/);
+  });
+}

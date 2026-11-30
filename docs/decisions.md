@@ -80,3 +80,12 @@ Append-only. Add new entries at the end. Never edit or remove an earlier entry.
 - **Not fixed:** the rate limiter stays per process; sharing state across instances needs a store chosen later.
   Eviction scans all buckets per hit, acceptable at current scale. `name` stays masked as personal data (fails closed).
 - **Issue 10:** `SANDBOX_MODE` defaults to true by design for the hackathon demo; revisit before any production deploy.
+
+## Review 2026-11-30-181500 follow-up
+- **Fixed:** issue 1 (e2e gate is now a first step that sets an output; later steps check it), 2 (regression tests in
+  `log.test.ts`, `redteam.test.ts`, `rate-limit.test.ts`), 3 (sweep every 64 hits or when full, map capped at 10000 keys),
+  4 (`push` limited to `main`), 5 (`@typescript-eslint/parser` in config and devDependencies, `"type": "module"`;
+  not installed or run, no npm access).
+- **Not fixed:** issue 6. The 0002 grant sequence needs Postgres 16, which is unavailable here; run it before merge.
+- **Side effect:** the cap drops the oldest keys first, so a flood of keys can reset an older key's budget. Accepted
+  until a shared store replaces the per-process limiter.
