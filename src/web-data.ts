@@ -50,3 +50,12 @@ export async function reviveDeps(workspaceId: string): Promise<ReviveDeps> {
     stallReason: async (ws, id) => (await opps.listOpen(ws)).find((o) => o.id === id)?.stallReason ?? null,
   };
 }
+
+import { todaySummary } from "./modules/today/index.ts";
+import { createPgTodayStore } from "./views/today-store.ts";
+import type { TodaySummary } from "./modules/today/index.ts";
+
+export async function loadToday(workspaceId: string): Promise<TodaySummary> {
+  const client = await dataClient();
+  return todaySummary(createPgTodayStore(client), await loadWorkspaceContext(client, workspaceId));
+}
