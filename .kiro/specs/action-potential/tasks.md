@@ -631,7 +631,7 @@ Conventions (AC-R15.2):
     - Done when: tests pass
 
 - [ ] 17. [GP] Build identity resolution and the Review_Queue
-  - [ ] 17.1 [GP] Implement the Identity_Resolver
+  - [x] 17.1 [GP] Implement the Identity_Resolver
     - Normalise phones to E.164 and emails to lower case; auto-merge on a shared normalised email or phone and record
       the Merge with a snapshot; propose for review on a name and organisation match, a role address (`info@`,
       `sales@`, `admin@`, `office@`, `contact@`, `hello@`, `support@`) or a phone held by 3 or more different names;
@@ -641,7 +641,7 @@ Conventions (AC-R15.2):
     - _Depends on: 8.4_
     - Done when: tests pass
 
-  - [ ] 17.2 [GP] Write the property test for order-independent resolution
+  - [x] 17.2 [GP] Write the property test for order-independent resolution
     - **Property 4: Identity resolution is order-independent (AC-P4)**
     - Source-item sets with overlapping emails, phones and name-organisation pairs, imported in random orders; same
       people and identities up to id
@@ -649,7 +649,7 @@ Conventions (AC-R15.2):
     - _Depends on: 17.1_
     - Done when: the property runs at least 100 iterations; tests pass
 
-  - [ ] 17.3 [GP] Write the property test for role addresses and shared phones
+  - [x] 17.3 [GP] Write the property test for role addresses and shared phones
     - **Property 15: No auto-merge on role email or shared phone (AC-P14)**
     - Source items seeded with role addresses and phones shared across many names, mixed with genuine shared contacts;
       role and shared-phone joins are proposals, genuine ones merge

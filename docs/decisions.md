@@ -245,3 +245,17 @@ Append-only. Add new entries at the end. Never edit or remove an earlier entry.
   has no network import (tested).
 - **Minor flag:** the Consent_Gate does not read `minor_flag`; drafts block only erased people beyond the gate. Left for the revival work.
 
+
+## Identity resolver (FEAT-002)
+- **Pure function plus store port:** `createIdentityResolver({ store })` over an `IdentityStore` (`load`/`save`), with an in-memory fake. No
+  Postgres adapter exists for `people`, `merges` or `facts`; unverified against the schema.
+- **Determinism:** a person's id is `p_<lowest source item id>`. Candidate pairs sort by rule, normalised value, then item id, and the
+  lower id always survives, so import order cannot change people, merges or proposals (AC-P4). `resolve` rebuilds the whole resolution
+  from the items it is given and replaces the stored one. It does not yet remember undone merges or review decisions.
+- **Phones:** a bare 10-digit number starting 6 to 9, or with a leading 0, is read as Indian (+91). Other numbers need a `+` or `00`.
+  Unparseable values are dropped, not guessed.
+- **Crowded phones:** the count of distinct names (trimmed, lower case) over items holding the phone. 3 or more makes every pair a
+  proposal. Names are counted before merging, so the result does not depend on merge order.
+- **Proposals:** `role_email`, `shared_phone_many_names` and `name_organisation`, each between distinct people after merging, one per pair.
+- **Undo:** restores both people from the Merge snapshot and marks the merge `undone`. It is refused while a later applied merge touched
+  either person; undo that one first, so the restore stays exact.

@@ -202,3 +202,11 @@ Append-only. Add new entries at the end. Never edit or remove an earlier entry (
 - **Not verified:** Postgres behaviour of `withLock` rollback and of any `TxRunner`, `tsc`, ESLint, CI. No Postgres `DraftStore`,
   `PersonDirectory` or `TxRunner` exist yet.
 
+
+## Identity resolver (FEAT-002, tasks 17.1 to 17.3)
+- **Changed:** `src/modules/identity/index.ts` (phone and email normalisation, resolver, undo, in-memory store). Tests: `identity`,
+  `identity-order-property` (Property 4), `identity-role-property` (Property 15). Requirement ids: AC-R8.1, AC-R8.2, AC-R8.3, AC-R8.4,
+  AC-R8.5, AC-R8.6.
+- **Verified:** `npm test` 295 passing. Properties 4 and 15 run 150 iterations each and print the seed on failure. check:copy,
+  scan:secrets and spec:sync exit 0. tasks.md 17.1 to 17.3 ticked; 17.4 (Review_Queue page) is not built.
+- **Not verified:** `tsc`, ESLint, CI, any Postgres store for people and merges.
