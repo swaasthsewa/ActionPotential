@@ -841,3 +841,13 @@ Provisional, pending owner confirmation.
 - Option C: smaller sizes on the Paid plan. Pros: lower bill than B; no free-tier type limits. Cons: still deviates from the spec; gains little over A once credits end.
 - **Impact:** A deviates from the acceptance criteria on 7-day backups and `t4g.medium`. The Free plan ending (credits used up or 6 months) conflicts with the requirement that the service stay available until 2027-01-31, so the account must be upgraded before then. Reversible: redeploy with new context values (`dbBackupDays`, `instanceType`); changing the instance type replaces or restarts the host, and backup retention changes in place. Defaults stay at the spec values.
 - Recommendation: A to get running now, B before the public demo.
+
+
+## 2026-12-19 | Database TLS: trust the RDS CA
+
+- **Decision: keep full certificate verification and trust the Amazon RDS CA bundle (option A).**
+- Reason: node-postgres 8 treats `sslmode=require` as `verify-full`, and Node does not trust the RDS CA, so every connection failed with "self-signed certificate in certificate chain" and the migrations never ran.
+- Option A (taken): the runtime image downloads `global-bundle.pem` to `/etc/ssl/rds/` and sets `NODE_EXTRA_CA_CERTS`. Pros: the server identity is checked. Cons: the image build needs to reach `truststore.pki.rds.amazonaws.com`; the bundle is fixed at build time.
+- Option B (rejected): `uselibpqcompat=true&sslmode=require` without verification. No server identity check.
+- Option C (rejected): `sslmode=no-verify`. Same weakness.
+- **Impact:** connection strings use `sslmode=verify-full` (`docs/aws-setup.md` section 7). Rebuild the images to pick up the Dockerfile change.

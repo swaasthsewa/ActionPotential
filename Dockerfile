@@ -15,6 +15,10 @@ FROM node:22-bookworm-slim AS runtime
 WORKDIR /app
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1
 RUN apt-get update && apt-get install -y --no-install-recommends curl && rm -rf /var/lib/apt/lists/*
+# node-postgres verifies the server certificate for sslmode=require, and Node does not trust the Amazon RDS CA by default.
+RUN mkdir -p /etc/ssl/rds && curl -fsSL https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem -o /etc/ssl/rds/global-bundle.pem \
+ && chmod 644 /etc/ssl/rds/global-bundle.pem && grep -q 'BEGIN CERTIFICATE' /etc/ssl/rds/global-bundle.pem
+ENV NODE_EXTRA_CA_CERTS=/etc/ssl/rds/global-bundle.pem
 COPY --from=build --chown=node:node /app ./
 USER node
 

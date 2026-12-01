@@ -10,15 +10,29 @@ REGION="${AWS_REGION:-ap-south-1}"
 HEALTH_URL="${HEALTH_URL:-http://127.0.0.1:3000/api/health}"
 cd "$APP_DIR"
 
+# SSM returns at most ~24,000 characters of stdout, so keep the full output on the host as well.
+exec > >(tee -a "$APP_DIR/deploy.log") 2>&1
+echo "deploy: $(date -u +%FT%TZ) starting, tag $TAG"
+
+on_exit() {
+  status=$?
+  if [ "$status" -ne 0 ]; then
+    echo "deploy: failed with exit code $status; container state and recent logs follow (full output: $APP_DIR/deploy.log)" >&2
+    docker compose ps -a >&2 || true
+    docker compose logs --tail 40 web worker scheduler >&2 || true
+  fi
+}
+trap on_exit EXIT
+
 PREVIOUS=""
 [ -f .current-tag ] && PREVIOUS="$(cat .current-tag)"
 
 "$APP_DIR/load-env.sh"
-aws ecr get-login-password --region "$REGION" | docker login --username AWS --password-stdin "$REGISTRY"
+aws ecr get-login-password --region "$REGION" | docker login --username AWS --password-stdin "$REGISTRY" > /dev/null
 
 export REGISTRY
 export IMAGE_TAG="$TAG"
-docker compose pull web worker scheduler
+docker compose pull --quiet web worker scheduler
 
 echo "deploy: running migrations with image $TAG"
 docker compose run --rm --no-deps web sh -c 'node --experimental-strip-types scripts/migrate.ts "$DATABASE_MIGRATION_URL"'

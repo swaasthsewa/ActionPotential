@@ -173,10 +173,12 @@ A live Bedrock adapter exists (`src/platform/ai-live/bedrock.ts`, Converse API, 
 
 Get the admin password: Secrets Manager, open the secret named in `DbSecretArn`, Retrieve secret value, copy `password`. If it contains characters such as `@` or `/`, URL-encode them in the strings below.
 
+Use `sslmode=verify-full`. node-postgres 8 treats `sslmode=require` the same way (it prints a warning), so both check the server certificate. The images trust the Amazon RDS CA bundle through `NODE_EXTRA_CA_CERTS=/etc/ssl/rds/global-bundle.pem`, so no other setting is needed.
+
 Admin string (for `DATABASE_MIGRATION_URL`):
 
 ```
-postgres://ap_admin:<admin password>@<DbEndpoint>:5432/actionpotential?sslmode=require
+postgres://ap_admin:<admin password>@<DbEndpoint>:5432/actionpotential?sslmode=verify-full
 ```
 
 The migrations create the roles `ap_app` and `ap_web_login` without login. You add one login user for each, after the first migration has run (section 9, step 3), and choose their passwords yourself:
@@ -188,8 +190,8 @@ CREATE ROLE ap_web_login_user LOGIN PASSWORD '<password 2>' IN ROLE ap_web_login
 
 Then set:
 
-- `DATABASE_URL` = `postgres://ap_app_login:<password 1>@<DbEndpoint>:5432/actionpotential?sslmode=require`
-- `AUTH_DATABASE_URL` = `postgres://ap_web_login_user:<password 2>@<DbEndpoint>:5432/actionpotential?sslmode=require`
+- `DATABASE_URL` = `postgres://ap_app_login:<password 1>@<DbEndpoint>:5432/actionpotential?sslmode=verify-full`
+- `AUTH_DATABASE_URL` = `postgres://ap_web_login_user:<password 2>@<DbEndpoint>:5432/actionpotential?sslmode=verify-full`
 - `DATABASE_MIGRATION_URL` = the admin string above
 
 Run SQL from the server, because the database accepts connections only from it: `aws ssm start-session --target <InstanceId>`, then `sudo docker run --rm -it postgres:16 psql "<admin string>"`.
@@ -225,6 +227,8 @@ Do sections 1 to 6 first.
 3. Do the psql step in section 7 and set the three database parameters.
 4. Run the same script again. It finishes with `deploy: healthy on <tag>`.
 5. Check from your computer: `curl -i https://app.yourdomain.in/api/health` returns 200 with JSON. `curl -I http://app.yourdomain.in` returns a redirect to `https://`.
+
+To redeploy an image that is already in ECR without the long rebuild (for example after fixing a parameter), skip the build and give the tag: `SKIP_BUILD=1 scripts/deploy/push-and-deploy.sh <InstanceId> <tag>`. The tag is required in that case. A change to the `Dockerfile` or the code still needs a normal run.
 
 Logs: CloudWatch, log group `/actionpotential/app`. A shell on the server: `aws ssm start-session --target <InstanceId>`, then `cd /opt/actionpotential && sudo docker compose ps`.
 

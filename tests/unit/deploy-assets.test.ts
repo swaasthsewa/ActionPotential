@@ -77,6 +77,19 @@ test("Dockerfile has web, worker and scheduler targets and runs as a non-root us
   assert.match(d, /^USER node$/m);
 });
 
+test("Dockerfile trusts the RDS CA bundle for all targets", () => {
+  const d = read("Dockerfile");
+  assert.match(d, /truststore\.pki\.rds\.amazonaws\.com\/global\/global-bundle\.pem/);
+  assert.match(d, /^ENV NODE_EXTRA_CA_CERTS=\/etc\/ssl\/rds\/global-bundle\.pem$/m);
+  assert.ok(d.indexOf("NODE_EXTRA_CA_CERTS") < d.indexOf("AS web"));
+});
+
+test("push-and-deploy supports SKIP_BUILD with a required tag", () => {
+  const s = read("scripts/deploy/push-and-deploy.sh");
+  assert.match(s, /SKIP_BUILD/);
+  assert.match(s, /SKIP_BUILD=1 needs the image tag/);
+});
+
 test("deploy script migrates, checks /api/health and rolls back to the previous tag", () => {
   const s = read("scripts/deploy/deploy.sh");
   assert.match(s, /scripts\/migrate\.ts/);
