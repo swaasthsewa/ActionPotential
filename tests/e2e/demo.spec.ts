@@ -53,8 +53,6 @@ test("a simulated visitor consents, withdraws, and the tampered export breaks wh
   await persona(page, "Owner");
   await act(page, "Withdraw as a visitor");
   await expect(page.getByRole("region", { name: "Demo actions" }).getByRole("alert")).toContainText("Run \"Simulate a visitor consenting at the booth\" first");
-  await act(page, "Tamper with the ledger");
-  await expect(page.getByRole("region", { name: "Demo actions" }).getByRole("alert")).toContainText("The ledger is empty.");
 
   await act(page, "Simulate a visitor consenting at the booth");
   await page.waitForURL(/\/c\/r\/[A-Za-z0-9_-]+/);
@@ -93,8 +91,9 @@ test("two demo sign-ins get two private copies with different signing keys", asy
   const other = await otherBrowser(browser, "10.77.0.2");
   const p2 = await other.newPage();
   await persona(p2, "Owner");
+  // The second copy has only its own seed receipt (the stalled deal's earlier conversation), not the first copy's visitor.
   await p2.goto("/consent");
-  await expect(p2.getByRole("heading", { name: "No consent events yet" })).toBeVisible();
+  await expect(p2.locator(".app-lede")).toHaveText("Your ledger holds 1 consent event for 1 receipt. The check on this page found no break.");
   expect(await p2.getByLabel("Public signing key in PEM format").innerText()).not.toEqual(keyA);
   await other.close();
 });
@@ -125,4 +124,25 @@ test("the demo page and Today in a demo copy pass axe and fit the viewport", asy
   await persona(page, "Owner");
   await expectNoHorizontalScroll(page);
   await expectNoAxeViolationsInAllThemes(page);
+});
+
+test("the owner's copy lists the stalled deal at score 82, and Revive puts a draft on the Approval desk (tasks 23.5, 25.1)", async ({ page }) => {
+  await persona(page, "Owner");
+  await page.goto("/revival");
+  const deal = page.locator("li.app-card").filter({ hasText: "Kabir Mehta" });
+  await expect(deal.getByRole("heading", { name: "Kabir Mehta: score 82" })).toBeVisible();
+  await expect(deal.locator(".app-status")).toHaveText("They went quiet after the price");
+  // WhatsApp has no basis for this person (the conversation was by email), so the gate refuses it with the reason.
+  await deal.locator("input[name=reasonNow]").fill("Our new term prices start next month.");
+  await deal.getByRole("button", { name: "Revive" }).click();
+  await page.waitForURL(/\/revival\?error=/);
+  await expect(page.locator("main [role=alert]").first()).toBeVisible();
+
+  await page.locator("li.app-card").filter({ hasText: "Kabir Mehta" }).locator("select[name=channel]").selectOption("email");
+  await page.locator("li.app-card").filter({ hasText: "Kabir Mehta" }).locator("input[name=reasonNow]").fill("Our new term prices start next month.");
+  await page.locator("li.app-card").filter({ hasText: "Kabir Mehta" }).getByRole("button", { name: "Revive" }).click();
+  await page.waitForURL((u) => u.pathname === "/approvals");
+  const draft = page.locator("li.app-card").filter({ hasText: "Our new term prices start next month." });
+  await expect(draft.locator(".app-status")).toHaveText("Waiting for you");
+  await expect(draft).toContainText("Would it help to talk about the price again?");
 });

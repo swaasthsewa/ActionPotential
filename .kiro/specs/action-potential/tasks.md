@@ -1066,6 +1066,11 @@ Conventions (AC-R15.2):
       (`cards.test.ts`, `views-card-review.test.ts` pass; an unreadable card, a non-card and a refused call do not
       stop later cards). Left unticked because no page renders the card review screen (no `app/` route), the Vision
       port that supplies region text is not wired in the Web process, and 10.3 (a11y checks on key pages) is not done.
+    - Build notes (2026-12-01, branch feat/followups-card-reader-revival): the Card_Reader (`src/modules/cards/reader.ts`,
+      purpose `prompts/card_read`) reads a photo into regions through the Vision port (Bedrock vision when live, the
+      Vision Simulator otherwise) with budget, schema and a call record; the capture job feeds the regions to
+      `card_extract`. The capture review list on `/events/[id]` is the review screen in use. Unit tests in
+      `card-reader-revival.test.ts`. Not verified against live Bedrock.
 
   - [ ] 21.2 [GP] Build the Expo_Mode installable view
     - `/capture/[eventId]`: web app manifest, service worker, IndexedDB Offline_Queue surviving a browser restart; photo
@@ -1130,6 +1135,10 @@ Conventions (AC-R15.2):
     - Build notes (2026-12-01): `/events/[id]` has "Open Expo Mode", an Event summary (cards by tag and the
       consent gaps in plain words) and the capture review list (fields, status, answer, note, *Simulated*).
       Still open: follow-up Drafts for processed captures (`follow_up_draft`) are not attached.
+    - Build notes (2026-12-01): follow-up Drafts are attached: after a card_given basis the job writes a
+      `follow_up_draft` when the Consent_Gate allows it and the draft waits on the Approval_Desk; staff_verbal
+      (updates only) and "not asked" get none, with the reason on the capture. e2e: a card given at the booth gives a
+      draft "Waiting for you" on `/approvals`.
 
   - [ ] 21.6 [GP] Write the offline capture end-to-end test
     - At phone width, switch the network off, capture two cards, switch it on; each Capture syncs once and then shows
@@ -1218,6 +1227,10 @@ Conventions (AC-R15.2):
     - Done when: tests pass
     - Remaining: `/revival` and `app/api/revival/revive/route.ts` exist (`tests/unit/views-revival.test.ts` passes).
       No e2e or a11y entry. Tick when e2e and axe tests pass.
+    - Build notes (2026-12-01): Revive uses the real Revival_Engine in the Web process (Gateway with `revival_draft`
+      only). `interactions.clear_no` (migration 0018) replaces `CLEAR_NO_UNKNOWN`; unassessed replies still read as a
+      clear no. e2e: the owner's demo copy lists Kabir Mehta at score 82; Revive on WhatsApp is refused by the gate,
+      on email it puts a draft on the Approval_Desk.
 
   - [x] 23.6 [GP] Add the Scheduler jobs
     - Enqueue the daily stall detection and revival scoring job and the hourly deletion of Demo_Copies 24 hours old
@@ -1289,6 +1302,8 @@ Conventions (AC-R15.2):
       captures, users and sessions. Postgres tests: two sign-ins give two copies with different key ids and
       sessions; demo users have no usable password; expired copies purge. e2e `tests/e2e/demo.spec.ts` passes
       locally. Not CI-verified.
+    - Build notes (2026-12-01): the owner's copy now also holds the seed's stalled deal (organisation, person,
+      conversation with the last reply assessed as not a no, Opportunity, `import_existing_conversation` receipt).
 
   - [ ] 25.3 [GP] Implement the [GP] Demo_Actions
     - "Import the sample WhatsApp chat", "Import the sample mailbox", "Simulate a visitor consenting at the booth"

@@ -252,3 +252,22 @@ export function createRevivalEngine(deps: RevivalDeps): RevivalEngine {
     },
   };
 }
+
+/**
+ * AC-R10.1, AC-R10.5: true when a message from the other side is a clear "no". Fixed rules, English and Hinglish, so importers
+ * can record it on each inbound interaction (interactions.clear_no, migration 0018). It errs towards "no": a polite refusal counts.
+ */
+const CLEAR_NO = [
+  /\bnot interested\b/i,
+  /\bno,? thank(s| you)\b/i,
+  /\b(please )?(stop|don'?t) (messag|contact|email|writ|send)\w*/i,
+  /\b(remove|unsubscribe) me\b/i,
+  /\bwe (have )?(decided|chose|went) (to go )?with (another|someone else|a different)\b/i,
+  /\bwe('| a)re not (going ahead|proceeding|buying)\b/i,
+  /\bnahi chahiye\b/i,
+  /\bzarurat nahi\b/i,
+  /\bmat (bhejo|bhejiye|karo)\b/i,
+];
+export function isClearNo(text: string): boolean {
+  return CLEAR_NO.some((re) => re.test(text));
+}

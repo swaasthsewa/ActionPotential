@@ -106,3 +106,46 @@ export function simulateCard(data: string): { fields: { name: string; value: str
   }
   return { fields };
 }
+
+const words = (s: string): number => s.split(/\s+/).filter(Boolean).length;
+const STALL_WORDS: Record<string, string> = {
+  went_quiet_after_price: "the price",
+  waiting_for_budget: "your budget",
+  decision_maker_changed: "who decides",
+  timing: "the timing",
+  our_follow_up_stopped: "our follow-up",
+  question_unanswered: "your question",
+};
+
+/**
+ * Simulated follow_up_draft: a short thank-you that names the person (fact:person) and the Event (fact:event), asks one easy
+ * question and gives a way to say no. It states no number that is not in a source, so the draft guard passes.
+ */
+export function simulateFollowUp(data: string): { body: string; evidence_refs: string[] } {
+  const src = new Map(sourcesOf(data).map((s) => [s.id, s.text.trim()]));
+  const first = (src.get("fact:person") ?? "").split(/\s+/)[0];
+  const event = src.get("fact:event");
+  const refs = ["fact:person", "fact:event"].filter((id) => src.has(id));
+  const body = `${first ? `Hi ${first}` : "Hello"}, thank you for stopping by our stall${event ? ` at ${event}` : ""}. Would you like me to send our catalogue and price list? If you would rather not hear from us, just say so.`;
+  return { body, evidence_refs: refs.length > 0 ? refs : [...src.keys()].slice(0, 1) };
+}
+
+/**
+ * Simulated revival_draft: names the earlier conversation from a confirmed fact, gives the user's reason to talk now, asks one
+ * easy question and offers a clear way to say no. Kept to 70 words: the fact clause is dropped first when the reason is long.
+ */
+export function simulateRevival(data: string): { body: string; evidence_refs: string[] } {
+  const sources = sourcesOf(data);
+  const facts = sources.filter((s) => s.id.startsWith("fact:"));
+  const now = sources.find((s) => s.id === "context:now")?.text.trim() ?? "";
+  const stall = STALL_WORDS[sources.find((s) => s.id === "context:stall")?.text.trim() ?? ""] ?? null;
+  const fact = facts[facts.length - 1];
+  const earlier = fact ? `When we last spoke, you ${fact.text.trim().replace(/^[A-Z]/, (c) => c.toLowerCase()).replace(/\.$/, "")}.` : "";
+  const ask = stall ? `Would it help to talk about ${stall} again?` : "Would a short call this week suit you?";
+  const end = "If now is not a good time, just tell me and I will not follow up.";
+  let body = ["Hello,", earlier, now, ask, end].filter(Boolean).join(" ");
+  if (words(body) > 70) body = ["Hello,", now, ask, end].filter(Boolean).join(" ");
+  if (words(body) > 70) body = ["Hello,", ask, end].join(" ");
+  const refs = fact ? [fact.id] : sources.filter((s) => s.id === "context:now").map((s) => s.id);
+  return { body, evidence_refs: refs };
+}
