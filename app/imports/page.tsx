@@ -28,7 +28,11 @@ export default async function ImportsPage() {
         <a className="app-button" href={view.action.href}>
           {view.action.label}
         </a>
-      ) : null}
+      ) : (
+        <a className="app-button" href="/imports/new">
+          Add an import
+        </a>
+      )}
       {view.rows.length > 0 ? (
         <ul className="app-list">
           {view.rows.map((r) => (

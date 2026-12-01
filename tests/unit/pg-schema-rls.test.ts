@@ -115,8 +115,27 @@ test("consent_receipts and consent_events reject UPDATE, DELETE and TRUNCATE", {
       );
     }
     for (const table of ["consent_receipts", "consent_events"]) {
+      // TRUNCATE ... CASCADE needs exclusive locks on both consent tables while other test files append to them. A short
+      // lock_timeout makes it give up (55P03) before the deadlock detector (deadlock_timeout, 1 s) can pick a writer in another
+      // file as the victim; it is then tried again. A lock wait says nothing about the trigger; only the trigger's rejection passes.
+      const truncate = async () => {
+        for (let attempt = 0; ; attempt++) {
+          try {
+            return await asRole(pool, "ap_migrator", s.ws, async (q) => {
+              await q("SET LOCAL lock_timeout = '200ms'");
+              return q(`TRUNCATE ${table} CASCADE`);
+            });
+          } catch (e) {
+            if ((hasCode("55P03")(e) || hasCode("40P01")(e)) && attempt < 50) {
+              await new Promise((r) => setTimeout(r, 50 + attempt * 20));
+              continue;
+            }
+            throw e;
+          }
+        }
+      };
       await assert.rejects(
-        () => asRole(pool, "ap_migrator", s.ws, (q) => q(`TRUNCATE ${table} CASCADE`)),
+        truncate,
         (e: unknown) => hasCode("23000")(e) && /append-only/.test((e as Error).message),
         `owner: TRUNCATE ${table}`,
       );

@@ -20,12 +20,21 @@ export default defineConfig({
     { name: "mobile-360", use: { browserName: "chromium", viewport: { width: 360, height: 740 }, hasTouch: true } },
     { name: "narrow-320", use: { browserName: "chromium", viewport: { width: 320, height: 640 }, hasTouch: true } },
   ],
-  webServer: {
-    command: `npm run start -- --port ${port}`,
-    url: `${baseURL}/api/health`,
-    // Playwright sets NODE_ENV to test for its own process; the app must run as production.
-    env: { NODE_ENV: "production" },
-    reuseExistingServer: !process.env.CI,
-    timeout: 120_000,
-  },
+  webServer: [
+    {
+      command: `npm run start -- --port ${port}`,
+      url: `${baseURL}/api/health`,
+      // Playwright sets NODE_ENV to test for its own process; the app must run as production.
+      env: { NODE_ENV: "production" },
+      reuseExistingServer: !process.env.CI,
+      timeout: 120_000,
+    },
+    {
+      // The Worker runs the import pipeline (tasks 18.3, 19.3). Development mode keeps Simulator storage, which production refuses.
+      command: "npm run start:worker",
+      wait: { stdout: /worker started/ },
+      env: { NODE_ENV: "development" },
+      timeout: 60_000,
+    },
+  ],
 });

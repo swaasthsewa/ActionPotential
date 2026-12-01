@@ -62,7 +62,8 @@ test("the database allows one mcp_key per workspace and keeps other workspaces a
     const a = await newWorkspace(pool);
     const b = await newWorkspace(pool);
     const insert = (ws: string, seed: string) =>
-      asRole(pool, "ap_app", ws, (q) => q("INSERT INTO public_tokens (workspace_id, token_hash, kind, target_id) VALUES ($1::uuid, $2, 'mcp_key', $1::uuid)", [ws, hashToken(seed)]));
+      // The token value includes the workspace id so a re-run against the same database does not collide on token_hash.
+      asRole(pool, "ap_app", ws, (q) => q("INSERT INTO public_tokens (workspace_id, token_hash, kind, target_id) VALUES ($1::uuid, $2, 'mcp_key', $1::uuid)", [ws, hashToken(`${seed}-${ws}`)]));
     await insert(a, "a-1");
     await assert.rejects(() => insert(a, "a-2"), hasCode("23505"));
     await insert(b, "b-1");

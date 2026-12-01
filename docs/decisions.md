@@ -861,3 +861,24 @@ Provisional, pending owner confirmation.
 - Option C (rejected): the plain IP address without HTTPS. Pros: nothing to set up. Cons: no TLS; the `Secure` cookie flag, the camera and the service worker that Expo Mode needs all require HTTPS; sign-in over plain HTTP is not acceptable.
 - **Impact:** `DOMAIN` and `APP_BASE_URL` hold the `sslip.io` name. Links in receipts and QR codes made now carry that hostname, so they must be reissued after a move. The Elastic IP is stable while the stack lives, but deleting the stack changes it.
 - Recommendation: keep B until the golden path is complete, then move to an owned domain (A) before the `submission` tag.
+
+## 2026-12-01 | Browser upload path for imports (task 18.3)
+
+- **Decision (provisional): the browser posts the file to the Web process (`POST /api/imports`, same origin, multipart). The Web process runs the Upload_Service checks on the bytes in memory, parses the file and stores only the parsed text as `source_items`. The raw file is never written to storage (option B).**
+- Reason: nothing could upload before this. The presigned S3 path (option A) needs a client script, `connect-src` for the bucket host in the CSP, a CORS rule in the CDK stack and cross-process storage in development. None of these exist, and the Simulator storage is in-memory per process.
+- Option A: presigned PUT from the browser to private S3, then the Worker reads and parses. Pros: matches AC-R29.1 as written; large files never pass through the Web process. Cons: CSP and CORS changes, client JavaScript, a local S3 stand-in, and a second process before the user can answer "Which of these is you?".
+- Option B (taken): post to the Web process, check, parse and store the text. Pros: no CSP or CORS change; works the same locally and on AWS; the raw file is discarded at once (AC-R29.5a holds trivially); every Upload_Service check (size, sniffing, zip traversal and bomb, content-hash idempotency) still runs. Cons: deviates from the "presigned URL" wording of AC-R29.1; a 200 MB mailbox is held in Web memory during the request (the host has 2 GiB); `middlewareClientMaxBodySize` must be raised so middleware does not cut the body at 10 MB.
+- Option C: the Web process streams the file to S3, the Worker parses. Pros: Web memory stays small. Cons: the user waits for a Worker job before the first question; most of option A's storage work is still needed.
+- **Impact:** AC-R29.1 is met in substance (private, short-lived, checked) but not in mechanism. `StoragePort` and the S3 adapter are unused by imports for now. Reversible: the route can switch to a ticket from `requestUpload` without changing the parse and question steps.
+- Mitigations: per-kind size limits checked from `Content-Length` before the body is read and again on the file; one upload at a time per request; the decoded text is held as one pending `source_items` row only while a question is open and is deleted when it is answered or refused.
+- Recommendation: B for the golden path; A before real customers upload large mailboxes.
+
+## 2026-12-01 | Simulated extraction for chat and mail imports in Sandbox_Mode
+
+- **Decision (provisional): when no fixture is registered, the text Simulator answers `chat_extract` and `email_extract` with facts found by fixed rules in the source text (names of other senders, prices with a currency, promises, needs, objections). Every fact quotes the source exactly and is shown with the *Simulated* label (option B).**
+- Reason: the Simulator returned `{ facts: [] }` for every purpose, so a sandbox import produced no people or facts, and the demo and the import result page would always be empty.
+- Option A: keep empty output. Pros: nothing simulated can look real. Cons: the golden path cannot be shown without Bedrock.
+- Option B (taken): rules-based simulated facts. Pros: deterministic, offline, free; the same Gateway checks (schema, exact quote, injection check, budget) run on them. Cons: far weaker than a model; must never be mistaken for real extraction.
+- Option C: per-file fixtures. Pros: exact control for the seed. Cons: works only for the seed files, not for a user's own chat.
+- **Impact:** only Simulator output changes; live adapters are untouched. The live Gateway already refuses the Simulator in production unless `SANDBOX_MODE` is on.
+- Recommendation: B, with the *Simulated* label on every fact from it.

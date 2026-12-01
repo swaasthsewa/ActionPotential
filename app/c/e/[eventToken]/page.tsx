@@ -72,7 +72,9 @@ export default async function VisitorFormPage({ params, searchParams }: { params
         </div>
         <input type="hidden" name="pow_challenge" value={view.challenge} />
         <input type="hidden" name="pow_nonce" defaultValue="" />
-        <p id="pow-status" role="status" className="app-muted">Getting the form ready. This needs JavaScript.</p>
+        {/* POW_SCRIPT can finish before hydration and change this text; without the flag React treats that as a mismatch,
+            re-renders the form and the Send button goes back to disabled. */}
+        <p id="pow-status" role="status" className="app-muted" suppressHydrationWarning>Getting the form ready. This needs JavaScript.</p>
         <button id="visitor-submit" type="submit" className="app-button" disabled>Send</button>
       </form>
       <script nonce={nonce} dangerouslySetInnerHTML={{ __html: POW_SCRIPT }} />

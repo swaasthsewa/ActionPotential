@@ -103,6 +103,8 @@ export interface PipelineDeps {
   hooks?: PipelineHooks;
   /** Defaults to an in-memory ledger. */
   hookLedger?: HookLedger;
+  /** Called after the basis step of an import, so the import shows as finished (task 18.3). Idempotent. */
+  onImportDone?(workspaceId: string, importId: string): Promise<void>;
 }
 
 export interface ExtractResult {
@@ -310,6 +312,7 @@ export function createPipeline(deps: PipelineDeps): Pipeline {
         const ctx = ctxOf(job.workspaceId, job.payload);
         // The state is read again inside the job: resolve replaces the stored resolution, and a retry must see the stored one.
         await basisCheck(await deps.identityStore.load(ctx.workspaceId), ctx, importId);
+        await deps.onImportDone?.(job.workspaceId, importId);
       },
     };
   }

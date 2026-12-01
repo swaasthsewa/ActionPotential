@@ -97,6 +97,26 @@ function decode(bytes: Uint8Array): string {
   return new TextDecoder("utf-8", { fatal: false, ignoreBOM: false }).decode(bytes).replace(/^\uFEFF/, "");
 }
 
+/**
+ * The chat text of a .txt or .zip export, read exactly as parse() reads it (media entries are never inflated). The import flow
+ * keeps this text while it asks "Which of these is you?", so the raw file can be dropped at once (task 19.3). Never throws.
+ */
+export function chatText(input: Uint8Array): { ok: true; text: string } | { ok: false; issue: "zip_unreadable" | "zip_no_txt" | "too_large" | "internal_error" } {
+  try {
+    if (isZip(input)) {
+      const entry = readZipText(input);
+      if (entry === "too_large") return { ok: false, issue: "too_large" };
+      if (entry === "unreadable") return { ok: false, issue: "zip_unreadable" };
+      if (entry === "no_txt") return { ok: false, issue: "zip_no_txt" };
+      return { ok: true, text: decode(entry) };
+    }
+    if (input.length > MAX_TXT_BYTES) return { ok: false, issue: "too_large" };
+    return { ok: true, text: decode(input) };
+  } catch {
+    return { ok: false, issue: "internal_error" };
+  }
+}
+
 // ---------- zip (stored and deflate; only the .txt entry is read, media is never inflated) ----------
 
 function isZip(b: Uint8Array): boolean {

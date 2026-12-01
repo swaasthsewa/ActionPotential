@@ -111,16 +111,17 @@ const addressOf = (from: string | null): string | null => {
   return m ? m[1].toLowerCase() : null;
 };
 
-/** True when the other side wrote last and the user never replied in the thread. `mine` holds the user's addresses. */
+/**
+ * True when the other side wrote last, so the user never replied to that mail (AC-R6.6). Earlier replies by the user in the same
+ * thread do not count: the seed's owed thread (and the demo script's "9 threads with one You owe a reply") has them.
+ * `mine` holds the user's addresses; with none given nothing is flagged, since "the other side" is unknown.
+ */
 export function owesReply(thread: MailThread, mails: Map<number, ParsedMail>, mine: ReadonlySet<string>): OweReply | null {
   const inThread = thread.mailIndexes.map((i) => mails.get(i)).filter((m): m is ParsedMail => m !== undefined);
-  if (inThread.length === 0) return null;
-  const from = (m: ParsedMail) => addressOf(m.from);
-  // The user has written in this thread, so they have replied at some point.
-  if (inThread.some((m) => { const a = from(m); return a !== null && mine.has(a); })) return null;
+  if (inThread.length === 0 || mine.size === 0) return null;
   const last = inThread[inThread.length - 1];
-  const a = from(last);
-  if (a === null) return null;
+  const a = addressOf(last.from);
+  if (a === null || mine.has(a)) return null;
   return { subject: thread.subject, from: a, lastAt: last.at, mailIndexes: thread.mailIndexes };
 }
 
