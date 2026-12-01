@@ -150,7 +150,7 @@ SCRIPT`,
       securityGroup: hostSg,
       role,
       userData,
-      requireImdsv2: true,
+      httpTokens: ec2.HttpTokens.REQUIRED, // IMDSv2 required
       // Containers sit one network hop behind the host; hop limit 1 would block their IMDSv2 calls.
       httpPutResponseHopLimit: 2,
       blockDevices: [{ deviceName: "/dev/xvda", volume: ec2.BlockDeviceVolume.ebs(30, { volumeType: ec2.EbsDeviceVolumeType.GP3, encrypted: true }) }],
