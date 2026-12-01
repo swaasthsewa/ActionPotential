@@ -2,7 +2,7 @@
 // `buildSeed(at)` returns the whole demo data set as plain values, every date computed from the Clock reading `at`
 // (never from the system time), so a Demo_Copy made today and one made next month tell the same story.
 // Only reserved phone numbers (+91 99999 0xxxx) and reserved email domains (example.com, .test) appear here.
-import { buildChat, type SeedChat } from "./whatsapp.ts";
+import { buildChat, PRIYA_PHONE, type SeedChat } from "./whatsapp.ts";
 import { buildMailbox, type SeedMailbox } from "./mailbox.ts";
 
 export const WORKSPACE_NAME = "Sharma Educational Supplies";
@@ -19,6 +19,11 @@ export interface SeedCapture {
   /** Tagged hot by the person who captured the card. */
   hot: boolean;
   note: string;
+  /**
+   * The card was already saved as a Person before the copy was made (AC-R13.7: Priya Nair from the earlier expo), so the copy
+   * holds that Person with the card's email and phone, and the capture on their Timeline. Imports then join that Person.
+   */
+  savedAsPerson?: boolean;
 }
 
 export interface SeedEvent {
@@ -32,9 +37,21 @@ export interface SeedEvent {
   captures: SeedCapture[];
 }
 
+/** One entry of the conversation behind the stalled deal, oldest first. */
+export interface SeedDealLine {
+  channel: "email" | "whatsapp" | "meeting";
+  direction: "inbound" | "outbound";
+  summary: string;
+}
+
 export interface SeedStalledDeal {
   person: string;
   organisation: string;
+  email: string;
+  /** Reserved range. The deal was talked over on WhatsApp too, so the seeded Basis covers both channels (AC-R46.7). */
+  phone: string;
+  /** messageCount messages and meetingCount meetings, oldest first; the last is theirs and is not a no. */
+  history: SeedDealLine[];
   stage: "negotiating";
   stallReason: "went_quiet_after_price";
   /** Rupees. */
@@ -88,7 +105,7 @@ export function buildSeed(at: Date): Seed {
       startsOn: ymd(t - 42 * DAY_MS),
       endsOn: ymd(t - 40 * DAY_MS),
       captures: [
-        { name: "Priya Nair", organisation: "Nair Books", title: "Founder", email: "priya.nair@nair-books.example.com", phone: "+91 99999 01010", hot: true, note: "Interested in bulk chart paper, asked us to call after the fair" },
+        { name: "Priya Nair", organisation: "Nair Books", title: "Founder", email: "priya.nair@nair-books.example.com", phone: PRIYA_PHONE, hot: true, note: "Interested in bulk chart paper, asked us to call after the fair", savedAsPerson: true },
       ],
     },
     {
@@ -104,16 +121,44 @@ export function buildSeed(at: Date): Seed {
       ],
     },
   ];
+  // 20 messages reach the depth cap of the score, so the four older mails of the sample mailbox (where the deal began) can join
+  // this person without moving the score: 15 + 3.3 (one meeting) + 20 + 10 + 10 + 15 + 8.8 (Rs 2,00,000) = 82.
+  const history: SeedDealLine[] = [
+    { channel: "email", direction: "inbound", summary: "Asked for notebooks and art kits for 12 branches" },
+    { channel: "email", direction: "outbound", summary: "Sent the catalogue and the bulk price list" },
+    { channel: "meeting", direction: "outbound", summary: "Met at their office to go through the order" },
+    { channel: "whatsapp", direction: "inbound", summary: "Asked about delivery to the branches" },
+    { channel: "whatsapp", direction: "outbound", summary: "Confirmed delivery in two lots" },
+    { channel: "whatsapp", direction: "inbound", summary: "Asked which notebook sizes we stock" },
+    { channel: "whatsapp", direction: "outbound", summary: "Shared the size chart" },
+    { channel: "email", direction: "inbound", summary: "Asked for a sample set" },
+    { channel: "email", direction: "outbound", summary: "Sent the sample set" },
+    { channel: "whatsapp", direction: "inbound", summary: "Said the samples reached the head office" },
+    { channel: "whatsapp", direction: "outbound", summary: "Asked how the samples looked" },
+    { channel: "email", direction: "inbound", summary: "Liked the samples and asked for a final quote" },
+    { channel: "email", direction: "outbound", summary: "Asked how many units each branch needs" },
+    { channel: "email", direction: "inbound", summary: "Sent the quantities for each branch" },
+    { channel: "email", direction: "outbound", summary: "Quoted Rs 2,00,000 for the full order" },
+    { channel: "whatsapp", direction: "inbound", summary: "Asked if delivery is included in the quote" },
+    { channel: "whatsapp", direction: "outbound", summary: "Confirmed delivery is included" },
+    { channel: "email", direction: "inbound", summary: "Asked about the credit period" },
+    { channel: "email", direction: "outbound", summary: "Shared the credit terms" },
+    { channel: "email", direction: "outbound", summary: "Asked if the quote works for them" },
+    { channel: "email", direction: "inbound", summary: "Said they will review the quote with their partner" },
+  ];
   const stalledDeal: SeedStalledDeal = {
     person: "Kabir Mehta",
     organisation: "Mehta Stationers",
+    email: "kabir@mehta-stationers.example.com",
+    phone: "+91 99999 01040",
+    history,
     stage: "negotiating",
     stallReason: "went_quiet_after_price",
-    valueQuoted: 400_000,
+    valueQuoted: 200_000,
     lastInteractionAt: new Date(t - 120 * DAY_MS).toISOString(),
     lastMessageFrom: "them",
-    messageCount: 10,
-    meetingCount: 3,
+    messageCount: history.filter((h) => h.channel !== "meeting").length,
+    meetingCount: history.filter((h) => h.channel === "meeting").length,
     expectedScore: 82,
     summary: "Went quiet after the price, 4 months ago, score 82.",
   };

@@ -47,7 +47,7 @@ export async function main(config: Config = loadConfig()): Promise<void> {
       config,
       ecsCredentialsUri: ecsCredentialsUriFromEnv(),
       ec2Credentials: ec2CredentialsFromEnv(),
-      ...buildJobDeps({ client, storage: () => ports?.storage, gateway }),
+      ...buildJobDeps({ client, storage: () => ports?.storage, gateway, masterKey: config.get("CONSENT_MASTER_KEY") }),
       demoCleanup: { store: createPgDemoCopyStore(pg.client, (id) => log.log("info", "demo copy purged", { workspaceId: id })), now: systemNow },
       // Expo_Mode after-sync processing (task 21.3). Simulated card reading whenever the AI runs on the Simulators.
       extraHandlers: captureHandlers({

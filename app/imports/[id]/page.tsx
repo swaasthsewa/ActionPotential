@@ -3,7 +3,10 @@
 // and src/modules/imports.
 import { logFailure } from "../../../src/web-log.ts";
 import { notFound } from "next/navigation";
-import { importFacts, importsReader, importWriteStore, sessionOrRedirect } from "../../../src/web-data.ts";
+import { dataClient, importFacts, importsReader, importWriteStore, sessionOrRedirect } from "../../../src/web-data.ts";
+import { importPromises } from "../../../src/modules/imports/conversation-store.ts";
+import { localDay } from "../../../src/modules/imports/promises.ts";
+import { now } from "../../../src/platform/clock/index.ts";
 import { importDetailView } from "../../../src/views/imports.ts";
 import { importResultView, type ImportResultView } from "../../../src/views/import-result.ts";
 import { questionView, type QuestionView } from "../../../src/modules/imports/index.ts";
@@ -125,7 +128,45 @@ function Result({ r, simulated }: { r: ImportResultView; simulated: boolean }) {
           </ul>
         </section>
       ) : null}
-      {r.groups.map((g) => (
+      {r.basis ? (
+        <section aria-labelledby="basis-h" className="app-card">
+          <h2 id="basis-h">Basis to follow up</h2>
+          <p>{r.basis.sentence}</p>
+          {r.basis.skipped.length > 0 ? (
+            <ul>
+              {r.basis.skipped.map((s) => (
+                <li key={s}>Not recorded for {s}</li>
+              ))}
+            </ul>
+          ) : null}
+        </section>
+      ) : null}
+      {r.promises.length > 0 ? (
+        <section aria-labelledby="promises-h">
+          <h2 id="promises-h">
+            Promises {simulated ? <Simulated /> : null}
+          </h2>
+          <p>What was promised, by whom and by when. A promise past its date is marked Overdue.</p>
+          <ul className="app-list">
+            {r.promises.map((p, i) => (
+              <li key={i} className="app-card">
+                <p>
+                  {p.overdue ? (
+                    <span className="shell-badge shell-tone-bad">
+                      <span aria-hidden="true" className="shell-icon shell-icon-alert" />
+                      Overdue
+                    </span>
+                  ) : null}{" "}
+                  {p.who}: {p.what}
+                </p>
+                <p>By: {p.due}</p>
+                <Evidence items={[p.quote]} />
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+      {r.groups.filter((g) => !(g.label === "Promises" && r.promises.length > 0)).map((g) => (
         <section key={g.label} aria-label={g.label}>
           <h2>
             {g.label} {simulated ? <Simulated /> : null}
@@ -161,7 +202,9 @@ export default async function ImportPage({ params, searchParams }: { params: Pro
       const row = await (await importWriteStore()).get(session.workspaceId, id);
       question = row ? questionView(row, q.dateOrder) : null;
     } else if (record && (record.status === "processing" || record.status === "done")) {
-      result = importResultView(record.source, record.status, record.counts, await importFacts(session.workspaceId, id));
+      const p = await importPromises(await dataClient(), session.workspaceId, id);
+      const today = localDay(now({ clockOffsetDays: p.clockOffsetDays }), p.timeZone);
+      result = importResultView(record.source, record.status, record.counts, await importFacts(session.workspaceId, id), { lines: p.lines, today });
     }
   } catch (e) {
     logFailure("/imports/[id]", e);

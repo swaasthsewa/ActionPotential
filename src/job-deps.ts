@@ -6,7 +6,7 @@ import { withWorkspace, type TxClient } from "./platform/tenancy/index.ts";
 import type { PipelineDeps, ImportSources } from "./modules/extract/pipeline/index.ts";
 import { createPgFactStore, createPgReviewQueue } from "./modules/extract/pipeline/pg-store.ts";
 import { createIdentityResolver } from "./modules/identity/index.ts";
-import { createPgIdentityStore, createPgPersonDirectory } from "./modules/identity/pg-store.ts";
+import { createPgIdentityStore, createPgPersonDirectory, loadAnchors } from "./modules/identity/pg-store.ts";
 import { createConsentGate } from "./modules/consent/gate/index.ts";
 import { createPgConsentStore } from "./modules/consent/ledger/pg-store.ts";
 import { STAGES, type Opportunity } from "./modules/revival/index.ts";
@@ -14,6 +14,16 @@ import { createPgOpportunityStore } from "./modules/revival/pg-store.ts";
 import { loadWorkspaceContext } from "./modules/scheduler-jobs/pg-store.ts";
 import { markImportDone } from "./modules/imports/pg-store.ts";
 import type { RevivalJobDeps, RevivalJobStore } from "./modules/scheduler-jobs/index.ts";
+import type { ConsentGate } from "./modules/consent/gate/index.ts";
+import { identityUuid } from "./modules/identity/pg-store.ts";
+import { createKeyService } from "./platform/keys/index.ts";
+import { createLedger } from "./modules/consent/ledger/index.ts";
+import { createReceiptSigner } from "./modules/consent/receipt/index.ts";
+import { createBasisRecorder } from "./modules/consent/gate/basis.ts";
+import { contactFacts, createImportFollowThrough } from "./modules/imports/conversation.ts";
+import { chatConversationKeys, createPgFollowThroughPort } from "./modules/imports/conversation-store.ts";
+import { createNextActionStep } from "./modules/next-action/step.ts";
+import { createPgNextActionStore } from "./modules/next-action/pg-store.ts";
 
 type Row = Record<string, unknown>;
 const rowsOf = (r: unknown): Row[] => ((r as { rows?: Row[] })?.rows ?? []) as Row[];
@@ -99,10 +109,10 @@ export function createPgRevivalStore(client: TxClient): RevivalJobStore {
         const base = rowsOf(
           await tx.query(
             "SELECT o.id, o.person_id, o.stage, o.value_minor, o.last_activity_at, " +
-              "(SELECT count(*) FROM interactions i WHERE i.person_id = o.person_id AND i.workspace_id = o.workspace_id AND i.channel <> 'meeting') AS messages, " +
+              "(SELECT count(*) FROM interactions i WHERE i.person_id = o.person_id AND i.workspace_id = o.workspace_id AND i.channel <> 'meeting' AND i.direction <> 'mention') AS messages, " +
               "(SELECT count(*) FROM interactions i WHERE i.person_id = o.person_id AND i.workspace_id = o.workspace_id AND i.channel = 'meeting') AS meetings, " +
-              "(SELECT max(i.occurred_at) FROM interactions i WHERE i.person_id = o.person_id AND i.workspace_id = o.workspace_id) AS last_at, " +
-              "(SELECT i.direction FROM interactions i WHERE i.person_id = o.person_id AND i.workspace_id = o.workspace_id ORDER BY i.occurred_at DESC, i.id DESC LIMIT 1) AS last_dir, " +
+              "(SELECT max(i.occurred_at) FROM interactions i WHERE i.person_id = o.person_id AND i.workspace_id = o.workspace_id AND i.direction <> 'mention') AS last_at, " +
+              "(SELECT i.direction FROM interactions i WHERE i.person_id = o.person_id AND i.workspace_id = o.workspace_id AND i.direction <> 'mention' ORDER BY i.occurred_at DESC, i.id DESC LIMIT 1) AS last_dir, " +
               "(SELECT i.clear_no FROM interactions i WHERE i.person_id = o.person_id AND i.workspace_id = o.workspace_id AND i.direction = 'inbound' ORDER BY i.occurred_at DESC, i.id DESC LIMIT 1) AS last_clear_no " +
               "FROM opportunities o WHERE o.workspace_id = $1::uuid AND o.stage = ANY($2::text[]) ORDER BY o.id LIMIT $3::int",
             [ws, [...STAGES], MAX_OPEN_OPPORTUNITIES],
@@ -154,12 +164,33 @@ export interface JobDepsInput {
   storage: () => StoragePort | undefined;
   /** A live Gateway when one exists. Defaults to the stand-in that fails each run with a retryable error. */
   gateway?: Gateway;
+  /** CONSENT_MASTER_KEY, to sign the import_existing_conversation receipts. Without it imports record no Basis (with the reason). */
+  masterKey?: string;
+}
+
+/**
+ * The pipeline names people p_<sourceItem>; consent rows hold people.id (uuid). The gate is asked with the mapped id, so a
+ * receipt recorded for the person's row is found (identityUuid passes a uuid through unchanged).
+ */
+export function uuidGate(gate: ConsentGate): ConsentGate {
+  return { allow: (a, ctx) => gate.allow({ ...a, personId: identityUuid(ctx.workspaceId, a.personId) }, ctx) };
 }
 
 /** Everything compose needs for the pipeline and revival queues, built from existing Postgres adapters. */
 export function buildJobDeps(i: JobDepsInput): { pipeline: PipelineDeps; revival: RevivalJobDeps } {
   const gateway = i.gateway ?? createUnavailableGateway();
   const identityStore = createPgIdentityStore(i.client);
+  const consent = createPgConsentStore(i.client);
+  const people = createPgPersonDirectory(i.client);
+  const keys = i.masterKey ? createKeyService(i.masterKey) : null;
+  const ledger = createLedger({ store: consent });
+  const afterResolve = createImportFollowThrough({
+    port: createPgFollowThroughPort(i.client),
+    people,
+    consent,
+    recorder: (signingKeyId) => (keys ? createBasisRecorder({ signer: createReceiptSigner({ keys, signingKeyId }), ledger, store: consent }) : null),
+  });
+  const nextAction = createNextActionStep({ store: createPgNextActionStore(i.client) });
   return {
     pipeline: {
       gateway,
@@ -168,8 +199,17 @@ export function buildJobDeps(i: JobDepsInput): { pipeline: PipelineDeps; revival
       review: createPgReviewQueue(i.client),
       identity: createIdentityResolver({ store: identityStore }),
       identityStore,
-      gate: createConsentGate({ store: createPgConsentStore(i.client) }),
-      people: createPgPersonDirectory(i.client),
+      gate: uuidGate(createConsentGate({ store: consent })),
+      people,
+      sourceFacts: contactFacts,
+      afterResolve,
+      conversations: (ws) => chatConversationKeys(i.client, ws),
+      anchors: (ws) => loadAnchors(i.client, ws),
+      hooks: {
+        nextAction: async (ready, ctx) => {
+          await nextAction(ready, ctx);
+        },
+      },
       onImportDone: (ws, importId) => markImportDone(i.client, ws, importId),
     },
     revival: { store: createPgRevivalStore(i.client), gateway },

@@ -1,16 +1,31 @@
-// /review (task 17.4). UNVERIFIED: Next.js is not installed here. The logic is in src/views/review.ts. Read only for now.
+// /review (task 17.4, AC-R7.1 to AC-R7.4). UNVERIFIED: Next.js is not installed here. The logic is in src/views/review.ts; the
+// buttons post to /api/review, which answers with a fixed ?done= or ?error= code mapped to fixed text here.
+import "../../components/review-screens.css";
 import { logFailure } from "../../src/web-log.ts";
-import { dataClient, sessionOrRedirect } from "../../src/web-data.ts";
-import { loadReviewRecords } from "../../src/views/review-store.ts";
-import { reviewPageView } from "../../src/views/review.ts";
+import { dataPool, sessionOrRedirect } from "../../src/web-data.ts";
+import { createPgTx } from "../../src/platform/tenancy/pg-tx.ts";
+import { loadAcceptAllRecords, loadDuplicateRecords, loadReviewRecords } from "../../src/views/review-store.ts";
+import { MAX_VALUE_CHARS, reviewDoneMessage, reviewErrorMessage, reviewPageView } from "../../src/views/review.ts";
 
 export const dynamic = "force-dynamic";
 
-export default async function ReviewPage() {
+const one = (v: string | string[] | undefined): string | undefined => (Array.isArray(v) ? v[0] : v);
+
+export default async function ReviewPage({ searchParams }: { searchParams?: Promise<{ error?: string | string[]; done?: string | string[] }> }) {
   const session = await sessionOrRedirect();
+  const q = await searchParams;
+  const flash = reviewErrorMessage(one(q?.error));
+  const done = flash ? null : reviewDoneMessage(one(q?.done));
   let view;
   try {
-    view = reviewPageView({ ok: true, records: await loadReviewRecords(await dataClient(), session.workspaceId) });
+    // One connection per workspace transaction: the autocommitting dataClient could run set_config and the query on two connections.
+    const client = createPgTx(await dataPool()).client;
+    const [records, duplicates, acceptAll] = await Promise.all([
+      loadReviewRecords(client, session.workspaceId),
+      loadDuplicateRecords(client, session.workspaceId),
+      loadAcceptAllRecords(client, session.workspaceId),
+    ]);
+    view = reviewPageView({ ok: true, records, duplicates, acceptAll });
   } catch (e) {
     logFailure("/review", e);
     view = reviewPageView({ ok: false });
@@ -19,6 +34,16 @@ export default async function ReviewPage() {
     <main className="app-page">
       <h1>Review</h1>
       <p className="app-lede">{view.sentence}</p>
+      {flash ? (
+        <p className="app-error" role="alert">
+          {flash}
+        </p>
+      ) : null}
+      {done ? (
+        <p className="app-status" role="status">
+          {done}
+        </p>
+      ) : null}
       {view.state === "error" ? (
         <p className="app-error" role="alert">
           Something went wrong on our side, and nothing was changed.
@@ -29,28 +54,126 @@ export default async function ReviewPage() {
           {view.action.label}
         </a>
       ) : null}
-      <ul className="app-list">
-        {view.rows.map((r) => (
-          <li key={r.id} className="app-card">
-            <h2>{r.reasonLabel}</h2>
-            <p>{r.detail}</p>
-            {r.fact ? (
-              <p>
-                {r.fact.label}: {r.fact.value} ({r.fact.trusted ? "treated as true" : "not treated as true until you confirm it"})
-              </p>
-            ) : null}
-            {r.evidence ? (
-              <details>
-                <summary>Evidence</summary>
-                <blockquote>{r.evidence}</blockquote>
-              </details>
-            ) : null}
-            <p>
-              From {r.importHref ? <a href={r.importHref}>{r.importLabel}</a> : r.importLabel}
-            </p>
-          </li>
-        ))}
-      </ul>
+      {view.acceptAll.length > 0 ? (
+        <section aria-labelledby="accept-h">
+          <h2 id="accept-h">Accept at once</h2>
+          <ul className="app-list">
+            {view.acceptAll.map((a) => (
+              <li key={a.importId} className="app-card">
+                <p>{a.sentence}</p>
+                <form method="post" action="/api/review" className="auth-form">
+                  <input type="hidden" name="importId" value={a.importId} />
+                  <button type="submit" name="action" value="accept_all">
+                    {a.buttonLabel}
+                  </button>
+                </form>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+      {view.rows.length > 0 ? (
+        <section aria-labelledby="items-h">
+          <h2 id="items-h">Details to check</h2>
+          <ul className="app-list">
+            {view.rows.map((r) => (
+              <li key={r.id} className="app-card">
+                <h3>{r.reasonLabel}</h3>
+                <p>{r.detail}</p>
+                {r.fact ? (
+                  <p>
+                    {r.fact.label}: {r.fact.value} ({r.fact.trusted ? "treated as true" : "not treated as true until you confirm it"})
+                  </p>
+                ) : null}
+                {r.evidence ? (
+                  <div>
+                    <p className="app-muted">Evidence from the source:</p>
+                    <blockquote>{r.evidence}</blockquote>
+                  </div>
+                ) : null}
+                <p>From {r.importHref ? <a href={r.importHref}>{r.importLabel}</a> : r.importLabel}</p>
+                <div className="review-actions">
+                  {r.actions.confirm ? (
+                    <form method="post" action="/api/review" className="auth-form">
+                      <input type="hidden" name="itemId" value={r.id} />
+                      <button type="submit" name="action" value="confirm">
+                        Confirm
+                      </button>
+                    </form>
+                  ) : null}
+                  {r.actions.reject ? (
+                    <form method="post" action="/api/review" className="auth-form">
+                      <input type="hidden" name="itemId" value={r.id} />
+                      <button type="submit" name="action" value="reject">
+                        {r.actions.rejectLabel}
+                      </button>
+                    </form>
+                  ) : null}
+                </div>
+                {r.actions.edit && r.fact ? (
+                  <details>
+                    <summary>Edit</summary>
+                    <form method="post" action="/api/review" className="auth-form">
+                      <input type="hidden" name="itemId" value={r.id} />
+                      <label>
+                        {r.fact.label}
+                        <input name="value" defaultValue={r.fact.value} required maxLength={MAX_VALUE_CHARS} />
+                      </label>
+                      <button type="submit" name="action" value="edit">
+                        Save and confirm
+                      </button>
+                    </form>
+                  </details>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+      {view.duplicates.length > 0 ? (
+        <section aria-labelledby="dupes-h">
+          <h2 id="dupes-h">Possible duplicates</h2>
+          <ul className="app-list">
+            {view.duplicates.map((d) => (
+              <li key={d.proposalId} className="app-card">
+                <h3>{d.reasonLabel}</h3>
+                <p>{d.detail}</p>
+                <p className="app-muted">Evidence: {d.evidence}</p>
+                <div className="review-pair">
+                  {d.people.map((p, i) => (
+                    <div key={i}>
+                      <p>
+                        <strong>{p.name}</strong>
+                      </p>
+                      {p.lines.length > 0 ? (
+                        <ul>
+                          {p.lines.map((l) => (
+                            <li key={l}>{l}</li>
+                          ))}
+                        </ul>
+                      ) : null}
+                    </div>
+                  ))}
+                </div>
+                <div className="review-actions">
+                  <form method="post" action="/api/review" className="auth-form">
+                    <input type="hidden" name="proposalId" value={d.proposalId} />
+                    <button type="submit" name="action" value="merge">
+                      Merge into one person
+                    </button>
+                  </form>
+                  <form method="post" action="/api/review" className="auth-form">
+                    <input type="hidden" name="proposalId" value={d.proposalId} />
+                    <button type="submit" name="action" value="reject">
+                      Keep as two people
+                    </button>
+                  </form>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
     </main>
   );
 }

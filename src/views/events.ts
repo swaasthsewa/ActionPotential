@@ -1,10 +1,11 @@
 // View-models and actions for /events, /events/new and /events/[id] (task 15.1, AC-R2.1a, AC-R2.1b, AC-R2.2a, AC-R2.2b, AC-R2.6,
 // AC-R14.2, AC-R35.1). Pure: no I/O, no React. UNVERIFIED under Next.js.
-// The Booth_QR image is not drawn yet (no QR library is installed); the poster shows the booth address in large type.
+// The poster carries the Booth_QR (src/views/booth-qr.ts) and the booth address in large type under it.
 import { createHash, createHmac, randomUUID } from "node:crypto";
 import { requireOwnerPage, RoleError, type Role } from "../platform/auth/roles.ts";
 import { hashToken } from "../platform/security/tokens.ts";
 import { requireGrievanceContact, type SettingsStore, type WorkspaceSettings } from "./settings.ts";
+import { boothQr, type BoothQr } from "./booth-qr.ts";
 
 export const EVENT_KINDS = ["trade_show", "corporate", "institutional", "other"] as const;
 export type EventKind = (typeof EVENT_KINDS)[number];
@@ -81,9 +82,27 @@ export interface EventInput {
   endsOn?: string;
 }
 
+/**
+ * Fixed messages for /events/new?error=<code>. The page shows only text from this table, never text taken from the URL
+ * (the settingsErrorText pattern), so a crafted link cannot put words on the page.
+ */
+export const EVENT_ERRORS = {
+  name: `Enter an event name of up to ${EVENT_NAME_MAX} characters.`,
+  kind: "Choose the kind of event.",
+  venue: `Keep the venue under ${VENUE_MAX} characters.`,
+  start: "Enter the start date as year-month-day, for example 2026-03-14.",
+  end: "Enter the end date as year-month-day, for example 2026-03-15.",
+  order: "The end date cannot be before the start date.",
+  unavailable: "The event could not be saved right now. Try again.",
+} as const;
+export type EventErrorCode = keyof typeof EVENT_ERRORS;
+
+export const eventErrorText = (code: string | undefined): string | null =>
+  typeof code === "string" && Object.hasOwn(EVENT_ERRORS, code) ? EVENT_ERRORS[code as EventErrorCode] : null;
+
 export type EventParse =
   | { ok: true; value: { name: string; kind: EventKind; venue: string | null; startsOn: string | null; endsOn: string | null } }
-  | { ok: false; error: string };
+  | { ok: false; error: string; code: EventErrorCode };
 
 export function validDate(s: string): boolean {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
@@ -92,18 +111,20 @@ export function validDate(s: string): boolean {
   return d.getUTCFullYear() === Number(m[1]) && d.getUTCMonth() === Number(m[2]) - 1 && d.getUTCDate() === Number(m[3]);
 }
 
+const refuse = (code: EventErrorCode): EventParse => ({ ok: false, error: EVENT_ERRORS[code], code });
+
 export function parseEvent(input: EventInput): EventParse {
   const name = (input.name ?? "").trim();
-  if (name === "" || name.length > EVENT_NAME_MAX) return { ok: false, error: `Enter an event name of up to ${EVENT_NAME_MAX} characters.` };
+  if (name === "" || name.length > EVENT_NAME_MAX) return refuse("name");
   const kind = (input.kind ?? "").trim();
-  if (!(EVENT_KINDS as readonly string[]).includes(kind)) return { ok: false, error: "Choose the kind of event." };
+  if (!(EVENT_KINDS as readonly string[]).includes(kind)) return refuse("kind");
   const venue = (input.venue ?? "").trim();
-  if (venue.length > VENUE_MAX) return { ok: false, error: `Keep the venue under ${VENUE_MAX} characters.` };
+  if (venue.length > VENUE_MAX) return refuse("venue");
   const startsOn = (input.startsOn ?? "").trim();
   const endsOn = (input.endsOn ?? "").trim();
-  if (startsOn !== "" && !validDate(startsOn)) return { ok: false, error: "Enter the start date as year-month-day, for example 2026-03-14." };
-  if (endsOn !== "" && !validDate(endsOn)) return { ok: false, error: "Enter the end date as year-month-day, for example 2026-03-15." };
-  if (startsOn !== "" && endsOn !== "" && endsOn < startsOn) return { ok: false, error: "The end date cannot be before the start date." };
+  if (startsOn !== "" && !validDate(startsOn)) return refuse("start");
+  if (endsOn !== "" && !validDate(endsOn)) return refuse("end");
+  if (startsOn !== "" && endsOn !== "" && endsOn < startsOn) return refuse("order");
   return {
     ok: true,
     value: { name, kind: kind as EventKind, venue: venue === "" ? null : venue, startsOn: startsOn === "" ? null : startsOn, endsOn: endsOn === "" ? null : endsOn },
@@ -136,7 +157,7 @@ export async function createEventAction(
     throw e;
   }
   const parsed = parseEvent(input);
-  if (!parsed.ok) return { ok: false, location: `/events/new?error=${encodeURIComponent(parsed.error)}`, message: parsed.error };
+  if (!parsed.ok) return { ok: false, location: `/events/new?error=${parsed.code}`, message: parsed.error };
   const settings = await deps.settings.get(session.workspaceId);
   const guard = requireGrievanceContact(settings);
   if (!guard.ok || !settings) return { ok: false, location: guard.ok ? "/settings" : guard.href, message: guard.ok ? "Settings could not be loaded." : guard.reason };
@@ -210,8 +231,10 @@ export interface PosterView {
   when: string;
   callToAction: string;
   url: string;
-  /** Always null until a QR encoder is added (docs/build-log.md, Parked for review). */
-  qrImage: null;
+  /** The booth address as a QR code; null only if it cannot be encoded, and then the poster shows the address alone. */
+  qrImage: BoothQr | null;
+  /** Accessible name of the QR image. */
+  qrLabel: string;
   noticeHeading: string;
   noticeText: string;
   grievanceLine: string;
@@ -236,7 +259,8 @@ export function eventDetailView(row: EventRow, settings: Pick<WorkspaceSettings,
       when,
       callToAction: "Share your details and choose how we may stay in touch.",
       url,
-      qrImage: null,
+      qrImage: boothQr(url),
+      qrLabel: "QR code that opens the booth address printed below it",
       noticeHeading: "What happens to your details",
       noticeText: row.noticeText,
       grievanceLine: settings.grievanceContact ? `${settings.name} grievance contact: ${settings.grievanceContact}` : `${settings.name}: ask the staff for the grievance contact.`,

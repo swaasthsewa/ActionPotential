@@ -49,7 +49,7 @@ test("a WhatsApp chat asks who you are, then shows people, prices and promises w
   await waitFinished(page);
 
   const people = page.getByRole("region", { name: "People" });
-  for (const name of ["Meera Kapoor", "Sunita Verma", "Rajiv Menon", "Tanvir Ali"]) await expect(people.getByRole("paragraph").filter({ hasText: new RegExp(`^${name}$`) })).toBeVisible();
+  for (const name of ["Meera Kapoor", "Sunita Verma", "Rajiv Menon", "Priya Nair"]) await expect(people.getByRole("paragraph").filter({ hasText: new RegExp(`^${name}$`) })).toBeVisible();
   await expect(people.getByRole("paragraph").filter({ hasText: new RegExp(`^${OWNER}$`) })).toHaveCount(0);
   await expect(page.getByRole("region", { name: "Prices quoted" }).locator("li.app-card")).toHaveCount(3);
   await expect(page.getByRole("region", { name: "Promises" }).locator("li.app-card")).toHaveCount(2);

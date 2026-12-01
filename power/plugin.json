@@ -1,0 +1,12 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "action-potential",
+  "version": "0.1.0",
+  "description": "Ask ActionPotential who to follow up first after an event, draft the messages for your approval, and check the consent records. Reads and drafts only: approving and handing over stay a click in the App.",
+  "author": {
+    "name": "ActionPotential contributors"
+  },
+  "keywords": ["actionpotential", "action potential", "follow up", "follow-up", "expo", "trade show", "event leads", "hot leads", "consent audit", "consent ledger", "drafts for approval"],
+  "repository": "https://github.com/swaasthsewa/ActionPotential",
+  "license": "MIT"
+}

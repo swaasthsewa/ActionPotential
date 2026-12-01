@@ -50,3 +50,9 @@ test("per-IP and per-receipt limits both apply", () => {
   assert.ok(second.retryAfterSeconds > 0);
   assert.ok(checkPublicRoute(ip, receipt, "1.2.3.4", "r2").allowed);
 });
+
+test("form-action is 'self' everywhere, and the Approval desk may also hand over to wa.me and mailto: (AC-R11.3)", () => {
+  const csp = (path: string) => securityHeaders({ path })["Content-Security-Policy"];
+  assert.ok(csp("/approvals").includes("form-action 'self' https://wa.me https://api.whatsapp.com mailto:;"));
+  for (const p of ["/", "/settings", "/review", "/approvals/x", "/c/e/abc"]) assert.ok(csp(p).includes("form-action 'self';"), p);
+});

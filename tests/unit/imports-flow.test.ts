@@ -147,7 +147,7 @@ test("simulated extraction finds the seed chat's people, organisations, prices a
     return out;
   });
   const values = (k: string) => [...new Set(facts.filter((f) => f.kind === k).map((f) => f.value))].sort();
-  assert.deepEqual(values("person"), ["Meera Kapoor", "Rajiv Menon", "Sunita Verma", "Tanvir Ali"]);
+  assert.deepEqual(values("person"), ["Meera Kapoor", "Priya Nair", "Rajiv Menon", "Sunita Verma"]);
   assert.deepEqual(values("organisation"), ["Kapoor Public School", "Verma Schools"]);
   assert.equal(values("price").length, 3);
   assert.equal(values("promise").length, 2);
@@ -161,7 +161,8 @@ test("the Simulator uses the rules only when no fixture is registered, and sourc
   assert.ok((ruled.output as { facts: unknown[] }).facts.length > 0);
   const fixed = await new SimulatorText({ chat_extract: { facts: [] } }).generate({ purpose: "chat_extract", system: "", data });
   assert.deepEqual(fixed.output, { facts: [] });
-  const other = await new SimulatorText().generate({ purpose: "stall_reason", system: "", data });
+  // A purpose with no rule gets an empty result (stall_reason has a rule since task 28.1: tests/unit/simulator-stall-reason.test.ts).
+  const other = await new SimulatorText().generate({ purpose: "note_summarise", system: "", data });
   assert.deepEqual(other.output, { facts: [] });
 });
 

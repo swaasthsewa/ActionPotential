@@ -25,3 +25,19 @@ export async function loadRevivalData(client: TxClient, workspaceId: string): Pr
   }
   return { opportunities, stallReasons, names, ctx };
 }
+
+/**
+ * AC-R10.5 (ReviveDeps.lastRevivedAt): when the newest Draft for the person was made after `since` (the deal's last interaction),
+ * not counting skipped or blocked ones. A Draft made after a deal went quiet is an attempt to revive it.
+ */
+export async function lastDraftSince(client: TxClient, workspaceId: string, personId: string, since: string): Promise<string | null> {
+  return withWorkspace(client, workspaceId, async (tx) => {
+    const r = rowsOf(
+      await tx.query(
+        "SELECT max(created_at) AS at FROM drafts WHERE workspace_id = $1::uuid AND person_id = $2::uuid AND created_at > $3::timestamptz AND status NOT IN ('skipped', 'blocked')",
+        [workspaceId, personId, since],
+      ),
+    )[0];
+    return r?.at == null ? null : r.at instanceof Date ? r.at.toISOString() : String(r.at);
+  });
+}

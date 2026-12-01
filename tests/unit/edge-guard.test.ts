@@ -149,3 +149,14 @@ test("the shared booth token has no per-token bucket: many visitors pass, one IP
   assert.equal(g({ path: "/c/e/booth", forwardedFor: "8.8.8.8" }).status, 429, "a script from one IP is limited by the IP bucket");
   assert.equal(g({ path: "/c/e/booth", forwardedFor: "7.7.7.7" }).allowed, true, "and other visitors are unaffected");
 });
+
+test("the published docs are open without a session; look-alike paths are not (task 10.4, AC-R32.9)", () => {
+  for (const p of ["/docs", "/docs/", "/docs/build-log", "/docs/consent"]) assert.equal(needsSession(p), false, p);
+  for (const p of ["/docsx", "/documents", "/api/docs"]) assert.equal(needsSession(p), true, p);
+  const g = createEdgeGuard({ now: () => 0 });
+  const d = g({ path: "/docs/build-log" });
+  assert.equal(d.allowed, true);
+  assert.equal(d.status, 200);
+  assert.ok(d.headers["Content-Security-Policy"]);
+  assert.equal(publicRouteToken("/docs/consent"), null, "docs are not a token route, so they are not rate limited by token");
+});

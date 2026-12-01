@@ -35,6 +35,9 @@ test("an approved email Draft offers Open in email, with no WhatsApp reminder", 
   assert.equal(v.handOver?.label, "Open in email");
   assert.equal(v.reminder, null);
   assert.equal(approvalRow(rec({ status: "approved" })).handOver?.label, "Open in WhatsApp");
+  // The note says the App sends nothing itself (AC-R11.3).
+  assert.match(v.handOver?.note ?? "", /your own email app.*Nothing is sent by ActionPotential\.$/);
+  assert.match(approvalRow(rec({ status: "approved" })).handOver?.note ?? "", /your own WhatsApp/);
 });
 
 test("a withdrawn Person's Draft shows no name, text or evidence", () => {

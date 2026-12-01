@@ -2,7 +2,7 @@
 
 This guide takes you from no AWS account to a running Action Potential site. It assumes you have not used AWS before. Nothing here has been run against a real account: the code was written without AWS, Docker or the npm registry, so expect to fix small things on the first attempt and tell the developer what failed.
 
-How it works (decision "Deploy path to AWS" in `docs/decisions.md`, option A): you build the Docker images on your own computer, push them to AWS (ECR), and tell the server to pull and start them. GitHub Actions is not used, so no Actions minutes are spent.
+How it works (decision "Deploy path to AWS" in `docs/decisions.md`, option A): you build the Docker images on your own computer, push them to AWS (ECR), and tell the server to pull and start them. The same deploy can also run from GitHub Actions through OIDC, started by hand from the Actions tab (section 9a). It spends Actions minutes only when you run it.
 
 What gets created: one server (EC2) running the web app, the worker, the scheduler and the Caddy web server (which gets the HTTPS certificate); one PostgreSQL database (RDS); one private storage bucket (S3); three image repositories (ECR); alarms, logs and a budget alert.
 
@@ -114,7 +114,7 @@ Wait for the stack deletion to finish, then deploy again. Confirm the IAM change
 Afterwards:
 
 1. Open your email and **confirm the two subscriptions** (alarms topic and budget). Alarms stay silent until you confirm.
-2. Note the stack outputs: `ElasticIp`, `InstanceId`, `BucketName`, `DbEndpoint`, `DbSecretArn`, `DeployRoleArn`, `EcrRegistry`.
+2. Note the stack outputs: `ElasticIp`, `InstanceId`, `BucketName`, `DbEndpoint`, `DbSecretArn`, `DeployRoleArn`, `GitHubDeployRoleArn`, `EcrRegistry`.
 
 What the stack contains and why:
 
@@ -127,6 +127,7 @@ What the stack contains and why:
 - Alarms: instance status, system status (with auto-recover), `/api/health` failing (the server publishes a metric each minute), RDS free storage under 3 GiB.
 - Budget alert at 80 percent of actual and 100 percent of forecast spend.
 - IAM role `actionpotential-deployer` for pushing images and running the deploy through SSM. The server's own role can read only `/actionpotential/*` in Parameter Store.
+- The GitHub Actions OIDC provider (`token.actions.githubusercontent.com`) and IAM role `actionpotential-github-deployer` for the deploy workflow (section 9a).
 
 ## 6. Set the parameters
 
@@ -234,7 +235,17 @@ Logs: CloudWatch, log group `/actionpotential/app`. A shell on the server: `aws 
 
 Later deploys are the same single command. Rollback: migrations are forward-only and are not undone; images roll back automatically when the health check fails, or deploy an older tag by hand: `scripts/deploy/push-and-deploy.sh <InstanceId> <old-tag>` (rebuilds that tag from the current checkout, so check out the old commit first).
 
-If you later want GitHub to do the build (option C), a manual `workflow_dispatch` workflow can be added without changing the server. It is not created now, so no Actions minutes can be spent.
+## 9a. Deploy from GitHub Actions (OIDC)
+
+The workflow `.github/workflows/deploy.yml` runs the same `push-and-deploy.sh` on a GitHub ARM64 runner. It gets short-lived AWS credentials through GitHub OIDC, so no AWS keys are stored in GitHub. It runs only when you start it. Not yet run against real AWS.
+
+Who may use the role: the stack role `actionpotential-github-deployer` trusts only tokens with audience `sts.amazonaws.com` and subject `repo:swaasthsewa/ActionPotential:ref:refs/heads/main`. Runs on other branches, from forks or from other repositories are refused. The workflow stops early on any branch other than `main`. The role can push to the three ECR repositories, send `AWS-RunShellScript` to the stack's instance and read the command result. Nothing else.
+
+1. Deploy the stack update from your computer with the same values as section 5 (keep `-c dbBackupDays=1 -c instanceType=t4g.small` if you used them). An account has only one GitHub OIDC provider. If `aws iam list-open-id-connect-providers` already lists `token.actions.githubusercontent.com`, add `-c githubOidcProviderArn=arn:aws:iam::<ACCOUNT_ID>:oidc-provider/token.actions.githubusercontent.com` so the stack uses it. Without this the deploy fails with "already exists".
+2. In GitHub, open Settings, Secrets and variables, Actions, **Variables** and add: `AWS_DEPLOY_ROLE_ARN` = stack output `GitHubDeployRoleArn`, `AP_INSTANCE_ID` = stack output `InstanceId`, optionally `AWS_REGION` (default `ap-south-1`) and `PUBLIC_URL` (for example `https://app.yourdomain.in`, for the final HTTPS check). No secrets are needed.
+3. Merge the workflow to `main`. Then open Actions, **deploy**, Run workflow, select branch `main`. Leave `image_tag` empty to build the current commit, or give a tag already in ECR to redeploy it without a build.
+
+Keep the job without `environment:`, and keep the repository's default OIDC subject format. Either change alters the token subject, and AWS then refuses the role.
 
 ## 10. Rough monthly cost (ap-south-1, always on, list prices, verify in the AWS Pricing Calculator)
 

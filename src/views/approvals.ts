@@ -31,8 +31,8 @@ export interface ApprovalRowView {
   canApprove: boolean;
   canEdit: boolean;
   canSkip: boolean;
-  /** "Open in WhatsApp" or "Open in email" once approved (AC-R11.7). */
-  handOver: { label: string } | null;
+  /** "Open in WhatsApp" or "Open in email" once approved (AC-R11.7), with the plain note that the App itself sends nothing (AC-R11.3). */
+  handOver: { label: string; note: string; simulated: boolean } | null;
   /** The WhatsApp policy reminder (AC-R11.8), on WhatsApp Drafts only. */
   reminder: string | null;
 }
@@ -60,7 +60,20 @@ export function splitBody(body: string): { text: string; footer: string } {
   return i < 0 ? { text: body, footer: "" } : { text: body.slice(0, i), footer: body.slice(i + SEPARATOR.length) };
 }
 
-export function approvalRow(r: ApprovalRecord): ApprovalRowView {
+/** The hand-over button and its note. Opening the user's own app is the only way a message leaves (AC-R11.3). */
+export function handOverButton(channel: string): { label: string; note: string } {
+  const app = channel === "whatsapp" ? "WhatsApp" : "email app";
+  return {
+    label: channel === "whatsapp" ? "Open in WhatsApp" : "Open in email",
+    note: `This opens your own ${app} with the message filled in, for you to send. Nothing is sent by ActionPotential.`,
+  };
+}
+
+/**
+ * `sandbox`: the Workspace is in Sandbox_Mode (a Demo_Copy), whose people are synthetic, so the hand-over is labelled
+ * Simulated (AC-R13.1, AC-R46.7). It still opens the user's own app; nothing is sent either way.
+ */
+export function approvalRow(r: ApprovalRecord, sandbox = false): ApprovalRowView {
   const d = r.draft;
   const gone = r.personStatus !== "active";
   const { text, footer } = splitBody(d.body);
@@ -82,7 +95,7 @@ export function approvalRow(r: ApprovalRecord): ApprovalRowView {
     canApprove: d.status === "waiting",
     canEdit: !gone && (d.status === "waiting" || approved),
     canSkip: d.status === "waiting" || approved,
-    handOver: approved ? { label: d.channel === "whatsapp" ? "Open in WhatsApp" : "Open in email" } : null,
+    handOver: approved ? { ...handOverButton(d.channel), simulated: sandbox } : null,
     reminder: d.channel === "whatsapp" ? WHATSAPP_REMINDER : null,
   };
 }
@@ -99,9 +112,10 @@ export function approvalsSentence(rows: Pick<ApprovalRowView, "statusWord">[]): 
   return parts.join("; ");
 }
 
-export function approvalsPageView(load: { ok: true; records: ApprovalRecord[] } | { ok: false }): ApprovalsPageView {
+export function approvalsPageView(load: { ok: true; records: ApprovalRecord[]; sandbox?: boolean } | { ok: false }): ApprovalsPageView {
   if (!load.ok) return { state: "error", sentence: "The drafts could not be loaded", rows: [], action: { label: "Try again", href: "/approvals" } };
-  const rows = load.records.filter((r) => OPEN_STATUSES.includes(r.draft.status)).map(approvalRow);
+  const sandbox = load.sandbox === true;
+  const rows = load.records.filter((r) => OPEN_STATUSES.includes(r.draft.status)).map((r) => approvalRow(r, sandbox));
   if (rows.length === 0) return { state: "empty", sentence: approvalsSentence([]), rows, action: { label: "See stalled deals", href: "/revival" } };
   return { state: rows.some((r) => r.tone === "bad") ? "partial" : "ready", sentence: approvalsSentence(rows), rows, action: null };
 }

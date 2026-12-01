@@ -169,6 +169,22 @@ test("navigation lists owner pages for the owner only, marks the current page, a
   assert.deepEqual(owner.filter((l) => l.current).map((l) => l.href), ["/imports"]);
   assert.ok(!navLinks("staff", "/").some((l) => l.href === "/consent" || l.href === "/settings"));
   assert.deepEqual(navLinks("staff", "/").filter((l) => l.current).map((l) => l.href), ["/"]);
-  for (const p of ["/signin", "/signup", "/demo", "/c/e/tok", "/c/r/tok", "/capture/x", null]) assert.equal(showsNav(p), false, String(p));
-  for (const p of ["/", "/people", "/consent"]) assert.equal(showsNav(p), true, p);
+  for (const p of ["/signin", "/signup", "/demo", "/c/e/tok", "/c/r/tok", "/capture/x", "/docs", "/docs/build-log", null]) assert.equal(showsNav(p), false, String(p));
+  for (const p of ["/", "/people", "/consent", "/docsx"]) assert.equal(showsNav(p), true, p);
+});
+
+test("the person and the basis get the card's phone in E.164 and its email in lowercase (AC-R8.6, AC-R11.3)", async () => {
+  const regions = [
+    { id: "r1", text: "Suresh Pillai", box: { x: 0.1, y: 0.1, width: 0.8, height: 0.1 } },
+    { id: "r2", text: "Pillai Book Depot", box: { x: 0.1, y: 0.25, width: 0.8, height: 0.1 } },
+    { id: "r3", text: "+91 99999 01106", box: { x: 0.1, y: 0.4, width: 0.8, height: 0.1 } },
+  ];
+  const { deps } = await processFakes("card_given", regions);
+  const seen: { phone: string | null; email: string | null }[] = [];
+  const personal: Record<string, string>[] = [];
+  deps.ensurePerson = async (_ws, p) => (seen.push({ phone: p.phone, email: p.email }), "person-1");
+  deps.recordBasis = async (_ws, b) => void personal.push(b.personal);
+  await processCapture(deps, WS, "c1", { workspaceId: WS, clockOffsetDays: 0 });
+  assert.deepEqual(seen, [{ phone: "+919999901106", email: null }]);
+  assert.equal(personal[0].phone, "+919999901106");
 });

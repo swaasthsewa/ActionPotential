@@ -1,5 +1,6 @@
 // AWS_Stack (task 12.1): one EC2 host (web, worker, scheduler, Caddy under Docker Compose), one RDS PostgreSQL, one private S3 bucket.
-// UNVERIFIED: written without the CDK installed, so `cdk synth` and the tests in infra/test have not run.
+// The tests in infra/test and `cdk synth` (with the availability-zone lookup supplied in cdk.context.json) ran offline;
+// the GitHub OIDC deploy role has not been deployed to a real account.
 import * as cdk from "aws-cdk-lib";
 import * as budgets from "aws-cdk-lib/aws-budgets";
 import * as cw from "aws-cdk-lib/aws-cloudwatch";
@@ -30,10 +31,29 @@ export interface ActionPotentialStackProps extends cdk.StackProps {
   dbBackupDays?: number;
   /** EC2 instance type. Must be ARM64 Graviton (t4g., m7g., c7g., ...) because the images and AMI are ARM64. Default t4g.medium. */
   instanceType?: string;
+  /**
+   * ARN of an existing GitHub Actions OIDC provider (`token.actions.githubusercontent.com`) in this account. An account holds
+   * only one provider per URL, so pass this when one exists already; otherwise the stack creates it.
+   */
+  githubOidcProviderArn?: string;
 }
 
 export const DEFAULT_INSTANCE_TYPE = "t4g.medium";
 export const DEFAULT_DB_BACKUP_DAYS = 7;
+// GitHub Actions deploy (task 12.3): only workflow runs of this repository on the main branch may assume the role.
+export const GITHUB_OIDC_HOST = "token.actions.githubusercontent.com";
+export const GITHUB_REPOSITORY = "swaasthsewa/ActionPotential";
+export const GITHUB_DEPLOY_REF = "refs/heads/main";
+export const GITHUB_DEPLOY_SUBJECT = `repo:${GITHUB_REPOSITORY}:ref:${GITHUB_DEPLOY_REF}`;
+export const GITHUB_DEPLOY_ROLE_NAME = "actionpotential-github-deployer";
+export const DEPLOY_DOCUMENT = "AWS-RunShellScript";
+const GITHUB_OIDC_ARN = /^arn:aws[a-z-]*:iam::\d{12}:oidc-provider\/token\.actions\.githubusercontent\.com$/;
+
+export function validateGithubOidcProviderArn(arn: string): void {
+  if (!GITHUB_OIDC_ARN.test(arn)) {
+    throw new Error(`githubOidcProviderArn "${arn}" must look like arn:aws:iam::<12-digit account>:oidc-provider/${GITHUB_OIDC_HOST}`);
+  }
+}
 // Graviton families: a letter or two, a digit, then "g" (optionally "gd", "gn"), for example t4g, m7g, c7gd, r8g.
 const GRAVITON_TYPE = /^[a-z]+\d+g[a-z]*\.(nano|micro|small|medium|large|x?large|\d+xlarge|metal)$/;
 
@@ -52,6 +72,7 @@ export class ActionPotentialStack extends cdk.Stack {
     const instanceType = props.instanceType ?? DEFAULT_INSTANCE_TYPE;
     const dbBackupDays = props.dbBackupDays ?? DEFAULT_DB_BACKUP_DAYS;
     validateInfraOptions(instanceType, dbBackupDays);
+    if (props.githubOidcProviderArn !== undefined) validateGithubOidcProviderArn(props.githubOidcProviderArn);
     const region = this.region;
 
     // Public subnets for the host, isolated subnets (no route to the internet, no NAT gateway) for the database.
@@ -252,7 +273,7 @@ SCRIPT`,
     });
 
     // Deploy role (decision "Deploy path to AWS", option A): assumed from a developer machine to push images and run the deploy
-    // script on the host through SSM. No long-lived keys, no GitHub OIDC.
+    // script on the host through SSM. No long-lived keys. The GitHub Actions role below is separate.
     const deployRole = new iam.Role(this, "DeployRole", {
       roleName: "actionpotential-deployer",
       assumedBy: props.deployerPrincipalArn ? new iam.ArnPrincipal(props.deployerPrincipalArn) : new iam.AccountPrincipal(this.account),
@@ -268,12 +289,51 @@ SCRIPT`,
     );
     deployRole.addToPolicy(new iam.PolicyStatement({ actions: ["ssm:GetCommandInvocation", "ssm:ListCommandInvocations"], resources: ["*"] }));
 
+    // GitHub Actions deploy role (.github/workflows/deploy.yml). Trust: GitHub OIDC tokens for sts.amazonaws.com whose subject is
+    // exactly this repository on refs/heads/main. A job with `environment:` gets a different subject and is refused. Permissions
+    // cover only what scripts/deploy/push-and-deploy.sh calls: ECR login and push to the three repositories, SendCommand with
+    // AWS-RunShellScript to this instance, and GetCommandInvocation (no resource-level scoping exists for it).
+    // `sts get-caller-identity` needs no permission.
+    const githubOidcProviderArn =
+      props.githubOidcProviderArn ??
+      new iam.CfnOIDCProvider(this, "GitHubOidcProvider", {
+        url: `https://${GITHUB_OIDC_HOST}`,
+        clientIdList: ["sts.amazonaws.com"],
+        // IAM verifies GitHub tokens through its trusted CA library and ignores these; listed for older API behaviour.
+        thumbprintList: ["6938fd4d98bab03faadb97b34396831e3780aea1", "1c58a3a8518e8759bf075b76b750d4f2df264fcd"],
+      }).attrArn;
+    const githubDeployRole = new iam.Role(this, "GitHubDeployRole", {
+      roleName: GITHUB_DEPLOY_ROLE_NAME,
+      description: `GitHub Actions deploy for ${GITHUB_REPOSITORY} on ${GITHUB_DEPLOY_REF} only`,
+      assumedBy: new iam.FederatedPrincipal(
+        githubOidcProviderArn,
+        {
+          StringEquals: {
+            [`${GITHUB_OIDC_HOST}:aud`]: "sts.amazonaws.com",
+            [`${GITHUB_OIDC_HOST}:sub`]: GITHUB_DEPLOY_SUBJECT,
+          },
+        },
+        "sts:AssumeRoleWithWebIdentity",
+      ),
+      maxSessionDuration: cdk.Duration.hours(1),
+    });
+    githubDeployRole.addToPolicy(new iam.PolicyStatement({ actions: ["ecr:GetAuthorizationToken"], resources: ["*"] }));
+    for (const r of Object.values(repos)) r.grantPullPush(githubDeployRole);
+    githubDeployRole.addToPolicy(
+      new iam.PolicyStatement({
+        actions: ["ssm:SendCommand"],
+        resources: [`arn:${this.partition}:ec2:${region}:${this.account}:instance/${instance.instanceId}`, `arn:${this.partition}:ssm:${region}::document/${DEPLOY_DOCUMENT}`],
+      }),
+    );
+    githubDeployRole.addToPolicy(new iam.PolicyStatement({ actions: ["ssm:GetCommandInvocation"], resources: ["*"] }));
+
     new cdk.CfnOutput(this, "ElasticIp", { value: eip.ref, description: "Point the DNS A record here" });
     new cdk.CfnOutput(this, "InstanceId", { value: instance.instanceId });
     new cdk.CfnOutput(this, "BucketName", { value: bucket.bucketName, description: "Value for the S3_BUCKET parameter" });
     new cdk.CfnOutput(this, "DbEndpoint", { value: db.dbInstanceEndpointAddress });
     new cdk.CfnOutput(this, "DbSecretArn", { value: db.secret?.secretArn ?? "", description: "Secrets Manager secret with the database admin password" });
     new cdk.CfnOutput(this, "DeployRoleArn", { value: deployRole.roleArn });
+    new cdk.CfnOutput(this, "GitHubDeployRoleArn", { value: githubDeployRole.roleArn, description: "Value for the repository variable AWS_DEPLOY_ROLE_ARN" });
     new cdk.CfnOutput(this, "EcrRegistry", { value: `${this.account}.dkr.ecr.${region}.amazonaws.com` });
   }
 }

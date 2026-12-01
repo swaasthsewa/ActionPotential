@@ -153,7 +153,8 @@ export interface PersonDetailView {
 }
 
 const CHANNEL_LABELS: Record<string, string> = { whatsapp: "WhatsApp", email: "Email", meeting: "Meeting", card: "Business card", event: "Event", call: "Call", capture: "Event capture" };
-const SOURCE_LABELS: Record<string, string> = { whatsapp_message: "WhatsApp chat", whatsapp: "WhatsApp chat", email: "Mail thread", mbox: "Mail thread", card: "Business card", capture: "Event capture", image: "Photo" };
+// mail_thread and chat_window are the kinds the importers store (src/modules/imports/conversation.ts MAIL_KIND, CHAT_KIND).
+const SOURCE_LABELS: Record<string, string> = { mail_thread: "Mail thread", chat_window: "WhatsApp chat", whatsapp_message: "WhatsApp chat", whatsapp: "WhatsApp chat", email: "Mail thread", mbox: "Mail thread", card: "Business card", capture: "Event capture", image: "Photo" };
 const MAX_TIMELINE = 200;
 const clip = (s: string, n: number): string => {
   const t = s.replace(/\s+/g, " ").trim();
@@ -162,7 +163,8 @@ const clip = (s: string, n: number): string => {
 
 export function timelineItem(t: TimelineRecord): TimelineItemView {
   const channel = CHANNEL_LABELS[t.channel] ?? "Contact";
-  const dir = t.direction === "inbound" ? "from them" : t.direction === "outbound" ? "from you" : "";
+  // "mention": they were named in someone else's message (src/modules/imports/conversation.ts mentionRows).
+  const dir = t.direction === "inbound" ? "from them" : t.direction === "outbound" ? "from you" : t.direction === "mention" ? "named in a message" : "";
   const source = t.sourceKind ? (SOURCE_LABELS[t.sourceKind] ?? "Imported item") : null;
   return {
     id: t.id,

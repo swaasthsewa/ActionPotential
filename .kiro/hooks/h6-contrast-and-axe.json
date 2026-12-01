@@ -3,11 +3,13 @@
   "hooks": [
     {
       "name": "H6 Contrast and axe",
+      "description": "Recomputes every declared text and background pair, then runs the axe suite (tests/e2e/a11y.spec.ts) at 1440 px and 360 px. Playwright starts next start, so run npm run build first.",
       "trigger": "PostFileSave",
       "matcher": "styles/.*",
+      "timeout": 600,
       "action": {
         "type": "command",
-        "command": "npm run --silent check:contrast && npx playwright test --project=axe"
+        "command": "npm run --silent check:contrast && npm run --silent test:e2e -- tests/e2e/a11y.spec.ts --project=desktop-1440 --project=mobile-360"
       }
     }
   ]

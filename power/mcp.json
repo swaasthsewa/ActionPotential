@@ -1,0 +1,19 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json",
+  "mcpServers": {
+    "action-potential": {
+      "type": "stdio",
+      "command": "node",
+      "args": ["--experimental-strip-types", "${AP_HOME}/mcp/main.ts"],
+      "env": {
+        "MCP_KEY": "${AP_MCP_KEY}",
+        "DATABASE_URL": "${AP_DATABASE_URL}",
+        "APP_BASE_URL": "${AP_APP_BASE_URL}",
+        "CONSENT_MASTER_KEY": "${AP_CONSENT_MASTER_KEY}",
+        "AUTH_SECRET": "${AP_AUTH_SECRET}",
+        "SANDBOX_MODE": "${AP_SANDBOX_MODE}",
+        "NODE_ENV": "production"
+      }
+    }
+  }
+}

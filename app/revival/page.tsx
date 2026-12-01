@@ -42,6 +42,7 @@ export default async function RevivalPage({ searchParams }: { searchParams?: Pro
             <h2>
               {r.name}: score {r.score}
             </h2>
+            <p>{r.summary}</p>
             <p className="app-status">{r.stallReason}</p>
             <p>
               Last contact {r.lastContact} ({r.daysQuiet} days ago)

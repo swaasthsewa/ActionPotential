@@ -11,6 +11,7 @@ test("maskPersonal masks nested personal and secret fields and leaves others", (
     person: { display_name: "Asha", email: "a@example.com", phones: [{ phone: "99999 01234", kind: "mobile" }] },
     api_token: "t",
     value_normalised: "9999901234",
+  // any: Test double for the pg client, whose query type is loose.
   }) as Record<string, any>;
   assert.equal(out.stage, "new");
   assert.equal(out.person.display_name, "[masked]");

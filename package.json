@@ -8,6 +8,7 @@
   "dependencies": {
     "next": "^15.1.0",
     "pg": "^8.13.0",
+    "qrcode-generator": "^2.0.4",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   },
@@ -45,6 +46,7 @@
     "redteam": "node --experimental-strip-types scripts/redteam.ts",
     "demo:refresh": "node --experimental-strip-types seed/refresh.ts",
     "db:migrate": "node --experimental-strip-types scripts/migrate.ts",
-    "prepare": "git config core.hooksPath .githooks || true"
+    "prepare": "git config core.hooksPath .githooks || true",
+    "mcp": "node --experimental-strip-types mcp/main.ts"
   }
 }

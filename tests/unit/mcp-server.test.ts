@@ -255,5 +255,6 @@ test("the JSON-RPC adapter answers -32603 when the server throws, and the schema
   assert.equal(out.error.code, -32603);
   assert.ok(!JSON.stringify(out).includes("db down"));
   const draft = toolList().find((t) => t.name === "draft_follow_up")!;
+  // any: Test reads an untyped JSON-RPC reply, shape checked by the asserts below.
   assert.ok(Array.isArray((draft.inputSchema.properties as any).purpose.enum));
 });

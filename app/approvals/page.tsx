@@ -1,7 +1,8 @@
 // /approvals (task 16.5). UNVERIFIED: Next.js is not installed here. The logic is in src/views/approvals.ts.
 import { logFailure } from "../../src/web-log.ts";
 import { dataClient, sessionOrRedirect } from "../../src/web-data.ts";
-import { loadApprovals } from "../../src/views/approvals-store.ts";
+import { loadApprovals, workspaceSandbox } from "../../src/views/approvals-store.ts";
+import { Simulated } from "../../components/shell.tsx";
 import { approvalErrorMessage, approvalsPageView } from "../../src/views/approvals.ts";
 
 export const dynamic = "force-dynamic";
@@ -12,7 +13,8 @@ export default async function ApprovalsPage({ searchParams }: { searchParams?: P
   const flash = approvalErrorMessage(Array.isArray(q?.error) ? q?.error[0] : q?.error);
   let view;
   try {
-    view = approvalsPageView({ ok: true, records: await loadApprovals(await dataClient(), session.workspaceId) });
+    const client = await dataClient();
+    view = approvalsPageView({ ok: true, records: await loadApprovals(client, session.workspaceId), sandbox: await workspaceSandbox(client, session.workspaceId) });
   } catch (e) {
     logFailure("/approvals", e);
     view = approvalsPageView({ ok: false });
@@ -74,6 +76,12 @@ export default async function ApprovalsPage({ searchParams }: { searchParams?: P
             {r.handOver ? (
               <form method="post" action="/api/approvals" className="auth-form">
                 <input type="hidden" name="draftId" value={r.id} />
+                <p className="app-muted">{r.handOver.note}</p>
+                {r.handOver.simulated ? (
+                  <p>
+                    <Simulated /> This is a demo copy: the person is made up, so the hand-over is a rehearsal.
+                  </p>
+                ) : null}
                 <button type="submit" name="action" value="handover">
                   {r.handOver.label}
                 </button>

@@ -144,6 +144,16 @@ body {
 .app-factors {
   padding-left: var(--space-4);
 }
+/* Draft text keeps its line breaks but wraps, and long receipt links break, so the Approval desk fits at 320 px. */
+.app-draft {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: inherit;
+}
+.app-footer-text,
+.app-factors li {
+  overflow-wrap: anywhere;
+}
 
 /* Fieldsets default to min-width: min-content, and file inputs have a wide native width; both made forms overflow at 320 px. */
 .auth-form fieldset {

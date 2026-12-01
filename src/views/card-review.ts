@@ -1,6 +1,6 @@
 // View-model for the card review screen (task 21.1, AC-R4.4, AC-R4.5, AC-R34.13). Pure: no I/O, no React.
 // The image shows on the left and the fields on the right; the field in focus decides which image region is highlighted.
-// UNVERIFIED in a browser: no page uses this yet, so nothing has been rendered.
+// Used by /captures/[id] (app/captures/[id]/page.tsx and components/card-review-screen.tsx). UNVERIFIED in a browser.
 import type { CardField, CardOutcome, ExtractedCard, RegionBox } from "../modules/cards/index.ts";
 
 /** A field below this confidence is marked for a closer look. */
@@ -117,4 +117,120 @@ export function buildBatchReview(outcomes: CardOutcome[], imageSrc: (cardId: str
         ? `${cards.length} ${cards.length === 1 ? "card" : "cards"} ready to review.`
         : `${cards.length} of ${outcomes.length} ${outcomes.length === 1 ? "card" : "cards"} ready to review. ${problems.length} could not be read.`;
   return { sentence, cards, problems };
+}
+
+// ---- The /captures/[id] page and its Confirm action ----
+
+/** A region box as SVG numbers on a 0..1000 viewBox, clamped so a bad box never draws outside the photo. */
+export function regionRect(box: RegionBox): { x: number; y: number; width: number; height: number } {
+  const c = (v: number) => (Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 0);
+  const x = c(box.x);
+  const y = c(box.y);
+  return { x: Math.round(x * 1000), y: Math.round(y * 1000), width: Math.round(Math.min(c(box.width), 1 - x) * 1000), height: Math.round(Math.min(c(box.height), 1 - y) * 1000) };
+}
+
+export interface CaptureReviewInput {
+  id: string;
+  eventId: string;
+  eventName: string;
+  status: string;
+  fields: Record<string, unknown>;
+  card: ExtractedCard | null;
+  hasImage: boolean;
+  simulated: boolean;
+  reviewedAt: string | null;
+}
+
+export type CaptureReviewPage =
+  | { state: "error"; sentence: string; backHref: string | null }
+  | { state: "waiting" | "problem"; sentence: string; backHref: string }
+  | { state: "confirmed"; sentence: string; backHref: string; lines: { label: string; value: string }[] }
+  | { state: "ready"; sentence: string; backHref: string; card: ExtractedCard; imageSrc: string; simulated: boolean };
+
+const STATUS_SENTENCES: Record<string, string> = {
+  synced: "This card is still being read. Check back in a minute.",
+  unreadable: PROBLEMS.unreadable,
+  not_a_card: PROBLEMS.not_a_card,
+  failed: PROBLEMS.failed,
+};
+
+const SAVED_LABELS: [string, string][] = [
+  ["name", "Name"],
+  ["title", "Job title"],
+  ["organisation", "Organisation"],
+  ["phone", "Phone number"],
+  ["email", "Email address"],
+  ["website", "Website"],
+  ["address", "Address"],
+];
+
+export function captureReviewPage(load: { ok: true; capture: CaptureReviewInput } | { ok: false }): CaptureReviewPage {
+  if (!load.ok) return { state: "error", sentence: "This card could not be loaded right now. Nothing was changed.", backHref: null };
+  const c = load.capture;
+  const backHref = `/events/${encodeURIComponent(c.eventId)}`;
+  if (c.reviewedAt !== null) {
+    const lines = SAVED_LABELS.map(([k, label]) => ({ label, value: typeof c.fields[k] === "string" ? String(c.fields[k]).slice(0, 300) : "" })).filter((l) => l.value.trim() !== "");
+    return { state: "confirmed", sentence: "This card is confirmed. Its photo has been deleted.", backHref, lines };
+  }
+  if (c.status === "done" && c.card && c.hasImage) {
+    return {
+      state: "ready",
+      sentence: "Check each detail against the photo, correct it if needed, then confirm. The photo is deleted when you confirm.",
+      backHref,
+      card: c.card,
+      imageSrc: `/api/captures/${encodeURIComponent(c.id)}/image`,
+      simulated: c.simulated,
+    };
+  }
+  if (c.status === "done") return { state: "problem", sentence: "This card was read before photos were kept for review, so there is no photo to check against.", backHref };
+  return { state: c.status === "synced" ? "waiting" : "problem", sentence: STATUS_SENTENCES[c.status] ?? PROBLEMS.failed, backHref };
+}
+
+export const CARD_REVIEW_ERRORS = {
+  badForm: "Something was missing from the form. Nothing was changed.",
+  tooLong: "Keep each detail under 300 characters.",
+  gone: "This card is not ready for review. Nothing was changed.",
+  reviewed: "This card was already confirmed.",
+  unavailable: "This could not be done right now. Nothing was changed. Try again later.",
+} as const;
+export type CardReviewErrorCode = keyof typeof CARD_REVIEW_ERRORS;
+/** The page shows only text from the fixed table, never text taken from the URL. */
+export const cardReviewErrorMessage = (code: string | undefined): string | null =>
+  code !== undefined && Object.hasOwn(CARD_REVIEW_ERRORS, code) ? CARD_REVIEW_ERRORS[code as CardReviewErrorCode] : null;
+
+export const MAX_FIELD_CHARS = 300;
+
+export interface CardCorrections {
+  /** Saved over captures.fields: the flat shape the capture list reads, plus every phone and email. */
+  fields: { name: string | null; title: string | null; organisation: string | null; phone: string | null; email: string | null; website: string | null; address: string | null; phones: string[]; emails: string[] };
+  /** Row ids whose value the member changed or cleared, for the audit row (names only, never values). */
+  changed: string[];
+}
+
+/**
+ * Reads the posted form of the review screen. Each input is named by its row id (`phone:0`); a missing input keeps the read
+ * value, an empty one clears it. Emails are lowercased, as the capture job does.
+ */
+export function parseCardCorrections(card: ExtractedCard, form: (name: string) => string | undefined): { ok: true; value: CardCorrections } | { ok: false; code: CardReviewErrorCode } {
+  const changed: string[] = [];
+  const values = new Map<string, string | null>();
+  for (const e of entries(card)) {
+    const raw = form(e.id);
+    const v = raw === undefined ? e.field.value : raw.replace(/\s+/g, " ").trim();
+    if (v.length > MAX_FIELD_CHARS) return { ok: false, code: "tooLong" };
+    const kept = v === "" ? null : e.id.startsWith("email:") ? v.toLowerCase() : v;
+    if (kept !== (e.id.startsWith("email:") ? e.field.value.toLowerCase() : e.field.value)) changed.push(e.id);
+    values.set(e.id, kept);
+  }
+  const one = (k: string) => values.get(`${k}:0`) ?? null;
+  const list = (k: "phone" | "email") => [...values.entries()].filter(([id, v]) => id.startsWith(`${k}:`) && v !== null).map(([, v]) => v as string);
+  const phones = list("phone");
+  const emails = list("email");
+  return {
+    ok: true,
+    value: {
+      fields: { name: one("name"), title: one("title"), organisation: one("organisation"), phone: phones[0] ?? null, email: emails[0] ?? null, website: one("website"), address: one("address"), phones, emails },
+      changed,
+    },
+  };
 }

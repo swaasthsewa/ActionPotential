@@ -31,7 +31,7 @@ test("save upserts by id inside the workspace, limits the conflict update to tha
   const writes = body(log);
   assert.equal(writes.length, 2);
   assert.match(writes[0].sql, /^INSERT INTO facts \(id, workspace_id, import_ref, kind, value, quote, source_ref, confidence_label\)/);
-  assert.match(writes[0].sql, /ON CONFLICT \(id\) DO UPDATE SET[\s\S]*WHERE facts\.workspace_id = EXCLUDED\.workspace_id/);
+  assert.match(writes[0].sql, /ON CONFLICT \(id\) DO UPDATE SET[\s\S]*WHERE facts\.workspace_id = EXCLUDED\.workspace_id AND facts\.status = 'proposed'/);
   assert.deepEqual(writes[0].params, [FACT_ID, WS, "imp1", "email", JSON.stringify("asha@example.com"), "asha@example.com", "s1", "medium"]);
   assert.ok(log.some((c) => c.sql.includes("set_config") && c.params[0] === WS));
   assert.deepEqual(log.map((c) => c.sql).filter((s) => s === "COMMIT" || s === "ROLLBACK"), ["COMMIT"]);
@@ -55,7 +55,7 @@ test("accepted excludes low confidence in SQL and maps rows back, restoring the 
   const out = await createPgFactStore(client).accepted(WS);
   assert.deepEqual(out, [fact]);
   const sel = body(log)[0];
-  assert.match(sel.sql, /WHERE workspace_id = \$1::uuid AND confidence_label IS NOT NULL AND confidence_label <> 'low'/);
+  assert.match(sel.sql, /WHERE workspace_id = \$1::uuid AND confidence_label IS NOT NULL AND status <> 'rejected' AND \(confidence_label <> 'low' OR status = 'confirmed'\)/);
   assert.match(sel.sql, /value #>> '\{\}' AS value/);
   assert.deepEqual(sel.params, [WS]);
 });

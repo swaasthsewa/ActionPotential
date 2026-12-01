@@ -42,17 +42,21 @@ const render = (m: Mail): string => {
   return `From ${m.from.replace(/.*<|>.*/g, "")} ${asctime(m.at)}\n${head.join("\n")}\n\n${m.body}\n`;
 };
 
-/** Nine threads with 44 mails in all. Each thread alternates a customer and the owner, and the owner has the last word except in one. */
-const THREADS: Array<{ subject: string; who: string; address: string; mails: number; lastFromThem?: boolean }> = [
+/**
+ * Nine threads with 44 mails in all. Each thread alternates a customer and the owner, and the owner has the last word except in
+ * one. Kabir Mehta's thread is where the stalled deal began, about eight months ago (`newestDaysAgo`), before the conversation
+ * the seed records for that deal; the others are recent. Priya Nair writes from the address on her expo card.
+ */
+const THREADS: Array<{ subject: string; who: string; address: string; mails: number; lastFromThem?: boolean; newestDaysAgo?: number }> = [
   { subject: OWED_REPLY_SUBJECT, who: "Meera Kapoor", address: "meera.kapoor@kapoor-school.example.com", mails: 5, lastFromThem: true },
   { subject: "Art kits for the annual day", who: "Sunita Verma", address: "sunita@verma-schools.example.com", mails: 6 },
   { subject: "Delivery slot for chart paper", who: "Tanvir Ali", address: "tanvir@kapoor-school.example.com", mails: 4 },
   { subject: "Invoice copy request", who: "Rajiv Menon", address: "rajiv@kapoor-school.example.com", mails: 5 },
-  { subject: "Catalogue for the new term", who: "Kabir Mehta", address: "kabir@mehta-stationers.example.com", mails: 4 },
+  { subject: "Catalogue for the new term", who: "Kabir Mehta", address: "kabir@mehta-stationers.example.com", mails: 4, newestDaysAgo: 250 },
   { subject: "Sample pens feedback", who: "Divya Rao", address: "divya@rao-traders.example.com", mails: 5 },
   { subject: "Bulk order of geometry boxes", who: "Imran Sheikh", address: "imran@sheikh-books.example.com", mails: 5 },
   { subject: "Return of damaged cartons", who: "Neha Iyer", address: "neha@iyer-stores.example.com", mails: 5 },
-  { subject: "Expo stall booking", who: "Pooja Desai", address: "pooja@expo-organiser.example.com", mails: 5 },
+  { subject: "Bulk chart paper order", who: "Priya Nair", address: "priya.nair@nair-books.example.com", mails: 5 },
 ];
 
 export function buildMailbox(at: Date): SeedMailbox {
@@ -65,7 +69,7 @@ export function buildMailbox(at: Date): SeedMailbox {
       const fromThem = (t.mails - 1 - i) % 2 === 0 ? t.lastFromThem === true : t.lastFromThem !== true;
       const id = `t${ti}m${i}@sharma-supplies.test`;
       // Newest mail of a thread is 2 to 10 days old; earlier ones go back a day or two each.
-      const age = (2 + ti) * DAY_MS + (t.mails - 1 - i) * 2 * DAY_MS;
+      const age = (t.newestDaysAgo ?? 2 + ti) * DAY_MS + (t.mails - 1 - i) * 2 * DAY_MS;
       out.push(
         render({
           from: fromThem ? `${t.who} <${t.address}>` : `Anil Sharma <${OWNER_ADDRESS}>`,

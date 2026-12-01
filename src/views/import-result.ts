@@ -3,6 +3,8 @@
 // the import's counts, written when the user answered.
 import { SKIP_REASON_TEXT } from "./import-flows.ts";
 import type { SkipReason } from "../modules/import-mailbox/index.ts";
+import { SKIP_REASONS, type PromiseLine } from "../modules/imports/conversation.ts";
+import { isOverdue } from "../modules/imports/promises.ts";
 
 export interface ResultFact {
   kind: string;
@@ -27,12 +29,50 @@ export interface ImportResultView {
   groups: { label: string; facts: { value: string; quotes: string[]; confidence: string; low: boolean }[] }[];
   mailbox: { kept: number; threads: number; skipped: { label: string; count: number }[]; oweReply: { subject: string; from: string; lastAt: string | null }[] } | null;
   chat: { messages: number; counterpart: string | null; from: string | null; to: string | null } | null;
+  /** AC-R5.8: who promised what and by when; overdue when the date is before today's date from the Clock. */
+  promises: { what: string; who: string; due: string; overdue: boolean; quote: string }[];
+  /** AC-R36.7: the import_existing_conversation Basis recorded from this import, with the reasons for anyone left out. */
+  basis: { sentence: string; skipped: string[] } | null;
+}
+
+export interface PromiseInput {
+  lines: PromiseLine[];
+  /** Today's local date (YYYY-MM-DD) from the Clock. */
+  today: string;
+}
+
+const KNOWN_SKIPS = new Set<string>(Object.values(SKIP_REASONS));
+
+function promiseRows(p: PromiseInput | undefined): ImportResultView["promises"] {
+  if (!p) return [];
+  return p.lines.slice(0, 100).map((l) => ({
+    what: l.what.slice(0, 300),
+    who: l.who === null ? "Not clear who" : l.who.slice(0, 80),
+    due: l.due ?? "No date given",
+    overdue: isOverdue(l.due, p.today),
+    quote: l.quote,
+  }));
+}
+
+function basisView(counts: Record<string, unknown>): ImportResultView["basis"] {
+  const b = counts.basis && typeof counts.basis === "object" ? (counts.basis as Record<string, unknown>) : null;
+  if (!b) return null;
+  const recorded = n(b.recorded);
+  const skippedRaw = b.skipped && typeof b.skipped === "object" ? (b.skipped as Record<string, unknown>) : {};
+  const skipped = Object.entries(skippedRaw)
+    .filter(([reason]) => KNOWN_SKIPS.has(reason))
+    .map(([reason, c]) => `${n(c)} ${n(c) === 1 ? "person" : "people"}: ${reason}`);
+  const sentence =
+    recorded === 0
+      ? "No basis to follow up was recorded from this conversation."
+      : `A basis to follow up was recorded for ${recorded} ${recorded === 1 ? "person" : "people"}, limited to this conversation's channel and subject.`;
+  return { sentence, skipped };
 }
 
 const n = (v: unknown): number => (typeof v === "number" && Number.isFinite(v) && v >= 0 ? Math.floor(v) : 0);
 const s = (v: unknown): string | null => (typeof v === "string" && v.length > 0 ? v.slice(0, 300) : null);
 
-export function importResultView(source: string, status: string, counts: Record<string, unknown>, facts: ResultFact[]): ImportResultView {
+export function importResultView(source: string, status: string, counts: Record<string, unknown>, facts: ResultFact[], promises?: PromiseInput): ImportResultView {
   const RANK: Record<string, number> = { high: 3, medium: 2, low: 1 };
   const merged = (kind: string) => {
     const byValue = new Map<string, { value: string; quotes: string[]; confidence: string; low: boolean }>();
@@ -74,5 +114,5 @@ export function importResultView(source: string, status: string, counts: Record<
     };
   }
   const chat = source === "whatsapp" && (status === "processing" || status === "done") ? { messages: n(counts.messages), counterpart: s(counts.counterpart), from: s(counts.from), to: s(counts.to) } : null;
-  return { sentence, groups, mailbox, chat };
+  return { sentence, groups, mailbox, chat, promises: promiseRows(promises), basis: status === "done" ? basisView(counts) : null };
 }

@@ -16,3 +16,6 @@ coverage
 !.env.example
 *.md
 !README.md
+# /docs/* pages render these files (task 10.4); they must come after the *.md rule above to win.
+!docs
+!docs/*.md

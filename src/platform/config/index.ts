@@ -124,6 +124,15 @@ export function ec2CredentialsFromEnv(): boolean {
   return process.env.AP_CREDENTIALS_SOURCE === "ec2";
 }
 
+/**
+ * The MCP_Key the MCP_Server process presents for every call (AC-R19.2). Read only by `mcp/main.ts`; the Kiro power passes it
+ * by environment reference. Not an EnvShape key: the Web process and the Worker never need it.
+ */
+export function mcpKeyFromEnv(): string | undefined {
+  const v = process.env.MCP_KEY;
+  return v === undefined || v === "" ? undefined : v;
+}
+
 /** ECS injects this path for task-role credentials; S3 credentials resolve from it in composition. */
 export function ecsCredentialsUriFromEnv(): string | undefined {
   const v = process.env.AWS_CONTAINER_CREDENTIALS_RELATIVE_URI;

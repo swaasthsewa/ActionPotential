@@ -29,6 +29,21 @@
 .poster-title {
   font-size: var(--type-size-xl);
 }
+/* Booth_QR: fixed dark-on-light in every theme. Many scanners cannot read a light-on-dark (inverted) code, so these two fills
+   are the one place that does not follow the colour tokens. The light rect is the quiet zone, so it must print too. */
+.poster-qr {
+  display: block;
+  width: 100%;
+  max-width: 70mm;
+  height: auto;
+  margin: var(--space-4) auto;
+}
+.poster-qr-light {
+  fill: white;
+}
+.poster-qr-dark {
+  fill: black;
+}
 .poster-url {
   font-size: var(--type-size-xl);
   font-weight: 700;
@@ -52,5 +67,8 @@
     top: 0;
     border: 0;
     max-width: none;
+  }
+  .poster-qr {
+    print-color-adjust: exact;
   }
 }

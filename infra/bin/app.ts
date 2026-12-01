@@ -29,5 +29,6 @@ if (optional("budgetEmail") === undefined && optional("budgetLimitUsd") === unde
     deployerPrincipalArn: optional("deployerPrincipalArn"),
     dbBackupDays: optional("dbBackupDays") === undefined ? undefined : Number(optional("dbBackupDays")),
     instanceType: optional("instanceType"),
+    githubOidcProviderArn: optional("githubOidcProviderArn"),
   });
 }
