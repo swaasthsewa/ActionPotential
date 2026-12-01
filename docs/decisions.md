@@ -960,3 +960,10 @@ Full options, pros, cons and impact are in `PRD/ActionPotential-prd-addendum-01.
 - **OD-G Upload path:** B Web upload with the CR-D06 limits for the hackathon, A presigned S3 before customers (recommended).
 - **OD-H Unconfirmed card photos:** A delete after 7 days (recommended) / B 30 days / C no limit (today).
 - **OD-I Stack conformance:** A amend `tech.md` and `structure.md` to the stack as built (recommended now) / B migrate to Zod, Drizzle, better-auth, Vitest and fast-check (post-hackathon AxonsGTM item).
+- **OD-J Scope before the 2026-12-04 deadline:** A the judging cut in Addendum 01 section 13 (recommended) / B MUST items only / C the full feature plan (does not fit).
+- **OD-K Erasure from the receipt page:** A "Request erasure" completed by the owner (recommended, after submission) / B instant self-serve (bearer-token risk) / C none until task 35.
+- **OD-L Public /demo playground:** A presets only (recommended, after the judging cut) / B public paste box (rejected: third-party data with no basis).
+- **OD-M Outcome model after hand-over:** A outcomes on drafts plus won and lost stages, with interactions and audit rows (recommended) / B interactions only.
+- **OD-N HTML prototype:** A none, build in the app (recommended) / B Stitch Board spike in the app / C full standalone prototype (not before the deadline).
+- **OD-O Default motion level:** A calm by default, off with prefers-reduced-motion (recommended) / B full by default.
+- **Note:** dated notes from 2026-12-10 to 2026-12-20 in tasks.md, build-log.md, decisions.md and task-status.md are later than today (2026-12-01), and the statement that the deadline "has passed" is wrong; to be corrected under CR-Q02.

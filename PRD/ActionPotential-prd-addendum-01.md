@@ -5,10 +5,12 @@
 | Status | **Proposed.** Needs owner approval before the change-request spec is written (section 10). |
 | Date | 2026-12-01 |
 | Applies to | `PRD/ActionPotential-prd.md`, `.kiro/specs/action-potential/{requirements,design,tasks}.md`, `.kiro/steering/*.md` |
-| Inputs | The independent audit "ActionPotential Improvement Checklist" (AP-IMP-01 to AP-IMP-54), and a re-verification of every claim against `main` at `de60b7a` (PR #32 merged) plus PR #33 |
+| Inputs | (1) The independent audit "ActionPotential Improvement Checklist" (AP-IMP-01 to AP-IMP-54), and a re-verification of every claim against `main` at `de60b7a` (PR #32 merged) plus PR #33. (2) The "Kiroween Feature and Motion Plan" with its three workflow diagrams, reviewed in sections 12 to 14. |
 | Method | Five read-only reviewers checked each sub-claim in code (file and line), reproduced where possible with node snippets, and judged each against the [GP] and [Post-GP] acceptance criteria and the recorded decisions in `docs/decisions.md`. They also listed issues the audit missed. Nothing in the product was changed while preparing this addendum. |
 
 ## 1. Summary
+
+> **Read section 11 first:** the submission deadline (2026-12-04 14:00 PT) is about 72 hours away, not past. Section 13 proposes what fits before it.
 
 - **The audit is largely right.** Of the 54 items:
 
@@ -313,3 +315,174 @@ Task 20.1 stays open until CR-D02 and the H1 hook check are done.
 | N-16 | `tech.md` stack differs from the build | Medium | SHOULD (OD-I) | CR-Q03 |
 
 CR-U08 is listed under SHOULD in section 4 for scheduling, but its criterion (AC-R3.7b) is in ticked task 21.2, so it is required before 21.2 is re-ticked.
+
+---
+
+## 11. Time check: the submission deadline has not passed
+
+- **The deadline is close, not past.** PRD §3 (line 165) sets the submission period end at **2026-12-04 14:00 PT** (2026-12-04 22:00 UTC, 2026-12-05 03:30 IST). At the time of writing (2026-12-01 21:34 UTC) that is about **72 hours away**. PRD line 167 asks to finish the build by the morning of 2026-12-03 IST and keep the rest for the video, README and submission. That leaves about **30 hours of build time**.
+- **The repo's dates are inconsistent with this.** About 95 dated notes in `tasks.md`, `build-log.md`, `decisions.md` and `task-status.md` carry audit dates from 2026-12-10 to 2026-12-20, which is in the future. `tasks.md` (task 32.5) and `task-status.md` say the deadline "has passed as of this audit". That statement is wrong and must be corrected (CR-Q02). The OWNER item "decide whether the deadline still applies" becomes: **the deadline applies; plan for it.**
+- **Judged-branch rule.** AC-R48.7 and task 32.4 mean that after the `submission` tag only permitted fixes may land on the judged branch. Everything not in the judging cut (section 13) goes to a `develop` branch.
+
+## 12. Critical review of the "Kiroween Feature and Motion Plan"
+
+The plan (author: another agent, 2026-12-01) proposes 13 features, 6 motion infographics, 6 presentation patterns and a standalone HTML prototype. It also attaches three target workflows (Expo booth loop; messy history import loop; principal trust, withdrawal and tamper loop). Each claim below was checked against the code and spec.
+
+### 12.1 What the plan gets right, and what it gets wrong about the current product
+
+| Plan claim | Verified |
+|---|---|
+| Every page is a 48 rem single column; Pipeline stacks stages vertically | **True.** `app/auth.css:78`; `app/pipeline/page.tsx:39` is a `ul.app-list`. |
+| No way to record what happened after hand-over | **True, and more important than the plan says.** There is no outcome step and no requirement for one. This is also why revival has no "clear no" data outside imports: nothing records a refusal received by WhatsApp. |
+| Outcome taps shift `people.stage` | **Wrong model.** There is no `people.stage`; stage lives on `opportunities` and allows only `new`, `contacted`, `quoted`, `negotiating` (`src/modules/revival/index.ts:26`). "Won" and "Lost" need a migration and a closed state. |
+| Consent proof dumped as plain hex | **Partly.** `/consent` shows the PEM key, a fingerprint and short hashes. It is accurate but not visual. |
+| No theme switcher; `.seam` and `.spark-live` unused; `/demo` is three buttons | **True** (already CR-U01). |
+| Revive hardcodes `saidNo`, `isMinor`, `facts` | **True** (already CR-S02, MUST). |
+| `.eml`, windows-1252, batch cards, invites, badge QR, voice, CSV, `/verify`, PDF, export and erasure missing | **True, but these are not new.** They are CR-D02 (MUST) and Post-GP tasks 33, 35, 37, 38, 44, 45, 47, 48 and 49, already specified with acceptance criteria. The plan re-describes them; they should not be re-planned. |
+| The MCP returns only `{ status: "withdrawn" }` for a withdrawn person | **True** (`mcp/server.ts` tool contract, AC-R19). A demo panel can show the real call. |
+
+### 12.2 Verdict per feature
+
+Classes as in section 1. A **J** means "in the judging cut" (section 13).
+
+| Id | Feature | Verdict | Class | Why, and conditions |
+|---|---|---|---|---|
+| F-LOOP-01 | Workspace shell: theme and motion switchers, wide layout, Sandbox pill, Cmd K, pipeline ₹ strip | **Split** | Theme: MUST, J (CR-U01). Motion control: SHOULD, J (task 46 brought forward; a prerequisite for any motion below). Wide layout for board pages: SHOULD, J. Sandbox pill: SHOULD, J. Cmd K: COULD. ₹ strip: COULD | **The ₹ strip.** It sums AI-extracted quotes, so it must show only quoted values that have Evidence, carry *Simulated* in a demo, and be called "Quoted value" rather than "pipeline value". **The MCP key page** restyle is CR-U07. |
+| F-LOOP-02 | Outcome loop after hand-over | **Accept, modified** | SHOULD, J | The single most useful addition: it closes the loop and feeds "clear no" to revival from real replies (AC-R10.1, AC-R10.5). The user records what happened, because the App cannot know: "I sent it", "They replied" (pasted text is stored as an interaction with a quote), "Clear no" (sets `clear_no = true` and blocks revival), "Won" (with the value they say, not an inferred one) and "Lost" (reason). This needs a migration (`opportunities.status` or closed stages, `outcome` on drafts), an audit row per tap (CR-S03), and a new requirement (spec addition). Remind-in-N-days creates a next action, not a message. |
+| F-LOOP-03 | Horizontal Kanban, filters, search by Event and tag | **Accept, modified** | Kanban view: SHOULD, J (design criterion). Drag to change stage: COULD. Filters: COULD. Event and tag search: COULD (AC-R9.6 Post-GP) | **Drag.** WCAG 2.2 SC 2.5.7 requires a non-drag alternative, so each card gets a "Move to" control, and every stage change writes an audit row. **The "Minor protected" filter** depends on Post-GP task 42. |
+| F-LOOP-04 | One-tap "why now" chips | **Accept, modified** | Fact chips: SHOULD. Calendar chips: COULD | **Grounding.** AC-R10.6b requires one *truthful* reason; prompts.md rule 3 says no invented facts; AC-R10.7 [Post-GP] takes "why now" from the user's own notes and dates. So: chips from the person's own facts (an overdue promise, the last quote, a booth visit) are allowed. Generic chips such as "festive stock-up" and "FY close" are shown only as user-chosen reasons with plain wording, never pre-selected, and never invent urgency. **Hinglish previews** need live AI; the Simulator writes English. Depends on CR-S02. |
+| F-LOOP-05 | Full channel ingestion and invites | **Already specified** | `.eml` and 1252: MUST (CR-D02). The rest: DEFER (tasks 37, 38, 47, 48, 49) | No new planning. Batch cards and invites are the two most valuable of these after the hackathon. |
+| F-LOOP-06 | Self-serve export, **erase** and `/verify` on the receipt page | **Modify** | Export: DEFER (task 35). Self-serve instant erase: **REJECT as proposed.** "Request erasure": DEFER, with OD-K. `/verify`: DEFER (task 44) | **Erasure.** The spec gives erasure to the Owner (AC-R12.7), and receipt links are bearer tokens that can be forwarded. An instant erase from a link would let anyone holding a forwarded link destroy a person's records. N-07 shows a stranger can already obtain a link for someone else's email. Safer: "Request erasure" creates a request the owner must complete within a stated time through the grievance contact, plus an audit row. |
+| F-WIN-01 | **Stitch Board** on the Person page: sources joined by `.seam` threads, hover or tap evidence, "Unstitch" | **Accept** | MUST/SHOULD, J | It fits the primary category (Frankenstein, PRD §3.3) and demo step 4, and delivers three open items at once: Evidence on hover or tap (AP-IMP-45, AC-R34.13), `.seam` (CR-U01) and undo merge as "Unstitch" (CR-D05, MUST). **Photos:** card crops can be shown only while the photo is kept (until the card is confirmed, OD-H); after that, show the region text with its box outline. The view must render without motion (ui.md rule 5) and with keyboard focus. |
+| F-WIN-02 | **Deal Autopsy and guardrail preflight** on Revival | **Accept, modified** | SHOULD, J | It fits Resurrection and shows the safety checks that actually run. The strip must show only real checks, at the time they apply. Before drafting: basis (Consent Gate), clear no, cooldown, minor flag. After drafting: the injection check and "every number is in a source" (draft guard). **Drop** "Recoverable value"; show "Quoted value" (no inferred money). **The "Protected" section** shows a count only ("3 people are not listed because they withdrew or have no basis"), never their names or deals (N-08, CR-S07). The silence meter uses real interaction dates. |
+| F-WIN-03 | Zero-signup "trade-talk playground" with presets and a **paste box** on public `/demo` | **Modify** | Presets: COULD. Public paste box: **REJECT** | **Why no paste box.** A public box that processes pasted chats means handling third-party personal data with no basis (DPDP), invites abuse, and would spend AI budget in live mode. **Presets** are fine: pre-rendered from the synthetic seed and labelled "sample data". Pasting your own text is already possible one click later, inside a private demo copy. **Drop the "student minor" preset** (minors are Post-GP task 42). |
+| F-WIN-04 | Visual hash chain and tamper sandbox | **Accept, modified** | SHOULD, J (it improves demo step 8) | Show the chain visually on `/consent` from the real export, and let the user change one field of the exported copy in the page, then run the existing server check (`/api/consent/verify`) on it. The stored ledger is never touched (AC-R13.5). Browser-side Ed25519 is not needed. Public `/verify` stays task 44 (DEFER). |
+| F-WIN-05 | Booth recap card and phone standee QR | **Split** | Standee QR: SHOULD, J (small; black on white). Recap card: COULD. "Copy visitor receipt link after capture": **REJECT** | **Recap figures** only show what is measured. Time per capture is not stored today, so no "<10 s" figure unless it is measured. **The receipt link** must not be shown on a staff phone after a staff capture: a capture has no visitor-held token, and showing tokens on staff devices widens who holds them. |
+| F-WIN-06 | **Judge tour** HUD (the 9 demo steps), MCP privacy preview, token meter | **Split** | Tour: SHOULD, J (presentation criterion; demo copies only). MCP preview: COULD (a real call through the MCP adapters, never a mock). Token meter: COULD (needs CR-A01) | **"Proof badges"** must link to the named test, and the copy must say "tested by", never "certified" or "proof" (copy-voice banned words). |
+| F-WIN-07 | Sales and Audit dual view | **Accept later** | COULD | A good idea, but it doubles the layout states on two pages for little judging gain. |
+
+### 12.3 Motion and infographics
+
+| Item | Verdict | Conditions |
+|---|---|---|
+| Prerequisite: motion level full, calm or off | **MUST before any motion below** (ui.md rule 5; task 46 brought forward; SHOULD, J) | **Default.** Use calm, and off when `prefers-reduced-motion` is set. No information may be carried by motion alone. Any animation longer than 5 seconds needs a pause (WCAG 2.2.2). |
+| Axon and vein network with spike pulse (Stitch Board) | **Accept** with F-WIN-01, J | SVG paths and `stroke-dashoffset` in CSS. In calm mode, a static highlight; in off mode, solid and dashed lines with arrow markers. The "synapse lock" (gate closed) must also be stated in words. |
+| Parallax Venn "Memory, Evidence, Consent" (`/demo`, `/consent`) | **COULD** | Marketing value only. Numbers must be real counts from the demo copy, or labelled sample data on the public page. Parallax off below 640 px and in calm and off modes (vestibular risk). |
+| Silence seismograph (Revival) | **Accept** inside F-WIN-02 | From real interaction dates; static in calm and off modes. |
+| Card viewfinder reticle | **Exists** (card review). Reuse on the Stitch Board. | |
+| Ledger verification sweep | **Accept** inside F-WIN-04 | Instant result in calm and off modes. |
+| Pipeline flow ribbon (Sankey) | **COULD** | Depends on F-LOOP-02 (won and lost do not exist yet). |
+| Technical constraint for all of these | | **No inline styles.** The CSP (`style-src 'self'`) blocks `style` attributes in server-rendered HTML. Use classes, SVG attributes, or CSS custom properties set through the CSSOM after hydration (allowed). No third-party animation libraries that inject styles. |
+
+### 12.4 Presentation patterns
+
+| Pattern | Verdict |
+|---|---|
+| Scrollytelling "One person, four sources" on `/demo` | COULD, after the judging cut |
+| Draggable X-ray curtain (raw mess to pipeline) | COULD (presets only, as in F-WIN-03) |
+| Judge mode 9-step tour | SHOULD, J (= F-WIN-06) |
+| Sales and Audit lens switch | COULD (= F-WIN-07) |
+| **Receipt page as a "passport" card** | SHOULD, J. A design upgrade of a public, judged page. It must keep every plain-words element of AC-R12.3 and AC-R37.10, and "Not legal advice". |
+| Standee mode and recap card | Standee SHOULD, J; recap COULD (= F-WIN-05) |
+
+### 12.5 The three target workflows (attached images), with gaps
+
+**Workflow 1: booth floor**
+- *Steps:* poster QR or Expo capture, offline queue, sync, card read, draft through the Consent Gate, hand-over, outcome.
+- *Gaps:* HEIC conversion (CR-U05); a note after sync (CR-U08); the outcome step (F-LOOP-02); the standee QR (F-WIN-05).
+- *Already working:* everything else (e2e passes locally).
+
+**Workflow 2: messy history**
+- *Steps:* upload, safe decode, AI checks, review and stitch, unified person, board and revival, approvals and outcome.
+- *Gaps:*
+  - `.eml` and windows-1252 (CR-D02);
+  - batch cards and CSV (DEFER: tasks 37, 49);
+  - organisations not stored (CR-D04);
+  - undo merge (CR-D05);
+  - the Stitch Board (F-WIN-01);
+  - the horizontal board (F-LOOP-03);
+  - the Revive checks (CR-S02);
+  - the outcome step (F-LOOP-02).
+
+**Workflow 3: the person's trust**
+- *Steps:* receipt link, withdraw, export or erase, tamper check.
+- *Gaps:*
+  - withdrawal scope (OD-B, CR-S06);
+  - export (task 35);
+  - erasure only as an owner-completed request (OD-K);
+  - `/verify` (task 44);
+  - the visual chain (F-WIN-04).
+- *Already working:* withdraw blocks drafts at once (AC-P9, tested).
+
+### 12.6 The proposed standalone HTML prototype
+
+**Recommendation: do not build it before submission.** With about 30 build hours left, a separate prototype duplicates work that would have to be rebuilt in the app under the CSP and accessibility rules. If a visual check is wanted, prototype only the Stitch Board, inside the app, behind the demo copy (OD-N).
+
+## 13. Proposed judging cut (to the `submission` tag) and what moves to `develop`
+
+The cut is ordered by judging impact per hour. It assumes OD-J = A and about 30 build hours.
+
+| Block | Items | Hours (agent) |
+|---|---|---|
+| 1. Must not ship broken | CR-S01 (cross-tenant), CR-S02 (Revive checks), CR-S03 (audit rows), CR-S04 (card scans), CR-D01 (review count), CR-D02 (`.eml`), CR-T01 to CR-T03 (Windows hooks, MCP fetch), CR-O01 (demo on), CR-D06 (upload limits); redeploy | about 8 |
+| 2. GP criteria that judges see | CR-U01 (theme switcher) with the motion setting, CR-U02 (badges), CR-U03 (owner-only, error pages), CR-U04 (*Simulated*), CR-D05 (undo merge, delivered as "Unstitch") | about 7 |
+| 3. Category story (Frankenstein, Resurrection) | F-WIN-01 Stitch Board (static first, then pulse), F-WIN-02 preflight strip and silence meter, F-LOOP-02 outcome loop (minimal five outcomes), F-WIN-06 judge tour | about 10 |
+| 4. Finish | CR-U06 gallery in three themes, receipt passport card, standee QR, Kanban view, CR-Q01 demo-path assertions, CR-Q02 docs and dates, CR-C01 CI on PRs, redeploy, `demo-path` on the Public_URL | about 5 |
+| Owner, in parallel | Public repo, Kiro hook screenshots, MCP and agents, the power's demo prompt, video (3 minutes), README items, Devpost, the `submission` tag | — |
+
+Everything else goes to `develop` after the tag, in this order:
+1. the remaining Wave 2 SHOULD items;
+2. Post-GP tasks 33 to 36;
+3. F-LOOP-03 drag and filters, F-WIN-04 polish, F-WIN-05 recap, F-WIN-07, the Venn and scrollytelling, F-LOOP-04 calendar chips;
+4. the rest of the Post-GP backlog.
+
+## 14. Additional owner decisions from section 12
+
+**OD-J. Scope before the deadline**
+- **A.** The judging cut of section 13.
+  - Pros: fits about 30 build hours with margin; fixes the security MUSTs first; adds the category story.
+  - Cons: leaves most new ideas for after submission.
+- **B.** Only the MUST items (blocks 1 and 2).
+  - Pros: lowest risk.
+  - Cons: weaker design and presentation scores.
+- **C.** The full plan.
+  - Pros: the richest product.
+  - Cons: about 10 to 15 days of work; cannot fit; high risk of a broken submission.
+- **Recommendation: A.**
+
+**OD-K. Erasure from the receipt page**
+- **A.** "Request erasure": records a request, notifies nobody automatically (the App sends nothing), and shows on the owner's Today with a due date; the owner completes it (task 35).
+  - Pros: respects the principal's right; a forwarded link cannot destroy records.
+  - Cons: not instant.
+- **B.** Instant self-serve erasure.
+  - Pros: instant.
+  - Cons: bearer-token risk, made worse by N-07; departs from AC-R12.7.
+- **C.** None until task 35.
+- **Recommendation: A, after the submission.**
+
+**OD-L. Public `/demo` playground**
+- **A.** Presets only (synthetic, pre-rendered).
+  - Pros: no personal-data processing before sign-in; no abuse or AI cost.
+- **B.** A public paste box.
+  - Cons: third-party data with no basis; abuse; cost in live mode.
+- **Recommendation: A, and only after the judging cut** (the one-click demo copy already lets users paste).
+
+**OD-M. Outcome model**
+- **A.** Store outcomes on the draft (`sent`, `replied`, `no`, `won`, `lost`), add closed stages `won` and `lost` to opportunities, and write interactions and an audit row for each.
+  - Pros: feeds revival and Today directly.
+  - Cons: one migration.
+- **B.** Interactions only.
+  - Pros: no schema change.
+  - Cons: pipeline stages never close.
+- **Recommendation: A.**
+
+**OD-N. HTML prototype**
+- **A.** No separate prototype; build in the app.
+- **B.** A Stitch Board spike inside the app behind demo copies.
+- **C.** A full standalone prototype (about 1 to 2 days).
+- **Recommendation: A, or B if a visual check is wanted.** Not C before the deadline.
+
+**OD-O. Default motion level**
+- **A.** Calm by default, off when `prefers-reduced-motion` is set, full by choice.
+- **B.** Full by default.
+- **Recommendation: A** (accessibility; judges on laptops see calm motion, and can switch to full in one click).
