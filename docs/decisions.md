@@ -946,3 +946,17 @@ Each choice is provisional and reversible; the owner may overturn any of them.
 - **Deploy (12.3):** a separate role `actionpotential-github-deployer` trusts only `repo:swaasthsewa/ActionPotential:ref:refs/heads/main` through GitHub OIDC, with ECR push to the three repositories and SSM `AWS-RunShellScript` on the one instance. The existing developer role is unchanged.
 - **Judged branch (32.4):** the guard runs on push and pull request to `main`; the permitted-fix categories in `docs/permitted-fixes.md` must be checked against the hackathon rules by the owner.
 - **ESLint (1.1):** `ap/no-unexplained-any` (a comment of three or more words on or above the line) and `ap/no-external-non-null` (non-null assertions on database rows, parsed JSON, request and form values, environment) are enabled.
+
+## 2026-12-01 | Pending owner decisions from PRD Addendum 01 (audit reconciliation)
+
+Full options, pros, cons and impact are in `PRD/ActionPotential-prd-addendum-01.md` section 8. Summary and recommendations:
+
+- **OD-A Public form match to an existing person:** A pending match confirmed on `/review` (recommended) / B as today (attach and re-activate) / C one-time code (conflicts with "the App sends nothing"). Until decided: stop adding identities to people who already have one of that kind.
+- **OD-B Receipt-link withdrawal scope:** A only that link's receipts (recommended for "withdraw this") / B everything for the person (today).
+- **OD-C Demo on the live stack:** A `DEMO_ENABLED=true` (recommended) / B false.
+- **OD-D CI trigger:** A checks and build on every PR, e2e manual or main-only (recommended) / B manual only (today) / C full suite on every PR.
+- **OD-E Live AI:** A Simulators for the hackathon, then B the India geo inference profile after a smoke test (recommended order). Claude 3 Haiku is no longer offered in ap-south-1.
+- **OD-F Sign-up before retention and erasure ship:** A demo-only now, C ship Post-GP 33 to 36 before the first real customer (recommended) / B open sign-up with manual-erasure wording.
+- **OD-G Upload path:** B Web upload with the CR-D06 limits for the hackathon, A presigned S3 before customers (recommended).
+- **OD-H Unconfirmed card photos:** A delete after 7 days (recommended) / B 30 days / C no limit (today).
+- **OD-I Stack conformance:** A amend `tech.md` and `structure.md` to the stack as built (recommended now) / B migrate to Zod, Drizzle, better-auth, Vitest and fast-check (post-hackathon AxonsGTM item).
