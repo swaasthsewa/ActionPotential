@@ -575,7 +575,7 @@ Conventions (AC-R15.2):
     - _Depends on: 8.5, 7.4_
     - Done when: `docker compose up` serves `/api/health` locally; tests pass
     - Build notes: `Dockerfile` (targets `web`, `worker`, `scheduler`; the last two run `src/main-worker.ts`, which already runs both loops, so the scheduler service duplicates idempotent ticks), `.dockerignore`, `docker-compose.yml`, `Caddyfile`; `tests/unit/deploy-assets.test.ts` checks them statically.
-    - Remaining: `docker compose up` and `/api/health` locally not run (no Docker). The app refuses production start without S3 credentials and only reads them from an ECS task role URI, so containers on EC2 will not start until an instance-metadata credential provider is added. The Next.js build inside the image is unverified.
+    - Remaining: `docker compose up` and `/api/health` locally not run (no Docker). The Worker now reads EC2 instance-role credentials (IMDSv2, `AP_CREDENTIALS_SOURCE=ec2`); untested against real AWS. The Next.js build inside the image is unverified.
 
   - [ ] 12.3 [GP] Write the deploy workflow and run the first deploy
     - `.github/workflows/deploy.yml`: build images in GitHub Actions, push to ECR through OIDC, use SSM Run Command to

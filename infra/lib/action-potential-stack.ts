@@ -102,6 +102,13 @@ export class ActionPotentialStack extends cdk.Stack {
         conditions: { StringEquals: { "kms:ViaService": `ssm.${region}.amazonaws.com` } },
       }),
     );
+    // Live AI (AI_MODE=live) calls the Bedrock Converse API with the host role.
+    role.addToPolicy(
+      new iam.PolicyStatement({
+        actions: ["bedrock:InvokeModel"],
+        resources: [`arn:${this.partition}:bedrock:*::foundation-model/*`, `arn:${this.partition}:bedrock:*:${this.account}:inference-profile/*`],
+      }),
+    );
     bucket.grantReadWrite(role);
     logGroup.grantWrite(role);
     for (const r of Object.values(repos)) r.grantPull(role);
@@ -144,6 +151,8 @@ SCRIPT`,
       role,
       userData,
       requireImdsv2: true,
+      // Containers sit one network hop behind the host; hop limit 1 would block their IMDSv2 calls.
+      httpPutResponseHopLimit: 2,
       blockDevices: [{ deviceName: "/dev/xvda", volume: ec2.BlockDeviceVolume.ebs(30, { volumeType: ec2.EbsDeviceVolumeType.GP3, encrypted: true }) }],
     });
     const eip = new ec2.CfnEIP(this, "HostIp", { instanceId: instance.instanceId, domain: "vpc" });

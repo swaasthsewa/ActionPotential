@@ -37,12 +37,16 @@ services:
     image: ${REGISTRY:-local}/actionpotential/worker:${IMAGE_TAG:-latest}
     restart: unless-stopped
     env_file: .env
+    environment:
+      AP_CREDENTIALS_SOURCE: ec2
     logging: *logging
 
   scheduler:
     image: ${REGISTRY:-local}/actionpotential/scheduler:${IMAGE_TAG:-latest}
     restart: unless-stopped
     env_file: .env
+    environment:
+      AP_CREDENTIALS_SOURCE: ec2
     logging: *logging
 
 volumes:

@@ -6,9 +6,9 @@ How it works (decision "Deploy path to AWS" in `docs/decisions.md`, option A): y
 
 What gets created: one server (EC2) running the web app, the worker, the scheduler and the Caddy web server (which gets the HTTPS certificate); one PostgreSQL database (RDS); one private storage bucket (S3); three image repositories (ECR); alarms, logs and a budget alert.
 
-## 0. Before you start: a known gap you must hear about
+## 0. Status of the code (read once)
 
-The app refuses to start in production without S3 credentials, and today it only knows how to get them from an ECS task role (`AWS_CONTAINER_CREDENTIALS_RELATIVE_URI`). This stack runs on EC2, which gives credentials through the instance metadata service instead. Until a small code change reads those credentials (the developer must add it), `NODE_ENV=production` containers will stop at start up with "production needs S3_BUCKET, AWS_REGION and S3 credentials". This is recorded in `docs/build-log.md` under "Parked for review". Do sections 1 to 6 now; hold section 9 (first deploy) until that change is merged.
+The Worker reads AWS credentials from the EC2 instance role through IMDSv2 (`AP_CREDENTIALS_SOURCE=ec2` in `docker-compose.yml`), and the stack sets the metadata hop limit to 2 so containers can reach it. None of this has run against real AWS yet, so the first deploy is also the first real test. Expect to fix small things and use the log group `/actionpotential` and Session Manager to look.
 
 ## 1. What you need to give me (checklist)
 
@@ -125,7 +125,7 @@ aws ssm put-parameter --region ap-south-1 --name /actionpotential/APP_BASE_URL -
 
 ### Bedrock and the AI keys
 
-A live Bedrock adapter exists (`src/platform/ai-live/bedrock.ts`, Converse API, SigV4 with the same credentials as S3). It is unverified against real Bedrock. `AI_MODE=simulator` needs no Bedrock access. To try it: set `AI_MODE=live` and `SANDBOX_MODE=false`, request model access per model in the console (Bedrock, Model access) in a region that offers the model, and give the host role `bedrock:InvokeModel` for that model. The default model id is `anthropic.claude-3-haiku-20240307-v1:0`. Not every model is offered in `ap-south-1`. Without region or credentials the app keeps the simulators.
+A live Bedrock adapter exists (`src/platform/ai-live/bedrock.ts`, Converse API, SigV4 with the same credentials as S3). It is unverified against real Bedrock. `AI_MODE=simulator` needs no Bedrock access. To try it: set `AI_MODE=live` and `SANDBOX_MODE=false`, request model access per model in the console (Bedrock, Model access) in a region that offers the model, (the stack already gives the host role `bedrock:InvokeModel`). The default model id is `anthropic.claude-3-haiku-20240307-v1:0`. Not every model is offered in `ap-south-1`. Without region or credentials the app keeps the simulators.
 
 ## 7. Database users and connection strings
 
@@ -170,7 +170,7 @@ Migration 0001 skips creating a role that exists. If a migration still fails on 
 
 ## 9. First deploy
 
-Do this after the S3 credentials change (section 0).
+Do sections 1 to 6 first.
 
 1. Log in and push (from the repository root, with `AWS_PROFILE` set):
 

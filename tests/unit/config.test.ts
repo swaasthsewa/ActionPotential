@@ -87,3 +87,16 @@ test("loadConfig reads the process environment and ecsCredentialsUriFromEnv trea
     for (const k of keys) { if (saved[k] === undefined) delete process.env[k]; else process.env[k] = saved[k]; }
   }
 });
+
+test("ec2CredentialsFromEnv is true only for AP_CREDENTIALS_SOURCE=ec2", async () => {
+  const { ec2CredentialsFromEnv } = await import("../../src/platform/config/index.ts");
+  const saved = process.env.AP_CREDENTIALS_SOURCE;
+  try {
+    delete process.env.AP_CREDENTIALS_SOURCE;
+    assert.equal(ec2CredentialsFromEnv(), false);
+    process.env.AP_CREDENTIALS_SOURCE = "ec2";
+    assert.equal(ec2CredentialsFromEnv(), true);
+  } finally {
+    if (saved === undefined) delete process.env.AP_CREDENTIALS_SOURCE; else process.env.AP_CREDENTIALS_SOURCE = saved;
+  }
+});

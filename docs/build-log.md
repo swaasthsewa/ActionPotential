@@ -557,3 +557,10 @@ Append-only. Add new entries at the end. Never edit or remove an earlier entry (
 - **Ticked:** 9.1 (Done-when is "tests pass").
 - **Not attempted (size):** 21.2 Expo Mode view, 26.2 `mcp/main.ts` and Postgres adapters, 25.2, 27 Kiro power. Their earlier Remaining notes stand.
 - **Parked for review:** (1) the live adapter is not wired into `main-worker.ts` yet: the stand-in Gateway there still fails jobs retryably (see decisions, "Open gap: no live AI Gateway"); passing `ports.text` into the Gateway needs a pg `BudgetStore` assembly. (2) Default model `anthropic.claude-3-haiku-20240307-v1:0` is a guess; model access and region (`ap-south-1`) must be confirmed. (3) The host role needs `bedrock:InvokeModel`; the CDK stack does not grant it yet. (4) Replies must be bare JSON (a code fence is tolerated), otherwise the call throws.
+
+### 2026-12-16 | EC2 instance-role credentials, Bedrock IAM (task-batch6-aws-hosting-manual-ci FEAT-004)
+
+- **What it produced:** `ec2InstanceRoleCredentials` (IMDSv2) in `src/platform/storage/s3.ts` sharing a cached refresh helper with the ECS provider; `ec2Credentials` option in `src/composition.ts`; `ec2CredentialsFromEnv` in config; worker sets `AP_CREDENTIALS_SOURCE=ec2` in `docker-compose.yml`; CDK host role gets `bedrock:InvokeModel` and the instance hop limit 2. Closes parked item (1) of the 12.1 to 12.3 entry and the CDK part of the Bedrock gap.
+- **Tests run:** `npm test` (784 pass, 0 fail, 31 skipped). New tests: IMDSv2 flow and failure cases, composition with `ec2Credentials`, env flag, infra assertion for hop limit and Bedrock (infra tests not run, no registry).
+- **Not verified:** real IMDS, real S3, `cdk synth`, `tsc`, eslint.
+- **Still open:** Bedrock is not yet wired into `main-worker.ts` Gateway; 21.2, 25.2, 26.2, 27 not attempted.

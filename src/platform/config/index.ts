@@ -119,6 +119,11 @@ export const nodeEnvFromEnv = (): string | undefined => process.env.NODE_ENV;
 /** True in the Next.js Node.js runtime (not the edge runtime). */
 export const isNodeRuntime = (): boolean => process.env.NEXT_RUNTIME === "nodejs";
 
+/** True when AP_CREDENTIALS_SOURCE=ec2 (set in docker-compose.yml): AWS credentials come from the EC2 instance role. Not an EnvShape key. */
+export function ec2CredentialsFromEnv(): boolean {
+  return process.env.AP_CREDENTIALS_SOURCE === "ec2";
+}
+
 /** ECS injects this path for task-role credentials; S3 credentials resolve from it in composition. */
 export function ecsCredentialsUriFromEnv(): string | undefined {
   const v = process.env.AWS_CONTAINER_CREDENTIALS_RELATIVE_URI;

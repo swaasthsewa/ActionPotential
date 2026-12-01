@@ -9,7 +9,7 @@ import type { TxClient } from "./platform/tenancy/index.ts";
 import { compose } from "./composition.ts";
 import { buildJobDeps } from "./job-deps.ts";
 import type { Ports } from "./platform/ports/index.ts";
-import { ecsCredentialsUriFromEnv, loadConfig, type Config } from "./platform/config/index.ts";
+import { ec2CredentialsFromEnv, ecsCredentialsUriFromEnv, loadConfig, type Config } from "./platform/config/index.ts";
 import { createLogger } from "./platform/log/index.ts";
 import { systemNow } from "./platform/clock/index.ts";
 import { createPgDemoCopyStore, createPgWorkspaceLister } from "./modules/scheduler-jobs/pg-store.ts";
@@ -31,6 +31,7 @@ export async function main(config: Config = loadConfig()): Promise<void> {
     const composition = compose({
       config,
       ecsCredentialsUri: ecsCredentialsUriFromEnv(),
+      ec2Credentials: ec2CredentialsFromEnv(),
       ...buildJobDeps({ client, storage: () => ports?.storage }),
       demoCleanup: { store: createPgDemoCopyStore(pg.client, (id) => log.log("info", "demo copy purged", { workspaceId: id })), now: systemNow },
     });

@@ -24,7 +24,7 @@ test("host security group allows only 80 and 443 from anywhere, no SSH", () => {
 });
 
 test("host is a t4g.medium with IMDSv2 and an Elastic IP", () => {
-  t.hasResourceProperties("AWS::EC2::Instance", { InstanceType: "t4g.medium", MetadataOptions: { HttpTokens: "required" } });
+  t.hasResourceProperties("AWS::EC2::Instance", { InstanceType: "t4g.medium", MetadataOptions: { HttpTokens: "required", HttpPutResponseHopLimit: 2 } });
   t.resourceCountIs("AWS::EC2::EIP", 1);
   t.resourceCountIs("AWS::EC2::NatGateway", 0);
 });
@@ -95,4 +95,11 @@ test("deploy role has no OIDC trust and can push only to the three repositories"
   t.hasResourceProperties("AWS::IAM::Role", { RoleName: "actionpotential-deployer" });
   const providers = Object.values(json.Resources).filter((r) => r.Type.includes("OIDCProvider"));
   assert.equal(providers.length, 0);
+});
+
+test("host role may invoke Bedrock models and nothing broader on Bedrock", () => {
+  const statements = Object.values(t.findResources("AWS::IAM::Policy")).flatMap((p) => (p.Properties as { PolicyDocument: { Statement: { Action: string | string[] }[] } }).PolicyDocument.Statement);
+  const bedrock = statements.filter((s) => [s.Action].flat().some((a) => a.startsWith("bedrock:")));
+  assert.ok(bedrock.length > 0);
+  for (const s of bedrock) assert.deepEqual([s.Action].flat(), ["bedrock:InvokeModel"]);
 });

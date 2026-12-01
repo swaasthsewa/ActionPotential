@@ -56,6 +56,11 @@ test("an ECS credentials URI is enough to build the adapter, and nothing is fetc
   assert.deepEqual(fetched, []);
 });
 
+test("ec2Credentials alone builds the adapter without any network call", () => {
+  const c = compose(opts({}, { s3Credentials: undefined, ec2Credentials: true, s3: { fetch: async () => { throw new Error("no fetch at build time"); } } }));
+  assert.equal(c.ports.storage.kind, "s3");
+});
+
 test("the pipeline and scheduler handlers are registered once per queue, with the schedules", () => {
   const c = compose(opts({}));
   assert.deepEqual(Object.keys(c.handlers).sort(), [DEMO_CLEANUP_QUEUE, QUEUES.basis, QUEUES.extract, QUEUES.resolve, REVIVAL_QUEUE].sort());
