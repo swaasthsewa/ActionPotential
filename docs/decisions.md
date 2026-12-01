@@ -830,3 +830,14 @@ Provisional, pending owner confirmation.
 - **Impact:** `docs/aws-setup.md` sections 2 and 3 use the IAM user. The account ID is passed at command time and is not stored in the repository. Moving to B later changes only the CLI profile.
 - Mitigations: root MFA on; no root access keys; the key stays only on the owner's PC; rotate or deactivate it after setup; after the stack exists consider a narrower policy plus the `actionpotential-deployer` role for routine deploys; the budget alert covers runaway spend.
 - Recommendation: A with the mitigations.
+
+
+## 2026-12-18 | Hosting on the AWS Free plan
+
+- **Decision (provisional): stay on the AWS Free plan for now. Deploy with `-c instanceType=t4g.small -c dbBackupDays=1` (option A).**
+- Reason: `cdk deploy` failed because RDS rejected `BackupRetentionPeriod` 7 ("exceeds the maximum available to free tier customers"). Free plan accounts also limit EC2 to free-tier-eligible types (t3.micro, t3.small, t4g.micro, t4g.small, c7i-flex.large, m7i-flex.large), so `t4g.medium` would fail next.
+- Option A (taken, recommended for now): stay on the Free plan, `t4g.small` host and 1-day RDS backups. Pros: no upgrade; credits cover the cost; the stack deploys now. Cons: 2 GiB RAM for web, worker, scheduler and Caddy (a 2 GiB swap file is added in the user data); only 1 day of database recovery; the Free plan ends when credits run out or after 6 months.
+- Option B: upgrade the account to the Paid plan and keep the spec sizes (`t4g.medium`, 7-day backups). Pros: matches the spec; more memory and recovery window; no plan limits. Cons: spends real money from the start (about 50 to 55 USD a month); the owner must accept billing.
+- Option C: smaller sizes on the Paid plan. Pros: lower bill than B; no free-tier type limits. Cons: still deviates from the spec; gains little over A once credits end.
+- **Impact:** A deviates from the acceptance criteria on 7-day backups and `t4g.medium`. The Free plan ending (credits used up or 6 months) conflicts with the requirement that the service stay available until 2027-01-31, so the account must be upgraded before then. Reversible: redeploy with new context values (`dbBackupDays`, `instanceType`); changing the instance type replaces or restarts the host, and backup retention changes in place. Defaults stay at the spec values.
+- Recommendation: A to get running now, B before the public demo.

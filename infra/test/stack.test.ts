@@ -107,3 +107,27 @@ test("host role may invoke Bedrock models and nothing broader on Bedrock", () =>
   assert.ok(bedrock.length > 0);
   for (const s of bedrock) assert.deepEqual([s.Action].flat(), ["bedrock:InvokeModel"]);
 });
+
+const build = (extra: Partial<ConstructorParameters<typeof ActionPotentialStack>[2]>) =>
+  Template.fromStack(
+    new ActionPotentialStack(new cdk.App(), "Override", { env: { account: "111111111111", region: "ap-south-1" }, alertEmail: "owner@example.com", budgetLimitUsd: 40, ...extra }),
+  );
+
+test("context overrides: t4g.small host and 1-day backups", () => {
+  const o = build({ instanceType: "t4g.small", dbBackupDays: 1 });
+  o.hasResourceProperties("AWS::EC2::Instance", { InstanceType: "t4g.small" });
+  o.hasResourceProperties("AWS::RDS::DBInstance", { BackupRetentionPeriod: 1 });
+});
+
+test("user data creates the swap file only if missing", () => {
+  const instances = Object.values(t.findResources("AWS::EC2::Instance"));
+  assert.ok(JSON.stringify(instances).includes("if [ ! -f /swapfile ]"));
+});
+
+test("invalid instance type or backup days fail clearly", () => {
+  assert.throws(() => build({ instanceType: "t3.small" }), /ARM64 Graviton/);
+  assert.throws(() => build({ instanceType: "t4g.medium; rm" }), /ARM64 Graviton/);
+  assert.throws(() => build({ dbBackupDays: 36 }), /0 to 35/);
+  assert.throws(() => build({ dbBackupDays: 1.5 }), /0 to 35/);
+  assert.throws(() => build({ dbBackupDays: Number.NaN }), /0 to 35/);
+});
