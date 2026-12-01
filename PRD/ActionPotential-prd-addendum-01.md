@@ -32,8 +32,8 @@
 
   | Class | Change requests | Meaning |
   |---|---|---|
-  | MUST | 27 | Blocks GP acceptance, breaks a GP feature, breaks a security or DPDP invariant, or breaks the owner's Windows workflow |
-  | SHOULD | 33 | Fix before real customers or production use |
+  | MUST | 23 | Blocks GP acceptance, breaks a GP feature, breaks a security or DPDP invariant, or breaks the owner's Windows workflow |
+  | SHOULD | 24 | Fix before real customers or production use |
   | COULD | 19 | Accepted improvements, scheduled later |
   | DEFER | Post-GP backlog | Unchanged |
   | REJECT | 9 claims | Not reproduced, wrong, or covered by a sound recorded decision |
