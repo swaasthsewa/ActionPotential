@@ -1,7 +1,7 @@
 name: ci
+# Manual only: no minutes are spent on push or pull request. Run from the Actions tab.
 on:
-  push:
-  pull_request:
+  workflow_dispatch:
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.head_ref || github.ref_name }}

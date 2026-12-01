@@ -796,3 +796,24 @@ Provisional, pending owner confirmation.
 - **Personas:** owner signs in as role `owner`; booth staff and the admissions officer as `staff` (least privilege; the owner pages stay closed). Owner sees all three Events and the stalled deal; booth staff sees the two trade shows; the admissions officer sees only the `institutional` Event. Each copy has `signing_key_id` = `demo-` plus 96 random bits, so its derived key is its own. Members have `@demo.test` addresses and no password.
 - **Tamper:** the action exports the ledger, flips the first character of one middle event's `payloadDigest` in the clone, and verifies the clone against keys derived locally. The `DemoActionDeps` type has no write port that reaches an append-only table.
 - Recommendation: A.
+
+
+## 2026-12-16 | CI trigger (batch 6)
+
+- **Decision: `.github/workflows/ci.yml` runs on `workflow_dispatch` only. The `concurrency` block stays; it still cancels an older manual run on the same ref.**
+- Option A (taken, recommended): `workflow_dispatch` only. Pros: no GitHub Actions minutes spent unless the owner starts a run; nothing else changes. Cons: nobody is told when a push breaks the build; a merge can land unchecked.
+- Option B: path and branch filters (for example only `main` and only `src/**`). Pros: fewer runs. Cons: still spends minutes on every matching push; the filters need upkeep.
+- Option C: self-hosted runner. Pros: no hosted minutes. Cons: a machine to run, patch and secure; the owner has none yet.
+- Option D: keep push and pull_request. Pros: every change is checked. Cons: spends the minutes the owner does not want to spend.
+- **Impact:** CI has never run for the code from PR #20 onward. Run the workflow by hand from the Actions tab before relying on a merge. `ci.yml` jobs (checks, build, postgres, e2e) are unchanged. Any new workflow also uses `workflow_dispatch` only.
+- Recommendation: A.
+
+
+## 2026-12-16 | Deploy path to AWS (batch 6)
+
+- **Decision (provisional): build the container image on a developer machine, push it to ECR, and have the EC2 host pull it through SSM. No GitHub-hosted build.**
+- Option A (taken, recommended): build locally, push to ECR, deploy through SSM. Pros: spends no Actions minutes; the image is the same bytes that ran in the checks; no build tools or source on the server. Cons: needs Docker and AWS credentials on the developer machine; the push is a manual step.
+- Option B: build on EC2 through SSM. Pros: no local Docker; no registry. Cons: the server needs Node, build tools and source; builds compete with the running app for memory; a larger attack surface.
+- Option C: manual GitHub workflow that builds and pushes. Pros: repeatable, no local setup. Cons: spends minutes when run; needs an OIDC role in AWS. It can be added later without changing the host.
+- **Impact:** the AWS guide and infra code assume an ECR repository and a host that pulls from it. Switching to C later only changes who pushes the image.
+- Recommendation: A.

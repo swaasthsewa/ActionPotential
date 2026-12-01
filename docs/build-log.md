@@ -535,3 +535,9 @@ Append-only. Add new entries at the end. Never edit or remove an earlier entry (
 - **Parked, 25.3:** the `SampleImporter` adapter (feed the seed text through the upload and pipeline path), the `boothToken` adapter (`eventToken(masterKey, ws, eventId)` of the open Event), the Demo_Action buttons and routes, and pg integration tests. The unit tests cover each outcome against the in-memory consent, draft and receipt fakes, including the stored ledger unchanged after tamper.
 - **Parked, 26.2:** Postgres adapters for `TimelineStore`, `ImportStatusStore` and `RevivalCandidateSource` (compose `OpportunityStore`, `detectStalled`, `stallReason`, `score`), the `McpScope` binder (`withWorkspace` plus the stores that already exist), and the stdio entry (`mcp/main.ts`: read `MCP_KEY` through the Config_Module, newline-delimited JSON on stdin and stdout). Unit tests cover every tool, every refusal and the adapter.
 - **Not ticked:** 25.2, 25.3 and 26.2 stay open for the parked parts above. 25.2 and 25.3 also need CI Postgres to verify their integration tests.
+
+
+## Batch 6 FEAT-001 Manual-only CI
+
+- **Changed:** `ci.yml` now has `workflow_dispatch` only. Decisions for the trigger and the deploy path are in `docs/decisions.md`.
+- **Note:** CI has never run for the PR #20 code (Batch 5: e2e specs, seed, demo, MCP). `tsc`, eslint, `next build` and the e2e job are all unverified until someone runs the workflow by hand.
