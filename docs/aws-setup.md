@@ -27,11 +27,21 @@ Secrets (rows 7 and 8) never go in chat, email, Git or this repository. You type
 
 ## 2. Create the AWS account and an administrator sign-in
 
+Do not enable IAM Identity Center. Enabling it creates an AWS Organization, which can make free credits inactive. Use a plain IAM user instead (decision "AWS sign-in for the owner (no Identity Center)" in `docs/decisions.md`).
+
 1. Go to aws.amazon.com and choose Create an AWS account. You need an email address, a card and a phone number. This is the "root user".
-2. Sign in as the root user, open Account (top right) and turn on multi-factor authentication (MFA) with an authenticator app. Then stop using the root user for daily work.
-3. In the console search box open **IAM Identity Center** and choose Enable. Pick the region `ap-south-1` for it.
-4. In IAM Identity Center: Users, Add user (your email). Permission sets, Create permission set, "Predefined", **AdministratorAccess**. AWS accounts, select your account, Assign users or groups, pick your user and that permission set.
-5. Open the email invitation, set a password and MFA. Use the **AWS access portal URL** in the email to sign in from now on. Note your account ID (shown in the portal): this is value 1.
+2. Sign in as the root user, open Account (top right) and turn on multi-factor authentication (MFA) with an authenticator app. Then stop using the root user for daily work. Do not create access keys for the root user.
+3. In the console open **IAM**, Users, Create user. Name it `ap-admin`. Console access is not needed. If you want it, turn it on and also add MFA for this user.
+4. On the permissions step choose Attach policies directly and select the managed policy **AdministratorAccess**. CDK bootstrap and deploy create roles, buckets, a database and more, so they need broad rights.
+5. Open the user, Security credentials, Create access key, use case **Command Line Interface (CLI)**. Copy the access key ID and secret access key into your password manager. The secret is shown once. Never commit it, paste it in chat or share it.
+6. Note your 12-digit account ID (top right menu in the console): this is value 1. Pass it on the command line as `<ACCOUNT_ID>`. Do not write it into files in this repository.
+
+Safety rules for this key:
+
+- Keep it only on the owner's own PC.
+- Rotate it or set it to Inactive in IAM (Security credentials) after setup is done. Create a new one when you next deploy.
+- Once the stack exists, consider replacing AdministratorAccess with a narrower policy, and use the stack's `actionpotential-deployer` role for routine deploys.
+- The budget alert from the stack (section 5) limits the damage from runaway spend.
 
 ## 3. Install the tools on your computer
 
@@ -41,7 +51,9 @@ You need: Node 22, Docker Desktop (with buildx), the AWS CLI v2, `jq` and Git.
 2. AWS CLI v2: docs.aws.amazon.com/cli, "Install or update". Check: `aws --version`.
 3. Docker Desktop: docker.com. Check: `docker buildx version`.
 4. jq: `brew install jq` (Mac) or `sudo apt install jq` (Linux).
-5. Sign the CLI in with Identity Center: `aws configure sso` (SSO start URL = the portal URL, SSO region `ap-south-1`, choose the account and AdministratorAccess, profile name `ap`). Then `export AWS_PROFILE=ap` and `aws sso login`. Check: `aws sts get-caller-identity` shows your account ID.
+5. Sign the CLI in with the access key from section 2: run `aws configure --profile ap` and enter the access key ID, the secret, region `ap-south-1` and output format `json`. Then select the profile: `export AWS_PROFILE=ap` (PowerShell: `$env:AWS_PROFILE="ap"`). Check: `aws sts get-caller-identity` shows your account ID and the user `ap-admin`.
+
+On Windows, run the bash deploy scripts (`scripts/deploy/*.sh`) from Git Bash or WSL.
 6. CDK (the tool that creates the AWS resources) comes with the infra package, nothing global needed:
 
 ```

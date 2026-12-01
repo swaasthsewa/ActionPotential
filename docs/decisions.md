@@ -818,3 +818,15 @@ Provisional, pending owner confirmation.
 - Option C: manual GitHub workflow that builds and pushes. Pros: repeatable, no local setup. Cons: spends minutes when run; needs an OIDC role in AWS. It can be added later without changing the host.
 - **Impact:** the AWS guide and infra code assume an ECR repository and a host that pulls from it. Switching to C later only changes who pushes the image.
 - Recommendation: A.
+
+
+## 2026-12-17 | AWS sign-in for the owner (no Identity Center)
+
+- **Decision (provisional): the owner signs in to AWS CLI with an IAM user `ap-admin` that has AdministratorAccess and a CLI access key. IAM Identity Center is not enabled.**
+- Reason: enabling Identity Center creates an AWS Organization, which the owner was warned deactivates their free credits.
+- Option A (taken, recommended): IAM user with AdministratorAccess and a CLI access key. Pros: no Organization; simple; works with CDK and the deploy scripts as written. Cons: a long-lived key sits on the owner's PC; a leaked key gives full account control.
+- Option B: IAM user with only `sts:AssumeRole` into an MFA-protected admin role. Pros: no standing admin rights; MFA is needed for every session. Cons: more setup (role, trust policy, MFA in the CLI profile); harder for a first-time AWS user.
+- Option C: root user access keys. Rejected: root cannot be restricted, and a leaked root key loses the account.
+- **Impact:** `docs/aws-setup.md` sections 2 and 3 use the IAM user. The account ID is passed at command time and is not stored in the repository. Moving to B later changes only the CLI profile.
+- Mitigations: root MFA on; no root access keys; the key stays only on the owner's PC; rotate or deactivate it after setup; after the stack exists consider a narrower policy plus the `actionpotential-deployer` role for routine deploys; the budget alert covers runaway spend.
+- Recommendation: A with the mitigations.
