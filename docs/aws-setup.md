@@ -110,7 +110,7 @@ aws ssm put-parameter --region ap-south-1 --name /actionpotential/APP_BASE_URL -
 | `DOMAIN` | String | `<your domain>` (no https) |
 | `SANDBOX_MODE` | String | `true` (keep until the owner decides, `docs/decisions.md` issue 10) |
 | `S3_BUCKET` | String | stack output `BucketName` |
-| `AI_MODE` | String | `simulator` (no live AI adapter exists yet) |
+| `AI_MODE` | String | `simulator` (`live` uses Bedrock through the host role, see the next section) |
 | `AI_DAILY_TOKEN_BUDGET` | String, optional | `100000` |
 | `DEMO_ENABLED` | String, optional | `false` |
 | `AUTH_SECRET` | SecureString | random, 32+ characters |
@@ -119,13 +119,13 @@ aws ssm put-parameter --region ap-south-1 --name /actionpotential/APP_BASE_URL -
 | `DATABASE_URL` | SecureString | see section 7 |
 | `DATABASE_MIGRATION_URL` | SecureString | see section 7 |
 | `AUTH_DATABASE_URL` | SecureString | see section 7 |
-| `AI_TEXT_API_KEY`, `AI_VISION_API_KEY`, `AI_SPEECH_API_KEY` | SecureString, only if `AI_MODE=live` | provider keys |
+| `AI_TEXT_API_KEY`, `AI_VISION_API_KEY`, `AI_SPEECH_API_KEY` | not needed | the Bedrock adapter signs with the host role, so no key is read |
 
 `AWS_REGION` is added automatically by the deploy script. Do not create empty parameters: Parameter Store rejects empty values, and the app treats a missing one as unset.
 
 ### Bedrock and the AI keys
 
-There is no live AI adapter in the code yet (`docs/decisions.md`, "Open gap: no live AI Gateway"), so `AI_MODE=simulator` and no Bedrock access is needed to deploy. When the adapter is written: Bedrock model access is requested per model in the console (Bedrock, Model access) in a region that offers the model. Not every model is offered in `ap-south-1`; the developer will say which region and which model, and the host role will then need `bedrock:InvokeModel` for that model.
+A live Bedrock adapter exists (`src/platform/ai-live/bedrock.ts`, Converse API, SigV4 with the same credentials as S3). It is unverified against real Bedrock. `AI_MODE=simulator` needs no Bedrock access. To try it: set `AI_MODE=live` and `SANDBOX_MODE=false`, request model access per model in the console (Bedrock, Model access) in a region that offers the model, and give the host role `bedrock:InvokeModel` for that model. The default model id is `anthropic.claude-3-haiku-20240307-v1:0`. Not every model is offered in `ap-south-1`. Without region or credentials the app keeps the simulators.
 
 ## 7. Database users and connection strings
 

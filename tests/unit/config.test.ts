@@ -28,11 +28,11 @@ test("a missing variable fails at start and names it", () => {
 
 test("bad values are reported together", () => {
   try {
-    parseEnv({ ...good, NODE_ENV: "staging", APP_BASE_URL: "nope", AUTH_SECRET: "short", AI_MODE: "live" });
+    parseEnv({ ...good, NODE_ENV: "staging", APP_BASE_URL: "nope", AUTH_SECRET: "short" });
     assert.fail("should throw");
   } catch (e) {
     assert.ok(e instanceof ConfigError);
-    assert.equal(e.problems.length, 4);
+    assert.equal(e.problems.length, 3);
   }
 });
 

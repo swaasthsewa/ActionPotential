@@ -405,7 +405,7 @@ Conventions (AC-R15.2):
     - Build notes: Property 1 is in `tests/unit/pg-schema-rls.test.ts` (random reads, public-token and job-claim paths, 100 iterations). verified on CI postgres:16, PR #19: 16 migrations, 751 tests pass.
 
 - [ ] 9. [GP] Build provider ports, Simulators and the AI gateway
-  - [ ] 9.1 [GP] Implement the provider ports and Simulators
+  - [x] 9.1 [GP] Implement the provider ports and Simulators
     - `src/platform/ports`: `AiTextPort`, `AiVisionPort`, `StoragePort`, each with a live adapter and a Simulator in
       `src/platform/simulators`; in Sandbox_Mode every AI port resolves to its Simulator, live AI only where switched
       on (OWNER DECISION 4)
@@ -415,8 +415,11 @@ Conventions (AC-R15.2):
     - _Requirements: AC-R28.1a, AC-R28.2a, AC-R28.2b_
     - _Depends on: 7.1_
     - Done when: tests pass
-    - Remaining: ports, Simulators, `selectPorts` and the S3 storage adapter are built and tested. The live
-      `AiTextPort` and `AiVisionPort` adapters (Bedrock) are not written.
+    - Build notes: ports, Simulators, `selectPorts` and the S3 storage adapter are built and tested. The Bedrock
+      adapters are in `src/platform/ai-live/bedrock.ts` (Converse API, SigV4 through `signJsonRequest` in
+      `storage/s3.ts`), wired by `bedrockFactories` in `src/composition.ts`; tests in `tests/unit/bedrock.test.ts`
+      use an injected fetch. Not run against real Bedrock (no network); model ids are defaults to confirm.
+      `selectPorts` no longer needs `AI_TEXT_API_KEY` or `AI_VISION_API_KEY` (IAM signs the calls).
 
   - [x] 9.2 [GP] Implement the Injection_Check
     - `src/platform/injection-check`: score outside text and return `withhold` above the threshold

@@ -30,10 +30,10 @@ test("live AI is used only when switched on and not sandbox", () => {
   assert.equal(p.vision.kind, "live");
 });
 
-test("simulator mode or a missing key keeps the simulator", () => {
+test("simulator mode or a missing factory keeps the simulator", () => {
   assert.equal(selectPorts(parseEnv({ ...base, SANDBOX_MODE: "false", AI_MODE: "simulator" }), adapters).text.kind, "simulator");
-  const noVisionKey = parseEnv({ ...base, SANDBOX_MODE: "false", AI_MODE: "live", AI_TEXT_API_KEY: "k".repeat(20) });
-  const p = selectPorts(noVisionKey, adapters);
+  const cfg = parseEnv({ ...base, SANDBOX_MODE: "false", AI_MODE: "live" });
+  const p = selectPorts(cfg, { text: adapters.text });
   assert.equal(p.text.kind, "live");
   assert.equal(p.vision.kind, "simulator");
 });

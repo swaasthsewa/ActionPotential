@@ -4,6 +4,7 @@
 import type { Config } from "./platform/config/index.ts";
 import type { Handler } from "./platform/jobs/index.ts";
 import { selectPorts, type LiveAdapters, type Ports } from "./platform/ports/index.ts";
+import { createBedrockText, createBedrockVision, type BedrockOptions } from "./platform/ai-live/bedrock.ts";
 import { createS3Storage, ecsTaskRoleCredentials, type S3Credentials, type S3Options } from "./platform/storage/s3.ts";
 import { createPipeline, type PipelineDeps } from "./modules/extract/pipeline/index.ts";
 import {
@@ -19,7 +20,9 @@ export interface CompositionOptions {
   /** Static credentials or a provider, for tests and S3-compatible endpoints. Wins over `ecsCredentialsUri`. */
   s3Credentials?: S3Options["credentials"];
   s3?: Pick<S3Options, "host" | "fetch" | "now">;
-  /** Other live adapters, passed through to selectPorts. */
+  /** Bedrock model ids and test overrides (fetch, host, now). Region and credentials come from the config and the S3 credential source. */
+  bedrock?: Pick<BedrockOptions, "host" | "fetch" | "now" | "maxTokens"> & { textModelId?: string; visionModelId?: string };
+  /** Other live adapters, passed through to selectPorts. Win over the Bedrock ones. */
   live?: Omit<LiveAdapters, "storage">;
   pipeline: PipelineDeps;
   revival: RevivalJobDeps;
@@ -44,13 +47,26 @@ export function s3Factory(o: CompositionOptions): (() => ReturnType<typeof creat
   return () => createS3Storage({ bucket, region, credentials: credentials as S3Credentials | (() => Promise<S3Credentials>), ...o.s3 });
 }
 
+/** Bedrock factories for AI_MODE=live, or none when the region or credentials are missing (selectPorts then keeps the simulators). */
+export function bedrockFactories(o: CompositionOptions): Pick<LiveAdapters, "text" | "vision"> {
+  const region = o.config.get("AWS_REGION");
+  const credentials: S3Options["credentials"] | undefined =
+    o.s3Credentials ?? (o.ecsCredentialsUri ? ecsTaskRoleCredentials(o.ecsCredentialsUri) : undefined);
+  if (o.config.get("AI_MODE") !== "live" || !region || !credentials) return {};
+  const { textModelId, visionModelId, ...rest } = o.bedrock ?? {};
+  return {
+    text: () => createBedrockText({ region, credentials, ...rest, ...(textModelId ? { modelId: textModelId } : {}) }),
+    vision: () => createBedrockVision({ region, credentials, ...rest, ...(visionModelId ? { modelId: visionModelId } : {}) }),
+  };
+}
+
 export function compose(o: CompositionOptions): Composition {
   const storage = s3Factory(o);
   // Fail closed: a production deploy missing bucket, region or credentials must not keep uploads in process memory.
   if (!storage && o.config.get("NODE_ENV") === "production") {
     throw new Error("production needs S3_BUCKET, AWS_REGION and S3 credentials (ecsCredentialsUri or s3Credentials); refusing to start with simulated storage");
   }
-  const ports = selectPorts(o.config, { ...o.live, ...(storage ? { storage } : {}) });
+  const ports = selectPorts(o.config, { ...bedrockFactories(o), ...o.live, ...(storage ? { storage } : {}) });
   const handlers: Record<string, Handler> = {};
   const register = (queue: string, h: Handler): void => {
     if (handlers[queue]) throw new Error(`two handlers registered for queue ${queue}`);

@@ -115,6 +115,29 @@ function signRequest(method: string, host: string, path: string, region: string,
   return { ...send, authorization: `AWS4-HMAC-SHA256 Credential=${c.accessKeyId}/${scope}, SignedHeaders=${names.join(";")}, Signature=${signature}` };
 }
 
+/**
+ * Header-signed SigV4 request with a body, for non-S3 services (Bedrock). `path` is the path as sent on the wire (already
+ * encoded); the canonical path encodes it once more, as every service except S3 requires.
+ */
+export function signJsonRequest(i: {
+  service: string; host: string; path: string; body: string; region: string; credentials: S3Credentials; now: Date;
+}): Record<string, string> {
+  const stamp = amzDate(i.now);
+  const date = stamp.slice(0, 8);
+  const scope = `${date}/${i.region}/${i.service}/aws4_request`;
+  const payloadHash = sha256(i.body);
+  const headers: Record<string, string> = { "content-type": "application/json", host: i.host, "x-amz-date": stamp };
+  if (i.credentials.sessionToken) headers["x-amz-security-token"] = i.credentials.sessionToken;
+  const names = Object.keys(headers).sort();
+  const canonicalPath = "/" + i.path.split("/").slice(1).map(enc).join("/");
+  const canonical = ["POST", canonicalPath, "", names.map((n) => `${n}:${headers[n]}\n`).join(""), names.join(";"), payloadHash].join("\n");
+  const toSign = ["AWS4-HMAC-SHA256", stamp, scope, sha256(canonical)].join("\n");
+  const key = hmac(hmac(hmac(hmac("AWS4" + i.credentials.secretAccessKey, date), i.region), i.service), "aws4_request");
+  const signature = createHmac("sha256", key).update(toSign).digest("hex");
+  const { host: _h, ...send } = headers;
+  return { ...send, authorization: `AWS4-HMAC-SHA256 Credential=${i.credentials.accessKeyId}/${scope}, SignedHeaders=${names.join(";")}, Signature=${signature}` };
+}
+
 export interface S3Storage extends StoragePort {
   readonly kind: "s3";
   /** Like get, but refuses (S3ObjectTooLarge) once the object is known to exceed maxBytes, before reading it all. */

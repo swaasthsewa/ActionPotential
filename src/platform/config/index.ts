@@ -97,7 +97,6 @@ export function parseEnv(env: Env): Config {
     DEMO_ENABLED: bool("DEMO_ENABLED", false),
     MCP_KEY_PEPPER: val("MCP_KEY_PEPPER"),
   };
-  if (shape.AI_MODE === "live" && !shape.AI_TEXT_API_KEY) problems.push("AI_TEXT_API_KEY is required when AI_MODE is live");
   if (problems.length) throw new ConfigError(problems);
   return { get: (key) => shape[key] };
 }
