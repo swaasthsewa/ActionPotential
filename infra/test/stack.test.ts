@@ -19,7 +19,7 @@ test("host security group allows only 80 and 443 from anywhere, no SSH", () => {
   const host = Object.values(sgs).find((r) => String((r.Properties as { GroupDescription: string }).GroupDescription).startsWith("Action Potential host"));
   assert.ok(host);
   const ingress = (host.Properties as { SecurityGroupIngress: { FromPort: number; ToPort: number; CidrIp: string }[] }).SecurityGroupIngress;
-  assert.deepEqual(ingress.map((i) => i.FromPort).sort(), [80, 443]);
+  assert.deepEqual(ingress.map((i) => i.FromPort).sort((a, b) => a - b), [80, 443]);
   for (const i of ingress) assert.equal(i.CidrIp, "0.0.0.0/0");
 });
 
@@ -81,7 +81,11 @@ test("host role reads SSM parameters only under /actionpotential", () => {
 test("alarms exist for instance status, system recover, health check and RDS free storage", () => {
   const names = Object.values(t.findResources("AWS::CloudWatch::Alarm")).map((a) => (a.Properties as { MetricName: string }).MetricName);
   for (const n of ["StatusCheckFailed_System", "StatusCheckFailed_Instance", "HealthCheckFailed", "FreeStorageSpace"]) assert.ok(names.includes(n), n);
-  t.hasResourceProperties("AWS::CloudWatch::Alarm", { MetricName: "StatusCheckFailed_System", AlarmActions: Match.arrayWith([Match.anyValue()]) });
+  const system = Object.values(t.findResources("AWS::CloudWatch::Alarm")).find((a) => (a.Properties as { MetricName: string }).MetricName === "StatusCheckFailed_System");
+  assert.ok(system);
+  const actions = (system.Properties as { AlarmActions?: unknown[] }).AlarmActions ?? [];
+  assert.ok(actions.length > 0, "system alarm has actions");
+  assert.ok(JSON.stringify(actions).includes(":automate:ap-south-1:ec2:recover"), "system alarm triggers EC2 recover");
 });
 
 test("budget alert uses the supplied email and limit", () => {
