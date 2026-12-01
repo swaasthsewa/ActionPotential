@@ -1428,6 +1428,7 @@ Conventions (AC-R15.2):
       must confirm whether it still applies.
 
 - [ ] 33. [Post-GP] Add ledger checkpoints (backlog 1; only if time remains)
+  - Remaining: tick 33.1 and 33.2.
   - [ ] 33.1 [Post-GP] Implement the checkpoint job and truncation detection
     - Migration adding the no-update and no-delete trigger on `ledger_checkpoints`; hourly Scheduler job writing a
       signed checkpoint of head `seq` and hash; checkpoints in the Ledger_Export; the verifier reports a break when the
@@ -1435,20 +1436,27 @@ Conventions (AC-R15.2):
     - _Requirements: AC-R12.8, AC-R26.1b, AC-R32.7, AC-R37.8_
     - _Depends on: 14.4, 23.6, 24_
     - Done when: tests pass
+    - Remaining: not started. `ledger_checkpoints` table, its no-update, no-delete and no-truncate triggers and RLS
+      exist (migration 0003), but there is no checkpoint job, signature, export entry, verifier check or `/consent`
+      display. Needs 24, which is not built.
 
   - [ ] 33.2 [Post-GP] Write the property test for truncation detection
     - **Property 9: Truncation detection via checkpoints (AC-P8b)**
     - **Validates: Requirements AC-R12.8**
     - _Depends on: 33.1_
     - Done when: the property runs at least 100 iterations; tests pass
+    - Remaining: not started. Needs 33.1; no Property 9 test.
 
 - [ ] 34. [Post-GP] Revoke the MCP key (backlog 2; only if time remains)
   - Settings_Page action that revokes the MCP_Key; the MCP_Server then refuses calls with it and says why
   - _Requirements: AC-R14.4b, AC-R19.3_
   - _Depends on: 26.1, 26.2_
   - Done when: tests pass
+  - Remaining: not started. The MCP_Key can be created (`src/modules/mcp-key`, task 26.1) but there is no revoke
+    action, no Settings_Page button, and no MCP_Server (26.2 is not built) to refuse calls.
 
 - [ ] 35. [Post-GP] Add export and erasure (backlog 3; only if time remains)
+  - Remaining: tick 35.1 to 35.3.
   - [ ] 35.1 [Post-GP] Implement erasure
     - `erase_person()` `SECURITY DEFINER`: null only the receipts' personal payload columns and salts (field hashes,
       digest and signature kept), delete the Person's fields, identities, facts and interactions, append an `erased`
@@ -1456,45 +1464,57 @@ Conventions (AC-R15.2):
     - _Requirements: AC-R26.3, AC-R40.4, AC-R40.5, AC-R40.6_
     - _Depends on: 33.1, 14.1_
     - Done when: tests pass
+    - Remaining: not started. No `erase_person()` function or migration; only a test that the MCP tool list has no
+      `erase_person`.
 
   - [ ] 35.2 [Post-GP] Implement person export
     - Owner exports a Person's data and receipts as JSON and as a printable page
     - _Requirements: AC-R12.7, AC-R40.8_
     - _Depends on: 35.1_
     - Done when: tests pass
+    - Remaining: not started. No person export route or printable page. Needs 35.1.
 
   - [ ] 35.3 [Post-GP] Write the property test for erasure
     - **Property 13: Erasure leaves the ledger verifiable (AC-P12)**
     - **Validates: Requirements AC-R40.7**
     - _Depends on: 35.1_
     - Done when: the property runs at least 100 iterations; tests pass
+    - Remaining: not started. Needs 35.1; no Property 13 test.
 
 - [ ] 36. [Post-GP] Add retention (backlog 4; only if time remains)
+  - Remaining: tick 36.1 and 36.2.
   - [ ] 36.1 [Post-GP] Implement the daily retention job
     - Scheduler job deleting or redacting per the retention table: source text redacted at 365 days keeping evidence
       pointers; people data deleted 30 days after withdrawal unless a legal hold reason is recorded
     - _Requirements: AC-R40.1, AC-R40.2, AC-R40.3, AC-R32.8_
     - _Depends on: 35.1, 23.6_
     - Done when: tests pass
+    - Remaining: not started. No retention job in `src/modules/scheduler-jobs`. Needs 35.1.
 
   - [ ] 36.2 [Post-GP] Add retention overrides and the 90-day keep option
     - Settings_Page retention overrides within the PRD 10.5 limits; the upload option to keep raw files for 90 days
     - _Requirements: AC-R14.1b, AC-R29.5b_
     - _Depends on: 36.1_
     - Done when: tests pass
+    - Remaining: not started. No retention overrides or 90-day keep option. Needs 36.1.
 
 - [ ] 37. [Post-GP] Add card batch upload (backlog 5; only if time remains)
+  - Remaining: tick 37.1 and 37.2.
   - [ ] 37.1 [Post-GP] Implement batch upload with cost estimate
     - Up to 200 card images per upload; estimated AI cost shown and confirmed before processing (simulated and zero in
       Sandbox_Mode); `card_given` only when the user confirms, otherwise the next action "no basis yet: ask first"
     - _Requirements: AC-R4.1, AC-R4.2a, AC-R4.2b, AC-R4.8_
     - _Depends on: 21.1, 18.1, 9.3_
     - Done when: tests pass
+    - Remaining: `extractCards` in `src/modules/cards/index.ts` extracts a batch of cards and carries on past a bad
+      card (`tests/unit/cards.test.ts`), but there is no card upload route, no 200-image limit, no cost estimate or
+      confirmation step, and no `card_given` confirmation. Needs 21.1, which is itself open.
 
   - [ ] 37.2 [Post-GP] Add the "Upload 12 sample cards" Demo_Action
     - _Requirements: AC-R13.3b_
     - _Depends on: 37.1, 25.3_
     - Done when: tests pass
+    - Remaining: not started. No "Upload 12 sample cards" Demo_Action. Needs 37.1 and 25.3.
 
 - [ ] 38. [Post-GP] Add member invites (backlog 6; only if time remains)
   - `invites` table migration; Owner creates a single-use link valid 7 days for an email and role, copied and shared
@@ -1503,18 +1523,25 @@ Conventions (AC-R15.2):
   - _Requirements: AC-R1.4a, AC-R1.4b, AC-R1.5, AC-R35.3_
   - _Depends on: 8.2, 11.2_
   - Done when: tests pass
+  - Remaining: not started. No `invites` table (migration 0011 notes invites as post golden path), no invite route
+    or `/invite/[inviteToken]` page.
 
-- [ ] 39. [Post-GP] Add the Today page (backlog 7; only if time remains)
+- [x] 39. [Post-GP] Add the Today page (backlog 7; only if time remains)
   - `/` opens Today: one sentence on what needs the user, then the lists from the Today summary
   - _Requirements: AC-R9.4b, AC-R35.3_
   - _Depends on: 23.2_
   - Done when: tests pass
+  - Audited 2026-12-20: `/` is the Today page (`app/page.tsx`, `src/views/today.ts`), showing one sentence and the
+    Today summary lists from 23.2; `tests/unit/views-today.test.ts` and `today.test.ts` pass. The page has not run
+    under Next.js in a browser or in CI e2e.
 
 - [ ] 40. [Post-GP] Add Approval_Desk keyboard shortcuts (backlog 8; only if time remains)
   - J and K to move, A to approve, E to edit, S to skip
   - _Requirements: AC-R11.4_
   - _Depends on: 16.5_
   - Done when: tests pass
+  - Remaining: not started. No J, K, A, E or S key handling; Approval_Desk (16.5) is itself not built.
+    `components/shell-model.ts` mentions only a keyboard-operable tooltip.
 
 - [ ] 41. [Post-GP] Add Event templates (backlog 9; only if time remains)
   - Trade show, corporate and institutional templates setting default purposes, notice text and tags; institutional
@@ -1522,14 +1549,19 @@ Conventions (AC-R15.2):
   - _Requirements: AC-R2.4a_
   - _Depends on: 15.1_
   - Done when: tests pass
+  - Remaining: not started. No Event templates; `src/views/events*.ts` has Event kinds but no templates. Needs 15.1
+    to finish.
 
 - [ ] 42. [Post-GP] Add the college fair kind, minors and guardian flow (backlog 10; only if time remains)
+  - Remaining: tick 42.1 to 42.3.
   - [ ] 42.1 [Post-GP] Add the `college_fair` kind, age rule and template
     - "Are you 18 or older?" on the Visitor_Form and in Expo_Mode at `college_fair` Events (the age tap counts in the
       three-tap limit); a no records only what the Guardian_Request needs; the college fair template
     - _Requirements: AC-R2.3, AC-R2.4b, AC-R38.1, AC-R38.2, AC-R38.6_
     - _Depends on: 41, 15.2, 21.2_
     - Done when: tests pass
+    - Remaining: not started. The `college_fair` kind is rejected on purpose (`tests/unit/events.test.ts`). No age
+      question, no template. Needs 41 and 21.2.
 
   - [ ] 42.2 [Post-GP] Implement Guardian_Requests and the guardian page
     - `guardian_requests` migration; link `/c/g/<token>` valid 14 days shown to the student and staff, the App sending
@@ -1539,67 +1571,84 @@ Conventions (AC-R15.2):
     - _Requirements: AC-R12.9, AC-R38.3, AC-R38.4, AC-R38.5, AC-R38.7, AC-R38.9, AC-R35.3_
     - _Depends on: 42.1, 14.6, 8.2_
     - Done when: tests pass
+    - Remaining: not started. No `guardian_requests` migration, no `/c/g/<token>` page, no guardian_link receipt
+      flow. The receipt type has an optional `guardian` field only.
 
   - [ ] 42.3 [Post-GP] Write the property test for minors
     - **Property 12: No draft to a minor without a guardian receipt (AC-P11)**
     - **Validates: Requirements AC-R38.7, AC-R10.5**
     - _Depends on: 42.2_
     - Done when: the property runs at least 100 iterations; tests pass
+    - Remaining: not started. Needs 42.2; no Property 12 test.
 
 - [ ] 43. [Post-GP] Add "Move 30 days forward" (backlog 11; only if time remains)
   - Demo_Action writing the Demo_Copy's `clock_offset_days`; the Clock applies it only to that copy
   - _Requirements: AC-R13.3c, AC-R13.6_
   - _Depends on: 7.2, 25.3_
   - Done when: tests pass
+  - Remaining: not started. No Demo_Action writing `clock_offset_days`. The Clock reads it in `src/platform/clock`,
+    but nothing sets it. Needs 25.3.
 
 - [ ] 44. [Post-GP] Add the public `/verify` page (backlog 12; only if time remains)
   - On the public demo, check an uploaded Ledger_Export and show only hashes and the result
   - _Requirements: AC-R12.11, AC-R35.3_
   - _Depends on: 14.4_
   - Done when: tests pass
+  - Remaining: not started. No public `/verify` page. The verifier exists in `src/modules/consent/verifier`, but no
+    route uploads an export.
 
 - [ ] 45. [Post-GP] Add the receipt PDF (backlog 13; only if time remains)
   - _Requirements: AC-R12.10_
   - _Depends on: 15.3_
   - Done when: tests pass
+  - Remaining: not started. No receipt PDF. The public receipt page `/c/r/[receiptToken]` is HTML only.
 
 - [ ] 46. [Post-GP] Add the three-level motion setting (backlog 14; only if time remains)
   - Motion level full, calm or off, defaulting from `prefers-reduced-motion`
   - _Requirements: AC-R34.7_
   - _Depends on: 10.1_
   - Done when: tests pass
+  - Remaining: not started. Only the `prefers-reduced-motion: reduce` rule in `styles/tokens.css` (tested in
+    `tests/unit/theme.test.ts`). No full, calm or off setting and no Settings_Page control.
 
 - [ ] 47. [Post-GP] Add badge QR reading (backlog 15; only if time remains)
   - Read vCard or MECARD fields from a badge QR code instead of the image
   - _Requirements: AC-R3.6_
   - _Depends on: 21.2_
   - Done when: tests pass
+  - Remaining: not started. No QR reading, no vCard or MECARD parsing. Needs 21.2.
 
 - [ ] 48. [Post-GP] Add voice notes (backlog 16; only if time remains)
+  - Remaining: tick 48.1 and 48.2.
   - [ ] 48.1 [Post-GP] Add the speech-to-text port and `voice_transcribe`
     - Port with live adapter and Simulator; purpose prompt, schema and red-team set; audio deleted after transcription
     - _Requirements: AC-R28.1b, AC-R28.6b_
     - _Depends on: 9.3_
     - Done when: tests pass
+    - Remaining: not started. No speech-to-text port and no `voice_transcribe` purpose in `prompts/`.
 
   - [ ] 48.2 [Post-GP] Add voice notes to Expo_Mode
     - Up to 60 seconds; none offered for a minor at a `college_fair` Event where that rule has shipped
     - _Requirements: AC-R3.3c, AC-R38.8_
     - _Depends on: 48.1, 21.2_
     - Done when: tests pass
+    - Remaining: not started. Needs 48.1 and 21.2 (Expo_Mode not built).
 
 - [ ] 49. [Post-GP] Add CSV import (backlog 17; only if time remains)
+  - Remaining: tick 49.1 and 49.2.
   - [ ] 49.1 [Post-GP] Implement the CSV importer
     - Column mapping with a preview; no column treated as evidence of consent; no Consent_Receipt created
     - _Requirements: AC-R6.5a, AC-R6.5b, AC-R36.11_
     - _Depends on: 18.1, 18.2_
     - Done when: tests pass
+    - Remaining: not started. No CSV importer, column mapping or preview.
 
   - [ ] 49.2 [Post-GP] Write the property test for CSV consent
     - **Property 6: CSV import creates no consent (AC-P6)**
     - **Validates: Requirements AC-R6.5b, AC-R36.11**
     - _Depends on: 49.1_
     - Done when: the property runs at least 100 iterations; tests pass
+    - Remaining: not started. Needs 49.1; no Property 6 test.
 
 - [ ] 50. [Post-GP] Add group chats (backlog 18; only if time remains)
   - A Person only for each participant who sent a message; the group as shared context; no Basis; no participant seen
@@ -1607,45 +1656,58 @@ Conventions (AC-R15.2):
   - _Requirements: AC-R5.7a, AC-R5.7b, AC-R36.12_
   - _Depends on: 19.3_
   - Done when: tests pass
+  - Remaining: not started. No group chat handling in the chat parser or pipeline. Needs 19.3.
 
 - [ ] 51. [Post-GP] Add two-sided and Indian-language cards (backlog 19; only if time remains)
   - _Requirements: AC-R4.6, AC-R4.7_
   - _Depends on: 37.1_
   - Done when: tests pass
+  - Remaining: not started. No two-sided or Indian-language card handling. Needs 37.1.
 
 - [ ] 52. [Post-GP] Tune Hinglish and Indian-language extraction with live AI (backlog 20; only if time remains)
   - Prompts tuned and tested for Hinglish and Indian-language chats where a live adapter is on (OWNER DECISION 4)
   - _Requirements: AC-R5.12_
   - _Depends on: 19.3, 9.1_
   - Done when: tests pass
+  - Remaining: not started. No Hinglish or Indian-language prompt tuning; needs a live adapter (Bedrock has not run
+    live) and OWNER DECISION 4.
 
-- [ ] 53. [Post-GP] Add the search box (backlog 21; only if time remains)
+- [x] 53. [Post-GP] Add the search box (backlog 21; only if time remains)
   - _Requirements: AC-R9.6_
   - _Depends on: 23.2_
   - Done when: tests pass
+  - Audited 2026-12-20: `/people` has a search form (`app/people/page.tsx`) over `searchPeople` by name,
+    organisation, Event or tag (`src/modules/people/search.ts`); a withdrawn or erased Person returns only the
+    status. `tests/unit/people-search.test.ts` and `views-people.test.ts` pass. The page has not run under Next.js
+    in a browser or in CI e2e.
 
 - [ ] 54. [Post-GP] Add the staff leaderboard (backlog 22; only if time remains)
   - Captures per Staff member for an Event
   - _Requirements: AC-R3.11_
   - _Depends on: 21.5_
   - Done when: tests pass
+  - Remaining: not started. No staff leaderboard. Needs 21.5.
 
 - [ ] 55. [Post-GP] Add the "why now" revival factor (backlog 23; only if time remains)
   - From the user's own notes and dates: financial year start in April, a festival season, the same event again
   - _Requirements: AC-R10.7_
   - _Depends on: 23.4_
   - Done when: tests pass
+  - Remaining: not started. No "why now" factor in the Revival_Engine (`src/modules/revival`). Needs 23.4 changes.
 
 - [ ] 56. [Post-GP] List voice-note placeholders in the import result (backlog 24; only if time remains)
   - _Requirements: AC-R5.13_
   - _Depends on: 19.3_
   - Done when: tests pass
+  - Remaining: not started. No voice-note placeholder list in the import result. Needs 19.3.
 
 - [ ] 57. [Post-GP] Add signing key rotation (backlog 25; only if time remains)
   - Settings_Page rotation adds a new `signing_key_id`; receipts and checkpoints signed with earlier keys still verify
   - _Requirements: AC-R14.3_
   - _Depends on: 7.3, 14.4_
   - Done when: tests pass
+  - Remaining: not started. No signing key rotation; `signing_key_id` is stored on receipts but no Settings_Page
+    rotation exists. Needs 14.4.
 
 - [ ] 58. [Post-GP] Checkpoint - Post-GP cut line (hour 46)
   - Ensure all tests pass, ask the user if questions arise.
@@ -1653,6 +1715,9 @@ Conventions (AC-R15.2):
   - _Requirements: AC-R48.7, AC-R24.2_
   - _Depends on: 33 to 57 (whatever was started)_
   - Done when: CI is green on every branch proposed for merge; tests pass
+  - Remaining: the Post-GP cut line is not reached. 33 to 38, 40 to 52 and 54 to 57 are not built, 39 and 53 are
+    built but not run in a browser, and CI is manual-only with no green run since PR #19. Tick when CI is green on
+    every branch proposed for merge.
 
 ## Notes
 
