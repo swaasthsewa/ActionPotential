@@ -82,6 +82,7 @@ test("Dockerfile trusts the RDS CA bundle for all targets", () => {
   assert.match(d, /truststore\.pki\.rds\.amazonaws\.com\/global\/global-bundle\.pem/);
   assert.match(d, /^ENV NODE_EXTRA_CA_CERTS=\/etc\/ssl\/rds\/global-bundle\.pem$/m);
   assert.ok(d.indexOf("NODE_EXTRA_CA_CERTS") < d.indexOf("AS web"));
+  assert.match(d, /apt-get install -y --no-install-recommends ca-certificates curl/);
 });
 
 test("push-and-deploy supports SKIP_BUILD with a required tag", () => {
