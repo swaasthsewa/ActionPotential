@@ -851,3 +851,13 @@ Provisional, pending owner confirmation.
 - Option B (rejected): `uselibpqcompat=true&sslmode=require` without verification. No server identity check.
 - Option C (rejected): `sslmode=no-verify`. Same weakness.
 - **Impact:** connection strings use `sslmode=verify-full` (`docs/aws-setup.md` section 7). Rebuild the images to pick up the Dockerfile change.
+
+## 2026-12-20 | Interim public address: sslip.io instead of an owned domain
+
+- **Decision (provisional): use the `sslip.io` hostname `13-234-126-183.sslip.io` as the Public_URL for now (option B). OWNER DECISION 8 (the domain) stays open.**
+- Reason: the first deploy needed a hostname so that Caddy could get a Let's Encrypt certificate, and no domain had been chosen. `sslip.io` turns an IP address into a hostname with no DNS work.
+- Option A: buy and use an owned domain. Pros: stable name that looks professional to judges; cookies and reputation belong to the project; no shared certificate rate limits. Cons: costs money; needs DNS records and a wait for them to spread; the owner must pick the name.
+- Option B (taken): `sslip.io` for now. Pros: free; no DNS work; Caddy can get a certificate; the site was reachable the same day. Cons: the hostname contains the Elastic IP, so it breaks if the IP changes; Let's Encrypt rate limits are shared with every other `sslip.io` user; it looks unprofessional; cookies and reputation are tied to a third party's domain.
+- Option C (rejected): the plain IP address without HTTPS. Pros: nothing to set up. Cons: no TLS; the `Secure` cookie flag, the camera and the service worker that Expo Mode needs all require HTTPS; sign-in over plain HTTP is not acceptable.
+- **Impact:** `DOMAIN` and `APP_BASE_URL` hold the `sslip.io` name. Links in receipts and QR codes made now carry that hostname, so they must be reissued after a move. The Elastic IP is stable while the stack lives, but deleting the stack changes it.
+- Recommendation: keep B until the golden path is complete, then move to an owned domain (A) before the `submission` tag.
