@@ -68,6 +68,14 @@ cd infra
 npx cdk bootstrap aws://<ACCOUNT_ID>/ap-south-1
 ```
 
+Bootstrap does not need the stack values, so the app skips the stack when `budgetEmail` and `budgetLimitUsd` are absent. If bootstrap still complains about missing context, pass the same values as in section 5:
+
+```
+npx cdk bootstrap aws://<ACCOUNT_ID>/ap-south-1 -c account=<ACCOUNT_ID> -c budgetEmail=<EMAIL> -c budgetLimitUsd=60
+```
+
+PowerShell: run these on one line, and set the profile first with `$env:AWS_PROFILE = "<profile>"` (or add `--profile <profile>`). If an argument is mangled, quote it, for example `-c "budgetEmail=you@example.com"`.
+
 This creates a small staging bucket and roles that CDK uses. It costs almost nothing.
 
 ## 5. Create the stack

@@ -14,9 +14,18 @@ const optional = (key: string): string | undefined => {
   return typeof v === "string" && v !== "" ? v : undefined;
 };
 
-new ActionPotentialStack(app, "ActionPotential", {
-  env: { account: need("account"), region: optional("region") ?? "ap-south-1" },
-  alertEmail: need("budgetEmail"),
-  budgetLimitUsd: Number(need("budgetLimitUsd")),
-  deployerPrincipalArn: optional("deployerPrincipalArn"),
-});
+// `cdk bootstrap` synthesises this app but needs no stack. If neither stack-only value is given,
+// skip the stack with a warning. If only one is given, fail so synth/deploy stay strict.
+if (optional("budgetEmail") === undefined && optional("budgetLimitUsd") === undefined) {
+  console.warn(
+    "No budgetEmail/budgetLimitUsd context: skipping ActionPotential stack (fine for `cdk bootstrap`). " +
+      "For synth/deploy pass -c account=... -c budgetEmail=... -c budgetLimitUsd=... (see docs/aws-setup.md)",
+  );
+} else {
+  new ActionPotentialStack(app, "ActionPotential", {
+    env: { account: optional("account") ?? process.env.CDK_DEFAULT_ACCOUNT ?? need("account"), region: optional("region") ?? "ap-south-1" },
+    alertEmail: need("budgetEmail"),
+    budgetLimitUsd: Number(need("budgetLimitUsd")),
+    deployerPrincipalArn: optional("deployerPrincipalArn"),
+  });
+}
