@@ -45,12 +45,11 @@ Conventions (AC-R15.2):
       AC-R33.2, AC-R33.8_
     - _Depends on: none_
     - Done when: `npm run lint`, `npm run typecheck` and an empty `npm test` succeed; tests pass
-    - Remaining: `npm install`, `npm run lint` and `npm run typecheck` have never run (no registry in the
-      sandbox). The ESLint rules "no `any` without a comment" and "no non-null assertion on external data" are
-      not written (only no-process-env, no-raw-date and no-raw-hex exist). Next.js is hand-written under `app/`,
-      not scaffolded. `components/`, `seed/`, `mcp/`, `power/` and `infra/` hold only `.gitkeep`. The public
-      GitHub repository and its About section are not confirmed. See the 2026-11-30 build-log entry for task
-      1.1.
+    - Remaining: the ESLint rules "no `any` without a comment" and "no non-null assertion on external data" are not
+      written (`eslint.config.js` holds only no-process-env, no-raw-date and no-raw-hex). The GitHub repository
+      swaasthsewa/ActionPotential is private (GitHub API, 2026-12-20), but AC-R49.1 needs it public with the LICENSE
+      shown in About; the owner must make it public. Lint, typecheck and `npm test` were green in the CI `checks`
+      job on PR #19. Tick when the two rules exist and the repository is public.
 
   - [x] 1.2 [GP] Add the build log, decisions log, changelog, inspiration and third-party notices
     - Create `docs/build-log.md` (append-only; entry template: task or vibe session, what it produced, requirement
@@ -74,11 +73,17 @@ Conventions (AC-R15.2):
     - _Depends on: 1.1_
     - Done when: `npm test` runs the smoke unit and property tests and `npm run test:e2e` runs the smoke e2e test;
       tests pass
-    - Remaining: the project uses `node:test` instead of Vitest and fast-check (docs/decisions.md); the seeded
-      property tests print their seed. There is no Playwright config, no axe or theme fixture and no smoke e2e
-      test (`tests/e2e/` is empty), so `npm run test:e2e` does nothing.
 
 - [x] 2. [GP] Write the steering files in `.kiro/steering/`
+    - Remaining: Done-when needs `npm run test:e2e` to run the smoke e2e test, and that has not happened.
+      `playwright.config.ts` (projects desktop-1440, mobile-360, narrow-320), `tests/e2e/fixtures.ts` (axe in light,
+      dark, kiroween and system) and the specs `auth.spec.ts` and `public-consent.spec.ts` exist, but no Playwright
+      run is on record: the e2e job was skipped on the PR #19 run (no config yet), the PR #20 runs ended in failure
+      with no failed step listed, and CI has not run since. The sandbox has no node_modules or browser. Vitest and
+      fast-check are replaced by `node:test` and seeded property tests that print their seed (docs/decisions.md);
+      the property tests live in `tests/unit`, and `tests/property` is empty. Tick when `npm run test:e2e` is run
+      green.
+
   - [x] 2.1 [GP] Write the always-included steering files
     - `product.md` (`inclusion: always`): users, the promise, the non-goals, the [GP] and [Post-GP] rule and the
       Post-GP backlog order of `requirements.md`
@@ -126,9 +131,9 @@ Conventions (AC-R15.2):
     - _Requirements: AC-R23.8, AC-R17.9, AC-R27.4_
     - _Depends on: 1.3_
     - Done when: the scan blocks the planted secrets and passes clean fixtures; tests pass
-    - Build notes: `scripts/scan-secrets.ts`, `.githooks/pre-commit`, `tests/unit/scan-secrets.test.ts`; `npm
-      run scan:secrets` exits 0 on the tree. `core.hooksPath` is set only by `npm run prepare`, which has not
-      run here. Audited 2026-12-10.
+    - Build notes: `scripts/scan-secrets.ts`, `.githooks/pre-commit`, `tests/unit/scan-secrets.test.ts`; `npm run
+      scan:secrets` exits 0 on the tree (re-run 2026-12-20) and in the CI `checks` job on PR #19. `core.hooksPath`
+      is set by `npm run prepare` on install. Audited 2026-12-20.
 
   - [ ] 3.3 [GP] Implement the licence gate
     - `scripts/check-licences.ts`: fail on any dependency licensed AGPL, GPL, LGPL, SSPL, BUSL or Commons Clause, or
@@ -137,11 +142,12 @@ Conventions (AC-R15.2):
     - _Requirements: AC-R23.7, AC-R49.13_
     - _Depends on: 1.3_
     - Done when: the gate fails on each banned licence fixture and passes the real tree; tests pass
-    - Build notes: `scripts/check-licences.ts`, `tests/unit/check-licences.test.ts`. `npm run check:licences`
-      exits 0 offline because no dependency is installed; it has not checked a real `node_modules` tree. Audited
-      2026-12-10.
-    - Remaining: the "passes the real tree" half. Needs a committed `package-lock.json` and a CI run of
-      `check:licences` on it. Tick then.
+    - Build notes: `scripts/check-licences.ts`, `tests/unit/check-licences.test.ts` (fails on each banned licence
+      fixture). Audited 2026-12-20.
+    - Remaining: the "passes the real tree" half. There is no `package-lock.json`, so `npm run check:licences`
+      prints "package-lock.json not found, no dependency tree to check yet" and exits 0 (also in CI on PR #19),
+      which checks nothing. Needs a committed `package-lock.json` (run `npm install` where a registry is reachable)
+      and a CI run of `check:licences` on it. Tick then.
 
   - [x] 3.4 [GP] Implement the `/.kiro` ignore check
     - `scripts/check-kiro-ignored.ts`: run `git check-ignore` over every file under `/.kiro` and fail if any is ignored
@@ -172,7 +178,8 @@ Conventions (AC-R15.2):
     - _Depends on: 1.3_
     - Done when: the fixtures missing RLS or triggers fail and `--fix` produces a passing file; tests pass
     - Build notes: `scripts/check-migration-rls.ts` (with `--fix`), `scripts/check-append-only.ts`,
-      `tests/unit/check-migration.test.ts`; both exit 0 on migrations 0001 to 0013. Audited 2026-12-10.
+      `tests/unit/check-migration.test.ts`; both scripts exit 0 on migrations 0001 to 0016 (re-run 2026-12-20).
+      Audited 2026-12-20.
 
   - [x] 3.7 [GP] Implement the spec sync report used by hook H8
     - `scripts/spec-sync.ts`: read the ids in `requirements.md`, the `_Requirements:_` lines in `tasks.md` and the
@@ -196,7 +203,7 @@ Conventions (AC-R15.2):
       2026-12-10: the script now accepts a purpose name, because hook H4 passes one and the old code treated it
       as a directory and reported "no purposes yet". Audited 2026-12-10.
 
-  - [x] 3.9 [GP] Wire the CI workflow and npm scripts
+  - [ ] 3.9 [GP] Wire the CI workflow and npm scripts
     - Register `check:copy`, `scan:secrets`, `check:licences`, `check:kiro`, `check:contrast`, `check:migrations`,
       `spec:sync`, `redteam` in `package.json`; set `core.hooksPath` to `.githooks` in the `prepare` script
     - `.github/workflows/ci.yml` on every push: lint, type check, unit and property tests with a seed (printed on
@@ -206,11 +213,17 @@ Conventions (AC-R15.2):
       AC-R23.10, AC-R23.11, AC-R23.12, AC-R50.4_
     - _Depends on: 3.1, 3.2, 3.3, 3.4, 3.5, 3.6, 3.7, 3.8_
     - Done when: the workflow runs green on a push; tests pass
-    - Build notes: `.github/workflows/ci.yml` and every npm script exist. The CI run on PR #18 is green for `checks`,
-      `build` and `postgres`. The e2e job skips until a Playwright config exists. Not yet present: the 320 px
-      horizontal-scroll check and the Playwright e2e and axe runs, which stay with their own tasks.
 
 - [ ] 4. [GP] Create agent hooks H1 to H10 in `.kiro/hooks/`
+    - Build notes: `.github/workflows/ci.yml` and every npm script exist. On the push run for PR #19 the `checks`
+      (eslint, tsc, unit tests, check scripts), `build` (next build) and `postgres` (postgres:16, 16 migrations,
+      re-run idempotent, 751 tests, 0 skipped) jobs were green. The workflow is now `workflow_dispatch` only
+      (docs/decisions.md), not "on every push", and has not run since PR #19.
+    - Remaining: the Playwright e2e with axe in every theme and the 320 px horizontal-scroll check are in the `e2e`
+      job, but that job has never run its steps: it was skipped on the PR #19 run (no Playwright config then), the
+      PR #20 runs ended in failure with no failed step listed, and no run exists after that. Run the workflow from
+      the Actions tab and confirm the three e2e projects pass, then tick.
+
   - [ ] 4.1 [GP] Create hooks H1, H2 and H3
     - H1 Parser guard: `PostFileSave`, matcher `src/modules/import-[^/]+/.*\.ts$`, command reads the saved path from
       stdin JSON, runs that importer's unit and property tests and explains the failing case
@@ -221,8 +234,11 @@ Conventions (AC-R15.2):
     - _Depends on: 3.9_
     - Done when: saving a fixture importer file and creating a fixture migration fire the hooks with the expected
       output (screenshot one firing for the README); tests pass
-    - Remaining: hook files exist and their commands were run by hand; firing them inside Kiro and the README
-      screenshots are not done.
+    - Remaining: the hook files exist and the H2 and H3 scripts exit 0 on migrations 0001 to 0016 (re-run
+      2026-12-20), but Done-when needs the hooks fired inside Kiro and one screenshot for the README, and neither is
+      done. Defect: H1 runs `npx vitest run tests/unit/<importer> tests/property/<importer>`, but the project has no
+      Vitest (it uses `node:test`), so H1 would fail on every save; it should run `node --experimental-strip-types
+      --test` on that importer's tests (`src/modules/import-whatsapp` and `import-mailbox` exist).
 
   - [ ] 4.2 [GP] Create hooks H7, H8 and H10
     - H7 Secret scan: `PreToolUse`, matcher on the shell tool (design: `shell`); the command acts only when the
@@ -233,8 +249,10 @@ Conventions (AC-R15.2):
     - _Depends on: 3.9_
     - Done when: a commit with a planted fake key is blocked by H7 and an H8 run lists uncovered requirements
       (screenshot one firing for the README); tests pass
-    - Remaining: hook files exist; the H7 command was run with a stand-in `npm` (exits 2 for `git commit`).
-      Firing inside Kiro and the README screenshot are not done.
+    - Remaining: the hook files exist; the H7 command exits 2 for `git commit` with a stand-in `npm` and 0 for other
+      commands (2026-11-30 note), and `npm run spec:sync` lists no requirement without a task (re-run 2026-12-20).
+      Not done: firing H7, H8 and H10 inside Kiro, blocking a commit with a planted fake key there, and the README
+      screenshot.
 
   - [ ] 4.3 [GP] Create hooks H4, H5, H6 and H9
     - H4 Prompt red-team: `PostFileSave`, matcher `prompts/.*`, command runs `redteam` for that purpose
@@ -246,11 +264,14 @@ Conventions (AC-R15.2):
     - _Requirements: AC-R17.1, AC-R17.5, AC-R17.6, AC-R17.7, AC-R17.11_
     - _Depends on: 3.9_
     - Done when: saving a fixture page with a banned word makes H5 flag it; tests pass
-    - Remaining: hook files exist. H4 had a defect (it passed a purpose name that `scripts/redteam.ts` read as a
-      directory) fixed 2026-12-10; firing H4, H5, H6 and H9 inside Kiro is not done, and H6 has no axe e2e
-      project to run.
 
 - [ ] 5. [GP] Configure the MCP servers used while building and the custom agents
+    - Remaining: the hook files exist; the H4 and H5 commands were run by hand. Not done: firing H4, H5, H6 and H9
+      inside Kiro and the flag on a fixture page with a banned word. Defect: H6 runs `npx playwright test
+      --project=axe`, but `playwright.config.ts` has no project named `axe` (the projects are desktop-1440,
+      mobile-360, narrow-320), so H6 would fail. H9 is no longer a no-op because `src/modules/demo` exists; it runs
+      `npm run demo:refresh`, which has not been run from Kiro.
+
   - [ ] 5.1 [GP] Write `.kiro/settings/mcp.json`
     - Configure a Postgres server with a read-only role, a browser automation server, a fetch server limited to an
       allow-list (library documentation, the public text of the DPDP Act and Rules) and a GitHub server; every key is
@@ -259,8 +280,9 @@ Conventions (AC-R15.2):
     - _Requirements: AC-R18.1, AC-R18.2, AC-R18.3, AC-R18.4, AC-R18.6_
     - _Depends on: 1.1_
     - Done when: the secret scan passes on the file and each server connects in Kiro; tests pass
-    - Remaining: `.kiro/settings/mcp.json` exists with environment references only. Connecting each server in
-      Kiro and opening one GitHub issue per top-level task are not done.
+    - Remaining: `.kiro/settings/mcp.json` has the four servers (postgres, browser, fetch, github) with environment
+      references only, and the secret scan passes (2026-12-20). Not done: connecting each server in Kiro, and
+      opening one GitHub issue per top-level task (the repository has no issues, only pull requests).
 
   - [ ] 5.2 [GP] Create the custom agents in `.kiro/agents/`
     - `importer-builder` (writes a parser and its property tests from a format description), `compliance-reviewer`
@@ -268,7 +290,6 @@ Conventions (AC-R15.2):
     - _Requirements: AC-R21.1_
     - _Depends on: 2.2_
     - Done when: each agent loads in Kiro and the build log records it; tests pass
-    - Remaining: the three agents exist in `.kiro/agents/`. Loading them in Kiro is not confirmed.
 
 - [ ] 6. [GP] Checkpoint - Kiro showcase in place
   - Ensure all tests pass, ask the user if questions arise.
@@ -276,10 +297,15 @@ Conventions (AC-R15.2):
   - _Requirements: AC-R15.5, AC-R24.1, AC-R24.2_
   - _Depends on: 1, 2, 3, 4, 5_
   - Done when: CI is green; tests pass
-    - Remaining: CI is not confirmed green (see 3.9). H8 reports no requirement without a task (`npm run
-      spec:sync`).
+  - Remaining: depends on tasks 1, 3, 4 and 5, which are not ticked. `npm run spec:sync` reports no requirement
+    without a task (re-run 2026-12-20). CI was green on the PR #19 push run, but the workflow is manual-only, has
+    not run since, and its e2e job never ran its steps. Tick when tasks 1, 3, 4 and 5 are ticked and a CI run is
+    green.
 
 - [x] 7. [GP] Build the platform core
+    - Remaining: the three agents exist in `.kiro/agents/` with their resources (`compliance.md` for
+      compliance-reviewer). Loading them in Kiro is not confirmed and the build log does not record it.
+
   - [x] 7.1 [GP] Implement the Config_Module
     - `src/platform/config`: parse the environment with a Zod schema at start; the only reader of `process.env`,
       enforced by an ESLint rule; the consent master key is read from the environment only
@@ -289,9 +315,9 @@ Conventions (AC-R15.2):
     - _Depends on: 6_
     - Done when: tests pass
     - Build notes: `src/platform/config` (`parseEnv`, `loadConfig`), `eslint-rules/no-process-env.js`,
-      `tests/unit/config.test.ts` (missing variable fails; the rule is run against a fake context). `parseEnv`
-      is a hand-written validator, not Zod (docs/decisions.md); the rule has not run under ESLint. Audited
-      2026-12-10.
+      `tests/unit/config.test.ts` (missing variable fails; the rule is run against a fake context). `parseEnv` is a
+      hand-written validator, not Zod (docs/decisions.md). The rule ran under ESLint in the CI `checks` job on PR
+      #19 (lint green). Audited 2026-12-20.
 
   - [x] 7.2 [GP] Implement the Clock with Workspace context (clock-offset seam)
     - `src/platform/clock`: `now(ctx)` returns system time plus `workspace.clock_offset_days` (0 on the golden path)
@@ -300,8 +326,9 @@ Conventions (AC-R15.2):
     - _Requirements: AC-R27.7, AC-R27.8_
     - _Depends on: 7.1_
     - Done when: tests pass
-    - Build notes: `src/platform/clock`, `eslint-rules/no-raw-date.js`, `tests/unit/clock.test.ts` and the rule
-      test in `config.test.ts`. The rule has not run under ESLint. Audited 2026-12-10.
+    - Build notes: `src/platform/clock`, `eslint-rules/no-raw-date.js`, `tests/unit/clock.test.ts` and the rule test
+      in `config.test.ts`. The rule ran under ESLint in the CI `checks` job on PR #19 (lint green). Audited
+      2026-12-20.
 
   - [x] 7.3 [GP] Implement the KeyService
     - `src/platform/keys`: HKDF-SHA-256 from the consent master key with salt = workspace id and info =
@@ -311,9 +338,8 @@ Conventions (AC-R15.2):
     - _Requirements: AC-R27.5, AC-R27.6, AC-R27.2_
     - _Depends on: 7.1_
     - Done when: tests pass
-    - Build notes: `src/platform/keys` (HKDF-SHA-256 to Ed25519 PKCS#8, `publicKey()`),
-      `tests/unit/keys.test.ts` (same inputs same key, different `signing_key_id` different key, no key in
-      logs). Audited 2026-12-10.
+    - Build notes: `src/platform/keys` (HKDF-SHA-256 to Ed25519 PKCS#8, `publicKey()`), `tests/unit/keys.test.ts`
+      (same inputs same key, different `signing_key_id` different key, no key in logs). Audited 2026-12-20.
 
   - [x] 7.4 [GP] Implement structured logging and `/api/health`
     - `src/platform/log`: structured JSON logs with request ids, no personal data, keys never logged, query strings
@@ -323,6 +349,9 @@ Conventions (AC-R15.2):
     - _Requirements: AC-R32.1, AC-R32.2, AC-R27.2_
     - _Depends on: 7.1_
     - Done when: tests pass
+    - Build notes: `src/platform/log`, `src/platform/health`, `app/api/health/route.ts`; `tests/unit/log.test.ts`
+      (masking, no personal data, keys not logged) and `tests/unit/health.test.ts` pass. `/api/health` returned 200
+      on the AWS host after the 2026-12-01 deploy. Audited 2026-12-20.
 
   - [x] 7.5 [GP] Implement security headers and public-route rate limits
     - `middleware.ts`: strict Content-Security-Policy with no inline scripts except hashed ones, HSTS,
@@ -335,7 +364,11 @@ Conventions (AC-R15.2):
     - _Depends on: 7.1_
     - Done when: tests pass
 
-- [ ] 8. [GP] Build the database with forced row-level security
+- [x] 8. [GP] Build the database with forced row-level security
+    - Build notes: `middleware.ts`, `src/platform/security/headers.ts` (CSP with hashes, HSTS, nosniff, referrer and
+      permissions policy), `src/platform/security/rate-limit.ts`; `tests/unit/security-headers.test.ts` and
+      `tests/unit/rate-limit.test.ts` pass. Audited 2026-12-20.
+
   - [x] 8.1 [GP] Set up Drizzle, roles and tenancy
     - Drizzle with numbered, forward-only SQL migrations; a migrator role that owns the tables and an app role with
       no `BYPASSRLS` that owns no table
@@ -346,8 +379,11 @@ Conventions (AC-R15.2):
     - _Requirements: AC-R25.1, AC-R25.2, AC-R25.3, AC-R33.4, AC-R33.9, AC-R14.5_
     - _Depends on: 7.1_
     - Done when: migrations run on a fresh Postgres 16 and H2 reports no missing RLS; tests pass
-    - Build notes: migrations 0001 to 0015 and `src/platform/tenancy`; Drizzle is not used (plain SQL migrations,
-      applied by `scripts/migrate.ts`, owner decision in docs/decisions.md). verified on CI postgres:16, PR #18: 15 migrations applied, re-run idempotent, 712 tests pass with AP_TEST_DATABASE_URL.
+    - Build notes: migrations 0001 to 0016 and `src/platform/tenancy`; Drizzle is not used (plain SQL migrations
+      applied by `scripts/migrate.ts`, owner decision in docs/decisions.md). Verified on CI postgres:16, PR #19: 16
+      migrations applied, re-run idempotent, 751 tests pass, 0 skipped. Applied to the RDS PostgreSQL 16 instance on
+      2026-12-01 (0001 to 0016; re-run: 0 applied, 16 already applied). `npm run check:migrations` exits 0 (re-run
+      2026-12-20). Audited 2026-12-20.
 
   - [x] 8.2 [GP] Add the `SECURITY DEFINER` functions and public tokens
     - Migration `0002`: `resolve_public_token(token_hash, kind)` returning only `{workspace_id, target_id}`, and
@@ -404,7 +440,7 @@ Conventions (AC-R15.2):
     - Done when: the property runs at least 100 iterations; tests pass
     - Build notes: Property 1 is in `tests/unit/pg-schema-rls.test.ts` (random reads, public-token and job-claim paths, 100 iterations). verified on CI postgres:16, PR #19: 16 migrations, 751 tests pass.
 
-- [ ] 9. [GP] Build provider ports, Simulators and the AI gateway
+- [x] 9. [GP] Build provider ports, Simulators and the AI gateway
   - [x] 9.1 [GP] Implement the provider ports and Simulators
     - `src/platform/ports`: `AiTextPort`, `AiVisionPort`, `StoragePort`, each with a live adapter and a Simulator in
       `src/platform/simulators`; in Sandbox_Mode every AI port resolves to its Simulator, live AI only where switched
@@ -415,11 +451,12 @@ Conventions (AC-R15.2):
     - _Requirements: AC-R28.1a, AC-R28.2a, AC-R28.2b_
     - _Depends on: 7.1_
     - Done when: tests pass
-    - Build notes: ports, Simulators, `selectPorts` and the S3 storage adapter are built and tested. The Bedrock
-      adapters are in `src/platform/ai-live/bedrock.ts` (Converse API, SigV4 through `signJsonRequest` in
-      `storage/s3.ts`), wired by `bedrockFactories` in `src/composition.ts`; tests in `tests/unit/bedrock.test.ts`
-      use an injected fetch. Not run against real Bedrock (no network); model ids are defaults to confirm.
-      `selectPorts` no longer needs `AI_TEXT_API_KEY` or `AI_VISION_API_KEY` (IAM signs the calls).
+    - Build notes: ports, Simulators, `selectPorts` and the S3 storage adapter are built and tested
+      (`tests/unit/ports.test.ts`, `s3-storage.test.ts`). The Bedrock adapters are in
+      `src/platform/ai-live/bedrock.ts` (Converse API, SigV4 through `signJsonRequest` in `storage/s3.ts`), wired by
+      `bedrockFactories` in `src/composition.ts`; `tests/unit/bedrock.test.ts` uses an injected fetch. Not run
+      against real Bedrock: the deployed stack uses AI_MODE=simulator; model ids are defaults to confirm. Audited
+      2026-12-20.
 
   - [x] 9.2 [GP] Implement the Injection_Check
     - `src/platform/injection-check`: score outside text and return `withhold` above the threshold
@@ -442,8 +479,9 @@ Conventions (AC-R15.2):
     - _Depends on: 9.1, 9.2, 7.2, 7.4_
     - Done when: tests pass
     - Build notes: `src/platform/ai-gateway` (budget, injection, schema, evidence, secret, prompt-leak and guard
-      rejections, `estimateBatchCost`), `tests/unit/ai-gateway.test.ts` and `budget-store.test.ts`. Uses
-      structural schemas, not Zod. The Postgres budget store has not run on Postgres. Audited 2026-12-10.
+      rejections, `estimateBatchCost`), `tests/unit/ai-gateway.test.ts` and `budget-store.test.ts`. Uses structural
+      schemas, not Zod. On Postgres only the RLS on the `ai_usage` table is checked (`pg-schema-rls`); the budget
+      store SQL itself is covered by fake-client tests. Audited 2026-12-20.
 
   - [x] 9.4 [GP] Write the prompts for the [GP] AI purposes
     - `prompts/<purpose>/` with a versioned original `prompt.md`, `schema.ts`, a token budget, `fixtures/` and
@@ -467,6 +505,9 @@ Conventions (AC-R15.2):
     - _Requirements: AC-R23.12, AC-R17.5, AC-R28.4_
     - _Depends on: 9.4, 3.8_
     - Done when: `npm run redteam` reports no leak; tests pass
+    - Build notes: adversarial fixtures for all eight purposes under `prompts/<purpose>/redteam/`;
+      `scripts/redteam.ts` runs them with the Simulator; `npm run redteam` exits 0 and runs 28 cases with no leak
+      (re-run 2026-12-20); `tests/unit/redteam.test.ts` passes. Audited 2026-12-20.
 
   - [x] 9.6 [GP] Write the property test for verbatim evidence
     - **Property 11: Evidence quotes are verbatim (AC-P10)**
@@ -488,6 +529,9 @@ Conventions (AC-R15.2):
     - _Requirements: AC-R34.1, AC-R34.2, AC-R34.3, AC-R34.4, AC-R34.5, AC-R34.8_
     - _Depends on: 6_
     - Done when: `check:contrast` passes on the real tokens; tests pass
+    - Build notes: `styles/tokens.json` with the four themes, `src/platform/theme` (theme choice and hashed inline
+      script), `eslint-rules/no-raw-hex.js`; `npm run check:contrast` passes on the real tokens (re-run 2026-12-20);
+      `tests/unit/tokens.test.ts` and `theme.test.ts` pass. Audited 2026-12-20.
 
   - [x] 10.2 [GP] Build the shared shell components
     - Status badges with a plain word, colour and icon: *Needs review*, *Confirmed*, *Merged*, *Consent valid*,
@@ -501,8 +545,13 @@ Conventions (AC-R15.2):
       AC-R32.10, AC-R49.8, AC-R49.11_
     - _Depends on: 10.1_
     - Done when: tests pass
-    - Build notes: `components/shell-model.ts` (pure view-models for badges, summary slot, skeleton, empty/error/offline/partial states, Simulated label, Evidence popover, Not legal advice banner, 44 px touch target, live region) with `tests/unit/shell-components.test.ts`; `components/shell.tsx` and `shell.css` render them with tokens only.
-    - Remaining: React components and CSS are unverified under Next.js, axe and a browser; existing pages still use their local markup and are not yet moved onto the shared components; no original icon artwork yet (icons are CSS shapes).
+    - Build notes: `components/shell-model.ts` (pure view-models for badges, summary slot, skeleton, empty, error,
+      offline and partial states, Simulated label, Evidence popover, Not legal advice banner, 44 px touch target,
+      live region) with `tests/unit/shell-components.test.ts`; `components/shell.tsx` and `shell.css` render them
+      with tokens only. The Done-when (tests pass) is met by the unit tests. Caveats, not blocking the tick: the
+      React components and CSS have not been checked in a browser or with axe; existing pages still use their local
+      markup, not the shared components; icons are CSS shapes, with no original icon artwork yet. Audited
+      2026-12-20.
 
   - [ ] 10.3 [GP] Wire the accessibility, contrast and 320 px checks to the key pages
     - Playwright suite `tests/e2e/a11y`: axe on every key page in every theme (fail on serious or critical), and a
@@ -510,16 +559,22 @@ Conventions (AC-R15.2):
     - _Requirements: AC-R23.4, AC-R23.5, AC-R34.6, AC-R34.10_
     - _Depends on: 10.2, 1.3_
     - Done when: the suite passes on the pages that exist; tests pass
-    - Remaining: not started. `tests/e2e/` is empty and there is no Playwright config.
+    - Remaining: `tests/e2e/a11y` does not exist. Axe in all four themes and a 320 px no-scroll check exist inside
+      `tests/e2e/auth.spec.ts` (sign-in, sign-up) and `tests/e2e/public-consent.spec.ts` (Visitor_Form,
+      Receipt_Page, booth poster), but no e2e run is on record (see 1.3 and 3.9). The pages Today, Review,
+      Approvals, People, Pipeline, Revival, Imports and Settings have no axe test. Tick when a suite over the
+      existing key pages passes.
 
   - [ ] 10.4 [GP] Serve the docs at `/docs/*`
     - Render `docs/<feature>.md` (what it does, its limits, troubleshooting) at `/docs/*`
     - _Requirements: AC-R32.9_
     - _Depends on: 10.2_
     - Done when: the build-log page renders and passes axe; tests pass
-    - Remaining: not started. There is no `/docs/*` route.
 
 - [ ] 11. [GP] Build sign-in, workspaces, roles and settings
+    - Remaining: not started. There is no `/docs/*` route under `app/` (checked 2026-12-20), so the build-log page
+      is not rendered.
+
   - [x] 11.1 [GP] Implement email and password sign-in with better-auth
     - better-auth (MIT) with its Drizzle adapter, a memory-hard password hash and sessions in Postgres; email and
       password is the only method; sign-up creates the account and a Workspace with the person as Owner
@@ -528,7 +583,12 @@ Conventions (AC-R15.2):
     - _Requirements: AC-R1.1a, AC-R1.1b, AC-R33.7, AC-R35.1_
     - _Depends on: 8.3, 10.2_
     - Done when: tests pass
-    - Build notes: verified on CI postgres:16, PR #19: 16 migrations, 751 tests pass. `pg-integration` and `pg-jobs-sessions` cover the auth functions, `createPgAuthStore`, sign-up creating the workspace and owner member, `purge_expired_sessions` and keep-newest-10 sessions. Sign-in and sign-up use our own scrypt, session and Postgres store (`src/platform/auth`, migrations 0011 and 0012, `tests/unit/auth.test.ts`), not better-auth with Drizzle (owner decision in docs/decisions.md). The 'no magic-link route exists' check is in the unit tests, not in a pg test.
+    - Build notes: verified on CI postgres:16, PR #19: 16 migrations, 751 tests pass. `pg-integration` and
+      `pg-jobs-sessions` cover the auth functions, `createPgAuthStore`, sign-up creating the workspace and owner
+      member, `purge_expired_sessions` and keep-newest-10 sessions. Sign-in and sign-up use our own scrypt, session
+      and Postgres store (`src/platform/auth`, migrations 0011 and 0012, `tests/unit/auth.test.ts`), not better-auth
+      with Drizzle (owner decision in docs/decisions.md). The "no magic-link route exists" check is in the unit
+      tests. Sign-up and sign-in on the deployed site are not confirmed. Audited 2026-12-20.
 
   - [x] 11.2 [GP] Implement owner and staff roles
     - Role `owner` or `staff` per Member; guards refusing Staff on settings, export, erase and invite with "only an
@@ -538,6 +598,9 @@ Conventions (AC-R15.2):
     - _Requirements: AC-R1.2a, AC-R1.2b, AC-R1.2c, AC-R35.2_
     - _Depends on: 11.1_
     - Done when: tests pass
+    - Build notes: `src/platform/auth/roles.ts` (owner and staff, `requireOwnerAction`, `requireOwnerPage`, the two
+      refusal messages) with `tests/unit/roles.test.ts` covering each guard (passes, 2026-12-20). Audited
+      2026-12-20.
 
   - [ ] 11.3 [GP] Build the Settings_Page fields the golden path needs
     - `/settings` (owner only): workspace name, grievance contact, default Consent_Notice text, stall window,
@@ -547,10 +610,18 @@ Conventions (AC-R15.2):
     - _Requirements: AC-R14.1a, AC-R14.2, AC-R14.5, AC-R26.5_
     - _Depends on: 11.2, 8.4_
     - Done when: tests pass
-    - Build notes: `src/views/settings.ts` (owner-only view, validation, `saveSettings`, `requireGrievanceContact` guard), `src/views/settings-store.ts` (Postgres store; audit row records field presence and lengths, never contact or notice text), `app/settings/page.tsx`, `app/api/settings/route.ts`, migration `0014` adds `workspaces.default_notice_text`; `tests/unit/settings.test.ts`.
-    - Remaining: e2e test not written (no browser); the page, route and SQL are unverified; `requireGrievanceContact` is called by Event creation (task 15.1) and shown on `/imports/new`, which refuses without a contact, but Import creation itself does not exist yet (no upload or import-start path), so the Import half of the refusal is not enforced; the default notice text is read when an Event is created (task 15.1) and copied onto the Event.
 
 - [ ] 12. [GP] Deploy to AWS early
+    - Build notes: `src/views/settings.ts` (owner-only view, validation, `saveSettings`, `requireGrievanceContact`
+      guard), `src/views/settings-store.ts` (audit row records field presence and lengths, never contact or notice
+      text), `app/settings/page.tsx`, `app/api/settings/route.ts`, migration `0014` adds
+      `workspaces.default_notice_text`; `tests/unit/settings.test.ts` passes.
+    - Remaining: the e2e test is not written (`tests/e2e` has no settings spec). The Import half of the
+      grievance-contact refusal is not enforced: `requireGrievanceContact` is called only by Event creation
+      (`src/views/events.ts`) and `/imports/new` (`src/views/imports-new.ts`), and `app/` has no upload or
+      import-start route. The page and route have not run in a browser; the store SQL is covered by `pg-integration` on
+      CI postgres (PR #19). The default notice text is read when an Event is created (task 15.1).
+
   - [ ] 12.1 [GP] Define the AWS_Stack with the AWS CDK in `/infra`
     - `ap-south-1`; one EC2 `t4g.medium` (Amazon Linux 2023, ARM64) with Elastic IP and an auto-recovery alarm;
       security group with only 80 and 443, no SSH, SSM Session Manager; RDS PostgreSQL 16 `db.t4g.micro`, single
@@ -564,18 +635,33 @@ Conventions (AC-R15.2):
       AC-R47.15_
     - _Depends on: 6_
     - Done when: `cdk synth` succeeds; tests pass
-    - Build notes: CDK app in `infra/` (own `package.json`; `bin/app.ts`, `lib/action-potential-stack.ts`, `test/stack.test.ts`, `parameters.json`). Deploy role follows the "Deploy path to AWS" decision (option A): an IAM role for ECR push and SSM SendCommand, no GitHub OIDC. Setup steps: `docs/aws-setup.md`.
-    - Remaining: `cdk synth` and `infra` tests have not run (no registry, no CDK, no AWS). The GitHub OIDC deploy role in the task text is replaced by the option A role. The S3 lifecycle covers the whole bucket (keys are `<workspaceId>/<id>`, no raw prefix). The health alarm reads a metric the host publishes each minute from cron. Not deployed.
+    - Build notes: CDK app in `infra/` (own `package.json`; `bin/app.ts`, `lib/action-potential-stack.ts`,
+      `test/stack.test.ts`, `parameters.json`). The deploy role is the option A role (ECR push and SSM SendCommand),
+      not GitHub OIDC (docs/decisions.md); steps in `docs/aws-setup.md`. The owner ran `cdk bootstrap` and `cdk
+      deploy -c dbBackupDays=1 -c instanceType=t4g.small` in ap-south-1 on 2026-12-01: stack ActionPotential, 47
+      resources (VPC, EC2 with Elastic IP, RDS PostgreSQL 16 db.t4g.micro, S3, 3 ECR repositories, alarms, budget,
+      deploy role). So `cdk synth` works.
+    - Remaining: the infra assertion tests (`infra/test/stack.test.ts`) ran on the owner's PC; PR #24 fixed two
+      assertions, but the re-run result was not reported, and they cannot run in this sandbox (no registry). The
+      live stack used the AWS Free plan overrides t4g.small and 1-day backups; t4g.medium and 7-day backups (the
+      task text) are not confirmed on the live stack. The S3 lifecycle covers the whole bucket. The health alarm
+      reads a metric the host publishes each minute from cron. Tick when the owner reports the `infra` tests
+      passing.
 
-  - [ ] 12.2 [GP] Write the containers and the proxy
+  - [x] 12.2 [GP] Write the containers and the proxy
     - Dockerfile (ARM64) for `web`, `worker` and `scheduler`; `docker-compose.yml` with `caddy`, `web`, `worker`,
       `scheduler`, each `restart: unless-stopped`, environment loaded from SSM at start
     - `Caddyfile`: TLS for the public domain (OWNER DECISION 8), HTTP to HTTPS redirect, proxy to `web`
     - _Requirements: AC-R47.2, AC-R47.6, AC-R47.8, AC-R47.13, AC-R32.3_
     - _Depends on: 8.5, 7.4_
     - Done when: `docker compose up` serves `/api/health` locally; tests pass
-    - Build notes: `Dockerfile` (targets `web`, `worker`, `scheduler`; the last two run `src/main-worker.ts`, which already runs both loops, so the scheduler service duplicates idempotent ticks), `.dockerignore`, `docker-compose.yml`, `Caddyfile`; `tests/unit/deploy-assets.test.ts` checks them statically.
-    - Remaining: `docker compose up` and `/api/health` locally not run (no Docker). The Worker now reads EC2 instance-role credentials (IMDSv2, `AP_CREDENTIALS_SOURCE=ec2`); untested against real AWS. The Next.js build inside the image is unverified.
+    - Build notes: `Dockerfile` (targets `web`, `worker`, `scheduler`), `.dockerignore`, `docker-compose.yml`,
+      `Caddyfile`; `tests/unit/deploy-assets.test.ts` passes. The owner built the images on a PC (ARM64 through
+      emulation; `next build` passed inside the Docker build) and pushed them to ECR. On the host,
+      `scripts/deploy/push-and-deploy.sh` ended with "deploy: healthy on 32bde8a885d9": web, worker, scheduler and
+      caddy started and `/api/health` returned 200 on the host (2026-12-01). The scheduler service duplicates the
+      idempotent ticks of `main-worker`. The EC2 instance-role credential path (`AP_CREDENTIALS_SOURCE=ec2`) is not
+      confirmed against live S3 or Bedrock (AI_MODE=simulator). Audited 2026-12-20.
 
   - [ ] 12.3 [GP] Write the deploy workflow and run the first deploy
     - `.github/workflows/deploy.yml`: build images in GitHub Actions, push to ECR through OIDC, use SSM Run Command to
@@ -585,8 +671,6 @@ Conventions (AC-R15.2):
     - _Requirements: AC-R47.9, AC-R47.10, AC-R47.11, AC-R47.15, AC-R50.5_
     - _Depends on: 12.1, 12.2, 8.1_
     - Done when: `/api/health` answers on the Public_URL over HTTPS; tests pass
-    - Build notes: no workflow, by the "Deploy path to AWS" decision (option A) and the manual-only CI decision. `scripts/deploy/push-and-deploy.sh` builds and pushes from a developer machine and runs `deploy.sh` on the host through SSM (migrations in a one-off `web` container, `/api/health` check, rollback to the previous tag).
-    - Remaining: the first deploy has not run; needs the owner's AWS account, domain and parameters (`docs/aws-setup.md`), and the S3 credential change above. Migrations are not rolled back.
 
 - [ ] 13. [GP] Checkpoint - platform and hosting (hour 11)
   - Ensure all tests pass, ask the user if questions arise.
@@ -594,8 +678,21 @@ Conventions (AC-R15.2):
   - _Requirements: AC-R48.6, AC-R24.1, AC-R24.2_
   - _Depends on: 7, 8, 9, 10, 11, 12_
   - Done when: CI and the deployed health check are green; tests pass
+  - Remaining: Done-when needs CI and the deployed health check green. Tasks 10, 11 and 12 are not ticked. CI was
+    last green on the PR #19 push run; it is manual-only now and its e2e job never ran its steps. The deployed
+    health check is green on the host only (2026-12-01), not on the Public_URL. Tick when tasks 10 to 12 are ticked,
+    a CI run is green and the public `/api/health` answers.
 
 - [ ] 14. [GP] Build the consent core
+    - Build notes: no workflow, by the "Deploy path to AWS" decision (option A) and the manual-only CI decision.
+      `scripts/deploy/push-and-deploy.sh` ran the first deploy on 2026-12-01: migrations 0001 to 0016 applied on RDS
+      (re-run: 0 applied, 16 already applied), images pushed to ECR, healthy on the host. Migrations are not rolled
+      back.
+    - Remaining: Done-when needs `/api/health` answering on the Public_URL over HTTPS. The URL
+      https://13-234-126-183.sslip.io is provisional (OWNER DECISION 8 is open). Not confirmed: public HTTPS health
+      from outside the host, pages in a browser, sign-up and sign-in on the real site. Tick when `/api/health`
+      returns 200 over HTTPS from outside.
+
   - [x] 14.1 [GP] Implement the ReceiptSigner (receipt digest seam)
     - `src/modules/consent/receipt`: canonical JSON (sorted keys, UTF-8, no insignificant whitespace); a random salt
       and hash per personal field; `payload_digest` = SHA-256 over non-personal fields plus salted field hashes;
