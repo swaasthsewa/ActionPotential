@@ -2,15 +2,15 @@
 
 | | |
 |---|---|
-| Status | **Proposed.** Needs owner approval before the change-request spec is written (section 10). |
+| Status | **Approved for build by the owner on 2026-12-01 (section 15).** Section 16 (admin, operator console, marketing and pricing) approved the same day. OD-J, OD-L, OD-N, OD-O, OD-W, OD-X, OD-Y and OD-Z are decided. The spec proceeds with the recommended option for every other decision. |
 | Date | 2026-12-01 |
 | Applies to | `PRD/ActionPotential-prd.md`, `.kiro/specs/action-potential/{requirements,design,tasks}.md`, `.kiro/steering/*.md` |
-| Inputs | (1) The independent audit "ActionPotential Improvement Checklist" (AP-IMP-01 to AP-IMP-54), and a re-verification of every claim against `main` at `de60b7a` (PR #32 merged) plus PR #33. (2) The "Kiroween Feature and Motion Plan" with its three workflow diagrams, reviewed in sections 12 to 14. |
+| Inputs | (1) The independent audit "ActionPotential Improvement Checklist" (AP-IMP-01 to AP-IMP-54), and a re-verification of every claim against `main` at `de60b7a` (PR #32 merged) plus PR #33. (2) The "Kiroween Feature and Motion Plan" with its three workflow diagrams, reviewed in sections 12 to 14. (3) The owner's approved visual design (AP Visual System v1, six pages), specified in section 15. |
 | Method | Five read-only reviewers checked each sub-claim in code (file and line), reproduced where possible with node snippets, and judged each against the [GP] and [Post-GP] acceptance criteria and the recorded decisions in `docs/decisions.md`. They also listed issues the audit missed. Nothing in the product was changed while preparing this addendum. |
 
 ## 1. Summary
 
-> **Read section 11 first:** the submission deadline (2026-12-04 14:00 PT) is about 72 hours away, not past. Section 13 proposes what fits before it.
+> **Read section 11 first:** the submission deadline (2026-12-04 14:00 PT) is about 72 hours away, not past. **Section 15 is the approved build plan** and replaces the judging cut in section 13.
 
 - **The audit is largely right.** Of the 54 items:
 
@@ -486,3 +486,930 @@ Everything else goes to `develop` after the tag, in this order:
 - **A.** Calm by default, off when `prefers-reduced-motion` is set, full by choice.
 - **B.** Full by default.
 - **Recommendation: A** (accessibility; judges on laptops see calm motion, and can switch to full in one click).
+
+## 15. Approved visual design and showcase build (owner direction, 2026-12-01)
+
+**Owner direction (2026-12-01), which supersedes sections 12.6, 13 and parts of 12.2 to 12.4 and 14:**
+- Build the approved visual design (the AP Visual System below) and every feature it shows, as part of this addendum. Motion is wanted. Where time runs short, cut from the bottom of the build order in 15.12, not up front.
+- Write the addendum spec from this section in `.kiro/specs/action-potential-cr-01/`. Do not edit the original spec files; the addendum spec names the original tasks it depends on or reopens.
+- Any feature in the approved design that the product lacks is planned here.
+
+**Where each rule used below comes from.** Earlier sections of this addendum mixed three kinds of statement. They are kept apart from here on:
+
+| Kind | Examples | Status |
+|---|---|---|
+| Owner's PRD 1.1 and the spec derived from it | Themes light, dark, kiroween and system, applied before first paint (PRD 4.3 rules 2 and 4, AC-R34.2, AC-R34.4); a motion level full, calm or off that honours `prefers-reduced-motion` (PRD 4.3 rule 5, AC-R34.7, AC-R34.8); WCAG 2.2 AA contrast and 44 px targets (AC-R34.5, AC-R34.6); 320 px with no horizontal scroll (AC-R34.10); *Simulated* labels (AC-R34.15); only an owner may export or erase (PRD 7, `members`; AC-R12.7) | Binding unless the owner changes the PRD |
+| How the code is built today | The CSP sends `style-src 'self'` (`src/platform/security/headers.ts`), so a `style="…"` attribute in HTML is blocked; the theme is set before first paint by a nonced script (`src/platform/theme/init-script.ts`) | A technical fact. Work around it; it does not forbid any feature |
+| Agent recommendations in this addendum | "calm by default", "presets only", "no standalone prototype", "Request erasure only", "Quoted value", the 30-hour judging cut | Proposals only. None of them is a rule. The owner's direction above replaces the ones about scope, motion default and the prototype |
+
+### 15.1 Changes to earlier sections
+
+| Earlier item | Was | Now |
+|---|---|---|
+| OD-J (scope) | A, judging cut only | **Decided by owner: full design build**, ordered as in 15.12 so the tail can be cut if time runs out |
+| OD-N (prototype) | A, none | **Superseded.** The owner has an approved visual design. Build it in the app |
+| OD-O (motion default) | A, calm by default | **Decided by owner: B, full by default**, as in the approved design. `prefers-reduced-motion` starts at off. Calm and off stay one click away |
+| 12.2 F-WIN-03 public paste box | REJECT | **In scope** (15.8 S-02). The approved design runs the playground in the browser with no network call, so OD-L follows the design (option B in 15.13) |
+| 12.2 F-LOOP-06 erase | REJECT as proposed | **In scope** (15.8 S-14). Open: who completes an erasure outside a demo copy (OD-K, restated in 15.13) |
+| 12.2 F-WIN-05 "Copy visitor receipt link" on the staff phone | REJECT | **In scope** as in the design; how the link is made is OD-Q (15.13) |
+| 12.2 F-WIN-02 "Drop Recoverable value"; "Protected" shows a count only | Recommendation | Design wording and names kept by default; OD-P and OD-U (15.13) |
+| Post-GP tasks 33, 35, 42, 44, 46, 47, 48, 55 | Post-GP backlog | **Pulled into this addendum**, because the approved design shows them (15.11) |
+| 12.2, 12.3, 12.4 COULD items (Venn, X-ray curtain, Sales and Audit lens, Sankey ribbon, recap card, MCP preview, Cmd K, filters, drag, calendar chips) | COULD, after submission | **In scope**, in the order of 15.12 |
+| 12.3 "Default: calm" | Recommendation | Replaced by OD-O = B |
+| 13 Judging cut | 4 blocks, about 30 hours | Replaced by 15.12. Block 1 security work stays first because N-01 is a live cross-tenant defect |
+
+### 15.2 Design tokens (AP Visual System v1)
+
+All values become tokens in `styles/tokens.json` and `styles/tokens.css` (AC-R34.1). Components use tokens only. The current token names (`--color-bg`, `--color-text` and others) stay as aliases of the new ones until every component has moved.
+
+**Type, shape and easing (all themes)**
+
+| Token | Value |
+|---|---|
+| `--font-display` | `ui-rounded, 'Baloo 2', 'Nunito', 'Segoe UI', system-ui, sans-serif`; weight 800, line height 1.12, letter spacing -0.01em |
+| `--font-body` | `'Nunito', 'Segoe UI', system-ui, -apple-system, sans-serif`; body 15.5 px, line height 1.6, antialiased |
+| `--font-mono` | `ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace` |
+| Headings | h1 `clamp(26px, 3.6vw, 42px)`; h2 `clamp(20px, 2.4vw, 28px)`; h3 `clamp(16px, 1.8vw, 20px)` |
+| Radius | `--r-sm` 12 px; `--r` 16 px; `--r-lg` 24 px; `--r-xl` 32 px; pills 99 px |
+| Easing | `--ease` `cubic-bezier(.22, 1, .36, 1)`; `--bounce` `cubic-bezier(.34, 1.56, .64, 1)` |
+| Parallax inputs | `--px`, `--py` (default 0 px); `--scroll-p` (default 0) |
+| Focus ring | 3 px solid `--accent-deep`, offset 2 px, radius 8 px, on `:focus-visible` |
+
+Fonts: Baloo 2 and Nunito are under the SIL Open Font License. They are self-hosted as WOFF2 files (no third-party font requests), listed in `THIRD_PARTY_NOTICES.md`, with the system fallbacks above.
+
+**Colour tokens per theme**
+
+| Token | Light (warm cream, plum ink) | Dark (warm plum obsidian) | Kiroween (lab dark, electric lime spark) |
+|---|---|---|---|
+| `--bg` | `#FFF8EC` | `#14101B` | `#0B0713` |
+| `--bg-2` | `#FBF1DE` | `#1D1727` | `#120B20` |
+| `--surface` | `#FFFFFF` | `#241D31` | `#150E22` |
+| `--surface-tint` | `rgba(255,255,255,.88)` | `rgba(36,29,49,.92)` | `rgba(21,14,34,.92)` |
+| `--nav-bg` | `rgba(255,248,236,.88)` | `rgba(20,16,27,.88)` | `rgba(11,7,19,.9)` |
+| `--line` | `#F0E6D4` | `#372D4A` | `#34284E` |
+| `--line-2` | `#E3D6BE` | `#4A3E61` | `#62508D` |
+| `--ink` | `#3B2E4A` | `#F7F2FA` | `#EFE9FF` |
+| `--ink-2` | `#6E617F` | `#C9BEDB` | `#C5BAE6` |
+| `--ink-3` | `#736988` | `#A99CBE` | `#A597D0` |
+| `--accent` | `#FF7A59` (coral) | `#FF8C6E` | `#FF7A1A` (pumpkin) |
+| `--accent-ink` | `#3B2E4A` | `#14101B` | `#0B0713` |
+| `--accent-deep` | `#C0391A` | `#FFA38C` | `#FF9C54` |
+| `--accent-bg` | `#FFEDE5` | `rgba(255,122,89,.18)` | `rgba(255,122,26,.18)` |
+| `--glass` | `#DCEFF5` | `#254352` | `#1F352E` |
+| `--glass-deep` | `#9CCBDE` | `#629DB6` | `#B6FF3B` |
+| `--glass-ink` | `#356B82` | `#9DD8EF` | `#C8FF66` |
+| `--glass-bg` | `#EEF7FA` | `rgba(102,167,194,.16)` | `rgba(182,255,59,.12)` |
+| `--leaf` | `#67A286` | `#67A286` | `#5FD38D` |
+| `--leaf-deep` | `#3A7159` | `#8AD7B0` | `#98F5BA` |
+| `--leaf-bg` | `#E7F2EC` | `rgba(103,162,134,.18)` | `rgba(95,211,141,.16)` |
+| `--sun` | `#FFC93C` | `#FFC93C` | `#FFB84D` |
+| `--sun-deep` | `#8A6400` | `#FFE07D` | `#FFD584` |
+| `--sun-bg` | `#FFF4D4` | `rgba(255,201,60,.16)` | `rgba(255,184,77,.16)` |
+| `--plum-bg` | `#EFEAF6` | `#2E2540` | `#211638` |
+| `--plum-bar` | `#3B2E4A` | `#1D1727` | `#150E22` |
+| `--on-plum` (new; replaces the raw `#FFFFFF` on plum bars) | `#FFFFFF` | `#FFFFFF` | `#FFFFFF` |
+| `--spark` | `#C0391A` | `#FF8C6E` | `#B6FF3B` |
+| `--seam` | `#9CCBDE` | `#629DB6` | `#8F7FC0` |
+| `--shadow-sm` | `0 1px 2px rgba(59,46,74,.05), 0 4px 14px rgba(59,46,74,.06)` | `0 2px 6px rgba(0,0,0,.28)` | `0 2px 10px rgba(0,0,0,.4)` |
+| `--shadow` | `0 1px 2px rgba(59,46,74,.05), 0 10px 28px rgba(59,46,74,.09)` | `0 8px 28px rgba(0,0,0,.38)` | `0 10px 30px rgba(0,0,0,.52)` |
+| `--shadow-lg` | `0 2px 4px rgba(59,46,74,.06), 0 22px 56px rgba(59,46,74,.14)` | `0 18px 48px rgba(0,0,0,.52)` | `0 22px 56px rgba(0,0,0,.68)` |
+| `--glow-spark` | `0 0 0 5px rgba(255,122,89,.22)` | `0 0 0 5px rgba(255,140,110,.2)` | `0 0 0 4px rgba(182,255,59,.24), 0 0 20px rgba(182,255,59,.32)` |
+| `color-scheme` | light | dark | dark |
+
+**System theme.** PRD 4.3 rule 2 also requires `system`. It uses the light values, or the dark values under `prefers-color-scheme: dark`.
+
+**Contrast, measured 2026-12-01** (WCAG ratio, opaque pairs; AA needs 4.5):
+
+| Theme | Lowest pairs |
+|---|---|
+| Light | `--ink-3` on `--bg-2` 4.56; `--accent-deep` on `--accent-bg` 4.82; `--ink-2` on `--plum-bg` 4.83; `--ink-3` on `--bg` 4.85; `--accent-ink` on `--accent` 4.88; `--sun-deep` on `--sun-bg` 4.90 |
+| Dark | `--ink-3` on `--surface` 6.32; all others 6.8 or more |
+| Kiroween | `--ink-3` on `--surface` 7.10; all others 7.2 or more |
+
+Every opaque pair passes. The light theme has little margin: `--ink-3` on `--bg-2` must not be used for text under 18 px bold if any tint is added. The pairs on translucent backgrounds (`--accent-bg` and the other `rgba` values in dark and Kiroween) are composited over `--surface` and `--bg` and added to `check:contrast`.
+
+### 15.3 Components
+
+| Component | Look and behaviour |
+|---|---|
+| Page wrap | `width: min(1240px, 94vw)`, centred; top padding 96 px (130 px below 980 px, where the bar wraps), bottom 88 px. Replaces the 48 rem single column for every page except forms and the receipt |
+| Top bar | Fixed to the top, `--nav-bg` with a 14 px backdrop blur and a `--line` bottom border; inner row at least 68 px high |
+| Brand | A bolt mark (original SVG, 18 px, stroke 2.4, in a 34 px rounded square with `--accent-bg` fill and a 1.5 px `--accent` border, colour `--accent-deep`), then "ActionPotential" in the display font at 18 px, then the *Simulated demo* tag when Sandbox_Mode is on (AC-R34.15) |
+| Primary nav | Horizontal pills, 13.5 px, weight 800, `--ink-2`, at least 44 px high, scrolls sideways with a hidden scrollbar. Hover: `--plum-bg`. Current page (`aria-current="page"`): `--accent-bg` with `--accent-deep` text. Below 980 px it moves to its own row under the brand |
+| Theme switch | A segmented control (role group, "Theme"): Light, Dark, Kiroween and **System** (added for PRD 4.3). Pressed state uses `aria-pressed`, `--surface` fill and `--shadow-sm` |
+| Motion switch | A segmented control (role group, "Motion level"): Full, Calm, Off |
+| Card | `--surface`, 1.5 px `--line` border, `--r-lg`, `--shadow-sm`; padding 20 x 22 px or 26 x 28 px. Tints: bg-2, glass, leaf, sun, coral and plum, each with its own border colour |
+| Seam card and seam line | In Kiroween, dashed `--seam` borders, the stitched motif (AC-R34.3); a 2 px dashed divider in other themes |
+| Kicker | 11.5 px, weight 900, letter spacing .16em, upper case, `--accent-deep` |
+| Pill | Coral, leaf, sun, glass, plum and solid variants; 12 px, weight 800 |
+| Button | 44 px high, rounded, weight 800. Primary (coral with a coloured shadow), plum, leaf, line (outline) and small. Hover lifts 2 px with `--bounce`; press scales to .97; disabled at .45 opacity |
+| Chip | 44 px toggle with `aria-pressed`; pressed uses the coral tint |
+| Field and input | 44 px, 2 px `--line-2` border, `--r`; focus shows a 4 px accent ring |
+| Grids | 2, 3 and 4 columns; 4 becomes 2 below 960 px; all become 1 below 720 px |
+| Legal strip | At the foot of every page: "**Not legal advice.** Keeps signed records of what each person agreed to and lets them withdraw at any time." In a demo copy and on public showcase pages it adds "All contact names, quotes and phones here are sample data." It also carries a plum pill "Click-to-send hand-over. Nothing is sent automatically." |
+| Toast | Bottom centre, plum bar, rounded, 2.6 s, `role="status"` and `aria-live="polite"`. Slides in with `--bounce`; appears without sliding in off mode |
+| Modal | A blurred veil, a 560 px rounded panel at most 85% of the viewport high, focus trapped, Esc closes |
+| Judge Mode panel | 15.6 |
+| StatusBadge | CR-U02, restyled with the pill tints: one plain word, a tone and an original icon |
+
+### 15.4 Motion system
+
+The motion level is stored per browser and set on `<html data-motion>`. Full is the default (OD-O = B). The init script sets off when `prefers-reduced-motion: reduce` is reported and the user has not chosen.
+
+| Effect | Full | Calm | Off |
+|---|---|---|---|
+| Parallax layers `plx-back`, `plx-mid`, `plx-front` (0.35, 0.65 and 1 times the pointer offset; up to ±10 px across and ±7 px down; 0.15 s linear) | On, at 640 px and wider, updated once per animation frame from passive `pointermove` | None | None |
+| Axon pulse (`vein-pulse`: a 22-unit dash on a 282-unit path, `stroke-dashoffset` 282 to 0, 1.25 s, repeating) | On along live paths | 2.8 s, opacity .55 | No pulse. The path is solid when active and dashed when idle, with an arrow marker |
+| Vein path (`vein-path`: `--seam`, 2.5 px, dash 7 5; active: `--spark`, 3.5 px, solid) | Colour and width transition 0.22 s | Same | No transition |
+| Spark dot (10 px, `--glow-spark`, pulse 2 s) | Pulses | Pulses | Static |
+| Ledger chain block (scanning lifts 4 px and scales 1.02 with the glow; broken shows the coral tint) | Animated sweep block by block | Shorter sweep | Result at once, with the same colours and words |
+| Button and card lift, toast slide, smooth scrolling | On | On | Off |
+| Silence seismograph, ribbon and Venn drawing (15.8) | Drawn in | Drawn without delay | Static |
+
+**Rules for every effect (from AC-R34.8 and WCAG 2.2):**
+- A state shown by motion is also shown by text or a static mark. Example: "Gate closed: no basis for follow-up".
+- An animation that runs longer than 5 seconds has a pause control (WCAG 2.2.2).
+- No parallax below 640 px.
+- Effects use CSS and SVG only. No animation library that injects `style` attributes.
+
+**Two gaps in the approved design, fixed in the build:**
+- **Off and reduced motion.** The reduced-motion stylesheet rule is written as a selector list followed by `@media`, so browsers drop the whole rule, and neither "Off" nor `prefers-reduced-motion` stops anything. The build writes two valid rules: `:root[data-motion="off"]` and `@media (prefers-reduced-motion: reduce)`.
+- **Ungated motion.** Smooth scrolling, the toast slide and the body colour transitions run in every mode. The build turns them off in off mode.
+
+### 15.5 Shell behaviour
+
+- The chrome (top bar, legal strip, Judge Mode panel, toast) is server-rendered React. Small client islands handle the switches, the panel and the toast. No chrome is built with `innerHTML`.
+- **Theme.** The theme is stored under the existing key `ap-theme` and applied before first paint by the existing nonced init script, which avoids a flash of the wrong theme. The motion level uses `ap-motion` in the same script. An `aptheme` event tells charts to redraw.
+- **Parallax.** `--px` and `--py` are set through `document.documentElement.style.setProperty`. The CSP allows this; only `style` attributes in the HTML are blocked.
+- **Links.** No inline `style` attributes; every link in the panel uses a class.
+- **Accessibility.**
+  - The panel's open and close arrow is `aria-hidden`.
+  - Each tour step is one label row at least 44 px high that contains the checkbox, so the target is large enough (AC-R34.6, WCAG 2.5.8).
+  - Every page has a skip link to `#main`.
+- **Navigation.** Signed-in pages use the member nav (`components/nav-model.ts`) in the new style. Public showcase pages use the showcase nav in 15.7.
+- **Browser support.** `color-mix()` is used for button shadows and focus rings, with a plain-colour fallback for older browsers.
+
+### 15.6 Judge Mode tour
+
+A floating panel at the bottom right, `min(330px, 92vw)` wide, 2 px `--line-2` border, `--r-lg`, `--shadow-lg`. Its header is a plum button: "Judge Mode (3-minute tour · n/9)", with `aria-expanded`. The body scrolls inside a 300 px maximum height. The step on the current page is highlighted in coral. Progress is stored per browser (`ap-judge-tour`).
+
+| Step | Text | Where (app route) |
+|---|---|---|
+| 1 | Try the Hinglish playground and the X-ray curtain | `/` showcase (15.8 S-02, S-03) |
+| 2 | Inspect the parallax Venn (Memory, Evidence, Consent) | `/#venn-stage` (S-04) |
+| 3 | Cross-filter the pipeline funnel into the Kanban board | `/pipeline` (S-06, S-07) |
+| 4 | Hover the facts on the axon and vein Stitch Board | `/people/[id]` (S-08) |
+| 5 | Test the bounding-box reticle and the Sales and Audit lens | `/people/[id]#card-xray` (S-09, S-10) |
+| 6 | Deal autopsy, then Revive, then record what happened | `/revival` and `/approvals` (S-11, S-12) |
+| 7 | Break the ledger chain in the simulated tamper lab | `/consent` (S-13) |
+| 8 | Withdraw and erase details; the chain still verifies (AC-P12) | `/consent#passport-wallet` and the receipt page (S-14) |
+| 9 | Three-tap offline Expo capture and the MCP privacy redaction | `/capture/[eventId]` and `/lab` (S-15, S-16) |
+
+The panel appears on public showcase pages and in demo copies only, never in a real workspace. Each step links to its page in the visitor's own demo copy. If there is no demo copy yet, the link starts one first (one click, AC-R13.2a).
+
+### 15.7 Page map: public marketing pages and signed-in dashboards
+
+| Approved design page | Public marketing page (sample data, no sign-in) | Signed-in dashboard (own or demo workspace) |
+|---|---|---|
+| Showcase and demo | `/` for signed-out visitors: hero, playground, X-ray curtain, Venn, the 9 steps, "Start the demo" | `/demo` keeps the persona buttons, restyled |
+| Today and Kanban | Section on `/` (sample board) | `/` Today when signed in; `/pipeline` with funnel and Kanban |
+| Stitch Board | Section on `/` (sample person) | `/people/[id]` |
+| Revival and Approvals | none | `/revival`, `/approvals` |
+| Consent and Verify | `/trust`: the ledger chain and tamper lab on the sample ledger, the passport receipt sample, "Not legal advice" | `/consent` (owner); the receipt page `/c/r/[token]` as the passport card |
+| Expo and Kiro Lab | `/lab`: how Kiro built it (specs, steering, hooks, MCP, power, agents) and the MCP redaction demo on sample data | `/capture/[eventId]` Expo Mode, restyled |
+
+**Showcase nav** (public pages): Showcase, Today and Kanban, Stitch Board, Revival and Approvals, Consent and Verify, Expo and Kiro Lab. The links open the matching section on `/`, then `/trust` and `/lab`. Signed-in links go to the dashboard routes.
+
+**Routing changes.**
+- `/`, `/trust` and `/lab` become public routes in `edge-guard.ts`.
+- `/` checks the session. Signed-in users see Today; everyone else sees the showcase.
+- Public pages read only the synthetic seed, pre-rendered at build time. They make no database calls with personal data and no AI calls.
+
+### 15.8 Feature inventory (every feature in the approved design)
+
+Each row gives the feature, what it does, the data it uses, the requirements it serves, what is new, and the dependencies.
+
+| Id | Feature | Behaviour | Data | Serves | New work | Depends on |
+|---|---|---|---|---|---|---|
+| S-01 | Visual system and shell | 15.2 to 15.5 | — | AC-R34.1 to AC-R34.8, AC-R34.10 | Tokens, shell, switches, fonts, motion gaps fixed | CR-U01 |
+| S-02 | Hinglish playground | Three presets (Hinglish WhatsApp with a ₹ price; an industrial machinery mail thread; a college fair minor) fill an editable box. "Extract facts and check consent" shows the person, the amount, the promise or next step, and the Consent Gate outcome (valid, withdrawn or clear no, or minor needing a guardian). Labelled *Simulated*, with no network call | Presets from the synthetic seed; the rules run in the browser (OD-L = B) | AC-R13.1, AC-R34.13, AC-R34.15 | Preset fixtures; a browser build of the rule subset; playground component | S-01; `extract-rules.ts` |
+| S-03 | X-ray curtain | A draggable divider over one sample: messy source on the left, structured pipeline card on the right. Keyboard: arrow keys move it in 5% steps (role slider). Off mode shows both sides one above the other | Same preset | AC-R34.6 | Slider component | S-02 |
+| S-04 | Parallax Venn: Memory, Evidence, Consent | Three overlapping circles in layers. The centre holds the people you may contact, with evidence. Each region shows a count and opens a list | Public: seed counts, labelled sample. Signed in: real counts | AC-R34.9 | SVG Venn; counts query | S-01 |
+| S-05 | Today, restyled | One sentence on top (AC-R34.9), cards for follow-ups due, review count, stalled deals and approvals, with StatusBadges | Existing Today store | AC-R9.4 | Restyle; CR-D01, CR-D03 fixes | S-01, CR-S01 |
+| S-06 | Pipeline funnel with cross-filter | A horizontal funnel of stages (new, contacted, quoted, negotiating, won, lost) with counts and "Quoted value". Clicking a stage filters the board below. Filters for Event, tag, source and owner are combinable chips, and the URL keeps them | `opportunities` plus S-12 closed stages | AC-R9.x, AC-R9.6 | Funnel; filter model; Sankey ribbon (stage flow over time) | S-12 (won and lost), CR-S01 |
+| S-07 | Kanban board | Columns per stage, cards with person, organisation, quoted value with Evidence, last touch, next action. Each card has a "Move to" menu, and drag and drop moves it too. Every move writes an audit row | `opportunities` | WCAG 2.5.7, AC-R26.5 | Board; move action; migration for stage history | S-06, CR-S03 |
+| S-08 | Stitch Board | The Person page shows each source (chat, mail, card, booth) as a node. Seam threads (vein paths) join them to the person. Hovering or tapping a fact lights its path (axon pulse) and shows the exact source line. "Unstitch" undoes a merge. When the Consent Gate is closed, a "synapse lock" mark and the words "Gate closed: no basis" appear | Facts, evidence, identities, merges | AC-R34.13, AC-R8.3, AC-R34.3 | SVG board; Unstitch route and button with audit row (CR-D05) | S-01, CR-D04, CR-D05 |
+| S-09 | Card X-ray with bounding-box reticle | On a card source: the photo, when still kept, or the region outline. A reticle moves over each read region and shows its text and confidence. Keyboard steps through the regions | `card_read` regions | AC-R31, AC-R34.13 | Reticle overlay on the Person page and the card review | S-08, CR-S04 |
+| S-10 | Sales and Audit lens | A switch on the Person and Revival pages. **Sales** shows the deal, value, next step and draft. **Audit** shows the basis, receipts, evidence lines, gate checks, audit rows and the AI purpose and model behind each value | Existing records | AC-R26, AC-R12 | Lens state in the URL; audit panel | S-08, CR-S03 |
+| S-11 | Deal Autopsy and preflight | For each stalled deal: a silence seismograph built from real interaction dates, the stall reason (*Simulated* when the Simulator made it), the quoted value with Evidence, and "why now" chips from the person's own facts (overdue promise, last quote, booth visit). User-chosen generic chips (festival stock-up, financial year close) are never pre-selected. A preflight strip shows each real check in order: basis, clear no, cooldown 90 days, minor flag, then after drafting the injection check and "every number is in a source". Each check shows pass or the reason it failed. A count of protected people with no names | Opportunities, interactions, facts, gate | AC-R10.1 to AC-R10.7 | Autopsy view; check list from the engine; CR-S02 | CR-S02, CR-S07 |
+| S-12 | Outcome loop after hand-over | After "Open in WhatsApp" or mail, the draft asks "What happened?": I sent it, They replied (paste the reply, stored as an interaction with a quote), Clear no (sets `clear_no`, blocks revival), Won (the value they state), Lost (a reason), or Remind me in N days (creates a next action). Each tap writes an audit row. Approvals shows the outcome | Drafts, interactions, opportunities | AC-R10.1, AC-R10.5, AC-R26.5 | Migration (OD-M = A); outcome actions; Today and revival read them | CR-S03 |
+| S-13 | Ledger chain and tamper lab | `/consent` and `/trust` draw the hash chain as linked blocks (receipt, event, hash, previous hash). "Verify" sweeps the chain. The tamper lab lets you change one field of an exported copy in the page. The server check (`/api/consent/verify`) then shows exactly which block broke and why. The stored ledger is never changed | Ledger export; sample ledger on `/trust` | AC-R12.5, AC-R13.5, AC-P8 | Chain view; tamper editor; verify call on a posted copy | S-01 |
+| S-14 | Passport wallet receipt | The receipt page as a passport card: who, what was agreed (purpose, channel, basis, method, date, place), the signature fingerprint, the receipt hash and "Verify this receipt". It also offers Withdraw (one click, per OD-B), Export my data and Erase my details. After an erasure the chain still verifies with personal fields redacted (AC-P12) | Receipts, ledger | AC-R12.3, AC-R12.4, AC-R12.7, AC-R37.10, AC-R40, AC-P12 | Passport design; export (task 35); erasure (task 35, AC-R40.4 to AC-R40.8); OD-K flow | S-13, original tasks 33 and 35 |
+| S-15 | Three-tap offline Expo | Expo Mode at 360 px: 1 tap the photo or badge, 2 tap the hot, warm or cold tag, 3 tap save. Works offline with a queue counter and a sync spark. Standee mode shows the booth QR full screen (black on white). A booth recap card shows the counts measured today | Existing Expo store | AC-R3, AC-R29 | Restyle; standee; recap; CR-U05 HEIC; CR-U08 note | S-01 |
+| S-16 | Kiro Lab and MCP privacy redaction | `/lab` explains how Kiro built the product (spec, steering, hooks, MCP servers, power, agents), with links to the files. The MCP demo runs real tool calls through the MCP adapters against the sample workspace. It shows the request and the answer, and that a withdrawn person returns only `{ status: "withdrawn" }`. A token meter shows the AI tokens and cost per purpose | MCP adapters, sample workspace, AI log (CR-A01) | AC-R19, AC-R22 | Lab page; a server route that calls the MCP tool handlers in a sandbox workspace | CR-A01, CR-T03 |
+| S-17 | Command palette (Cmd K or Ctrl K) | Jump to a page, a person or an action | People list | AC-R34.6 | Palette with full keyboard use | S-01 |
+| S-18 | Quoted value strip | A strip on Pipeline and Today: the sum of quoted values that have Evidence, per stage, *Simulated* in a demo | Opportunities with evidence | AC-R9 | Strip | S-06 |
+| S-20 | Weekly team brief | "Copy weekly team brief" on Today copies one plain paragraph: quoted value, follow-ups waiting, stalled deals ready, and drafts without a basis (always 0) | Today store | AC-R9.4 | Brief builder; clipboard button | S-05 |
+| S-19 | Gallery in three themes | Screenshots of every key page in light, dark and Kiroween | — | AC-R48.3 | CR-U06 | S-01 to S-16 |
+
+### 15.9 What the approved design shows that the product does not have yet
+
+| Gap | Planned in |
+|---|---|
+| Theme and motion switches, the new tokens and fonts | S-01 |
+| Public landing, `/trust` and `/lab` | 15.7, S-02 to S-04, S-13, S-16 |
+| Playground, X-ray curtain and Venn | S-02 to S-04 |
+| Horizontal funnel, cross-filters, Kanban, won and lost stages, stage audit | S-06, S-07, S-12 |
+| Stitch Board, Unstitch, card X-ray, Sales and Audit lens | S-08 to S-10, CR-D05 |
+| Deal Autopsy, preflight, seismograph, why-now chips | S-11, CR-S02 |
+| Outcome loop | S-12 |
+| Visual chain, tamper lab | S-13 |
+| Passport receipt, export, erasure with a valid chain | S-14; original tasks 33 (checkpoints) and 35 (export and erasure) are pulled forward |
+| Standee QR, booth recap | S-15 |
+| Kiro Lab, real MCP redaction demo, token meter | S-16, CR-A01 |
+| Judge Mode tour | 15.6 |
+| Command palette | S-17 |
+
+### 15.10 Copy for the new pages
+
+- **Copy rules.** All new copy follows `copy-voice.md`. The banned words list applies. The words "proof" and "certified" are not used on badges; a link to a test says "tested by".
+- **Money.** Money shown is only a value someone quoted in a source, always with Evidence (prompts.md rule 3 forbids invented numbers). The approved design labels it "Recoverable quote" and "Consented value quoted"; the label is OD-U.
+- **Technical references.** The approved design shows AC ids, column names and file names in the UI (for example `resolution IS NULL`, `draft-guard.ts`, `AC-P9`). Where they appear is OD-U.
+- **Sample data.** Every number on a public page is labelled "Sample data". Every value made by a Simulator carries *Simulated*.
+
+### 15.11 Dependencies on the original spec (unchanged files)
+
+| Addendum item | Original task or criterion it needs | Effect |
+|---|---|---|
+| S-01 | 10.1, 10.2 (tokens, theme script); AC-R34.7 (Post-GP task 46, motion) | Reopens 10.1 and 10.2 (section 9); task 46 is delivered by S-01 |
+| S-06, S-07, S-12 | 23.x (pipeline, revival), 8.x (drafts) | New migrations after 0020 |
+| S-08, S-09 | 17.1 (identity, undo merge), 9.3 (card read) | Reopens 17.1 and 9.3 (section 9) |
+| S-13 | 14.x (ledger), AC-R13.5 | None |
+| S-14 | Post-GP tasks 33 (checkpoints) and 35 (export and erasure), AC-R40 | Tasks 33 and 35 are built inside the addendum spec as CR tasks; the original boxes are ticked when those pass |
+| S-15 | 21.x (Expo) | Reopens 21.2 |
+| S-16 | 26.x (MCP server) | None |
+| S-19 | 32.2 (gallery) | Reopens 32.2 |
+| S-13 (checkpoint block), S-14 | Post-GP task 33 (ledger checkpoints) | Pulled in |
+| S-14 | Post-GP task 35 (export and erasure); task 36 (retention) is not needed for the design but the receipt promises it (CR-S11) | 35 pulled in; 36 stays Post-GP |
+| S-02 minor preset, S-06 "Minor protected", S-11 protected list, persona "Admissions and minors" | Post-GP task 42 (college fair kind, minors, guardian flow) | Pulled in |
+| S-13 "/verify" | Post-GP task 44 (public `/verify`) | Pulled in; `/trust` hosts it |
+| S-01 motion | Post-GP task 46 (motion level) | Pulled in (= S-01) |
+| S-15 "Badge QR" mode | Post-GP task 47 (badge QR reading) | Pulled in |
+| S-15 "Voice note" mode; S-06 "Voice note synced" | Post-GP task 48 (voice notes) | Pulled in, last in the order |
+| S-11 why-now chips | Post-GP task 55 ("why now" factor) | Pulled in |
+| S-05 search by event and tag | Post-GP AC-R9.6 (task 53 search box exists) | Extended |
+
+### 15.12 Build order
+
+Each phase ends with the full test suite passing (unit with Postgres, e2e on three viewports, build, checks). If time runs out, cut from the end.
+
+| Phase | Items | Agent hours (estimate) |
+|---|---|---|
+| A. Security first | CR-S01, CR-S02, CR-S03, CR-S04, CR-D01 to CR-D06, CR-T01 to CR-T03, CR-O01 | 8 |
+| B. Visual system | S-01 (tokens, fonts, shell, switches, motion, legal strip, toast, modal), CR-U01 to CR-U04 | 6 |
+| C. Dashboards | S-05 Today, S-12 outcome loop (migration), S-06 funnel and filters, S-07 Kanban, S-18 strip | 7 |
+| D. Category story | S-08 Stitch Board with Unstitch, S-09 card X-ray, S-11 Deal Autopsy and preflight, S-10 lens | 8 |
+| E. Trust | S-13 chain and tamper lab with checkpoints (task 33) and `/verify` (task 44), S-14 passport receipt (withdraw first, then export and erasure with task 35) | 8 |
+| F. Marketing and judging | 15.7 public `/`, `/trust` and `/lab`; S-02 playground; S-03 curtain; S-04 Venn; 15.6 Judge Mode; the weekly brief | 6 |
+| G. Expo and Kiro | S-15 three-tap restyle, standee, recap with capture timing, CR-U05, CR-U08; S-16 Kiro Lab, MCP demo, token meter (CR-A01) | 5 |
+| H. Minors | Task 42 (college fair kind, minor flag in the gate, guardian request link), the minor preset, filter and persona | 4 |
+| I. Finish | S-17 palette, S-19 gallery, CR-Q01, CR-Q02 dates, CR-C01 CI, redeploy, `demo-path` on the Public_URL | 4 |
+| J. Extra capture modes | Task 47 badge QR, task 48 voice notes | 5 |
+
+The total is about 61 agent hours, against about 30 to 40 hours left before 2026-12-04 14:00 PT once time for the video and Devpost is kept back. So phases G to J are at risk. The order keeps the product shippable after each phase; phase I (finish) moves ahead of whatever is not done when 8 hours remain.
+
+### 15.13 Open owner decisions for this section
+
+**OD-K (restated). Who completes an erasure**
+- **A. Demo copy: instant. Real workspace: request, then the owner completes it.** In a demo copy the judge is the owner, so "Erase my details" on the passport runs the owner erasure at once and shows the chain still verifying. In a real workspace the receipt page records a request, and the owner completes it in one click on Today.
+  - Pros: judges see the full feature; matches AC-R12.7; a forwarded link cannot destroy records.
+  - Cons: two paths to test.
+  - Impact: small extra work on top of task 35. Reversible.
+- **B. Instant from any receipt link.**
+  - Pros: one path.
+  - Cons: anyone holding a forwarded link can erase a person (N-07); changes AC-R12.7.
+  - Impact: PRD change.
+- **Recommendation: A.**
+
+**OD-L (restated). Where the playground's paste box runs**
+- **A. Presets on the public page; "Paste your own" starts a demo copy and opens the playground there.**
+  - Pros: the whole feature is built; nothing pasted is processed before a private copy exists; no AI cost in live mode on the public page.
+  - Cons: one extra click.
+  - Impact: none on requirements. Reversible.
+- **B. Paste on the public page, processed by the Simulator rules in the browser only, and never sent or stored.**
+  - Pros: no click.
+  - Cons: the rules have to ship as client code, and it cannot use live AI.
+  - Impact: medium.
+- **C. Paste on the public page, processed on the server.**
+  - Cons: third-party personal data with no basis; abuse; cost.
+- **Decided by the approved design: B.** The design's playground says "No network call" and runs its rules in the page. Mitigations: the text is shown as plain text, never as HTML; nothing is stored or sent; the result carries *Simulated*.
+
+**OD-P. Names of protected people (withdrawn, minor) on Revival and the Kanban board**
+
+The design names them ("Ananya Rao · Lotus Public Trust, withdrew 14 days ago"; "Aarav Patel, marked minor") and shows a withdrawn person's ₹65,000 deal card on the board.
+- **A. As in the design, in demo copies and public pages; in a real workspace show the count, and names only on the Audit lens for the owner.**
+  - Pros: judges see the full story; a real workspace does not keep surfacing people who asked to be left alone (N-08).
+  - Cons: two display rules.
+  - Impact: small. Reversible.
+- **B. Names everywhere, as in the design.**
+  - Pros: one rule; the owner sees why each deal is held.
+  - Cons: a withdrawn person stays visible to every staff member on every board.
+  - Impact: none now; may need change before real customers.
+- **C. Count only everywhere.**
+  - Pros: most private.
+  - Cons: departs from the design.
+- **Recommendation: A.**
+
+**OD-Q. "Copy visitor receipt link" on the staff phone (Expo recap)**
+- **A. Copy the booth's public form link (`/c/e/…`) and show the visitor's receipt link only on the visitor's own screen.**
+  - Pros: no receipt token passes through staff devices; the button still exists.
+  - Cons: different from the design's wording ("Copied visitor Consent Passport link").
+- **B. As in the design: copy the visitor's receipt link after a capture.**
+  - Pros: as designed.
+  - Cons: a capture made by staff has no visitor-held token today, so a new token would be issued on a staff device; anyone it is forwarded to can withdraw (N-07, OD-B).
+  - Impact: a new token-issue path.
+- **Recommendation: A.** If B is chosen, limit that link to "withdraw this" (OD-B = A).
+
+**OD-R. Pipeline stages**
+
+The design's board has five columns: New or Expo capture, Talked, Quoted, Quiet or Revival, Handed over or Won. The database has `new`, `contacted`, `quoted`, `negotiating`.
+- **A. Stored stages `new`, `contacted` (shown as "Talked"), `quoted`, `negotiating` (shown inside the Quoted column), `won`, `lost`. "Quiet or Revival" is a derived column: any open deal the revival engine marks stalled.** "Move" advances the stored stage; a deal leaves Quiet when a new interaction arrives. Lost deals are hidden behind a "Show lost" chip.
+  - Pros: the board matches the design; revival stays computed from real dates; one migration (OD-M = A).
+  - Cons: Quiet cannot be set by hand.
+- **B. Store `quiet` as a stage.**
+  - Pros: simple board code.
+  - Cons: duplicates the revival engine and goes stale.
+- **Recommendation: A.**
+
+**OD-S. Recap numbers on the Expo page ("8.4 s average capture", "68% visitor QR self-consent")**
+- **A. Measure them: store capture start and save times in Expo Mode, and compute the self-consent share from receipts by method. Show "Not measured yet" until there is data.**
+  - Pros: true numbers.
+  - Cons: one migration and a small Expo change.
+- **B. Show sample numbers labelled "Sample data" on public pages only.**
+- **Recommendation: A, with B on public pages.**
+
+**OD-T. Capture modes Badge QR and Voice note (tasks 47, 48)**
+- **A. Build both, last in the order (phase J), and show the chips as "Coming soon" until they work.**
+  - Pros: the design is complete on screen; no false claims.
+  - Cons: two disabled chips if time runs out.
+- **B. Hide the chips until built.**
+- **Recommendation: A.**
+
+**OD-U. Wording and technical references in the UI**
+- **Money label.** The design says "Recoverable quote" and "recoverable quotes worth ₹2,33,000". **A:** keep the design wording, and always show the Evidence quote beside the number. **B:** say "Quoted value". **Recommendation: B on real workspaces, A allowed on public pages**, because "recoverable" predicts an outcome the App cannot know.
+- **AC ids, column and file names** (`AC-P9`, `resolution IS NULL`, `hotEventTimes`, `draft-guard.ts`). **A:** show them only in the Audit lens, Judge Mode and on `/lab` and `/trust`. **B:** everywhere, as in the design. **C:** nowhere. **Recommendation: A.** Judges see how each claim is tested; a business user sees plain words.
+- **Persona label "Admissions and minors rule".** Kept; it needs task 42 (phase H).
+
+**OD-V. Sample data on the new pages**
+
+The approved design uses its own sample set: the workspace "Sharma Educational Supplies" (also "Sharma Books"); Priya Nair of Bright Horizon Academy with a ₹1,45,000 quote for 200 lab kits, stalled 124 days at score 82; and Suresh Kulkarni, Kavita Joshi, Rohan Mehta, Aarav Patel (17, minor), Ananya Rao (withdrawn) and Vikram Desai (won). It also has the Mumbai Stationery Expo (booth 4), the Pune Book Fair and the BrightFuture College Fair. The current seed (`seed/index.ts`) has different people: Priya Nair of Nair Books, the stalled deal Kabir Mehta at ₹2,00,000 and score 82, and the Delhi Stationery Expo. The demo-path e2e suite and the docs assert the current seed.
+- **A. Rewrite the seed to the design's sample set.**
+  - Pros: every page looks exactly as designed.
+  - Cons: about 3 to 4 hours; every demo e2e assertion, fixture and doc changes; risk to the tested demo path near the deadline.
+  - Impact: high churn. Reversible through git.
+- **B. Keep the current seed. Build the design's layouts with the seed's people, and extend the seed only where the design needs a case it lacks:** a withdrawn person, a minor with a guardian request, a won deal, a mail-thread person, a hot capture under 72 hours, a "you owe a reply" person, and a card with stored regions.
+  - Pros: the same layouts and behaviour; the tested demo path stays; public pages and demo copies show the same people.
+  - Cons: names and amounts differ from the design.
+  - Impact: about 1 hour of seed additions. Reversible.
+- **C. Design sample set on public pages, current seed in demo copies.**
+  - Cons: a judge sees two different Priyas.
+- **Recommendation: B.** Time is the constraint, and the judged demo path is already tested against the current seed.
+
+### 15.14 Page specifications
+
+Each page below lists its route, layout, content in order, interactions and states, and how it behaves in each motion level. Copy in quotes is the design's text, adapted only where noted. Names and numbers come from the seed (OD-V); the design's sample values are shown so the layout can be checked. Every page carries the shell (15.3, 15.5) and the legal strip.
+
+#### D1. Showcase (`/` signed out) and the demo launcher
+
+**Layout.** A two-column hero (1.05 fr and 0.95 fr, one column below 920 px), then three full-width sections 42 px apart: the X-ray curtain, the playground and the product cycle.
+
+**Hero, left column**
+- Pills: "Frankenstein · Stitch four sources" (coral); "DPDP receipts built in" (leaf); "All facts link to evidence" (glass, with a spark dot).
+- h1: "Every conversation you already had becomes one consented pipeline."
+- Lead paragraph (16.5 px, weight 600): turn visiting cards, Hinglish WhatsApp exports and quiet email threads into structured follow-ups and respectful deal revivals, where each price and promise points to the line it came from, and nobody is drafted without a valid basis.
+- Launch card (bg-2 tint): "Try in 3 minutes with sample data:" and the *Simulated sandbox* tag. Three buttons, each starting a demo copy (AC-R13.2a) as a persona:
+  - "Enter as founder" (primary), which opens Today;
+  - "Expo booth staff (one-hand app)", which opens Expo Mode;
+  - "Admissions and minors rule", which opens the passport for a minor (needs task 42).
+
+**Hero, right column: Venn (`#venn-stage`)**
+- A bg-2 box, `--r-xl`, at least 360 px high. The header reads "Interactive Venn · Move pointer or click regions", with a plum pill naming the active region.
+- The SVG (420 x 290, `role="img"`) has three layers:
+  - back: "Conversation memory", a coral circle at (155, 118), r 88;
+  - middle: "Grounded evidence", a glass circle at (265, 118);
+  - front: "Signed consent passport", a leaf circle at (210, 195).
+- Two nodes sit on the front layer: "Gate", a sun circle r 16 at (210, 96), for memory and evidence without consent; and the core, r 26 at (210, 148), "6 ready / Act now".
+- Every circle and node is a button (`tabindex="0"`, Enter or Space). Choosing one fills the inspector card below with a title and description:
+  - core: memory, evidence and consent, "n ready";
+  - memory: people found across chats, mail and cards; role emails and shared phones are never merged automatically;
+  - evidence: every fact points to a quote or card region; uncertain ones go to Review;
+  - consent: active receipts, withdrawn and minors protected;
+  - gate: people held back by the Consent Gate.
+- Counts come from the seed (public) or the workspace (demo copy).
+- Motion: parallax at full, at 640 px and wider; static otherwise. The inspector text is the same in every mode.
+
+**X-ray curtain**
+- Kicker "Before and after X-ray slider". h2: "Drag the curtain: noisy Hinglish exports to a verified pipeline card." A range input (10 to 92%, labelled "X-ray split position") sits beside it.
+- **Under the curtain (after):** a two-column card.
+  - Left: pills "Merged across 3 sources", "Score 82 revival" and *Simulated*; the person and organisation; "Stalled: price quoted, no reply (n days quiet)"; a bg-2 card with the quoted price and the tracked promise, highlighted, and the verbatim quote in italics.
+  - Right: a leaf card "Signed consent passport · Ed25519 verified" with the basis line and the buttons "Open Stitch Board" and "Draft revival"; a card "Rules in force" saying that digits in a draft must match a source quote, and that a withdrawal blocks waiting drafts.
+- **Over the curtain (before, plum background):** a solid pill "Raw input: WhatsApp .txt + scanned card + .eml" and "Noise filtered: n newsletters skipped" (from the import's skipped counts). Two columns of chat bubbles hold the raw Hinglish WhatsApp lines with timestamps, the raw card text, and the skipped noise senders (a newsletter, mailer-daemon).
+- **Control:** a spark divider (3 px, glow) and a 46 px round coral handle labelled "Drag to compare raw input and stitched output". The handle is a `role="slider"` with arrow keys (5% steps) and Home or End. Pointer drag uses pointer capture. The split is set through the CSSOM (`--xray`), not a `style` attribute.
+- Off mode, or below 640 px: the before and after panels stack, and the handle is replaced by the range input.
+
+**Playground (`seam-card`)**
+- Kicker "Zero-signup live playground". h2: "Test Indian trade-talk patterns and the Consent Gate rules". Tag "*Simulated* extractor · no network call".
+- Three preset chips:
+  1. "Hinglish WhatsApp + ₹ price";
+  2. "Industrial machinery .eml thread";
+  3. "College fair minor (under 18, guardian gate)".
+- An editable textarea (7 rows, label "Editable source snippet") and the button "Extract facts and check consent". The output card (bg-2, `aria-live="polite"`) shows:
+  - the person name, with one gate badge: "Blocked: withdrawn or clear no" (coral), "Held: under 18, needs a guardian receipt" (sun) or "Consent valid · draft ready for approval" (leaf);
+  - the extracted amount (highlighted) or "None quoted";
+  - the tracked next step or promise, or "Review the thread";
+  - the gate outcome in one sentence.
+- The rules are a browser build of `extract-rules.ts` for amounts (₹, Rs, L, lakh), promises ("by Friday", "share …"), names, withdrawal and clear-no words, and minor cues (age under 18, "Class 10 to 12", "guardian").
+- The output is rendered as text nodes only. The first preset is loaded on page load.
+
+**Product cycle**
+- Kicker "Complete product cycle". h2: "Explore every closed loop".
+- Four numbered cards in a grid4:
+  1. Today and Kanban;
+  2. The Stitch Board;
+  3. Autopsy and outcome desk;
+  4. Consent chain and Expo.
+- Each card has a one-line description and links to the demo-copy page, or to `/trust` and `/lab` when signed out. They lift 3 px on hover (full and calm).
+
+#### D2. Today and the Kanban board (`/` signed in, `/pipeline`)
+
+**Header**
+- Kicker "Today · {workspace name}". h1: the one-sentence status (AC-R34.9), for example "6 follow-ups need your reply, and 2 quiet deals have a valid basis."
+- Buttons: "Copy weekly team brief" (line), which copies a one-paragraph plain summary to the clipboard and confirms with a toast; and "Review revival queue (n)" (primary).
+
+**KPI row (grid4)**
+
+| Card | Value | Note line |
+|---|---|---|
+| Consented value quoted (OD-U label) | Sum of quoted values with Evidence, for people with a valid basis | "Sum across confirmed quotes" |
+| Open review items | Same predicate as `/review` (CR-D01) | Technical note only in the Audit lens (OD-U) |
+| Hot Expo captures (under 72 h) | Hot captures in the last 72 hours (CR-D03) | — |
+| Blocked or withdrawn (sun tint) | People whose drafts are blocked | "Drafting halted automatically" |
+
+**Value flow funnel**
+- A card with the title "Value flow funnel. Click a stage to filter the board" and the button "Show all stages".
+- Six buttons in a ribbon (3 columns below 860 px, 2 below 480 px): All people, Captured, Talked, Quoted, Quiet or Revival, Handed over or Won.
+- Each button shows its count and a 6 px bar filled in proportion (at least 12%). The active one is coral-tinted, with `aria-pressed`.
+
+**Search and filter chips**
+- A search box: "Search by name, organisation, event, tag or price".
+- Chips (single choice, `aria-pressed`): All contacts, Consent valid, Hot at Expo, You owe a reply, Minor protected (task 42), plus "Show lost" (OD-R).
+- The funnel stage, chip and search combine. All three are kept in the URL query.
+
+**Kanban board**
+- Columns per OD-R: New or Expo capture, Talked, Quoted, Quiet or Revival, Handed over or Won. Each is at least 220 px wide and at least 360 px high, with horizontal scroll; at 320 px the columns stack.
+- Each column header shows the column name with its count, and the sum of quoted values for valid-basis deals.
+- Each deal card shows:
+  - the name (link to the Stitch Board) and the tag pill (HOT, WARM, COLD);
+  - the organisation and event;
+  - the consent badge ("Consent valid", "Voluntary basis", "Booth QR agreed", "Blocked · withdrawn", "Minor · guardian request"), via StatusBadge, and the amount in mono;
+  - an evidence peek: the quote on bg-2 with a glass left border;
+  - the next action;
+  - two buttons: "Stitch X-ray", and "Move to …", shown only when the basis is valid, or "Inspect rule" (link to the consent view) when it is not.
+- "Move to" is a menu of the allowed stages. Drag and drop also works. A move writes an audit row and shows the toast "Moved {name} to {stage}".
+- An empty column reads "No matching contacts in this column."
+- Withdrawn and minor people appear according to OD-P.
+
+#### D3. Stitch Board and card X-ray (`/people/[id]`, and `/captures/[id]` for the card part)
+
+**Header**
+- A link "Back to pipeline"; the basis pill (leaf, for example "Basis: voluntary provision + booth QR"); *Simulated* when it applies.
+- h1: name and organisation. A line under it: "n sources stitched into 1 timeline · Stalled n days · Quoted ₹… (OD-U)".
+- The lens switch, a segmented control with "Sales action lens" and "DPDP audit lens" (S-10).
+- "Test consent gate block": in a demo copy, this runs a real withdrawal through the person's receipt and shows the result. Restoring needs a fresh consent, so the button then reads "Record new consent (demo)". In a real workspace the button is not shown, and the gate state comes from the ledger.
+
+**Stitch network (`seam-card`, `pad-lg`)**
+- Kicker "Axon and vein evidence view". h2: "Click or hover any fact to trace it back to its source". A status pill names the trace in plain words, for example "Tracing WhatsApp export line 412 to the person".
+- The grid has three columns (280 px, 1 fr, 270 px), one below 980 px.
+- **Left: source nodes** (`seam-card`, 2 px border; active state spark border, glow and a 3 px shift right). One node per source of the person:
+  1. card read (file label, raw line);
+  2. WhatsApp export (line number, quote);
+  3. mailbox thread (thread number, subject);
+  4. booth self-QR (signed receipt number; "Agreed on {date} at {event} (follow-ups)").
+  Clicking a node traces it.
+- **Centre: the SVG** (460 x 150, `aria-hidden`, with the same state in text in the status pill):
+  - four vein paths from the sources to a centre hub at (230, 75), r 24, labelled with the person's initials instead of "SOMA" (plain words);
+  - a pulse path on each vein;
+  - an output axon from the hub to the Consent Gate synapse at (350, 75), r 14, leaf when open with the label "Gate open", coral when blocked with "Gate blocked".
+- **Fact pills** under the SVG, in a bg-2 card titled "Confirmed facts and their sources". Each fact is a 44 px button showing the label, the value and a source pill, for example "Quoted price: ₹… (n kits)" with "WhatsApp L412", "Role and phone" with "Card region", "Promise tracked" with "Overdue" (sun), "Email signature" with "Mailbox #9", and "Lawful basis" with "Receipt #4". Hover, focus or click activates the fact:
+  - the matching source node lights;
+  - its vein turns active and its pulse fires;
+  - the status pill updates;
+  - the card reticle moves to the fact's region;
+  - the exact source line shows (AC-R34.13).
+- **Right: lens panel**
+  - **Sales lens:** the gate pill ("Gate open · draft permitted" or "Gate blocked · draft blocked"); "Recommended action" with one sentence naming the quote and the overdue promise; buttons "Prepare revival draft" (disabled with the reason when the gate is blocked) and "View public receipt".
+  - **Audit lens:** the lawful basis with method codes; the ledger sequence range and "SHA-256 intact" from a live verify; the key id (short); the retention window from the retention table; the grounding check ("every number exists in a source"); the AI purpose and model of each value.
+  - **Merge audit card:** "Matched on {identity} and the normalised name. Role emails and shared booth phones are never merged automatically." The button "Undo stitch / split source" (Unstitch, CR-D05) writes an audit row and confirms with a toast.
+- **Gate blocked state:** the output card gets a coral tint; the axon pulse stops; the synapse turns coral; the basis pill says "Consent withdrawn"; the toast says "Gate blocked: drafting stopped for this person".
+
+**Card X-ray (`#card-xray`)**
+- Kicker "Card review X-ray". h2: "Focus any field to lock the reticle onto the card region". Tag "*Simulated* card regions" when the Simulator read the card.
+- **Left:** the card. If the photo is still kept, the photo; otherwise a drawn card (400 x 230) from the stored regions: a logo square with initials, the name, role, organisation, phone and email.
+- **The reticle:** a rounded rectangle with a dashed spark stroke and a sun fill at 32% opacity. It moves to the region of the focused field, with a 0.28 s ease at full and calm, and at once in off mode.
+- **Right:** the review form: full name with its confidence, role, organisation, phone (E.164) and email. Each field carries its region; focus moves the reticle.
+- Buttons: "Confirm card and delete raw photo" (primary), with the note "The raw card photo is deleted on confirm".
+
+#### D4. Revival, Deal Autopsy and the Approval Desk (`/revival`, `/approvals`)
+
+**Header**
+- Kicker "Resurrection · Deal autopsy". h1, for example "2 quiet deals have a valid basis and quoted value of ₹2,33,000" (OD-U).
+- The *Simulated drafts* tag.
+
+**Autopsy card per stalled deal (`seam-card`)**
+- Pills: "Score n · n days quiet" (coral), "Basis: valid" (leaf), "Quoted: ₹…" (glass). h2: name and organisation.
+- "Autopsy finding": the stall reason in plain words (*Simulated* if the Simulator made it).
+- The button "Inspect the n-source stitch" opens the Stitch Board.
+- **Silence seismograph** (bg-2 box, SVG 680 x 96, `role="img"` with a text label):
+  - a dashed baseline;
+  - the activity line drawn from real interaction dates: spikes for messages and meetings, a flat line through the quiet days;
+  - a sun dot with the label at the quote;
+  - "n days quiet" in coral at the middle of the flat line;
+  - a resurrection arc (vein and pulse) to a spark dot labelled "A respectful way back in".
+- **Why-now chips** ("Why get in touch now", task 55): chips from the person's own facts come first and one is preselected (an overdue promise, an updated quote or spec). The generic chips (financial-year budget close, festive dispatch slot) follow and are never preselected. Choosing a chip fills "Selected reason (editable)".
+- **Channel** select: WhatsApp, or email (re the existing thread). The button "Update draft on the Approval Desk" generates the revival draft through the engine and scrolls to the desk (smooth only at full and calm).
+- **Preflight strip** (3 columns, 2 below 720 px). Each real check is a pill with a tick or a cross and its reason:
+  - valid basis (with its methods);
+  - minor flag off;
+  - clear no: false;
+  - 90-day cooldown clear;
+  - prompt-injection scan clean;
+  - digits found in sources.
+  A failed check is coral and blocks the draft with its reason (CR-S02).
+
+**Protected people** (`details`, sun tint)
+- Summary: "n stalled contacts stopped by the Consent Gate", with a solid "Protected" pill. Opening it shows one card per person with the reason (withdrew on the receipt link n days ago; marked minor without a verified guardian receipt).
+- Names follow OD-P.
+
+**Approval Desk (`#approvals-desk`)**
+- Kicker "Approval desk". h2: "Approve, check the numbers, hand over to WhatsApp, and record what happened". The status pill moves through: Draft waiting approval (coral), Approved · ready for hand-over (glass), Handed over (leaf), Skipped · recorded (plum), then the outcome state.
+- **Draft textarea** (5 rows), with the receipt link footer. Under it is the live number check. Typing an amount not found in any source shows "Blocked: these numbers are not in any source: …. Remove them or confirm them from a source." and disables Approve. Otherwise it shows "Every number matches a source quote (…)". This runs the real draft guard (`draft-guard.ts`) on the server, debounced, and is not a client-only list.
+- **Buttons:**
+  1. "Approve draft" (primary);
+  2. "Open in WhatsApp" (plum; enabled after approval; a real `wa.me` hand-over link, with *Simulated* only in a demo copy);
+  3. "Skip" (writes an audit row).
+  The tag reads "Nothing is ever sent by ActionPotential".
+- **Outcome strip** (leaf tint, shown after hand-over). Title: "Close the loop: what happened after you handed it over?" Buttons:
+  - "Sent · remind me in 3 days" (creates a next action);
+  - "They replied · add a note" (pasted reply stored as an interaction with a quote);
+  - "Won deal (₹…)" (leaf; the user confirms the value);
+  - "Said a clear no" (sets `clear_no`, blocks revival);
+  - "Lost" (reason), added by OD-M and OD-R.
+  Each writes an audit row. The outcome log card states what changed in plain words, for example "Moved to Talked. Left the revival queue."
+
+#### D5. Consent ledger, tamper lab and passport (`/consent` owner, `/trust` public, `/c/r/[token]` receipt)
+
+**Ledger and tamper lab (`pad-lg` card)**
+- Kicker "Append-only consent ledger and public verifier". h1: "Hash-chain tamper lab". The intro says that you can verify the chain, or change an exported copy to see exactly where verification fails.
+- Buttons: "Verify exported copy" (primary) and "Reset clean copy" (line).
+- **Status banner** (`role="status"`):
+  - ready or passed (leaf): "Passed: every signature and hash link verified", or "n chained events and checkpoint verified";
+  - failed (coral): "Verification failed at seq #n", with the reason ("The payload digest changed on seq #2", or "Checkpoint #4 expected the previous hash … after seq #2, so seq #3 was removed").
+  The note says that the stored ledger is append-only and protected by a trigger, and that changes here touch only the exported copy.
+- **Chain track:** 4 columns (2 below 920 px, 1 below 520 px). Each `chain-block` card shows "Seq #n", a pill (signature ok in leaf, or "Hash mismatch" in coral), the action, the purpose, and the short previous hash and hash in mono.
+- "Verify" sweeps block by block: 140 ms per block at full, 220 ms at calm, and the result at once in off mode. Blocks at and after the break turn coral.
+- **Tamper controls** (bg-2 card, with the tag "The stored ledger is never edited"):
+  - a select that changes the purpose of seq #2 on the exported copy (the signed value, or a tampered value);
+  - the button "Delete seq #3 from the copy (checkpoint check)".
+  Every change posts the edited copy to `/api/consent/verify`, and the banner shows the server's answer.
+- On `/trust` the chain is the sample ledger. On `/consent` it is the workspace's own export, and the checkpoint block needs task 33.
+
+**Passport wallet (`#passport-wallet`)**
+- A two-column grid.
+- **Left: the wallet card** (`--r-xl`, 2 px border, `--shadow`).
+  - **Plum head:** a solid pill "Consent passport", the short key id in mono, h2 the business name, and "Holder: {name} · {email} · {phone}".
+  - **Body:** one bg-2 card per purpose. Each shows the purpose in plain words, a status pill (leaf "Agreed ({date} · {place})", or coral "Withdrawn just now"), the method and channels, and the retention line ("kept while valid plus 365 days; deleted 30 days after withdrawal").
+  - "Withdraw this purpose" sits on each purpose (OD-B).
+  - At the foot: "Withdraw everything" (primary), "Download my data (JSON)" (task 35) and "Erase my personal details" (OD-K). Then the grievance contact.
+- **Right: the "Live record and erasure check" card** (`seam-card`). It has a pill showing the state of the personal fields, and h3 "How erasure keeps the ledger signatures valid". The text explains that erasure removes the stored name, phone, email and salts and keeps the salted hashes, the chain and the signatures. A `pre` block shows the current state as JSON: the receipt, the person (or "[erased, salted hash kept]"), the contact, the status, whether waiting drafts are allowed or blocked, the chain verification result and the latest seq.
+- **After a withdrawal:** a withdraw event is added to the chain view, waiting drafts are blocked at once (AC-P9), and a toast confirms.
+- **After an erasure:** the holder and contact show "[erased]"; the pill reads "Personal fields erased (chain valid)"; the verify banner passes (AC-P12).
+- The receipt page keeps every plain-words element of AC-R12.3 and AC-R37.10, and "Not legal advice".
+
+#### D6. Expo Mode, recap and Kiro Lab (`/capture/[eventId]`, `/events/[id]`, `/lab`)
+
+**Header**
+- Kicker "One-hand 360 px app, event studio and Kiro MCP". h1: "{event} · live booth capture and Kiro privacy check".
+- Tag *Simulated offline queue and MCP*, in demo copies and on `/lab`.
+
+**Expo Mode (on the phone itself, and inside a phone frame on `/lab`)**
+- The frame is `min(370px, 100%)` wide with a 36 px radius, a 6 px plum border, a 16 px padding and a notch. The real Expo Mode at 360 px has no frame.
+- Top row: "Expo Mode · {booth}" and the network pill: leaf "Online", or coral "Offline: saving on this phone". In a demo copy, tapping the pill simulates offline. In real use it follows `navigator.onLine`.
+- **Step 1, capture mode chips:** Card photo, Badge QR (task 47) and Voice note (task 48). Chips that are not built yet show "Coming soon" (OD-T).
+- **Step 2, priority tag:** Hot, Warm and Cold, in a 3-column row of 48 px buttons. The chosen one is coral-tinted.
+- **Step 3:** an optional quick note.
+- The button "Capture in under 10 seconds" (primary). The "10 seconds" wording is shown only once timing is measured (OD-S); before that it reads "Capture".
+- **Queue card** (bg-2): "Offline queue (each capture syncs once)" and the button "Sync now". The list is newest first. Each item shows the mode, the tag, the note, and a pill: "Synced once" (leaf) or "Queued offline" (sun).
+- Toasts: "Saved offline on this phone"; "Back online. Queued captures synced once"; "Switch to online first to sync queued captures".
+
+**Recap card (`/events/[id]`)**
+- Kicker "Post-event recap". h2: "Booth numbers and the printable or lock-screen QR". The button "Copy visitor link" follows OD-Q.
+- Three metrics (grid3):
+  - average booth capture time (leaf; OD-S);
+  - cards captured;
+  - visitor QR self-consent share (coral; OD-S).
+- **Standee QR:** always black on white for scanners, with "Booth self-consent standee QR ({workspace})" and "Show on a tablet or print A5 when the venue Wi-Fi drops". The QR is the real `/c/e/{token}` code (`qrcode-generator`), with the path printed under it.
+
+**Kiro privacy check (`seam-card`, on `/lab`)**
+- Kicker "Kiro integration and privacy check". h2: "What the Kiro power receives through MCP, with personal data removed". The button "Run the Kiro power prompt".
+- The prompt is shown: "Using ActionPotential, tell me who from yesterday's expo I should follow up with first."
+- The `pre` output is the real JSON answer from the MCP tool handlers (`today` and `search_people`) on the sample workspace. It shows the tool names, the token counts (CR-A01), the injection findings, and the results. A withdrawn person appears only as `{ "status": "withdrawn" }`, with a note that the name, phone and email were removed before the answer.
+- `/lab` also lists how Kiro was used, with links: the spec, steering, hooks H1 to H10, MCP servers, the power, agents and the build log.
+
+**Accessibility fixes over the design, on every page:**
+- every interactive SVG region is a focusable button with a label;
+- hover effects also run on focus;
+- a status shown by colour also has words;
+- no `style` attributes;
+- every dynamic text area is a live region;
+- pages pass at 320 px.
+
+**OD-W. An admin and operations page in the dashboard design**
+
+**Today:**
+- There are two roles, `owner` and `staff` (`src/platform/auth/roles.ts`; migration 0001).
+- `/settings` (owner only) holds the workspace name, grievance contact, default notice, stall window and time zone, and the MCP key has its own bare page.
+- There is no members page, audit-log viewer, AI usage view or operator console. Servers are administered through SSM Session Manager (PRD 6).
+- **A. Workspace admin page `/admin` (owner only), in the dashboard design.** It replaces `/settings` and has these tabs:
+  1. **Members and roles:** invite (original task 38), change role, remove, and a read-only matrix of what owner and staff may do.
+  2. **Workspace:** today's settings fields.
+  3. **Integrations:** create and revoke MCP keys (task 34).
+  4. **AI usage and budget:** tokens per day against `AI_DAILY_TOKEN_BUDGET`, per purpose (CR-A01).
+  5. **Data and privacy:** erasure requests, export, the retention table, checkpoints, the signing key id (rotation is task 57).
+  6. **Audit log:** masked rows, filtered by action, person and date.
+  - Pros: uses the PRD's roles and needs no new trust boundary; judges see the governance story; it collects scattered owner tasks in one place.
+  - Cons: about 7 to 9 agent hours, on top of a plan that already runs over the time left.
+  - Impact: pulls original tasks 34 and 38 forward. One migration (invites). No change to RLS. Reversible.
+- **B. A plus a platform operations console `/ops` for the operator, across all workspaces.**
+  - It shows:
+    - Web, Worker and Scheduler health (CR-O02 heartbeats);
+    - job queue depth and failures;
+    - total AI spend;
+    - demo copies and their purge;
+    - flags (`DEMO_ENABLED`, `AI_MODE`, sign-up mode), read-only.
+  - Pros: one place to run the service.
+  - Cons:
+    - It needs a new operator identity outside every workspace, aggregate-only `SECURITY DEFINER` functions, a separate sign-in with an allow-list and MFA, and audit rows.
+    - It adds the most sensitive surface of the product (cross-tenant) on the public site. N-01 shows that tenancy here is easy to get wrong.
+    - About 8 to 10 more hours.
+  - Impact: PRD change (a new role); new security tests.
+- **C. Neither; restyle `/settings` and the MCP key page only (CR-U07).**
+  - Pros: about 1 hour.
+  - Cons: no members, audit or usage views.
+- **Recommendation: A**, built as phase E2 right after the trust phase, because it reuses the export, erasure and checkpoint work. **B after submission, read-only and aggregate-only**, with no flag changes from the browser; until then, operations stay on SSM and CloudWatch.
+- **Decided by the owner (2026-12-01): B**, extended by section 16 (pricing, limits, costing and service charges managed in `/ops`). The security conditions of B are requirements, not options: separate operator sign-in with an allow-list and TOTP, aggregate-only cross-workspace reads, no personal data of any workspace's people, and an append-only operator audit log.
+
+## 16. Admin, operations console, marketing pages and pricing (owner direction, 2026-12-01)
+
+**Owner direction (2026-12-01):**
+- Build OD-W option B: the workspace admin page `/admin` and the operator console `/ops`.
+- Add marketing pages: landing, how it works, product features and pricing.
+- Manage pricing in the backend (`/ops`), with API limits and costing.
+- Plan flat charges for operations and services, and keep them in `/ops` too.
+- Everything uses the dashboard design of section 15.
+
+**Assumption.** "Owners" who manage pricing means the **platform operator**, the people who run ActionPotential. A workspace owner is a customer and does not set prices. Workspace owners see their own plan, limits, usage and charges read-only on `/admin`. Confirm or correct this; it changes who may write prices.
+
+### 16.1 Roles
+
+| Role | Where | May | May not |
+|---|---|---|---|
+| Operator (new) | `/ops` only, with its own sign-in | Read service health, jobs, AI spend, demo copies and flags. Manage plans, limits, unit costs and service charges. Assign a plan or a charge to a workspace. Start the demo purge job | Read or change any workspace's people, facts, sources, drafts, receipts or members' emails. Change flags from the browser. Sign in to a workspace as a member |
+| Workspace owner | `/admin` and the app | As today, plus members and roles, MCP keys, AI usage, data and privacy, audit log, plan and usage (read-only), plan change requests | Set prices or limits |
+| Staff | The app | As today | `/admin` |
+
+### 16.2 Workspace admin `/admin` (owner only)
+
+The six tabs of OD-W option A, plus a seventh, **Plan and usage**:
+- the current plan, with its version and start date;
+- each limit with this month's usage as a bar (sun at 80%, coral at 100%) and what happens at the limit;
+- the service charges added this month;
+- a monthly statement estimate (plan plus charges, "excluding GST");
+- "Request a plan change", which records a request for the operator (see OD-X on payment).
+
+### 16.3 Operator console `/ops`
+
+**Access**
+- The console is not linked from any page. It sets `noindex`.
+- Sign-in is by an operator email on the allow-list `OPS_ALLOWED_EMAILS`, a password and a TOTP code (RFC 6238, built on Node crypto; no SMS, nothing sent). An optional `OPS_ALLOWED_CIDRS` limits source addresses.
+- The cookie `ap_ops` is scoped to `/ops` and `/api/ops`, `SameSite=Strict`, with a 30-minute idle timeout and an 8-hour hard limit.
+- Operators are added only by a server script run through SSM (`npm run ops:add-operator`), which prints the TOTP set-up URI once.
+- Every operator action writes an append-only `ops_audit` row.
+
+**Data path**
+- A database role `ap_ops` without `BYPASSRLS`. Cross-workspace reads go only through `SECURITY DEFINER` functions that return aggregates and workspace-level fields: workspace id, workspace name, plan, member count, usage counters, cost estimates.
+- No function returns a row about a person.
+
+**Pages**
+
+| Tab | Content |
+|---|---|
+| Health | Web, Worker and Scheduler heartbeats (CR-O02), database status, last deploy commit, uptime of the last 24 hours |
+| Jobs | Counts by kind and state, the age of the oldest pending job, failures in the last 24 hours with the error code only (no payload) |
+| AI spend | Tokens and estimated cost by day, purpose and model, for all workspaces together and per workspace; the daily budget ceiling |
+| Demo copies | Count, oldest age, database size used; "Run demo purge now" queues the existing purge job |
+| Flags | `DEMO_ENABLED`, `AI_MODE`, sign-up mode, model ids, budgets: read-only, with where each is set (SSM parameter) |
+| Workspaces | One row per workspace: name, plan, members, this month's usage per limit, estimated cost, plan price, margin. Actions: assign plan, add a service charge |
+| Plans and pricing | Plans with draft, published and retired states and versions; prices; the feature list shown on `/pricing`; display order |
+| Limits | Per plan, the value and enforcement of each limit key (16.5) |
+| Unit costs | Cost inputs (16.6), each with an effective date |
+| Service charges | The flat-charge catalogue (16.7) |
+| Plan requests | Requests from workspace owners, to mark done or declined with a note |
+| Operator audit | `ops_audit` rows, filtered by operator, action and date |
+
+### 16.4 Plans
+
+- **Fields:** code, name, one-line description, monthly and yearly price in ₹ (whole rupees), "excluding GST", the features list (plain lines), limits (16.5), display order and state.
+- A published plan is immutable. A change creates a new version. Workspaces keep their version until the operator moves them.
+- **Proposed structure.** The operator sets the prices; no price is invented here.
+
+| Plan | For | Proposed limits (operator may change) |
+|---|---|---|
+| Demo (judges and reviewers) | Every demo copy, assigned automatically | Set so a judging session never hits a limit (16.12): every limit soft, except AI tokens, which stay capped by the global `AI_DAILY_TOKEN_BUDGET`; 24-hour copies |
+| Starter | One person at a few events | 2 members, 3 active events, 500 captures a month, 5 imports a month, 20 MB per import, a low AI token budget, 1 MCP key |
+| Growth | A small team | 10 members, 20 events, 5,000 captures, 50 imports, 200 MB per import, a higher AI budget, 3 MCP keys |
+| Custom | Larger teams | Set per workspace by the operator |
+
+- **Until a plan is published,** `/pricing` shows the plan names and limits with "Pricing is being finalised. Contact us." (the grievance or sales contact from config).
+
+### 16.5 Limits and enforcement
+
+**Limit keys:**
+- `members`, `events_active`, `captures_month`, `imports_month`, `import_max_mb`;
+- `ai_tokens_day`, `ai_tokens_month`;
+- `mcp_keys`, `mcp_calls_minute`, `api_calls_minute`;
+- `storage_mb`.
+
+Each key has a value and an enforcement mode, `hard` or `soft`.
+
+**Metering.** Table `usage_counters` (workspace, month, key, value), with row-level security. Each counter is incremented in the same transaction as the action it counts.
+
+**Enforcement points:**
+- the AI Gateway budget: the plan value, capped by the global `AI_DAILY_TOKEN_BUDGET`;
+- the upload routes;
+- the capture sync;
+- member invites;
+- event creation;
+- MCP key creation and the per-key MCP limiter;
+- a per-workspace API limiter in the route helpers.
+
+**At a limit:**
+- At 80%: a sun notice on Today and `/admin`.
+- At a `hard` limit: the action is refused with the reason and what to do, for example "This workspace has used its 5 imports for December. The count resets on 1 January, or ask for a plan change on Admin."
+- At a `soft` limit: the action goes ahead, and the overage is recorded for the statement.
+
+**Never limited.** No limit ever blocks:
+- the receipt page, withdrawal, export or erasure;
+- the visitor consent form;
+- `/api/consent/verify`;
+- the Consent_Gate blocking a draft.
+
+A person's rights and the safety checks do not depend on a business's plan. A visitor form over the capture limit is stored and counted.
+
+### 16.6 Costing
+
+**Unit cost inputs** (₹, each with an effective date, entered by the operator):
+- AI cost per 1,000 input tokens and per 1,000 output tokens, per model id;
+- storage per GB-month;
+- fixed monthly cost of the stack (compute, database, other), and how it is shared: evenly per active workspace, or by usage share.
+
+**Metering for cost.** `ai_usage` gains input and output tokens per purpose and model (CR-A01). Storage is measured as the bytes of a workspace's source items, card photos and uploads.
+
+**Views in `/ops`:**
+- estimated cost per workspace and per plan per month;
+- revenue per plan (plan price times workspaces, plus service charges);
+- margin.
+
+Every figure is labelled "Estimate", because AWS billing is not read.
+
+### 16.7 Flat service charges
+
+A catalogue of fixed-price items managed in `/ops`. Each has a code, name, description, kind (one-time, monthly, or per event), price in ₹ excluding GST, and state.
+
+**Proposed items** (the operator sets the prices):
+- workspace onboarding and set-up;
+- history import service (we import your WhatsApp and mail exports with you);
+- booth kit (printed QR standee and poster per event);
+- team training session;
+- priority support (monthly);
+- custom import format.
+
+**Use.** The operator adds charges to a workspace with a quantity and an optional note. The price is copied at the time it is added. The workspace owner sees them on `/admin` and in the statement estimate.
+
+### 16.8 Marketing pages (public, dashboard design)
+
+| Route | Content |
+|---|---|
+| `/` | The showcase landing (D1), with a pricing teaser and a "How it works" teaser added |
+| `/how-it-works` | The three workflows of section 12.5 (booth floor, messy history, the person's trust) as step lists with small diagrams in the design's style. Each step links to the matching demo page. Ends with "Nothing is sent by ActionPotential" and "Not legal advice" |
+| `/features` | One card per area: Expo capture, imports, Stitch Board, pipeline and Kanban, revival and approvals, Consent passport and ledger, MCP and the Kiro power, admin. Each card says what it does and what it does not do (for example, it never sends a message), with a link to the demo |
+| `/pricing` | Published plans (monthly or yearly switch), a limits comparison table, the service charges list, and a FAQ: what happens at a limit, what is never limited (16.5), "Prices exclude GST", payment (per OD-X), how to cancel and export data. "Request this plan" leads to sign-up or contact per OD-F and OD-X |
+| `/trust`, `/lab` | As in section 15 |
+
+**Showcase nav:** Product (`/features`), How it works, Pricing, Trust, Kiro Lab, then "Try the demo" as the primary button. The Judge Mode tour stays.
+
+**Data sources.** `/pricing` reads published plans and service charges through a public read-only view. Every other public page reads only Sample_Data.
+
+**Copy.** All copy follows `copy-voice.md`. No claim of compliance ("DPDP certified" and similar are banned); use "Keeps signed records of what each person agreed to".
+
+### 16.9 Data model additions
+
+| Table | Scope | Notes |
+|---|---|---|
+| `operators`, `ops_sessions` | Platform | Email, password hash (existing scrypt helper), encrypted TOTP secret, disabled flag |
+| `ops_audit` | Platform, append-only | Operator, action, target, before and after (no personal data), time |
+| `plans`, `plan_limits` | Platform | Writable only by `ap_ops`; the view `published_plans` is readable by the Web role |
+| `unit_costs`, `service_charges` | Platform | Writable only by `ap_ops`; published service charges are in a public view |
+| `workspace_plans` | Workspace, RLS | Readable by the workspace; written only through an `ap_ops` definer function |
+| `workspace_charges` | Workspace, RLS | As above |
+| `usage_counters` | Workspace, RLS | Written by the app in the action's transaction |
+| `plan_requests` | Workspace, RLS | Written by the workspace owner; read and closed by the operator through a definer function |
+| `process_heartbeats` | Platform | Written by each process every 30 seconds (CR-O02) |
+| `ai_usage` (changed) | Workspace, RLS | Adds purpose, model, input and output tokens |
+
+### 16.10 Build order update
+
+| Phase | Items | Agent hours (estimate) |
+|---|---|---|
+| E2. Workspace admin | `/admin` seven tabs; original tasks 34 (MCP key revoke) and 38 (invites) pulled in | 8 |
+| F (extended) | `/how-it-works`, `/features`, `/pricing` (reads published plans; shows "being finalised" until published), showcase nav | +5 |
+| L. Operator console | Operator sign-in with TOTP and allow-list, `ap_ops` role and definer functions, Health, Jobs, AI spend, Demo copies, Flags, Workspaces, Operator audit | 9 |
+| M. Pricing, limits and costing | Plans and versions, limits and enforcement points, usage counters, unit costs and cost views, service charges, plan requests, Plan and usage tab on `/admin` | 13 |
+
+The plan now totals about **96 agent hours**, against about 30 to 40 hours left before 2026-12-04 14:00 PT. Recommended cut at the deadline:
+- **before submission:** phases A to F, including the marketing pages, then I;
+- **after submission, on `develop`:** E2, G, H, J, L, M and K, in that order.
+
+Phases L and M are needed before the first paying customer (OD-F).
+
+### 16.11 Decisions for this section
+
+**Decided by the owner (2026-12-01):**
+- **OD-X = A:** no payment collection yet; Razorpay before the first paying customer.
+- **OD-Y = A:** operators set prices in `/ops`; workspace owners see their plan read-only.
+- **OD-Z = A:** hard limits on the costly actions, soft limits on captures and storage, warn at 80%.
+- **Demo and judging limits** follow 16.12.
+
+The options below are kept for the record.
+
+**OD-X. Payment collection**
+- **A. No payment collection yet.** Prices are shown; the operator assigns plans and charges; the owner sees a statement estimate; invoicing and payment happen outside the App.
+  - Pros: no payment provider, KYC or webhooks; fits the time left.
+  - Cons: manual billing.
+  - Impact: none on other code. Reversible.
+- **B. Razorpay subscriptions and GST invoices.**
+  - Pros: self-serve upgrades for Indian businesses.
+  - Cons: about 3 to 5 days; merchant KYC; webhooks to verify; GST invoice rules (get tax advice); a new PCI-adjacent surface.
+  - Impact: a new integration, a new CSP origin, and a new secrets path.
+- **C. Stripe.**
+  - Cons: the same work as B, with fewer Indian payment methods and extra onboarding steps for Indian businesses.
+- **Recommendation: A now, B before charging the first customer.** Mitigation: the statement shows "Estimate. You will receive an invoice separately."
+
+**OD-Y. Who sets prices** (the assumption at the top of this section)
+- **A. Operators only, in `/ops`.** Workspace owners see their plan read-only.
+- **B. Operators set prices; workspace owners may pick a published plan themselves.**
+  - Pros: self-serve.
+  - Cons: needs payment (OD-X = B) to make sense.
+- **Recommendation: A**, until OD-X = B.
+
+**OD-Z. Behaviour at a limit**
+- **A.** Hard for `ai_tokens_day`, `imports_month`, `import_max_mb`, `members` and `mcp_calls_minute`; soft for `captures_month` and `storage_mb`; warn at 80%; the never-limited list of 16.5 always applies.
+  - Pros: protects cost on the expensive actions; never loses a booth capture.
+  - Cons: soft overages need a manual charge.
+- **B.** Soft for everything, with charged overage.
+  - Cons: unbounded AI cost.
+- **C.** Hard for everything.
+  - Cons: a booth capture could be refused at an event.
+- **Recommendation: A.**
+
+### 16.12 Demo and judging limits
+
+The aim is that a judge or reviewer never sees a limit refusal while using the demo.
+
+- **Plan assignment.** Every demo copy gets the Demo plan when it is created.
+- **Demo plan limits.** Every key is `soft`, so the action always goes ahead and the use is only counted. The exception is `ai_tokens_day`: it stays capped by the global `AI_DAILY_TOKEN_BUDGET`, which costs nothing in Simulator mode.
+
+  | Key | Value |
+  |---|---|
+  | `members` | 10 |
+  | `events_active` | 50 |
+  | `captures_month` | 5,000 |
+  | `imports_month` | 200 |
+  | `import_max_mb` | The server upload limit (CR-D06) |
+  | `mcp_keys` | 5 |
+  | `mcp_calls_minute` | 300 |
+  | `api_calls_minute` | 1,200 |
+  | `storage_mb` | 1,000 |
+- **No 80% notices.** Demo copies do not show the 80% notices, so the judged screens stay clean.
+- **Demo sign-in limit.** The per-address limit rises from 5 to 30 per minute, set by `DEMO_SIGNIN_PER_MINUTE`, so a judging team on one network is not blocked. The Judge Mode tour reuses the visitor's demo copy instead of creating a new one for each step.
+- **Lab limit.** The `/lab` MCP run limit is 30 per minute per address.
+- **Check.** An e2e runs the full Judge Mode tour twice in one demo copy, and then once from five demo copies on one address, with no refusal.
