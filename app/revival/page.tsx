@@ -1,6 +1,6 @@
 // /revival (task 23.5). UNVERIFIED: Next.js is not installed here. The logic is in src/views/revival.ts.
 import { logFailure } from "../../src/web-log.ts";
-import { dataClient, sessionOrRedirect } from "../../src/web-data.ts";
+import { workspaceClient, sessionOrRedirect } from "../../src/web-data.ts";
 import { loadRevivalData } from "../../src/views/revival-store.ts";
 import { reviveErrorMessage, revivalPageView } from "../../src/views/revival.ts";
 
@@ -12,7 +12,7 @@ export default async function RevivalPage({ searchParams }: { searchParams?: Pro
   const flash = reviveErrorMessage(Array.isArray(q?.error) ? q?.error[0] : q?.error);
   let view;
   try {
-    view = revivalPageView({ ok: true, data: await loadRevivalData(await dataClient(), session.workspaceId) });
+    view = revivalPageView({ ok: true, data: await loadRevivalData(await workspaceClient(), session.workspaceId) });
   } catch (e) {
     logFailure("/revival", e);
     view = revivalPageView({ ok: false });

@@ -37,6 +37,14 @@ test("the manifest holds no secret values", () => {
   for (const p of manifest.parameters) if (p.secret) assert.equal("value" in p, false, `${p.name} must not carry a value`);
 });
 
+test("the public demo stack runs with the demo on, in the manifest and in the setup guide (CR1-R11.1, AC-R49.6)", () => {
+  const demo = manifest.parameters.find((p) => p.name === "DEMO_ENABLED") as { value?: string; how: string } | undefined;
+  assert.equal(demo?.value, "true");
+  const guide = read("docs/aws-setup.md");
+  assert.match(guide, /^\| `DEMO_ENABLED` \| String \| `true` on the public demo stack/m);
+  assert.match(guide, /--name \/actionpotential\/DEMO_ENABLED --type String --value 'true'/);
+});
+
 test("required parameters in the manifest are the ones parseEnv requires, plus deployment keys", () => {
   const required = new Set(manifest.parameters.filter((p) => p.required).map((p) => p.name));
   for (const k of ["NODE_ENV", "APP_BASE_URL", "DATABASE_URL", "AUTH_SECRET", "CONSENT_MASTER_KEY", "AUTH_DATABASE_URL", "DOMAIN", "S3_BUCKET"]) assert.ok(required.has(k), k);
@@ -69,6 +77,50 @@ test("Caddyfile uses DOMAIN from the environment, redirects HTTP to HTTPS and pr
   assert.match(caddy, /\{\$DOMAIN\}\s*\{/);
   assert.match(caddy, /http:\/\/\{\$DOMAIN\}\s*\{[\s\S]*redir https:\/\/\{\$DOMAIN\}\{uri\} permanent/);
   assert.match(caddy, /reverse_proxy web:3000/);
+});
+
+// CR1-R8.2 (CR-D06): per-path body limits in Caddy and a memory limit per container.
+const SIZE_UNITS: Record<string, number> = { B: 1, KB: 1000, KIB: 1024, MB: 1000 ** 2, MIB: 1024 ** 2, GB: 1000 ** 3, GIB: 1024 ** 3 };
+const bytesOf = (v: string): number => {
+  const m = /^(\d+)([A-Za-z]*)$/.exec(v);
+  assert.ok(m, `size ${v}`);
+  const unit = SIZE_UNITS[(m[2] || "B").toUpperCase()];
+  assert.ok(unit, `unit in ${v}`);
+  return Number(m[1]) * unit;
+};
+
+test("Caddyfile limits the request body per path, above the App's own limits, with a small default", async () => {
+  const { UPLOAD_BODY_LIMITS } = await import("../../src/modules/upload/content-length.ts");
+  const { MAX_EXPORT_BYTES } = await import("../../src/views/consent.ts");
+  const caddy = read("Caddyfile");
+  const site = caddy.slice(caddy.indexOf("{$DOMAIN} {"), caddy.indexOf("http://{$DOMAIN}"));
+  const matchers = new Map([...site.matchAll(/^\s*@(\w+) (.+)$/gm)].map((m): [string, string] => [m[1] as string, (m[2] as string).trim()]));
+  const limits = new Map([...site.matchAll(/request_body @(\w+) \{[^}]*?max_size (\S+)/g)].map((m): [string | undefined, number] => [matchers.get(m[1] as string), bytesOf(m[2] as string)]));
+  const imports = limits.get("path /api/imports");
+  const captures = limits.get("path /api/captures");
+  const consent = limits.get("path /api/consent/verify");
+  const other = limits.get("not path /api/imports /api/captures /api/consent/verify");
+  assert.ok(imports && captures && consent && other, `limits found: ${[...limits.keys()].join("; ")}`);
+  assert.ok(imports > UPLOAD_BODY_LIMITS.imports && imports <= UPLOAD_BODY_LIMITS.imports * 1.1, `imports ${imports}`);
+  assert.ok(captures > UPLOAD_BODY_LIMITS.captures && captures <= UPLOAD_BODY_LIMITS.captures * 1.2, `captures ${captures}`);
+  assert.ok(consent > MAX_EXPORT_BYTES + 64 * 1024, `consent verify ${consent}`);
+  assert.ok(other <= 2 * 1024 ** 2, `default ${other}`);
+  assert.equal(limits.size, 4, "one limit per path and one default, no overlap");
+  assert.ok(site.indexOf("request_body") < site.indexOf("reverse_proxy"), "limits sit before the proxy");
+});
+
+test("docker-compose.yml sets a memory limit on every container that fits the 2 GiB host", () => {
+  const compose = read("docker-compose.yml");
+  const services = compose.split(/^services:\s*$/m)[1]?.split(/^volumes:\s*$/m)[0] ?? "";
+  const blocks = services.split(/^ {2}(?=[a-z]+:\s*$)/m).filter((b) => /^[a-z]+:/.test(b));
+  const mib = new Map(blocks.map((b): [string, number] => {
+    const m = /^ {4}mem_limit: (\d+)m$/m.exec(b);
+    assert.ok(m, `mem_limit in ${b.split("\n")[0]}`);
+    return [b.split(":")[0] ?? "", Number(m[1])];
+  }));
+  assert.deepEqual(Object.fromEntries(mib), { caddy: 128, web: 768, worker: 512, scheduler: 256 });
+  const total = [...mib.values()].reduce((a, b) => a + b, 0);
+  assert.ok(total <= 2048 - 256, `${total} MiB leaves room for the OS`);
 });
 
 test("Dockerfile has web, worker and scheduler targets and runs as a non-root user", () => {

@@ -9,7 +9,7 @@
       "timeout": 120,
       "action": {
         "type": "command",
-        "command": "npm run --silent demo:refresh && node --experimental-strip-types --test tests/unit/demo.test.ts tests/unit/seed.test.ts"
+        "command": "node --experimental-strip-types scripts/hooks/h9-demo-seed-refresh.ts"
       }
     }
   ]

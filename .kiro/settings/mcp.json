@@ -15,11 +15,30 @@
       "autoApprove": []
     },
     "fetch": {
-      "command": "npx",
-      "args": ["-y", "@modelcontextprotocol/server-fetch"],
-      "env": {
-        "FETCH_ALLOWED_HOSTS": "${AP_FETCH_ALLOWED_HOSTS}"
-      },
+      "command": "uvx",
+      "args": [
+        "mcp-server-fetch@2026.11.27",
+        "--no-readability-js",
+        "--allowed-hosts",
+        "nodejs.org",
+        "nextjs.org",
+        "react.dev",
+        "www.typescriptlang.org",
+        "www.postgresql.org",
+        "node-postgres.com",
+        "playwright.dev",
+        "eslint.org",
+        "caddyserver.com",
+        "docs.docker.com",
+        "docs.aws.amazon.com",
+        "kiro.dev",
+        "developer.mozilla.org",
+        "www.meity.gov.in",
+        "meity.gov.in",
+        "egazette.gov.in",
+        "www.indiacode.nic.in"
+      ],
+      "env": {},
       "disabled": false,
       "autoApprove": []
     },

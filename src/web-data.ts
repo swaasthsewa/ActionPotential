@@ -2,6 +2,8 @@
 // One lazily built pool for the ap_app role (DATABASE_URL). Credentials stay on the separate ap_web_login pool in auth-server.ts.
 import { redirect } from "next/navigation";
 import { createPgClient, type PgClient } from "./pg-client.ts";
+import type { PgPool, PgTx } from "./platform/tenancy/pg-tx.ts";
+import type { TxClient } from "./platform/tenancy/index.ts";
 import { loadConfig } from "./platform/config/index.ts";
 import { requireSession } from "./auth-server.ts";
 import type { SessionInfo } from "./platform/auth/session.ts";
@@ -10,19 +12,45 @@ import { createPgSettingsStore } from "./views/settings-store.ts";
 import { createPgMcpKeyStore } from "./modules/mcp-key/pg-store.ts";
 
 let pg: Promise<PgClient> | undefined;
-export const dataClient = async (): Promise<PgClient["client"]> => {
+const pgClient = (): Promise<PgClient> => {
   pg ??= createPgClient(loadConfig()).catch((e) => {
     pg = undefined;
     throw e;
   });
-  return (await pg).client;
+  return pg;
 };
 
-/** The pool itself, for createPgTx (the public consent routes need one transaction per request). */
-export const dataPool = async (): Promise<PgClient["pool"]> => {
-  await dataClient();
-  return (await pg!).pool;
+/**
+ * The autocommitting pool client. Each `query` may land on a different connection, so it must never run workspace-scoped SQL:
+ * withWorkspace would send BEGIN, set_config, the query and COMMIT as separate pool calls, and under load a query can run with
+ * another request's app.workspace_id (CR1-R1, N-01). Only the definer functions that resolve a public token before any workspace
+ * is known may use it; tests/unit/web-store-tenancy.test.ts keeps that list closed.
+ */
+const unscopedClient = async (): Promise<PgClient["client"]> => (await pgClient()).client;
+
+const txByPool = new WeakMap<PgPool, PgTx>();
+
+/** The Web process's transaction factory: BEGIN, set_config, every query and COMMIT share one connection (AC-R25.1, CR1-R1.1). */
+export const workspaceTx = async (): Promise<PgTx> => {
+  const pool = (await pgClient()).pool;
+  let tx = txByPool.get(pool);
+  if (!tx) {
+    tx = createPgTx(pool);
+    txByPool.set(pool, tx);
+  }
+  return tx;
 };
+
+/** The client every workspace store is built on. A query outside a workspace scope is refused, never run unscoped. */
+export const workspaceClient = async (): Promise<TxClient> => (await workspaceTx()).client;
+
+/** Removed (CR1-R1.2): it handed out the autocommitting pool client. Use workspaceClient(). */
+export const dataClient = (): never => {
+  throw new Error("dataClient() was removed: use workspaceClient(), which keeps each workspace transaction on one connection");
+};
+
+/** The pool itself, for routes that build their own createPgTx runner. */
+export const dataPool = async (): Promise<PgClient["pool"]> => (await pgClient()).pool;
 
 /** Every product page starts here: the signed-in session, or a redirect to /signin. */
 export async function sessionOrRedirect(): Promise<SessionInfo> {
@@ -31,14 +59,12 @@ export async function sessionOrRedirect(): Promise<SessionInfo> {
   return gate.session;
 }
 
-export const importsReader = async () => createPgImportsReader(await dataClient());
-export const settingsStore = async () => createPgSettingsStore(await dataClient());
-export const mcpKeyStore = async () => createPgMcpKeyStore(await dataClient());
+export const importsReader = async () => createPgImportsReader(await workspaceClient());
+export const settingsStore = async () => createPgSettingsStore(await workspaceClient());
+export const mcpKeyStore = async () => createPgMcpKeyStore(await workspaceClient());
 
 import type { ReviveDeps } from "./views/revival.ts";
-import { createPgRevivalStore } from "./job-deps.ts";
-import { createPgOpportunityStore } from "./modules/revival/pg-store.ts";
-import { lastDraftSince } from "./views/revival-store.ts";
+import { createPgReviveReads } from "./views/revival-store.ts";
 import { loadWorkspaceContext } from "./modules/scheduler-jobs/pg-store.ts";
 
 import { readFileSync } from "node:fs";
@@ -66,7 +92,7 @@ export function gatewayForWeb(): Promise<Gateway> {
     const log = createLogger((line) => console.log(line));
     const root = join(process.cwd(), "prompts");
     return buildLiveGateway({
-      client: await dataClient(),
+      client: await workspaceClient(),
       promptsRoot: root,
       purposes: { revival_draft: { name: "revival_draft", systemPrompt: readFileSync(join(root, "revival_draft", "prompt.md"), "utf8"), schema: revivalDraft.schema, guard: revivalDraft.guard, maxInputTokens: 1500 } },
       dailyTokenBudget: config.get("AI_DAILY_TOKEN_BUDGET"),
@@ -81,17 +107,16 @@ export function gatewayForWeb(): Promise<Gateway> {
   return webGateway;
 }
 
-export async function reviveDeps(workspaceId: string): Promise<ReviveDeps> {
-  const client = await dataClient();
-  const revival = createPgRevivalStore(client);
-  const opps = createPgOpportunityStore(client);
-  const consent = createPgConsentStore(client);
+/** `actor` is the signed-in member, named in the audit row of the revival Draft (CR1-R3.1). */
+export async function reviveDeps(workspaceId: string, actor: string): Promise<ReviveDeps> {
+  const client = await workspaceClient();
+  const gate = createConsentGate({ store: createPgConsentStore(client) });
   return {
-    engine: createRevivalEngine({ gateway: await gatewayForWeb(), gate: createConsentGate({ store: consent }), drafts: await webDraftService(), people: createPgPersonDirectory(client) }),
+    engine: createRevivalEngine({ gateway: await gatewayForWeb(), gate, drafts: await webDraftService(actor), people: createPgPersonDirectory(client) }),
+    gate,
     ctx: await loadWorkspaceContext(client, workspaceId),
-    loadOpportunity: async (ws, id) => (await revival.listOpen(ws)).find((o) => o.id === id) ?? null,
-    stallReason: async (ws, id) => (await opps.listOpen(ws)).find((o) => o.id === id)?.stallReason ?? null,
-    lastRevivedAt: (ws, personId, since) => lastDraftSince(client, ws, personId, since),
+    // CR1-R2: the opportunity, stall reason, minor flag, last inbound clear_no and last revival, all workspace-scoped.
+    ...createPgReviveReads(client),
   };
 }
 
@@ -100,7 +125,7 @@ import { createPgTodayStore } from "./views/today-store.ts";
 import type { TodaySummary } from "./modules/today/index.ts";
 
 export async function loadToday(workspaceId: string): Promise<TodaySummary> {
-  const client = await dataClient();
+  const client = await workspaceClient();
   return todaySummary(createPgTodayStore(client), await loadWorkspaceContext(client, workspaceId));
 }
 
@@ -115,10 +140,11 @@ import type { ApprovalActionDeps } from "./views/approvals.ts";
  * A DraftService that can create Drafts in the Web process: the sender is the workspace's name, and the receipt link is a fresh
  * receipt token for the person's newest receipt (tokens are stored only as hashes, so an old one cannot be read back).
  */
-export async function webDraftService() {
-  const client = await dataClient();
+export async function webDraftService(actor: string) {
+  const client = await workspaceClient();
   const consent = createPgConsentStore(client);
   return createDraftService({
+    actor,
     gate: createConsentGate({ store: consent }),
     store: createPgDraftStore(client),
     people: createPgPersonDirectory(client),
@@ -141,12 +167,13 @@ export async function webDraftService() {
  * approvalAction answers "could not be done right now" (docs/decisions.md).
  */
 export async function approvalDeps(session: SessionInfo): Promise<ApprovalActionDeps> {
-  const client = await dataClient();
+  const client = await workspaceClient();
   const consent = createPgConsentStore(client);
   return {
     memberId: session.memberId,
     ctx: await loadWorkspaceContext(client, session.workspaceId),
     service: createDraftService({
+      actor: session.memberId,
       gate: createConsentGate({ store: consent }),
       store: createPgDraftStore(client),
       people: createPgPersonDirectory(client),
@@ -158,7 +185,7 @@ export async function approvalDeps(session: SessionInfo): Promise<ApprovalAction
 }
 
 import { createPgEventStore } from "./views/events-store.ts";
-export const eventStore = async () => createPgEventStore(await dataClient());
+export const eventStore = async () => createPgEventStore(await workspaceClient());
 export const masterKey = (): string => loadConfig().get("CONSENT_MASTER_KEY");
 export const appBaseUrl = (): string => loadConfig().get("APP_BASE_URL");
 
@@ -168,6 +195,7 @@ import { createLedger } from "./modules/consent/ledger/index.ts";
 import { createReceiptSigner } from "./modules/consent/receipt/index.ts";
 import { createBasisRecorder } from "./modules/consent/gate/basis.ts";
 import { createWithdrawalService } from "./modules/drafts/index.ts";
+import { createPgAuditWriter } from "./platform/audit/index.ts";
 import { systemNow } from "./platform/clock/index.ts";
 import {
   createPgEventContextLoader,
@@ -186,15 +214,15 @@ import type { ReceiptDeps, VisitorDeps } from "./views/public-consent.ts";
 import { createPgImportWriteStore, importFacts as readImportFacts } from "./modules/imports/pg-store.ts";
 
 /** The import start and answer store (task 18.3). Each call is one workspace transaction. */
-export const importWriteStore = async () => createPgImportWriteStore(createPgTx(await dataPool()).client);
-export const importFacts = async (ws: string, importId: string) => readImportFacts(await dataClient(), ws, importId);
+export const importWriteStore = async () => createPgImportWriteStore((await workspaceTx()).client);
+export const importFacts = async (ws: string, importId: string) => readImportFacts(await workspaceClient(), ws, importId);
 
 import type { ConsentDeps } from "./views/consent.ts";
 import { createLedgerExporter } from "./modules/consent/verifier/index.ts";
 
 /** Deps for /consent and its export and verify routes (task 24). Reads only; keys are derived here from CONSENT_MASTER_KEY. */
 export async function consentDeps(): Promise<ConsentDeps> {
-  const client = await dataClient();
+  const client = await workspaceClient();
   const store = createPgConsentStore(client);
   const keys = createKeyService(masterKey());
   return {
@@ -206,8 +234,9 @@ export async function consentDeps(): Promise<ConsentDeps> {
 }
 
 export async function publicDeps(): Promise<{ visitor: VisitorDeps; receipt: ReceiptDeps }> {
-  const client = await dataClient();
-  const tx = createPgTx(await dataPool());
+  // The resolver calls resolve_public_token (a definer function) before any workspace is known: the one unscoped use.
+  const client = await unscopedClient();
+  const tx = await workspaceTx();
   const consent = createPgConsentStore(tx.client);
   const keys = createKeyService(masterKey());
   const ledger = createLedger({ store: consent });
@@ -237,6 +266,7 @@ export async function publicDeps(): Promise<{ visitor: VisitorDeps; receipt: Rec
         store: createPgDraftStore(tx.client),
         people: createPgPersonDirectory(tx.client),
         tx: tx.runner,
+        audit: createPgAuditWriter(tx.client),
       }),
     },
   };
@@ -257,10 +287,10 @@ import { eventToken } from "./views/events.ts";
 import { newToken } from "./platform/security/tokens.ts";
 
 export const demoEnabled = (): boolean => loadConfig().get("DEMO_ENABLED");
-export const isDemoCopy = async (workspaceId: string): Promise<boolean> => readIsDemoCopy(await dataClient(), workspaceId);
+export const isDemoCopy = async (workspaceId: string): Promise<boolean> => readIsDemoCopy(await workspaceClient(), workspaceId);
 
 export async function demoStore(): Promise<DemoStore> {
-  return createPgDemoStore(createPgTx(await dataPool()).client, (await demoAuthDeps()).auth, { masterKey: masterKey() });
+  return createPgDemoStore((await workspaceTx()).client, (await demoAuthDeps()).auth, { masterKey: masterKey() });
 }
 
 /**
@@ -268,7 +298,7 @@ export async function demoStore(): Promise<DemoStore> {
  * and Receipt_Page deps, the DraftService (so the Consent_Gate decides), and the ledger exporter and verifier.
  */
 export async function demoActionDeps(session: SessionInfo): Promise<DemoActionDeps> {
-  const client = await dataClient();
+  const client = await workspaceClient();
   const pub = await publicDeps();
   const consent = createPgConsentStore(client);
   const keys = createKeyService(masterKey());
@@ -287,7 +317,7 @@ export async function demoActionDeps(session: SessionInfo): Promise<DemoActionDe
     },
     visitor: pub.visitor,
     receipt: pub.receipt,
-    drafts: await webDraftService(),
+    drafts: await webDraftService(session.memberId),
     consent,
     exporter: createLedgerExporter({ store: consent, keys }),
     verifier: createLedgerVerifier({ store: consent, keys }),
@@ -305,5 +335,5 @@ export async function demoActionDeps(session: SessionInfo): Promise<DemoActionDe
 
 import { createPgCaptureStore, listCaptures as readCaptures } from "./modules/capture/pg-store.ts";
 
-export const captureStore = async () => createPgCaptureStore(createPgTx(await dataPool()).client);
-export const listCaptures = async (ws: string, eventId: string) => readCaptures(await dataClient(), ws, eventId);
+export const captureStore = async () => createPgCaptureStore((await workspaceTx()).client);
+export const listCaptures = async (ws: string, eventId: string) => readCaptures(await workspaceClient(), ws, eventId);

@@ -280,9 +280,12 @@ test("merge loads and saves the identity state in the same transaction and recor
   const { client, log } = fakePg((sql, params) => {
     if (sql.startsWith("SELECT value FROM facts") && params[1] === "identity_person") return { rows: STATE.people.map((p) => ({ value: p })) };
     if (sql.startsWith("SELECT value FROM facts") && params[1] === "identity_proposal") return { rows: [{ value: proposal }] };
+    // Identity save now stores each person's organisation (CR1-R7.1): the fake answers the insert with a new id.
+    if (sql.startsWith("INSERT INTO organisations")) return { rows: [{ id: "00000000-0000-4000-8000-0000000000a1" }] };
     return undefined;
   });
   assert.equal(await createPgReviewActionStore(client).merge(proposal.id, MEMBER, CTX), "done");
+  assert.ok(log.some((c) => c.sql.startsWith("INSERT INTO organisations")), "the merged person's organisation is stored in the same transaction");
   assert.deepEqual(tx(log), ["BEGIN", "COMMIT"], "the identity store joined the action's transaction");
   assert.ok(log.some((c) => c.sql.includes("pg_advisory_xact_lock")));
   const merge = log.find((c) => c.sql.includes("INSERT INTO merges"))!;

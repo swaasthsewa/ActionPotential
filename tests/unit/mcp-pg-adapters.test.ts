@@ -136,7 +136,7 @@ test("the ports hold read and draft rights only (AC-R19.2, AC-R19.8)", async () 
   const consent = readOnlyConsent({ withLock: async () => 1 as never, allEvents: async () => [], allReceipts: async () => [], receiptsForPerson: async () => [], eventsForReceipts: async () => [] });
   await no(consent.withLock(WS, async () => 1));
   const dir = readOnlyDirectory({ get: async () => null, setStatus: async () => undefined });
-  await no(dir.setStatus(WS, ACTIVE, "withdrawn"));
+  await no(dir.setStatus(WS, ACTIVE, "withdrawn", { actor: "mcp", ctx: { workspaceId: WS, clockOffsetDays: 0 } }));
   let created = 0;
   const drafts = draftOnly({ create: async () => (created++, {}) as never, approve: async () => ({}) as never, handOver: async () => ({}) as never, edit: async () => ({}) as never, skip: async () => ({}) as never });
   const ctx = { workspaceId: WS, clockOffsetDays: 0 };

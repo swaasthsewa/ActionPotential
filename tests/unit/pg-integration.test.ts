@@ -221,19 +221,20 @@ test("drafts saveIf writes when the status matches and refuses when it does not"
     });
     const store = createPgDraftStore(client);
     const draft = draftFor(ws, person);
-    await store.insert(draft);
+    const by = (action: "draft.create" | "draft.approve" | "draft.block" | "draft.skip", workspaceId = ws) => ({ actor: "member-1", ctx: { workspaceId, clockOffsetDays: 0 }, action });
+    await store.insert(draft, by("draft.create"));
     assert.deepEqual(await store.get(ws, draft.id), { ...draft, createdAt: new Date(draft.createdAt).toISOString() });
 
     const approved = { ...draft, status: "approved" as const };
-    assert.equal(await store.saveIf(approved, "waiting"), true, "status is waiting, so the write lands");
+    assert.equal(await store.saveIf(approved, "waiting", by("draft.approve")), true, "status is waiting, so the write lands");
     assert.equal((await store.get(ws, draft.id))?.status, "approved");
 
     const blocked = { ...draft, status: "blocked" as const, blockedReason: "withdrawn" };
-    assert.equal(await store.saveIf(blocked, "waiting"), false, "status is no longer waiting, so nothing is written");
+    assert.equal(await store.saveIf(blocked, "waiting", by("draft.block")), false, "status is no longer waiting, so nothing is written");
     const after = await store.get(ws, draft.id);
     assert.equal(after?.status, "approved");
     assert.equal(after?.blockedReason, null);
-    assert.equal(await store.saveIf(blocked, "approved"), true);
+    assert.equal(await store.saveIf(blocked, "approved", by("draft.block")), true);
     assert.equal((await store.get(ws, draft.id))?.blockedReason, "withdrawn");
     assert.equal((await store.forPerson(ws, person)).length, 1);
 
@@ -241,7 +242,7 @@ test("drafts saveIf writes when the status matches and refuses when it does not"
     const other = randomUUID();
     await withWorkspace(client, other, (tx) => tx.query("INSERT INTO workspaces (id, name, signing_key_id) VALUES ($1::uuid, 'other', 'k1')", [other]));
     assert.equal(await store.get(other, draft.id), null);
-    assert.equal(await store.saveIf({ ...draft, workspaceId: other, status: "skipped" }, "blocked"), false);
+    assert.equal(await store.saveIf({ ...draft, workspaceId: other, status: "skipped" }, "blocked", by("draft.skip", other)), false);
   } finally {
     await pool.end();
   }
@@ -286,13 +287,14 @@ test("createPgTx joins the public-consent writes into one transaction: a throw r
     await withWorkspace(client, ws, (tx) => tx.query("INSERT INTO workspaces (id, name, signing_key_id) VALUES ($1::uuid, 'public', 'k1')", [ws]));
     const people = createPgPersonWriter(client);
     const visitor = { name: "Visitor", organisation: null, phone: null, email: `${randomUUID()}@example.test` };
+    const viaForm = { via: "visitor_form" as const, ctx: { workspaceId: ws, clockOffsetDays: 0 } };
     const count = (table: string) =>
       withWorkspace(client, ws, async (tx) => Number(((await tx.query(`SELECT count(*) AS n FROM ${table} WHERE workspace_id = $1::uuid`, [ws])) as { rows: Row[] }).rows[0].n));
 
     await assert.rejects(
       () =>
         runner.run(ws, async () => {
-          await people.ensure(ws, visitor);
+          await people.ensure(ws, visitor, viaForm);
           assert.equal(await count("people"), 1, "the write is visible inside the transaction");
           throw new Error("submit failed after the person was written");
         }),
@@ -302,7 +304,7 @@ test("createPgTx joins the public-consent writes into one transaction: a throw r
     assert.equal(await count("identities"), 0);
 
     // Committed run: the same email is found, not duplicated, on the second call.
-    const [a, b] = await runner.run(ws, async () => [await people.ensure(ws, visitor), await people.ensure(ws, visitor)]);
+    const [a, b] = await runner.run(ws, async () => [await people.ensure(ws, visitor, viaForm), await people.ensure(ws, visitor, viaForm)]);
     assert.equal(a, b);
     assert.equal(await count("people"), 1);
     assert.equal(await count("identities"), 1);

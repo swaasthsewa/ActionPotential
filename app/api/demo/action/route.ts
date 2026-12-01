@@ -2,7 +2,7 @@
 // The booth simulation's receipt token is kept in an HttpOnly cookie scoped to this route, so "Withdraw as a visitor" can use it.
 import { logFailure } from "../../../../src/web-log.ts";
 import { crossSite, requireSession } from "../../../../src/auth-server.ts";
-import { dataClient, demoActionDeps, isDemoCopy } from "../../../../src/web-data.ts";
+import { workspaceClient, demoActionDeps, isDemoCopy } from "../../../../src/web-data.ts";
 import { runDemoAction } from "../../../../src/views/demo.ts";
 import { loadWorkspaceContext } from "../../../../src/modules/scheduler-jobs/pg-store.ts";
 
@@ -30,7 +30,7 @@ export async function POST(req: Request): Promise<Response> {
   try {
     if (!(await isDemoCopy(s.workspaceId))) return see("/?demo_error=not_demo#demo-actions");
     const action = (await req.formData()).get("action");
-    const ctx = await loadWorkspaceContext(await dataClient(), s.workspaceId);
+    const ctx = await loadWorkspaceContext(await workspaceClient(), s.workspaceId);
     const r = await runDemoAction(action, s.role, ctx, await demoActionDeps(s), readCookie(req, RECEIPT_COOKIE));
     if (!r.ok) return see(`/?demo_error=${r.code}#demo-actions`);
     const cookie = r.receiptToken ? `${RECEIPT_COOKIE}=${r.receiptToken}; Path=/api/demo; HttpOnly; Secure; SameSite=Lax; Max-Age=86400` : undefined;

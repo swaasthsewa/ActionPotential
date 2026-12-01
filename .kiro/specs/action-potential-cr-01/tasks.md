@@ -44,76 +44,76 @@ Task numbers are unique but not in reading order: tasks 52 to 66 were added for 
 
 ### Phase A. Security first
 
-- [ ] 1. Run Web stores in the caller's workspace transaction
-  - [ ] 1.1 Replace `dataClient()` in `src/web-data.ts` with `workspaceTx()` over `createPgTx(dataPool).client`; move
+- [x] 1. Run Web stores in the caller's workspace transaction
+  - [x] 1.1 Replace `dataClient()` in `src/web-data.ts` with `workspaceTx()` over `createPgTx(dataPool).client`; move
     every store factory onto it; make `dataClient()` throw
     - _Requirements: CR1-R1.1, CR1-R1.2, AC-R25.1_
     - _Depends on: —_
     - Done when the unit suite passes and no caller of `dataClient()` remains.
-  - [ ] 1.2 Add the store-tenancy guard test and the Postgres property test (50 concurrent mixed-workspace reads, pool
+  - [x] 1.2 Add the store-tenancy guard test and the Postgres property test (50 concurrent mixed-workspace reads, pool
     of 5, at least 100 runs)
     - _Requirements: CR1-R1.3, CR1-R1.4, CR1-P1, AC-P1_
     - _Depends on: 1.1_
     - Done when `tests/unit/web-store-tenancy.test.ts` and the CR1-P1 Postgres test pass.
-- [ ] 2. Make Revive run every real check
-  - [ ] 2.1 Add `reviveChecks(person, deal)` returning the six checks with status and reason; use it in `reviveAction`
+- [x] 2. Make Revive run every real check
+  - [x] 2.1 Add `reviveChecks(person, deal)` returning the six checks with status and reason; use it in `reviveAction`
     (derive `saidNo` from `clear_no` and `chose_another_option`, refuse non-stalled deals, read `minor_flag`)
     - _Requirements: CR1-R2.1 to CR1-R2.4, CR1-P2, AC-R10.1, AC-R10.5_
     - _Depends on: 1.1_
     - Done when unit and Postgres tests refuse each case with its reason.
-- [ ] 3. Write audit rows for every state change
-  - [ ] 3.1 Call `recordAudit` (masked) in the same transaction in the DraftStore, the PersonWriter, `setStatus`,
+- [x] 3. Write audit rows for every state change
+  - [x] 3.1 Call `recordAudit` (masked) in the same transaction in the DraftStore, the PersonWriter, `setStatus`,
     withdrawals and the visitor-form insert
     - _Requirements: CR1-R3.1 to CR1-R3.3, CR1-P3, AC-R26.5_
     - _Depends on: 1.1_
     - Done when a Postgres test shows exactly one masked row per action.
-- [ ] 4. Scan card reads in the Gateway
-  - [ ] 4.1 Run `findSecret` and `leaksPrompt` in `createCardReader`; add `prompts/card_read/redteam/` cases
+- [x] 4. Scan card reads in the Gateway
+  - [x] 4.1 Run `findSecret` and `leaksPrompt` in `createCardReader`; add `prompts/card_read/redteam/` cases
     - _Requirements: CR1-R4.1, CR1-R4.2, AC-R31.4, AC-R28.4_
     - _Depends on: —_
     - Done when `npm run redteam` covers 9 of 9 purposes and a card printing a fake key is refused.
-- [ ] 5. Fix Today counts and facts
-  - [ ] 5.1 Use the `/review` predicate for the review count; batch-read hot captures and the last revival in
+- [x] 5. Fix Today counts and facts
+  - [x] 5.1 Use the `/review` predicate for the review count; batch-read hot captures and the last revival in
     `loadPersonFacts`
     - _Requirements: CR1-R5.1, CR1-R5.2, AC-R9.4c, AC-R9.2.5_
     - _Depends on: 1.1_
     - Done when Postgres tests show the count at 0 after "accept all" and both rules firing.
-- [ ] 6. Import single `.eml` files and Windows-1252
-  - [ ] 6.1 Sniff RFC 822 headers; pass raw bytes to `parseMailbox`; add text for every refusal code
+- [x] 6. Import single `.eml` files and Windows-1252
+  - [x] 6.1 Sniff RFC 822 headers; pass raw bytes to `parseMailbox`; add text for every refusal code
     - _Requirements: CR1-R6.1 to CR1-R6.3, AC-R6.1, AC-R29.3_
     - _Depends on: —_
     - Done when unit tests import an `.eml` of one mail, keep a 1252 "é", and find text for every code.
-- [ ] 7. Store organisations
-  - [ ] 7.1 Upsert `organisations` and set `people.organisation_id` in identity save, the PersonWriter and capture
+- [x] 7. Store organisations
+  - [x] 7.1 Upsert `organisations` and set `people.organisation_id` in identity save, the PersonWriter and capture
     - _Requirements: CR1-R7.1, AC-R9.1_
     - _Depends on: 1.1_
     - Done when an e2e shows the organisation on People and Person for an imported and a captured person.
-- [ ] 8. Limit uploads
-  - [ ] 8.1 Refuse a missing or invalid `Content-Length` on `/api/imports` and `/api/captures`; set Caddy
+- [x] 8. Limit uploads
+  - [x] 8.1 Refuse a missing or invalid `Content-Length` on `/api/imports` and `/api/captures`; set Caddy
     `request_body max_size` per path and `mem_limit` per container
     - _Requirements: CR1-R8.1, CR1-R8.2, AC-R29.2_
     - _Depends on: —_
     - Done when the unit test passes and the Caddyfile and compose diffs are reviewed.
-- [ ] 9. Make scripts and hooks Windows-safe; fix the Kiro fetch server and agent paths
-  - [ ] 9.1 One shared `isMain` helper used by every entry point
+- [x] 9. Make scripts and hooks Windows-safe; fix the Kiro fetch server and agent paths
+  - [x] 9.1 One shared `isMain` helper used by every entry point
     - _Requirements: CR1-R9.1_
     - _Depends on: —_
     - Done when the unit test passes with a Windows-style path and a path with a space.
-  - [ ] 9.2 Move inline hook commands to `scripts/hooks/*.ts`; normalise slashes; match `git … commit`
+  - [x] 9.2 Move inline hook commands to `scripts/hooks/*.ts`; normalise slashes; match `git … commit`
     - _Requirements: CR1-R9.2, CR1-R9.3, AC-R17.8_
     - _Depends on: 9.1_
     - Done when `kiro-hooks.test.ts` passes with Windows and POSIX payloads.
-  - [ ] 9.3 Replace `@modelcontextprotocol/server-fetch` with an existing fetch server; rewrite the importer-builder
+  - [x] 9.3 Replace `@modelcontextprotocol/server-fetch` with an existing fetch server; rewrite the importer-builder
     agent's paths and tooling
     - _Requirements: CR1-R10.1, CR1-R10.2, AC-R18.1, AC-R21.1_
     - _Depends on: —_
     - Done when the config test passes (owner check in Kiro listed for task 41).
-- [ ] 10. Turn on the demo for the public stack
-  - [ ] 10.1 Set `DEMO_ENABLED=true` in `infra/parameters.json` and `docs/aws-setup.md`
+- [x] 10. Turn on the demo for the public stack
+  - [x] 10.1 Set `DEMO_ENABLED=true` in `infra/parameters.json` and `docs/aws-setup.md`
     - _Requirements: CR1-R11.1, AC-R49.6_
     - _Depends on: —_
     - Done when the infra tests pass (redeploy is task 41).
-- [ ] 11. Phase A gate
+- [x] 11. Phase A gate
   - Done when the full local suite passes and the PR for phase A is open. Ticks: original 8.4, 9.3, 11.3, 20.1 (with
     the H1 check), 23.1 to 23.4, 25.2 (after task 41).
 

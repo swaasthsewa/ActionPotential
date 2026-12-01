@@ -8,7 +8,8 @@ import { S3ObjectTooLarge } from "../../platform/ports/index.ts";
 import { MAX_TXT_BYTES } from "../import-whatsapp/index.ts";
 
 export type UploadKind = "whatsapp" | "mbox" | "image";
-export type Sniffed = "zip" | "text" | "mbox" | "jpeg" | "png" | "heic" | "unknown";
+/** "eml" is one mail (RFC 822 headers, no mbox "From " line); the Mailbox_Importer reads it as a mailbox of one message. */
+export type Sniffed = "zip" | "text" | "mbox" | "eml" | "jpeg" | "png" | "heic" | "unknown";
 
 const MB = 1024 * 1024;
 /** AC-R29.1. The WhatsApp limit is the parser's own limit, so the two cannot drift apart. */
@@ -28,17 +29,20 @@ export const ZIP_MAX_TOTAL_BYTES = 1024 * MB;
 export const ZIP_MAX_RATIO = 100;
 const ZIP_RATIO_FLOOR = 1 * MB;
 
-export type RefusalCode =
-  | "too_large"
-  | "empty"
-  | "unsupported_type"
-  | "type_mismatch"
-  | "heic_unsupported"
-  | "zip_unreadable"
-  | "zip_path_traversal"
-  | "zip_expansion_bomb"
-  | "zip64_unsupported"
-  | "unknown_file";
+/** Every code the Upload_Service refuses with. Each one has plain-words text in IMPORT_ERRORS (CR1-R6.3). */
+export const REFUSAL_CODES = [
+  "too_large",
+  "empty",
+  "unsupported_type",
+  "type_mismatch",
+  "heic_unsupported",
+  "zip_unreadable",
+  "zip_path_traversal",
+  "zip_expansion_bomb",
+  "zip64_unsupported",
+  "unknown_file",
+] as const;
+export type RefusalCode = (typeof REFUSAL_CODES)[number];
 
 export interface Refusal {
   ok: false;
@@ -55,6 +59,34 @@ const tooLarge = (kind: UploadKind): Refusal => refuse("too_large", `This file i
 
 const startsWith = (b: Uint8Array, sig: number[], at = 0): boolean => b.length >= at + sig.length && sig.every((v, i) => b[at + i] === v);
 
+const MAIL_HEAD_BYTES = 64 * 1024;
+// Headers that open a mail (RFC 5322 section 3.6). Two of them in the leading header block mark a single mail file.
+const MAIL_HEADERS = new Set(["from", "date", "subject", "message-id", "mime-version", "to"]);
+// A field name is printable ASCII without the colon (RFC 5322 ftext); obsolete syntax allows blanks before the colon.
+const HEADER_FIELD = /^([\x21-\x39\x3b-\x7e]+)[ \t]*:/;
+
+/**
+ * True when the text opens with an RFC 822 header block (field lines and folded continuation lines up to the first blank line)
+ * that holds at least two of the usual mail headers. `truncated` drops the last line, which may be cut at the sniffing edge.
+ */
+function looksLikeMail(text: string, truncated: boolean): boolean {
+  const lines = text.split(/\r\n|\r|\n/);
+  if (truncated) lines.pop();
+  const seen = new Set<string>();
+  for (const [i, line] of lines.entries()) {
+    if (line === "") break;
+    if (/^[ \t]/.test(line)) {
+      if (i === 0) return false;
+      continue;
+    }
+    const field = HEADER_FIELD.exec(line);
+    if (!field) return false;
+    const name = field[1].toLowerCase();
+    if (MAIL_HEADERS.has(name)) seen.add(name);
+  }
+  return seen.size >= 2;
+}
+
 export function sniff(bytes: Uint8Array): Sniffed {
   if (startsWith(bytes, [0x50, 0x4b, 0x03, 0x04])) return "zip";
   if (startsWith(bytes, [0xff, 0xd8, 0xff])) return "jpeg";
@@ -64,12 +96,19 @@ export function sniff(bytes: Uint8Array): Sniffed {
     if (["heic", "heix", "mif1", "msf1", "heim", "heis"].includes(brand)) return "heic";
     return "unknown";
   }
-  // Text: no NUL byte in the first 8 KB and valid UTF-8 (a UTF-8 or UTF-16 byte order mark is allowed).
+  // Text: no NUL byte in the first 8 KB. Mail is recognised before the UTF-8 check: its headers are ASCII, and its bodies may
+  // be in an 8-bit charset such as windows-1252 that the Mailbox_Importer decodes itself (CR1-R6.2). Other text must be valid
+  // UTF-8. A UTF-8 or UTF-16 byte order mark is allowed.
   const head = bytes.subarray(0, 8192);
   if (head.length > 0 && !head.includes(0)) {
+    // Up to 64 KB for the mail check: trace and signature headers (Received, DKIM, ARC) often fill the first 8 KB.
+    const bom = startsWith(bytes, [0xef, 0xbb, 0xbf]) ? 3 : 0;
+    const start = new TextDecoder("latin1").decode(bytes.subarray(bom, MAIL_HEAD_BYTES)); // one character per byte
+    if (/^From \S+ /.test(start)) return "mbox";
+    if (looksLikeMail(start, bytes.length > MAIL_HEAD_BYTES)) return "eml";
     try {
-      const text = new TextDecoder("utf-8", { fatal: true }).decode(head, { stream: head.length < bytes.length });
-      return /^\uFEFF?From \S+ /.test(text) ? "mbox" : "text";
+      new TextDecoder("utf-8", { fatal: true }).decode(head, { stream: head.length < bytes.length });
+      return "text";
     } catch {
       return "unknown";
     }
@@ -80,7 +119,7 @@ export function sniff(bytes: Uint8Array): Sniffed {
 
 const ALLOWED: Record<UploadKind, Sniffed[]> = {
   whatsapp: ["zip", "text"],
-  mbox: ["mbox"],
+  mbox: ["mbox", "eml"],
   image: ["jpeg", "png"],
 };
 
@@ -155,7 +194,7 @@ export function inspect(kind: UploadKind, bytes: Uint8Array): { ok: true; sniffe
   if (!ALLOWED[kind].includes(sniffed)) {
     return refuse(
       sniffed === "unknown" ? "unsupported_type" : "type_mismatch",
-      `The content of this file is ${sniffed === "unknown" ? "not a type we read" : `a ${sniffed} file`}, which is not a valid ${KIND_LABEL[kind]}. The name and declared type were ignored.`,
+      `The content of this file is ${sniffed === "unknown" ? "not a type we read" : sniffed === "eml" ? "a single mail" : `a ${sniffed} file`}, which is not a valid ${KIND_LABEL[kind]}. The name and declared type were ignored.`,
     );
   }
   if (sniffed === "zip") {

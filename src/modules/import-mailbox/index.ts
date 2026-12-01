@@ -83,7 +83,11 @@ export const SUBJECT_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 export const MAX_MAILBOX_BYTES = 200 * 1024 * 1024;
 const TOO_LARGE = "This mailbox file is larger than 200 MB. Export a shorter period or fewer folders and try again.";
 
-function decodeInput(input: Uint8Array | string): string {
+/**
+ * The file's text as parseMailbox reads it: UTF-8 when the bytes are valid UTF-8, otherwise windows-1252. Callers that keep a
+ * mailbox's text for a later parse decode the raw bytes with this, so the fallback runs before anything else decodes them.
+ */
+export function decodeMailboxInput(input: Uint8Array | string): string {
   if (typeof input === "string") return input;
   try {
     return new TextDecoder("utf-8", { fatal: true }).decode(input);
@@ -98,7 +102,7 @@ export function parseMailbox(input: Uint8Array | string, options: MailboxOptions
   try {
     const size = typeof input === "string" ? Buffer.byteLength(input, "utf8") : input.length;
     if (size > MAX_MAILBOX_BYTES) return { kept: [], skipped: [], threads: [], failed: [], issue: "too_large", counts: summarise({ kept: [], skipped: [], threads: [], failed: [] }), refusal: TOO_LARGE };
-    const text = decodeInput(input);
+    const text = decodeMailboxInput(input);
     const normalised = text.replace(/\r\n?/g, "\n");
     const format = options.format === "mbox" || options.format === "eml" ? options.format : /^From /.test(normalised) ? "mbox" : "eml";
     const raws = format === "mbox" ? splitMbox(normalised) : normalised.trim() === "" ? [] : [normalised];

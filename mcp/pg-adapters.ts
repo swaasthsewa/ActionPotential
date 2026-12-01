@@ -243,6 +243,8 @@ export async function buildMcpScope(client: TxClient, ws: string, opts: Pick<Mcp
   const gate = createConsentGate({ store: consent });
   // The same DraftService the Web process builds (webDraftService in src/web-data.ts), narrowed to `create`.
   const service = createDraftService({
+    // The audit rows of Drafts made through the MCP_Server name it; approve and the other steps stay clicks in the App.
+    actor: "mcp",
     gate,
     store: createPgDraftStore(client),
     people: directory,

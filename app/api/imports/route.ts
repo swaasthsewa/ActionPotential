@@ -6,24 +6,29 @@ import { importWriteStore, settingsStore } from "../../../src/web-data.ts";
 import { requireGrievanceContact } from "../../../src/views/settings.ts";
 import { IMPORT_KINDS, startImport, type ImportSourceKind } from "../../../src/modules/imports/index.ts";
 import { SIZE_LIMITS } from "../../../src/modules/upload/index.ts";
+import { UPLOAD_BODY_LIMITS, checkContentLength, megabytes } from "../../../src/modules/upload/content-length.ts";
 
 export const dynamic = "force-dynamic";
 
 const see = (location: string): Response => new Response(null, { status: 303, headers: { Location: location, "Cache-Control": "no-store" } });
 const back = (code: string) => see(`/imports/new?error=${code}`);
-/** Room for the multipart boundaries and the kind field around the file. */
-const OVERHEAD = 1024 * 1024;
+const TOO_LARGE = `That file is over the size limit: up to ${megabytes(SIZE_LIMITS.mbox)} for a mailbox file and ${megabytes(SIZE_LIMITS.whatsapp)} for a WhatsApp chat. Export a shorter period, or a chat without media.`;
 
 export async function POST(req: Request): Promise<Response> {
   if (crossSite(req)) return new Response("Requests from another site are refused.", { status: 403 });
   const gate = await requireSession();
   if (!gate.ok) return see(gate.redirect);
   const { workspaceId, memberId } = gate.session;
+  // Refuse a missing, malformed or oversize Content-Length before reading the body (CR1-R8.1).
+  const length = checkContentLength(req.headers.get("content-length"), UPLOAD_BODY_LIMITS.imports, TOO_LARGE);
+  if (!length.ok) {
+    // A browser form that is simply too big goes back to the form with its message; a request with no usable length is refused
+    // outright, because a browser always sends one for a form post.
+    if (length.status === 413) return back("too_large");
+    return new Response(length.reason, { status: length.status, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" } });
+  }
   try {
     if (!requireGrievanceContact(await (await settingsStore()).get(workspaceId)).ok) return back("grievance");
-    // The largest limit applies before the kind is known; the kind's own limit is checked on the file.
-    const declared = Number(req.headers.get("content-length") ?? "0");
-    if (declared > Math.max(...IMPORT_KINDS.map((k) => SIZE_LIMITS[k])) + OVERHEAD) return back("too_large");
     const data = await req.formData();
     const kind = data.get("kind");
     const file = data.get("file");

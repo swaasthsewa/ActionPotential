@@ -7,6 +7,9 @@ x-logging: &logging
     awslogs-group: /actionpotential/app
     awslogs-create-group: "false"
 
+# Memory per container (CR1-R8.2, CR-D06), sized so the stack fits a 2 GiB host (t4g.small; the stack default t4g.medium
+# has 4 GiB): 768m + 512m + 256m + 128m = 1664m, which leaves about 380 MiB for the OS and Docker. A container over its
+# limit is stopped and restarted (unless-stopped) instead of pushing the whole host into heavy swapping or the OOM killer.
 services:
   caddy:
     image: caddy:2
@@ -22,6 +25,7 @@ services:
       - caddy_config:/config
     depends_on:
       - web
+    mem_limit: 128m
     logging: *logging
 
   web:
@@ -31,6 +35,7 @@ services:
     # Loopback only, for the host health metric. Public traffic goes through caddy.
     ports:
       - "127.0.0.1:3000:3000"
+    mem_limit: 768m
     logging: *logging
 
   worker:
@@ -39,6 +44,7 @@ services:
     env_file: .env
     environment:
       AP_CREDENTIALS_SOURCE: ec2
+    mem_limit: 512m
     logging: *logging
 
   scheduler:
@@ -47,6 +53,7 @@ services:
     env_file: .env
     environment:
       AP_CREDENTIALS_SOURCE: ec2
+    mem_limit: 256m
     logging: *logging
 
 volumes:

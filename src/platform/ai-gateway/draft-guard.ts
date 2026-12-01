@@ -5,6 +5,20 @@ import { copyProblem } from "./copy-check.ts";
 
 const wordCount = (s: string) => s.split(/\s+/).filter(Boolean).length;
 
+/**
+ * No invented facts: the numbers in `body` that occur in no source text, in order. Shared by the guard below and the revival
+ * preflight's "every number is in a source" check (CR1-R36.5), so the two cannot disagree.
+ */
+export function numbersNotInSources(body: string, sources: readonly { text: string }[]): string[] {
+  const sourceText = sources.map((s) => s.text).join("\n");
+  const missing: string[] = [];
+  for (const n of body.match(/\d[\d,.]*/g) ?? []) {
+    const bare = n.replace(/[.,]+$/, "");
+    if (!sourceText.includes(bare)) missing.push(bare);
+  }
+  return missing;
+}
+
 export function draftGuard<O extends { body: string; evidence_refs: string[] }>(maxWords: number) {
   return (output: O, input: PurposeInput): string | null => {
     const body = output.body.trim();
@@ -17,11 +31,8 @@ export function draftGuard<O extends { body: string; evidence_refs: string[] }>(
     for (const ref of output.evidence_refs) if (!ids.has(ref)) return `evidence ref ${ref} is not a confirmed fact given to the draft`;
     if (/^\s*re:/i.test(body) && !input.sources.some((s) => s.id.startsWith("thread:"))) return 'draft uses "Re:" without a thread';
     // No invented facts: every number in the body must occur in a source.
-    const sourceText = input.sources.map((s) => s.text).join("\n");
-    for (const n of body.match(/\d[\d,.]*/g) ?? []) {
-      const bare = n.replace(/[.,]+$/, "");
-      if (!sourceText.includes(bare)) return `draft states "${bare}" which no confirmed fact contains`;
-    }
+    const missing = numbersNotInSources(body, input.sources)[0];
+    if (missing !== undefined) return `draft states "${missing}" which no confirmed fact contains`;
     return null;
   };
 }

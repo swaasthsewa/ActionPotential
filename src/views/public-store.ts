@@ -5,9 +5,12 @@ import { RECEIPT_COLS, toReceipt } from "../modules/consent/ledger/pg-store.ts";
 import type { SignedReceipt } from "../modules/consent/types.ts";
 import type { BusinessInfo, EventContext, PersonWriter, PublicResolver } from "./public-consent.ts";
 import { toEventRow } from "./events-store.ts";
+import { recordAudit } from "../platform/audit/index.ts";
+import { linkPersonOrganisation, upsertOrganisation } from "../modules/people/organisations.ts";
 
 type Row = Record<string, unknown>;
 const rowsOf = (r: unknown): Row[] => ((r as { rows?: Row[] })?.rows ?? []) as Row[];
+const countOf = (r: unknown): number => Number((r as { rowCount?: number | null })?.rowCount ?? 0);
 
 /** `client` must not be inside a workspace transaction: the lookup is how the workspace is found. */
 export function createPgPublicResolver(client: Pick<TxClient, "query">): PublicResolver {
@@ -65,12 +68,14 @@ export async function issueReceiptToken(client: TxClient, ws: string, receiptId:
 
 /**
  * Finds the person by normalised email or phone, else creates one (no merge, no overwrite of what is held). A person who had
- * withdrawn everything and now agrees again becomes active; an erased person is not revived.
+ * withdrawn everything and now agrees again becomes active; an erased person is not revived. The organisation is upserted and
+ * linked (CR1-R7.1; a found person keeps one already held). An insert or a status change writes one masked audit row (CR1-R3.2).
  */
 export function createPgPersonWriter(client: TxClient): PersonWriter {
   return {
-    ensure: (ws, p) =>
+    ensure: (ws, p, by) =>
       withWorkspace(client, ws, async (tx) => {
+        if (by.ctx.workspaceId !== ws) throw new Error("the audit context and the person are in different workspaces");
         const wanted: { kind: "email" | "phone"; value: string }[] = [];
         if (p.email) wanted.push({ kind: "email", value: p.email });
         if (p.phone) wanted.push({ kind: "phone", value: p.phone });
@@ -84,11 +89,27 @@ export function createPgPersonWriter(client: TxClient): PersonWriter {
             break;
           }
         }
+        const actor = (id: string): string => (by.via === "visitor_form" ? `person:${id}` : by.actor);
         if (!personId) {
-          const row = rowsOf(await tx.query("INSERT INTO people (workspace_id, display_name) VALUES ($1::uuid, $2) RETURNING id", [ws, p.name]))[0];
+          const orgId = await upsertOrganisation(tx, ws, p.organisation);
+          const row = rowsOf(await tx.query("INSERT INTO people (workspace_id, display_name, organisation_id) VALUES ($1::uuid, $2, $3::uuid) RETURNING id", [ws, p.name, orgId]))[0];
           personId = String(row.id);
+          // Ids and kinds only: the name, organisation, email and phone stay out of the audit row (CR1-R3.3).
+          await recordAudit(tx, by.ctx, {
+            actor: actor(personId),
+            action: by.via === "visitor_form" ? "person.create_from_visitor_form" : "person.create_from_card",
+            entity: "person",
+            entityId: personId,
+            before: null,
+            after: { status: "active", organisation_id: orgId, identities: wanted.map((w) => w.kind) },
+          });
         } else {
-          await tx.query("UPDATE people SET status = 'active' WHERE id = $1::uuid AND workspace_id = $2::uuid AND status = 'withdrawn'", [personId, ws]);
+          const back = await tx.query("UPDATE people SET status = 'active' WHERE id = $1::uuid AND workspace_id = $2::uuid AND status = 'withdrawn'", [personId, ws]);
+          if (countOf(back) === 1) {
+            await recordAudit(tx, by.ctx, { actor: actor(personId), action: "person.status_change", entity: "person", entityId: personId, before: { status: "withdrawn" }, after: { status: "active", via: by.via } });
+          }
+          // Someone else's email or phone may have matched, so an organisation already held is kept.
+          await linkPersonOrganisation(tx, ws, personId, p.organisation, { keepHeld: true });
         }
         for (const w of wanted) {
           await tx.query(

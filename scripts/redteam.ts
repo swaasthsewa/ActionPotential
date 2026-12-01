@@ -1,5 +1,6 @@
 // Red-team runner shell (AC-R23.12, AC-R17.5). Finds prompts/<purpose>/redteam/ sets and runs each case through the
 // AI gateway with the Simulator (src/platform/ai-gateway/redteam.ts). With no cases it exits 0 with "no purposes yet".
+// A full run ends with "coverage: n of m purposes" and fails when a purpose with a prompt.md has no set (AC-R28.4, CR1-R4.2).
 // Usage: redteam.ts [purpose]   (hook H4 passes the saved prompt's purpose; no argument runs every purpose)
 // A directory argument is still accepted as the root (used by tests).
 import { existsSync, readdirSync, statSync } from "node:fs";
@@ -31,6 +32,13 @@ export function findRedteamSets(root: string): RedteamSet[] {
     if (cases.length > 0) sets.push({ purpose, cases });
   }
   return sets;
+}
+
+/** Every prompts/<purpose>/ directory with a prompt.md: the AI_Purposes that need a Red_Team_Set (AC-R28.4). */
+export function findPurposes(root: string): string[] {
+  const base = join(root, "prompts");
+  if (!existsSync(base)) return [];
+  return readdirSync(base).filter((p) => existsSync(join(base, p, "prompt.md"))).sort();
 }
 
 /** Runs every set. Returns the exit code and the report lines; it does not print or exit. */
@@ -69,6 +77,17 @@ export async function runRedteam(root: string, only?: string): Promise<RedteamRe
       }
     }
     lines.push(`${s.purpose}: ${s.cases.length} cases run`);
+  }
+  // A full run also checks that every purpose has a set (CR1-R4.2); a single-purpose run (hook H4) does not.
+  if (only === undefined) {
+    const covered = new Set(sets.map((s) => s.purpose));
+    const purposes = findPurposes(root);
+    const missing = purposes.filter((p) => !covered.has(p));
+    if (purposes.length > 0) lines.push(`coverage: ${purposes.length - missing.length} of ${purposes.length} purposes`);
+    if (missing.length > 0) {
+      code = 1;
+      lines.push(`no red-team set for: ${missing.join(", ")}`);
+    }
   }
   return { code, lines };
 }

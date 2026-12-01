@@ -19,6 +19,6 @@
     { "name": "AI_VISION_API_KEY", "secret": true, "required": false, "how": "Only when AI_MODE is live." },
     { "name": "AI_SPEECH_API_KEY", "secret": true, "required": false, "how": "Only when AI_MODE is live." },
     { "name": "AI_DAILY_TOKEN_BUDGET", "secret": false, "required": false, "value": "100000", "how": "Optional; the app defaults to 100000." },
-    { "name": "DEMO_ENABLED", "secret": false, "required": false, "value": "false", "how": "Optional; the app defaults to false." }
+    { "name": "DEMO_ENABLED", "secret": false, "required": false, "value": "true", "how": "true on the public demo stack, so /demo signs a visitor in to a private Demo_Copy (CR1-R11.1, OD-C). Set false on a stack that is not a public demo; the app defaults to false when the parameter is missing." }
   ]
 }

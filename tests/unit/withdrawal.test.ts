@@ -76,7 +76,7 @@ test("it is one transaction: a failure while blocking drafts undoes the withdraw
   const b = await setup();
   const d = await b.drafts.create(draftIn("follow_up"), CTX);
   const failing = { ...b.draftStore, saveIf: async () => { throw new Error("write failed"); } };
-  const svc = createWithdrawalService({ recorder: b.recorder, consent: b.store, store: failing, people: b.people, tx: b.tx, system: b.system });
+  const svc = createWithdrawalService({ recorder: b.recorder, consent: b.store, store: failing, people: b.people, tx: b.tx, audit: b.audit, system: b.system });
   await assert.rejects(svc.withdraw({ personId: PERSON, purpose: "follow_up", actor: "person" }, CTX), /write failed/);
   assert.deepEqual(b.events.get(CTX.workspaceId)!.map((e) => e.kind), ["granted", "granted"]);
   assert.equal((await b.draftStore.get(CTX.workspaceId, d.id))!.status, "waiting");
@@ -105,7 +105,7 @@ test("a hand over that wins on the last retry is still reported and keeps its st
       return reads < 3 ? cur : { ...cur, status: "handed_over" as const, handedOverAt: "2026-12-02T08:00:00.000Z" };
     },
   };
-  const svc = createWithdrawalService({ recorder: b.recorder, consent: b.store, store: racing, people: b.people, tx: b.tx, system: b.system });
+  const svc = createWithdrawalService({ recorder: b.recorder, consent: b.store, store: racing, people: b.people, tx: b.tx, audit: b.audit, system: b.system });
   const r = await svc.withdraw({ personId: PERSON, purpose: "follow_up", actor: "person" }, CTX);
   assert.deepEqual(r.handedOverDraftIds, [d.id]);
   assert.deepEqual(r.blockedDraftIds, []);

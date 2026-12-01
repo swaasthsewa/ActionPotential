@@ -20,6 +20,12 @@ export const toReviewRecord = (r: Row): ReviewRecord => ({
   fact: r.fact_kind == null ? null : { kind: String(r.fact_kind), value: String(r.fact_value ?? ""), quote: str(r.fact_quote), confidence: str(r.fact_confidence), status: str(r.fact_status) },
 });
 
+/**
+ * The /review predicate for open review items (alias `ri`, workspace in $1): not yet decided, and not a possible duplicate,
+ * because duplicates are listed from the identity proposals (openDuplicateRecords). Today counts with it too (CR1-R5.1).
+ */
+export const OPEN_REVIEW_ITEM_SQL = "ri.workspace_id = $1::uuid AND ri.resolution IS NULL AND ri.reason <> 'possible_duplicate'";
+
 export async function loadReviewRecords(client: TxClient, workspaceId: string): Promise<ReviewRecord[]> {
   return withWorkspace(client, workspaceId, async (tx) =>
     rowsOf(
@@ -29,7 +35,7 @@ export async function loadReviewRecords(client: TxClient, workspaceId: string): 
           "FROM review_items ri " +
           "LEFT JOIN imports im ON im.id::text = ri.import_ref AND im.workspace_id = ri.workspace_id " +
           "LEFT JOIN facts f ON f.id = ri.fact_id AND f.workspace_id = ri.workspace_id " +
-          "WHERE ri.workspace_id = $1::uuid AND ri.resolution IS NULL AND ri.reason <> 'possible_duplicate' " +
+          `WHERE ${OPEN_REVIEW_ITEM_SQL} ` +
           "ORDER BY ri.created_at DESC, ri.id DESC LIMIT $2",
         [workspaceId, REVIEW_LIMIT],
       ),
@@ -48,9 +54,25 @@ export async function loadDecidedProposals(client: TxClient, workspaceId: string
   );
 }
 
-export async function loadDuplicateRecords(client: TxClient, workspaceId: string): Promise<DuplicateRecord[]> {
+/** Every open duplicate proposal: the stored identity proposals minus the decided ones. */
+export async function openDuplicateRecords(client: TxClient, workspaceId: string): Promise<DuplicateRecord[]> {
   const state = await createPgIdentityStore(client).load(workspaceId);
-  return duplicateRecords(state, await loadDecidedProposals(client, workspaceId)).slice(0, DUPLICATE_LIMIT);
+  return duplicateRecords(state, await loadDecidedProposals(client, workspaceId));
+}
+
+export async function loadDuplicateRecords(client: TxClient, workspaceId: string): Promise<DuplicateRecord[]> {
+  return (await openDuplicateRecords(client, workspaceId)).slice(0, DUPLICATE_LIMIT);
+}
+
+/**
+ * CR1-R5.1, AC-R9.4c: what /review lists, counted without its page limits: open review items (OPEN_REVIEW_ITEM_SQL) plus open
+ * duplicate proposals. Resolving an item or deciding a proposal lowers it at once.
+ */
+export async function countReviewWaiting(client: TxClient, workspaceId: string): Promise<number> {
+  const items = await withWorkspace(client, workspaceId, async (tx) =>
+    Number(rowsOf(await tx.query(`SELECT count(*) AS n FROM review_items ri WHERE ${OPEN_REVIEW_ITEM_SQL}`, [workspaceId]))[0]?.n ?? 0),
+  );
+  return items + (await openDuplicateRecords(client, workspaceId)).length;
 }
 
 /** Imports with high-confidence Facts still proposed (AC-R7.3), newest import first. */

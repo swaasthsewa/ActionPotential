@@ -13,6 +13,7 @@ import { createReceiptSigner } from "../consent/receipt/index.ts";
 import { createBasisRecorder } from "../consent/gate/basis.ts";
 import type { SeedCapture, SeedStalledDeal } from "../../../seed/index.ts";
 import { normaliseEmail, normalisePhone } from "../identity/index.ts";
+import { upsertOrganisation } from "../people/organisations.ts";
 import type { DemoCopyPlan, DemoStore } from "./index.ts";
 
 type Row = Record<string, unknown>;
@@ -93,7 +94,7 @@ export async function demoBoothEvent(client: TxClient, workspaceId: string): Pro
  * capture on their Timeline with it as Evidence. No Basis is recorded: the card says nothing about consent to messages.
  */
 async function loadSavedCard(tx: TxClient, ws: string, e: DemoCopyPlan["events"][number], c: SeedCapture): Promise<string> {
-  const org = c.organisation ? String(rowsOf(await tx.query("INSERT INTO organisations (workspace_id, name) VALUES ($1::uuid, $2) RETURNING id", [ws, c.organisation]))[0].id) : null;
+  const org = await upsertOrganisation(tx, ws, c.organisation);
   const person = String(rowsOf(await tx.query("INSERT INTO people (workspace_id, display_name, title, organisation_id) VALUES ($1::uuid, $2, $3, $4::uuid) RETURNING id", [ws, c.name, c.title, org]))[0].id);
   const ids: [string, string | null][] = [["email", normaliseEmail(c.email)], ["phone", normalisePhone(c.phone)]];
   for (const [kind, value] of ids) {
@@ -120,7 +121,7 @@ async function loadSavedCard(tx: TxClient, ws: string, e: DemoCopyPlan["events"]
 async function loadStalledDeal(tx: TxClient, app: TxClient, plan: DemoCopyPlan, member: string, d: SeedStalledDeal, masterKey: string): Promise<void> {
   const ws = plan.workspace.id;
   const ctx = { workspaceId: ws, clockOffsetDays: 0 };
-  const org = String(rowsOf(await tx.query("INSERT INTO organisations (workspace_id, name) VALUES ($1::uuid, $2) RETURNING id", [ws, d.organisation]))[0].id);
+  const org = await upsertOrganisation(tx, ws, d.organisation);
   const person = String(rowsOf(await tx.query("INSERT INTO people (workspace_id, display_name, organisation_id) VALUES ($1::uuid, $2, $3::uuid) RETURNING id", [ws, d.person, org]))[0].id);
   await tx.query("INSERT INTO identities (workspace_id, person_id, kind, value_normalised) VALUES ($1::uuid, $2::uuid, 'email', $3)", [ws, person, normaliseEmail(d.email)]);
   await tx.query("INSERT INTO identities (workspace_id, person_id, kind, value_normalised) VALUES ($1::uuid, $2::uuid, 'phone', $3)", [ws, person, normalisePhone(d.phone)]);
