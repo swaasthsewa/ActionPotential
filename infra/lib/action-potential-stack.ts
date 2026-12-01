@@ -1,0 +1,256 @@
+// AWS_Stack (task 12.1): one EC2 host (web, worker, scheduler, Caddy under Docker Compose), one RDS PostgreSQL, one private S3 bucket.
+// UNVERIFIED: written without the CDK installed, so `cdk synth` and the tests in infra/test have not run.
+import * as cdk from "aws-cdk-lib";
+import * as budgets from "aws-cdk-lib/aws-budgets";
+import * as cw from "aws-cdk-lib/aws-cloudwatch";
+import * as cwActions from "aws-cdk-lib/aws-cloudwatch-actions";
+import * as ec2 from "aws-cdk-lib/aws-ec2";
+import * as ecr from "aws-cdk-lib/aws-ecr";
+import * as iam from "aws-cdk-lib/aws-iam";
+import * as logs from "aws-cdk-lib/aws-logs";
+import * as rds from "aws-cdk-lib/aws-rds";
+import * as s3 from "aws-cdk-lib/aws-s3";
+import * as sns from "aws-cdk-lib/aws-sns";
+import * as subs from "aws-cdk-lib/aws-sns-subscriptions";
+import { Construct } from "constructs";
+
+export const PARAMETER_PATH = "/actionpotential";
+export const APP_NAMES = ["web", "worker", "scheduler"] as const;
+export const HEALTH_NAMESPACE = "ActionPotential";
+export const HEALTH_METRIC = "HealthCheckFailed";
+
+export interface ActionPotentialStackProps extends cdk.StackProps {
+  /** Receives budget and alarm emails. */
+  alertEmail: string;
+  /** Monthly budget in USD; the alert fires at 80 percent of actual spend and 100 percent of forecast. */
+  budgetLimitUsd: number;
+  /** Optional IAM principal (for example your SSO administrator role) allowed to assume the deploy role. Defaults to this account. */
+  deployerPrincipalArn?: string;
+}
+
+export class ActionPotentialStack extends cdk.Stack {
+  constructor(scope: Construct, id: string, props: ActionPotentialStackProps) {
+    super(scope, id, props);
+    const region = this.region;
+
+    // Public subnets for the host, isolated subnets (no route to the internet, no NAT gateway) for the database.
+    const vpc = new ec2.Vpc(this, "Vpc", {
+      maxAzs: 2,
+      natGateways: 0,
+      subnetConfiguration: [
+        { name: "public", subnetType: ec2.SubnetType.PUBLIC, cidrMask: 24 },
+        { name: "isolated", subnetType: ec2.SubnetType.PRIVATE_ISOLATED, cidrMask: 24 },
+      ],
+    });
+
+    const alerts = new sns.Topic(this, "Alerts");
+    alerts.addSubscription(new subs.EmailSubscription(props.alertEmail));
+
+    // Storage: private, SSE-S3, TLS only. Objects are keyed `<workspaceId>/<id>`; the app deletes after processing and
+    // this rule is the backstop that removes anything left after 7 days.
+    const bucket = new s3.Bucket(this, "Uploads", {
+      blockPublicAccess: s3.BlockPublicAccess.BLOCK_ALL,
+      encryption: s3.BucketEncryption.S3_MANAGED,
+      enforceSSL: true,
+      versioned: false,
+      lifecycleRules: [{ id: "expire-raw-uploads", enabled: true, expiration: cdk.Duration.days(7), abortIncompleteMultipartUploadAfter: cdk.Duration.days(1) }],
+      removalPolicy: cdk.RemovalPolicy.RETAIN,
+      cors: [
+        // Browser PUT with a presigned URL. Tighten allowedOrigins to the public URL after the domain is known.
+        { allowedMethods: [s3.HttpMethods.PUT], allowedOrigins: ["*"], allowedHeaders: ["content-type"], maxAge: 300 },
+      ],
+    });
+
+    const repos = Object.fromEntries(
+      APP_NAMES.map((n) => [
+        n,
+        new ecr.Repository(this, `Repo-${n}`, {
+          repositoryName: `actionpotential/${n}`,
+          imageScanOnPush: true,
+          removalPolicy: cdk.RemovalPolicy.RETAIN,
+          lifecycleRules: [{ maxImageCount: 10 }],
+        }),
+      ]),
+    ) as Record<(typeof APP_NAMES)[number], ecr.Repository>;
+
+    const logGroup = new logs.LogGroup(this, "Logs", {
+      logGroupName: "/actionpotential/app",
+      retention: logs.RetentionDays.ONE_MONTH,
+      removalPolicy: cdk.RemovalPolicy.DESTROY,
+    });
+
+    // Host security group: web ports only. No SSH; access is Session Manager.
+    const hostSg = new ec2.SecurityGroup(this, "HostSg", { vpc, description: "Action Potential host: 80 and 443 only", allowAllOutbound: true });
+    hostSg.addIngressRule(ec2.Peer.anyIpv4(), ec2.Port.tcp(80), "HTTP (redirects to HTTPS)");
+    hostSg.addIngressRule(ec2.Peer.anyIpv4(), ec2.Port.tcp(443), "HTTPS");
+
+    const role = new iam.Role(this, "HostRole", {
+      assumedBy: new iam.ServicePrincipal("ec2.amazonaws.com"),
+      managedPolicies: [iam.ManagedPolicy.fromAwsManagedPolicyName("AmazonSSMManagedInstanceCore")],
+    });
+    // Reads only /actionpotential/*.
+    role.addToPolicy(
+      new iam.PolicyStatement({
+        actions: ["ssm:GetParameter", "ssm:GetParameters", "ssm:GetParametersByPath"],
+        resources: [`arn:${this.partition}:ssm:${region}:${this.account}:parameter${PARAMETER_PATH}/*`, `arn:${this.partition}:ssm:${region}:${this.account}:parameter${PARAMETER_PATH}`],
+      }),
+    );
+    role.addToPolicy(
+      new iam.PolicyStatement({
+        actions: ["kms:Decrypt"],
+        resources: [`arn:${this.partition}:kms:${region}:${this.account}:key/*`],
+        conditions: { StringEquals: { "kms:ViaService": `ssm.${region}.amazonaws.com` } },
+      }),
+    );
+    // Live AI (AI_MODE=live) calls the Bedrock Converse API with the host role.
+    role.addToPolicy(
+      new iam.PolicyStatement({
+        actions: ["bedrock:InvokeModel"],
+        resources: [`arn:${this.partition}:bedrock:*::foundation-model/*`, `arn:${this.partition}:bedrock:*:${this.account}:inference-profile/*`],
+      }),
+    );
+    bucket.grantReadWrite(role);
+    logGroup.grantWrite(role);
+    for (const r of Object.values(repos)) r.grantPull(role);
+    role.addToPolicy(
+      new iam.PolicyStatement({
+        actions: ["cloudwatch:PutMetricData"],
+        resources: ["*"],
+        conditions: { StringEquals: { "cloudwatch:namespace": HEALTH_NAMESPACE } },
+      }),
+    );
+
+    const userData = ec2.UserData.forLinux();
+    userData.addCommands(
+      "set -euo pipefail",
+      "dnf install -y docker jq cronie",
+      "systemctl enable --now docker crond",
+      "mkdir -p /usr/local/lib/docker/cli-plugins",
+      "curl -fsSL https://github.com/docker/compose/releases/download/v2.29.7/docker-compose-linux-aarch64 -o /usr/local/lib/docker/cli-plugins/docker-compose",
+      "chmod +x /usr/local/lib/docker/cli-plugins/docker-compose",
+      "mkdir -p /opt/actionpotential",
+      // Publishes 1 when /api/health does not answer 200, else 0. The health alarm reads this metric.
+      `cat > /usr/local/bin/ap-health-metric.sh <<'SCRIPT'
+#!/bin/bash
+code=$(curl -s -o /dev/null -m 10 -w '%{http_code}' http://127.0.0.1:3000/api/health -H 'X-Forwarded-For: 127.0.0.1' || true)
+value=1; [ "$code" = "200" ] && value=0
+TOKEN=$(curl -s -X PUT http://169.254.169.254/latest/api/token -H 'X-aws-ec2-metadata-token-ttl-seconds: 60')
+REGION=$(curl -s -H "X-aws-ec2-metadata-token: $TOKEN" http://169.254.169.254/latest/meta-data/placement/region)
+aws cloudwatch put-metric-data --region "$REGION" --namespace ${HEALTH_NAMESPACE} --metric-name ${HEALTH_METRIC} --value $value
+SCRIPT`,
+      "chmod +x /usr/local/bin/ap-health-metric.sh",
+      `echo '* * * * * root /usr/local/bin/ap-health-metric.sh >/dev/null 2>&1' > /etc/cron.d/ap-health`,
+    );
+
+    const instance = new ec2.Instance(this, "Host", {
+      vpc,
+      vpcSubnets: { subnetType: ec2.SubnetType.PUBLIC },
+      instanceType: new ec2.InstanceType("t4g.medium"),
+      machineImage: ec2.MachineImage.latestAmazonLinux2023({ cpuType: ec2.AmazonLinuxCpuType.ARM_64 }),
+      securityGroup: hostSg,
+      role,
+      userData,
+      requireImdsv2: true,
+      // Containers sit one network hop behind the host; hop limit 1 would block their IMDSv2 calls.
+      httpPutResponseHopLimit: 2,
+      blockDevices: [{ deviceName: "/dev/xvda", volume: ec2.BlockDeviceVolume.ebs(30, { volumeType: ec2.EbsDeviceVolumeType.GP3, encrypted: true }) }],
+    });
+    const eip = new ec2.CfnEIP(this, "HostIp", { instanceId: instance.instanceId, domain: "vpc" });
+
+    // Database: reachable only from the host security group, TLS required, 7-day backups, one zone.
+    const dbSg = new ec2.SecurityGroup(this, "DbSg", { vpc, description: "PostgreSQL from the host only", allowAllOutbound: false });
+    dbSg.addIngressRule(hostSg, ec2.Port.tcp(5432), "PostgreSQL from the host");
+    const engine = rds.DatabaseInstanceEngine.postgres({ version: rds.PostgresEngineVersion.VER_16 });
+    const db = new rds.DatabaseInstance(this, "Db", {
+      engine,
+      instanceType: ec2.InstanceType.of(ec2.InstanceClass.T4G, ec2.InstanceSize.MICRO),
+      vpc,
+      vpcSubnets: { subnetType: ec2.SubnetType.PRIVATE_ISOLATED },
+      securityGroups: [dbSg],
+      multiAz: false,
+      allocatedStorage: 20,
+      maxAllocatedStorage: 50,
+      storageType: rds.StorageType.GP3,
+      storageEncrypted: true,
+      publiclyAccessible: false,
+      databaseName: "actionpotential",
+      credentials: rds.Credentials.fromGeneratedSecret("ap_admin"),
+      parameterGroup: new rds.ParameterGroup(this, "DbParams", { engine, parameters: { "rds.force_ssl": "1" } }),
+      backupRetention: cdk.Duration.days(7),
+      deletionProtection: false,
+      removalPolicy: cdk.RemovalPolicy.SNAPSHOT,
+    });
+
+    // Alarms. All notify the alert topic; a failed system check also asks EC2 to recover the instance.
+    const dimensions = { InstanceId: instance.instanceId };
+    const systemCheck = new cw.Alarm(this, "SystemStatusAlarm", {
+      alarmDescription: "EC2 system status check failed; auto-recover",
+      metric: new cw.Metric({ namespace: "AWS/EC2", metricName: "StatusCheckFailed_System", dimensionsMap: dimensions, statistic: "Maximum", period: cdk.Duration.minutes(1) }),
+      threshold: 1,
+      comparisonOperator: cw.ComparisonOperator.GREATER_THAN_OR_EQUAL_TO_THRESHOLD,
+      evaluationPeriods: 2,
+      treatMissingData: cw.TreatMissingData.NOT_BREACHING,
+    });
+    systemCheck.addAlarmAction(new cwActions.Ec2Action(cwActions.Ec2InstanceAction.RECOVER), new cwActions.SnsAction(alerts));
+    const instanceCheck = new cw.Alarm(this, "InstanceStatusAlarm", {
+      alarmDescription: "EC2 instance status check failed",
+      metric: new cw.Metric({ namespace: "AWS/EC2", metricName: "StatusCheckFailed_Instance", dimensionsMap: dimensions, statistic: "Maximum", period: cdk.Duration.minutes(1) }),
+      threshold: 1,
+      comparisonOperator: cw.ComparisonOperator.GREATER_THAN_OR_EQUAL_TO_THRESHOLD,
+      evaluationPeriods: 3,
+      treatMissingData: cw.TreatMissingData.NOT_BREACHING,
+    });
+    instanceCheck.addAlarmAction(new cwActions.SnsAction(alerts));
+    const healthAlarm = new cw.Alarm(this, "HealthCheckAlarm", {
+      alarmDescription: "/api/health failed three times in a row, or the host stopped reporting",
+      metric: new cw.Metric({ namespace: HEALTH_NAMESPACE, metricName: HEALTH_METRIC, statistic: "Maximum", period: cdk.Duration.minutes(1) }),
+      threshold: 1,
+      comparisonOperator: cw.ComparisonOperator.GREATER_THAN_OR_EQUAL_TO_THRESHOLD,
+      evaluationPeriods: 3,
+      treatMissingData: cw.TreatMissingData.BREACHING,
+    });
+    healthAlarm.addAlarmAction(new cwActions.SnsAction(alerts));
+    const storageAlarm = new cw.Alarm(this, "DbFreeStorageAlarm", {
+      alarmDescription: "RDS free storage below 3 GiB",
+      metric: db.metricFreeStorageSpace({ period: cdk.Duration.minutes(5), statistic: "Minimum" }),
+      threshold: 3 * 1024 * 1024 * 1024,
+      comparisonOperator: cw.ComparisonOperator.LESS_THAN_THRESHOLD,
+      evaluationPeriods: 1,
+      treatMissingData: cw.TreatMissingData.NOT_BREACHING,
+    });
+    storageAlarm.addAlarmAction(new cwActions.SnsAction(alerts));
+
+    new budgets.CfnBudget(this, "MonthlyBudget", {
+      budget: { budgetName: "actionpotential-monthly", budgetType: "COST", timeUnit: "MONTHLY", budgetLimit: { amount: props.budgetLimitUsd, unit: "USD" } },
+      notificationsWithSubscribers: [
+        { notification: { notificationType: "ACTUAL", comparisonOperator: "GREATER_THAN", threshold: 80, thresholdType: "PERCENTAGE" }, subscribers: [{ subscriptionType: "EMAIL", address: props.alertEmail }] },
+        { notification: { notificationType: "FORECASTED", comparisonOperator: "GREATER_THAN", threshold: 100, thresholdType: "PERCENTAGE" }, subscribers: [{ subscriptionType: "EMAIL", address: props.alertEmail }] },
+      ],
+    });
+
+    // Deploy role (decision "Deploy path to AWS", option A): assumed from a developer machine to push images and run the deploy
+    // script on the host through SSM. No long-lived keys, no GitHub OIDC.
+    const deployRole = new iam.Role(this, "DeployRole", {
+      roleName: "actionpotential-deployer",
+      assumedBy: props.deployerPrincipalArn ? new iam.ArnPrincipal(props.deployerPrincipalArn) : new iam.AccountPrincipal(this.account),
+      maxSessionDuration: cdk.Duration.hours(2),
+    });
+    deployRole.addToPolicy(new iam.PolicyStatement({ actions: ["ecr:GetAuthorizationToken"], resources: ["*"] }));
+    for (const r of Object.values(repos)) r.grantPullPush(deployRole);
+    deployRole.addToPolicy(
+      new iam.PolicyStatement({
+        actions: ["ssm:SendCommand"],
+        resources: [`arn:${this.partition}:ec2:${region}:${this.account}:instance/${instance.instanceId}`, `arn:${this.partition}:ssm:${region}::document/AWS-RunShellScript`],
+      }),
+    );
+    deployRole.addToPolicy(new iam.PolicyStatement({ actions: ["ssm:GetCommandInvocation", "ssm:ListCommandInvocations"], resources: ["*"] }));
+
+    new cdk.CfnOutput(this, "ElasticIp", { value: eip.ref, description: "Point the DNS A record here" });
+    new cdk.CfnOutput(this, "InstanceId", { value: instance.instanceId });
+    new cdk.CfnOutput(this, "BucketName", { value: bucket.bucketName, description: "Value for the S3_BUCKET parameter" });
+    new cdk.CfnOutput(this, "DbEndpoint", { value: db.dbInstanceEndpointAddress });
+    new cdk.CfnOutput(this, "DbSecretArn", { value: db.secret?.secretArn ?? "", description: "Secrets Manager secret with the database admin password" });
+    new cdk.CfnOutput(this, "DeployRoleArn", { value: deployRole.roleArn });
+    new cdk.CfnOutput(this, "EcrRegistry", { value: `${this.account}.dkr.ecr.${region}.amazonaws.com` });
+  }
+}

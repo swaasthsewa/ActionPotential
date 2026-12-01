@@ -4,7 +4,8 @@
 import type { Config } from "./platform/config/index.ts";
 import type { Handler } from "./platform/jobs/index.ts";
 import { selectPorts, type LiveAdapters, type Ports } from "./platform/ports/index.ts";
-import { createS3Storage, ecsTaskRoleCredentials, type S3Credentials, type S3Options } from "./platform/storage/s3.ts";
+import { createBedrockText, createBedrockVision, type BedrockOptions } from "./platform/ai-live/bedrock.ts";
+import { createS3Storage, ec2InstanceRoleCredentials, ecsTaskRoleCredentials, type S3Credentials, type S3Options } from "./platform/storage/s3.ts";
 import { createPipeline, type PipelineDeps } from "./modules/extract/pipeline/index.ts";
 import {
   DEMO_CLEANUP_QUEUE, REVIVAL_QUEUE, demoCleanupHandler, revivalDailyHandler, schedulerJobSchedules,
@@ -16,10 +17,14 @@ export interface CompositionOptions {
   config: Config;
   /** AWS_CONTAINER_CREDENTIALS_RELATIVE_URI of the ECS task. Without it (and without `s3Credentials`) no S3 adapter is built. */
   ecsCredentialsUri?: string;
-  /** Static credentials or a provider, for tests and S3-compatible endpoints. Wins over `ecsCredentialsUri`. */
+  /** Read credentials from the EC2 instance role (IMDSv2). Used when `ecsCredentialsUri` is absent. */
+  ec2Credentials?: boolean;
+  /** Static credentials or a provider, for tests and S3-compatible endpoints. Wins over the two sources above. */
   s3Credentials?: S3Options["credentials"];
   s3?: Pick<S3Options, "host" | "fetch" | "now">;
-  /** Other live adapters, passed through to selectPorts. */
+  /** Bedrock model ids and test overrides (fetch, host, now). Region and credentials come from the config and the S3 credential source. */
+  bedrock?: Pick<BedrockOptions, "host" | "fetch" | "now" | "maxTokens"> & { textModelId?: string; visionModelId?: string };
+  /** Other live adapters, passed through to selectPorts. Win over the Bedrock ones. */
   live?: Omit<LiveAdapters, "storage">;
   pipeline: PipelineDeps;
   revival: RevivalJobDeps;
@@ -34,23 +39,42 @@ export interface Composition {
   schedules: Schedule[];
 }
 
+function credentialSource(o: CompositionOptions): S3Options["credentials"] | undefined {
+  if (o.s3Credentials) return o.s3Credentials;
+  if (o.ecsCredentialsUri) return ecsTaskRoleCredentials(o.ecsCredentialsUri);
+  return o.ec2Credentials ? ec2InstanceRoleCredentials() : undefined;
+}
+
 /** Builds the S3 adapter, or returns undefined when bucket, region or credentials are missing. `compose` keeps the simulator outside production and throws in production. */
 export function s3Factory(o: CompositionOptions): (() => ReturnType<typeof createS3Storage>) | undefined {
   const bucket = o.config.get("S3_BUCKET");
   const region = o.config.get("AWS_REGION");
   const credentials: S3Options["credentials"] | undefined =
-    o.s3Credentials ?? (o.ecsCredentialsUri ? ecsTaskRoleCredentials(o.ecsCredentialsUri) : undefined);
+    credentialSource(o);
   if (!bucket || !region || !credentials) return undefined;
   return () => createS3Storage({ bucket, region, credentials: credentials as S3Credentials | (() => Promise<S3Credentials>), ...o.s3 });
+}
+
+/** Bedrock factories for AI_MODE=live, or none when the region or credentials are missing (selectPorts then keeps the simulators). */
+export function bedrockFactories(o: CompositionOptions): Pick<LiveAdapters, "text" | "vision"> {
+  const region = o.config.get("AWS_REGION");
+  const credentials: S3Options["credentials"] | undefined =
+    credentialSource(o);
+  if (o.config.get("AI_MODE") !== "live" || !region || !credentials) return {};
+  const { textModelId, visionModelId, ...rest } = o.bedrock ?? {};
+  return {
+    text: () => createBedrockText({ region, credentials, ...rest, ...(textModelId ? { modelId: textModelId } : {}) }),
+    vision: () => createBedrockVision({ region, credentials, ...rest, ...(visionModelId ? { modelId: visionModelId } : {}) }),
+  };
 }
 
 export function compose(o: CompositionOptions): Composition {
   const storage = s3Factory(o);
   // Fail closed: a production deploy missing bucket, region or credentials must not keep uploads in process memory.
   if (!storage && o.config.get("NODE_ENV") === "production") {
-    throw new Error("production needs S3_BUCKET, AWS_REGION and S3 credentials (ecsCredentialsUri or s3Credentials); refusing to start with simulated storage");
+    throw new Error("production needs S3_BUCKET, AWS_REGION and S3 credentials (ecsCredentialsUri, ec2Credentials or s3Credentials); refusing to start with simulated storage");
   }
-  const ports = selectPorts(o.config, { ...o.live, ...(storage ? { storage } : {}) });
+  const ports = selectPorts(o.config, { ...bedrockFactories(o), ...o.live, ...(storage ? { storage } : {}) });
   const handlers: Record<string, Handler> = {};
   const register = (queue: string, h: Handler): void => {
     if (handlers[queue]) throw new Error(`two handlers registered for queue ${queue}`);

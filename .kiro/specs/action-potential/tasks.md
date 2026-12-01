@@ -405,7 +405,7 @@ Conventions (AC-R15.2):
     - Build notes: Property 1 is in `tests/unit/pg-schema-rls.test.ts` (random reads, public-token and job-claim paths, 100 iterations). verified on CI postgres:16, PR #19: 16 migrations, 751 tests pass.
 
 - [ ] 9. [GP] Build provider ports, Simulators and the AI gateway
-  - [ ] 9.1 [GP] Implement the provider ports and Simulators
+  - [x] 9.1 [GP] Implement the provider ports and Simulators
     - `src/platform/ports`: `AiTextPort`, `AiVisionPort`, `StoragePort`, each with a live adapter and a Simulator in
       `src/platform/simulators`; in Sandbox_Mode every AI port resolves to its Simulator, live AI only where switched
       on (OWNER DECISION 4)
@@ -415,8 +415,11 @@ Conventions (AC-R15.2):
     - _Requirements: AC-R28.1a, AC-R28.2a, AC-R28.2b_
     - _Depends on: 7.1_
     - Done when: tests pass
-    - Remaining: ports, Simulators, `selectPorts` and the S3 storage adapter are built and tested. The live
-      `AiTextPort` and `AiVisionPort` adapters (Bedrock) are not written.
+    - Build notes: ports, Simulators, `selectPorts` and the S3 storage adapter are built and tested. The Bedrock
+      adapters are in `src/platform/ai-live/bedrock.ts` (Converse API, SigV4 through `signJsonRequest` in
+      `storage/s3.ts`), wired by `bedrockFactories` in `src/composition.ts`; tests in `tests/unit/bedrock.test.ts`
+      use an injected fetch. Not run against real Bedrock (no network); model ids are defaults to confirm.
+      `selectPorts` no longer needs `AI_TEXT_API_KEY` or `AI_VISION_API_KEY` (IAM signs the calls).
 
   - [x] 9.2 [GP] Implement the Injection_Check
     - `src/platform/injection-check`: score outside text and return `withhold` above the threshold
@@ -561,7 +564,8 @@ Conventions (AC-R15.2):
       AC-R47.15_
     - _Depends on: 6_
     - Done when: `cdk synth` succeeds; tests pass
-    - Remaining: not started. `infra/` holds only `.gitkeep`.
+    - Build notes: CDK app in `infra/` (own `package.json`; `bin/app.ts`, `lib/action-potential-stack.ts`, `test/stack.test.ts`, `parameters.json`). Deploy role follows the "Deploy path to AWS" decision (option A): an IAM role for ECR push and SSM SendCommand, no GitHub OIDC. Setup steps: `docs/aws-setup.md`.
+    - Remaining: `cdk synth` and `infra` tests have not run (no registry, no CDK, no AWS). The GitHub OIDC deploy role in the task text is replaced by the option A role. The S3 lifecycle covers the whole bucket (keys are `<workspaceId>/<id>`, no raw prefix). The health alarm reads a metric the host publishes each minute from cron. Not deployed.
 
   - [ ] 12.2 [GP] Write the containers and the proxy
     - Dockerfile (ARM64) for `web`, `worker` and `scheduler`; `docker-compose.yml` with `caddy`, `web`, `worker`,
@@ -570,7 +574,8 @@ Conventions (AC-R15.2):
     - _Requirements: AC-R47.2, AC-R47.6, AC-R47.8, AC-R47.13, AC-R32.3_
     - _Depends on: 8.5, 7.4_
     - Done when: `docker compose up` serves `/api/health` locally; tests pass
-    - Remaining: not started. There is no Dockerfile, compose file or Caddyfile.
+    - Build notes: `Dockerfile` (targets `web`, `worker`, `scheduler`; the last two run `src/main-worker.ts`, which already runs both loops, so the scheduler service duplicates idempotent ticks), `.dockerignore`, `docker-compose.yml`, `Caddyfile`; `tests/unit/deploy-assets.test.ts` checks them statically.
+    - Remaining: `docker compose up` and `/api/health` locally not run (no Docker). The Worker now reads EC2 instance-role credentials (IMDSv2, `AP_CREDENTIALS_SOURCE=ec2`); untested against real AWS. The Next.js build inside the image is unverified.
 
   - [ ] 12.3 [GP] Write the deploy workflow and run the first deploy
     - `.github/workflows/deploy.yml`: build images in GitHub Actions, push to ECR through OIDC, use SSM Run Command to
@@ -580,7 +585,8 @@ Conventions (AC-R15.2):
     - _Requirements: AC-R47.9, AC-R47.10, AC-R47.11, AC-R47.15, AC-R50.5_
     - _Depends on: 12.1, 12.2, 8.1_
     - Done when: `/api/health` answers on the Public_URL over HTTPS; tests pass
-    - Remaining: not started. There is no deploy workflow.
+    - Build notes: no workflow, by the "Deploy path to AWS" decision (option A) and the manual-only CI decision. `scripts/deploy/push-and-deploy.sh` builds and pushes from a developer machine and runs `deploy.sh` on the host through SSM (migrations in a one-off `web` container, `/api/health` check, rollback to the previous tag).
+    - Remaining: the first deploy has not run; needs the owner's AWS account, domain and parameters (`docs/aws-setup.md`), and the S3 credential change above. Migrations are not rolled back.
 
 - [ ] 13. [GP] Checkpoint - platform and hosting (hour 11)
   - Ensure all tests pass, ask the user if questions arise.

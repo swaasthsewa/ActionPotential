@@ -53,7 +53,7 @@ export interface Ports {
   storage: StoragePort;
 }
 
-/** Live adapter factories. None are written yet; the keys exist so selection logic is testable. */
+/** Live adapter factories. A factory is supplied only when its credentials exist (see composition.ts), so no API key check is needed here. */
 export interface LiveAdapters {
   text?: () => AiTextPort;
   vision?: () => AiVisionPort;
@@ -64,8 +64,8 @@ export function selectPorts(config: Config, live: LiveAdapters = {}): Ports {
   const aiLive = !config.get("SANDBOX_MODE") && config.get("AI_MODE") === "live";
   const storageLive = config.get("NODE_ENV") === "production" && !!config.get("S3_BUCKET");
   return {
-    text: aiLive && live.text && config.get("AI_TEXT_API_KEY") ? live.text() : new SimulatorText(),
-    vision: aiLive && live.vision && config.get("AI_VISION_API_KEY") ? live.vision() : new SimulatorVision(),
+    text: aiLive && live.text ? live.text() : new SimulatorText(),
+    vision: aiLive && live.vision ? live.vision() : new SimulatorVision(),
     storage: storageLive && live.storage ? live.storage() : new SimulatorStorage(),
   };
 }

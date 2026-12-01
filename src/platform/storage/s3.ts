@@ -115,6 +115,29 @@ function signRequest(method: string, host: string, path: string, region: string,
   return { ...send, authorization: `AWS4-HMAC-SHA256 Credential=${c.accessKeyId}/${scope}, SignedHeaders=${names.join(";")}, Signature=${signature}` };
 }
 
+/**
+ * Header-signed SigV4 request with a body, for non-S3 services (Bedrock). `path` is the path as sent on the wire (already
+ * encoded); the canonical path encodes it once more, as every service except S3 requires.
+ */
+export function signJsonRequest(i: {
+  service: string; host: string; path: string; body: string; region: string; credentials: S3Credentials; now: Date;
+}): Record<string, string> {
+  const stamp = amzDate(i.now);
+  const date = stamp.slice(0, 8);
+  const scope = `${date}/${i.region}/${i.service}/aws4_request`;
+  const payloadHash = sha256(i.body);
+  const headers: Record<string, string> = { "content-type": "application/json", host: i.host, "x-amz-date": stamp };
+  if (i.credentials.sessionToken) headers["x-amz-security-token"] = i.credentials.sessionToken;
+  const names = Object.keys(headers).sort();
+  const canonicalPath = "/" + i.path.split("/").slice(1).map(enc).join("/");
+  const canonical = ["POST", canonicalPath, "", names.map((n) => `${n}:${headers[n]}\n`).join(""), names.join(";"), payloadHash].join("\n");
+  const toSign = ["AWS4-HMAC-SHA256", stamp, scope, sha256(canonical)].join("\n");
+  const key = hmac(hmac(hmac(hmac("AWS4" + i.credentials.secretAccessKey, date), i.region), i.service), "aws4_request");
+  const signature = createHmac("sha256", key).update(toSign).digest("hex");
+  const { host: _h, ...send } = headers;
+  return { ...send, authorization: `AWS4-HMAC-SHA256 Credential=${i.credentials.accessKeyId}/${scope}, SignedHeaders=${names.join(";")}, Signature=${signature}` };
+}
+
 export interface S3Storage extends StoragePort {
   readonly kind: "s3";
   /** Like get, but refuses (S3ObjectTooLarge) once the object is known to exceed maxBytes, before reading it all. */
@@ -192,22 +215,15 @@ export function createS3Storage(opts: S3Options): S3Storage {
 
 const isStr = (v: unknown): v is string => typeof v === "string" && v.length > 0;
 
-/** Credentials from the ECS task role endpoint (AWS_CONTAINER_CREDENTIALS_RELATIVE_URI). Refreshes before expiry. */
-export function ecsTaskRoleCredentials(
-  relativeUri: string,
-  fetchFn: FetchLike = (u, i) => fetch(u, i),
-  now: () => Date = systemNow,
-  timeoutMs = 5_000,
-): () => Promise<S3Credentials> {
+/** Shared by the ECS and EC2 sources: caches until 60 s before expiry, concurrent callers share one refresh, failures are not cached. */
+function refreshingCredentials(load: () => Promise<Record<string, unknown> | null>, label: string, now: () => Date): () => Promise<S3Credentials> {
   let cached: { creds: S3Credentials; expires: number } | null = null;
   let inflight: Promise<S3Credentials> | null = null;
   async function refresh(): Promise<S3Credentials> {
-    const res = await fetchFn(`http://169.254.170.2${relativeUri}`, { signal: AbortSignal.timeout(timeoutMs) });
-    if (!res.ok) throw new S3Error("credentials", res.status);
-    const j = (await res.json()) as Record<string, unknown> | null;
+    const j = await load();
     const exp = j?.Expiration === undefined ? undefined : Date.parse(String(j.Expiration));
     if (!j || !isStr(j.AccessKeyId) || !isStr(j.SecretAccessKey) || (j.Token !== undefined && !isStr(j.Token)) || (exp !== undefined && !Number.isFinite(exp))) {
-      throw new Error("ECS credentials response is malformed"); // the body is not echoed
+      throw new Error(`${label} credentials response is malformed`); // the body is not echoed
     }
     const creds: S3Credentials = { accessKeyId: j.AccessKeyId, secretAccessKey: j.SecretAccessKey, sessionToken: j.Token as string | undefined };
     cached = { creds, expires: exp ?? now().getTime() + 60_000 };
@@ -215,10 +231,52 @@ export function ecsTaskRoleCredentials(
   }
   return async () => {
     if (cached && cached.expires - now().getTime() > 60_000) return cached.creds;
-    // Concurrent callers share one refresh; a failure is not cached.
     inflight ??= refresh().finally(() => {
       inflight = null;
     });
     return inflight;
   };
+}
+
+/** Credentials from the ECS task role endpoint (AWS_CONTAINER_CREDENTIALS_RELATIVE_URI). Refreshes before expiry. */
+export function ecsTaskRoleCredentials(
+  relativeUri: string,
+  fetchFn: FetchLike = (u, i) => fetch(u, i),
+  now: () => Date = systemNow,
+  timeoutMs = 5_000,
+): () => Promise<S3Credentials> {
+  return refreshingCredentials(
+    async () => {
+      const res = await fetchFn(`http://169.254.170.2${relativeUri}`, { signal: AbortSignal.timeout(timeoutMs) });
+      if (!res.ok) throw new S3Error("credentials", res.status);
+      return (await res.json()) as Record<string, unknown> | null;
+    },
+    "ECS",
+    now,
+  );
+}
+
+/** Credentials from the EC2 instance role through IMDSv2 (token, role name, then credentials). Refreshes before expiry. */
+export function ec2InstanceRoleCredentials(
+  fetchFn: FetchLike = (u, i) => fetch(u, i),
+  now: () => Date = systemNow,
+  timeoutMs = 5_000,
+): () => Promise<S3Credentials> {
+  const base = "http://169.254.169.254/latest";
+  return refreshingCredentials(
+    async () => {
+      const tokenRes = await fetchFn(`${base}/api/token`, { method: "PUT", headers: { "x-aws-ec2-metadata-token-ttl-seconds": "300" }, signal: AbortSignal.timeout(timeoutMs) });
+      if (!tokenRes.ok) throw new S3Error("credentials", tokenRes.status);
+      const headers = { "x-aws-ec2-metadata-token": (await tokenRes.text()).trim() };
+      const roleRes = await fetchFn(`${base}/meta-data/iam/security-credentials/`, { headers, signal: AbortSignal.timeout(timeoutMs) });
+      if (!roleRes.ok) throw new S3Error("credentials", roleRes.status);
+      const role = (await roleRes.text()).split("\n")[0]?.trim() ?? "";
+      if (!/^[\w+=,.@-]{1,128}$/.test(role)) throw new Error("EC2 role name is malformed");
+      const res = await fetchFn(`${base}/meta-data/iam/security-credentials/${role}`, { headers, signal: AbortSignal.timeout(timeoutMs) });
+      if (!res.ok) throw new S3Error("credentials", res.status);
+      return (await res.json()) as Record<string, unknown> | null;
+    },
+    "EC2",
+    now,
+  );
 }

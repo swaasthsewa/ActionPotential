@@ -1,0 +1,24 @@
+{
+  "path": "/actionpotential",
+  "note": "Single source for the SSM parameters. Every EnvShape key in src/platform/config/index.ts must be listed (checked by tests/unit/deploy-assets.test.ts). `secret` true means SecureString.",
+  "parameters": [
+    { "name": "NODE_ENV", "secret": false, "required": true, "value": "production", "how": "Always production on the host." },
+    { "name": "APP_BASE_URL", "secret": false, "required": true, "value": "https://<your domain>", "how": "Public URL with https and no trailing slash." },
+    { "name": "DOMAIN", "secret": false, "required": true, "value": "<your domain>", "how": "Host name only (OWNER DECISION 8). Read by Caddy, not by the app." },
+    { "name": "SANDBOX_MODE", "secret": false, "required": true, "value": "true", "how": "Keep true until the owner decides otherwise (docs/decisions.md, issue 10)." },
+    { "name": "DATABASE_URL", "secret": true, "required": true, "how": "postgres://ap_app_login:<password>@<DbEndpoint>:5432/actionpotential?sslmode=require" },
+    { "name": "DATABASE_MIGRATION_URL", "secret": true, "required": true, "how": "postgres://ap_admin:<password from Secrets Manager>@<DbEndpoint>:5432/actionpotential?sslmode=require" },
+    { "name": "AUTH_DATABASE_URL", "secret": true, "required": true, "how": "postgres://ap_web_login_user:<password>@<DbEndpoint>:5432/actionpotential?sslmode=require" },
+    { "name": "AUTH_SECRET", "secret": true, "required": true, "how": "Random, 32 or more characters: openssl rand -base64 48" },
+    { "name": "CONSENT_MASTER_KEY", "secret": true, "required": true, "how": "Random, 32 or more characters: openssl rand -base64 48. Back it up: losing it makes consent records unreadable." },
+    { "name": "MCP_KEY_PEPPER", "secret": true, "required": true, "how": "Random: openssl rand -base64 48" },
+    { "name": "AWS_REGION", "secret": false, "required": false, "value": "ap-south-1", "how": "Added to the environment by load-env.sh; no parameter needed." },
+    { "name": "S3_BUCKET", "secret": false, "required": true, "how": "Stack output BucketName." },
+    { "name": "AI_MODE", "secret": false, "required": true, "value": "simulator", "how": "simulator until a live adapter exists (docs/decisions.md, open gap: no live AI Gateway)." },
+    { "name": "AI_TEXT_API_KEY", "secret": true, "required": false, "how": "Only when AI_MODE is live." },
+    { "name": "AI_VISION_API_KEY", "secret": true, "required": false, "how": "Only when AI_MODE is live." },
+    { "name": "AI_SPEECH_API_KEY", "secret": true, "required": false, "how": "Only when AI_MODE is live." },
+    { "name": "AI_DAILY_TOKEN_BUDGET", "secret": false, "required": false, "value": "100000", "how": "Optional; the app defaults to 100000." },
+    { "name": "DEMO_ENABLED", "secret": false, "required": false, "value": "false", "how": "Optional; the app defaults to false." }
+  ]
+}

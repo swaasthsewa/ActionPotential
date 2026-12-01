@@ -1,7 +1,7 @@
 // S3 adapter: SigV4 vector from the AWS docs, expiry cap, encoding, 404 handling, no secrets. AC-R29.1, AC-R29.5a.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createS3Storage, ecsTaskRoleCredentials, presignUrl, S3Error, S3ObjectTooLarge } from "../../src/platform/storage/s3.ts";
+import { createS3Storage, ec2InstanceRoleCredentials, ecsTaskRoleCredentials, presignUrl, S3Error, S3ObjectTooLarge } from "../../src/platform/storage/s3.ts";
 import { selectPorts, type LiveAdapters } from "../../src/platform/ports/index.ts";
 
 // Built from parts so the secret scan does not flag the AWS documentation example key.
@@ -168,4 +168,33 @@ test("concurrent ECS credential callers share one refresh, and a failure is not 
   const second = await Promise.all([get(), get(), get()]);
   assert.equal(calls, 2);
   assert.ok(second.every((c) => c.accessKeyId === "A"));
+});
+
+test("EC2 instance role credentials use IMDSv2 (token, role, credentials) and cache until near expiry", async () => {
+  const seen: string[] = [];
+  const fetchFn = async (u: string, init?: { method?: string; headers?: Record<string, string> }) => {
+    seen.push(`${init?.method ?? "GET"} ${u}`);
+    if (u.endsWith("/api/token")) {
+      assert.equal(init?.method, "PUT");
+      assert.ok(init?.headers?.["x-aws-ec2-metadata-token-ttl-seconds"]);
+      return new Response("tok123\n");
+    }
+    assert.equal(init?.headers?.["x-aws-ec2-metadata-token"], "tok123");
+    if (u.endsWith("/security-credentials/")) return new Response("HostRole\n");
+    assert.ok(u.endsWith("/security-credentials/HostRole"));
+    return new Response(JSON.stringify({ Code: "Success", AccessKeyId: "A", SecretAccessKey: "S", Token: "T", Expiration: new Date(AT.getTime() + 3600_000).toISOString() }));
+  };
+  const get = ec2InstanceRoleCredentials(fetchFn, () => AT);
+  assert.deepEqual(await get(), { accessKeyId: "A", secretAccessKey: "S", sessionToken: "T" });
+  await get();
+  assert.equal(seen.length, 3);
+  assert.ok(seen.every((x) => x.includes("169.254.169.254")));
+});
+
+test("EC2 instance role credentials fail closed on a bad token, role name or body", async () => {
+  await assert.rejects(ec2InstanceRoleCredentials(async () => new Response("no", { status: 403 }))(), S3Error);
+  const badRole = async (u: string) => new Response(u.endsWith("/api/token") ? "t" : "../evil");
+  await assert.rejects(ec2InstanceRoleCredentials(badRole)(), /role name is malformed/);
+  const badBody = async (u: string) => new Response(u.endsWith("/api/token") ? "t" : u.endsWith("/security-credentials/") ? "R" : JSON.stringify({ AccessKeyId: "A", SecretAccessKey: "", Token: "tok-secret" }));
+  await assert.rejects(ec2InstanceRoleCredentials(badBody)(), (e: Error) => /malformed/.test(e.message) && !e.message.includes("tok-secret"));
 });

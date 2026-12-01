@@ -1,15 +1,17 @@
 // Process entry for the Worker and Scheduler (task 8.5): `npm run start:worker`. UNVERIFIED: written without `pg`, Postgres or S3.
 // Reads config once, opens the ap_app pool, composes the handlers and runs both loops until SIGTERM or SIGINT.
 //
-// Job dependencies come from src/job-deps.ts. The AI Gateway has no live text adapter yet, so the pipeline and revival queues
-// fail each job with a retryable GatewayUnavailableError while the Worker, the Scheduler and the demo cleanup run normally.
+// Job dependencies come from src/job-deps.ts. The AI Gateway comes from src/live-gateway.ts: all prompts/ purposes, the Postgres daily
+// token budget and the text port compose selects (Simulator, or Bedrock when AI_MODE=live).
+import { fileURLToPath } from "node:url";
 import { createPgClient } from "./pg-client.ts";
 import { createPgTx } from "./platform/tenancy/pg-tx.ts";
 import type { TxClient } from "./platform/tenancy/index.ts";
 import { compose } from "./composition.ts";
 import { buildJobDeps } from "./job-deps.ts";
+import { buildLiveGateway } from "./live-gateway.ts";
 import type { Ports } from "./platform/ports/index.ts";
-import { ecsCredentialsUriFromEnv, loadConfig, type Config } from "./platform/config/index.ts";
+import { ec2CredentialsFromEnv, ecsCredentialsUriFromEnv, loadConfig, type Config } from "./platform/config/index.ts";
 import { createLogger } from "./platform/log/index.ts";
 import { systemNow } from "./platform/clock/index.ts";
 import { createPgDemoCopyStore, createPgWorkspaceLister } from "./modules/scheduler-jobs/pg-store.ts";
@@ -28,14 +30,23 @@ export async function main(config: Config = loadConfig()): Promise<void> {
   const detach = abortOnSignals(controller, process);
   try {
     let ports: Ports | undefined;
+    // Simulator text port in dev and SANDBOX_MODE, Bedrock when AI_MODE=live. Either way the Gateway enforces the daily budget and output checks.
+    const gateway = await buildLiveGateway({
+      client,
+      promptsRoot: fileURLToPath(new URL("../prompts", import.meta.url)),
+      dailyTokenBudget: config.get("AI_DAILY_TOKEN_BUDGET"),
+      allowSimulator: config.get("NODE_ENV") !== "production" || config.get("SANDBOX_MODE"),
+      text: () => ports?.text,
+      record: (r) => log.log(r.outcome === "ok" ? "info" : "warn", "ai call", { ...r }),
+    });
     const composition = compose({
       config,
       ecsCredentialsUri: ecsCredentialsUriFromEnv(),
-      ...buildJobDeps({ client, storage: () => ports?.storage }),
+      ec2Credentials: ec2CredentialsFromEnv(),
+      ...buildJobDeps({ client, storage: () => ports?.storage, gateway }),
       demoCleanup: { store: createPgDemoCopyStore(pg.client, (id) => log.log("info", "demo copy purged", { workspaceId: id })), now: systemNow },
     });
     ports = composition.ports;
-    log.log("warn", "AI gateway not wired: pipeline and revival jobs will fail and retry until a live adapter exists", {});
     await runProcesses({
       composition,
       client,

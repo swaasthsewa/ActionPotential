@@ -535,3 +535,39 @@ Append-only. Add new entries at the end. Never edit or remove an earlier entry (
 - **Parked, 25.3:** the `SampleImporter` adapter (feed the seed text through the upload and pipeline path), the `boothToken` adapter (`eventToken(masterKey, ws, eventId)` of the open Event), the Demo_Action buttons and routes, and pg integration tests. The unit tests cover each outcome against the in-memory consent, draft and receipt fakes, including the stored ledger unchanged after tamper.
 - **Parked, 26.2:** Postgres adapters for `TimelineStore`, `ImportStatusStore` and `RevivalCandidateSource` (compose `OpportunityStore`, `detectStalled`, `stallReason`, `score`), the `McpScope` binder (`withWorkspace` plus the stores that already exist), and the stdio entry (`mcp/main.ts`: read `MCP_KEY` through the Config_Module, newline-delimited JSON on stdin and stdout). Unit tests cover every tool, every refusal and the adapter.
 - **Not ticked:** 25.2, 25.3 and 26.2 stay open for the parked parts above. 25.2 and 25.3 also need CI Postgres to verify their integration tests.
+
+
+## Batch 6 FEAT-001 Manual-only CI
+
+- **Changed:** `ci.yml` now has `workflow_dispatch` only. Decisions for the trigger and the deploy path are in `docs/decisions.md`.
+- **Note:** CI has never run for the PR #20 code (Batch 5: e2e specs, seed, demo, MCP). `tsc`, eslint, `next build` and the e2e job are all unverified until someone runs the workflow by hand.
+
+### 2026-12-16 | Tasks 12.1 to 12.3: AWS stack, containers, deploy scripts, setup guide (task-batch6-aws-hosting-manual-ci FEAT-002)
+
+- **What it produced:** `infra/` CDK app (stack, assertion tests, `parameters.json`), `Dockerfile`, `.dockerignore`, `docker-compose.yml`, `Caddyfile`, `scripts/deploy/` (`push-and-deploy.sh`, `deploy.sh`, `load-env.sh`), `tests/unit/deploy-assets.test.ts`, `docs/aws-setup.md`; `infra/**` added to the ESLint ignores (the root tsconfig never included it).
+- **Requirement ids served:** AC-R47.1 to AC-R47.13, AC-R47.15 (code only), AC-R32.3
+- **Tests run:** `npm test` (new static checks pass); check:copy and scan:secrets. **Not run:** `cdk synth`, the infra tests, `docker build`, `docker compose up`, the shell scripts against AWS (only `bash -n`). Tasks 12.1 to 12.3 stay unticked.
+- **Parked for review:** (1) S3 credentials: production start needs them and the app only reads an ECS task role URI, so containers on EC2 will not start; add an instance-metadata provider in `src/platform/storage/s3.ts` and `src/main-worker.ts` before the first deploy. (2) Login users `ap_app_login` and `ap_web_login_user` and the `ap_migrator` membership for `ap_admin` are manual SQL steps (`docs/aws-setup.md` section 7); PostgreSQL 16 `SET ROLE` behaviour on RDS is unverified. (3) Bucket lifecycle expires every object after 7 days because uploads have no raw prefix. (4) The `scheduler` service runs the same process as `worker`. (5) No live AI adapter or Bedrock permissions yet. (6) Public IPv4 and cost figures in the guide are estimates. (7) The OIDC deploy role in the task text was replaced by the option A role.
+
+### 2026-12-16 | Task 9.1: Bedrock text and vision adapters (task-batch6-aws-hosting-manual-ci FEAT-003)
+
+- **What it produced:** `src/platform/ai-live/bedrock.ts` (`createBedrockText`, `createBedrockVision`), `signJsonRequest` in `src/platform/storage/s3.ts`, `bedrockFactories` in `src/composition.ts`, `tests/unit/bedrock.test.ts` (6 tests: signed headers, body, async credentials, error redaction, image format, factory gating). `selectPorts` now gates live AI on the factory instead of an API key, and `parseEnv` no longer demands `AI_TEXT_API_KEY` for `AI_MODE=live`. `docs/aws-setup.md` Bedrock section updated.
+- **Requirement ids served:** AC-R28.1a, AC-R28.2a, AC-R28.2b
+- **Tests run:** `npm test` (780 pass, 0 fail), check:copy, redteam, scan:secrets. **Not run:** real Bedrock, `tsc`, eslint.
+- **Ticked:** 9.1 (Done-when is "tests pass").
+- **Not attempted (size):** 21.2 Expo Mode view, 26.2 `mcp/main.ts` and Postgres adapters, 25.2, 27 Kiro power. Their earlier Remaining notes stand.
+- **Parked for review:** (1) the live adapter is not wired into `main-worker.ts` yet: the stand-in Gateway there still fails jobs retryably (see decisions, "Open gap: no live AI Gateway"); passing `ports.text` into the Gateway needs a pg `BudgetStore` assembly. (2) Default model `anthropic.claude-3-haiku-20240307-v1:0` is a guess; model access and region (`ap-south-1`) must be confirmed. (3) The host role needs `bedrock:InvokeModel`; the CDK stack does not grant it yet. (4) Replies must be bare JSON (a code fence is tolerated), otherwise the call throws.
+
+### 2026-12-16 | EC2 instance-role credentials, Bedrock IAM (task-batch6-aws-hosting-manual-ci FEAT-004)
+
+- **What it produced:** `ec2InstanceRoleCredentials` (IMDSv2) in `src/platform/storage/s3.ts` sharing a cached refresh helper with the ECS provider; `ec2Credentials` option in `src/composition.ts`; `ec2CredentialsFromEnv` in config; worker sets `AP_CREDENTIALS_SOURCE=ec2` in `docker-compose.yml`; CDK host role gets `bedrock:InvokeModel` and the instance hop limit 2. Closes parked item (1) of the 12.1 to 12.3 entry and the CDK part of the Bedrock gap.
+- **Tests run:** `npm test` (784 pass, 0 fail, 31 skipped). New tests: IMDSv2 flow and failure cases, composition with `ec2Credentials`, env flag, infra assertion for hop limit and Bedrock (infra tests not run, no registry).
+- **Not verified:** real IMDS, real S3, `cdk synth`, `tsc`, eslint.
+- **Still open:** Bedrock is not yet wired into `main-worker.ts` Gateway; 21.2, 25.2, 26.2, 27 not attempted.
+
+### 2026-12-16 | Worker AI Gateway wiring (task-batch6-aws-hosting-manual-ci FEAT-005)
+
+- **What it produced:** `src/live-gateway.ts` (`loadAllPurposes`, `buildLiveGateway`), wired in `src/main-worker.ts` through `buildJobDeps({ gateway })`; `tests/unit/live-gateway.test.ts` (5 tests). The Gateway uses the Postgres `BudgetStore`, a late-bound text port (Simulator or Bedrock from compose), and logs each call. A Simulator text port is refused when `NODE_ENV=production` and `SANDBOX_MODE` is off.
+- **Tests run:** `npm test` (789 pass, 0 fail), check:copy, scan:secrets. **Not run:** real Postgres or Bedrock, `tsc`, eslint.
+- **Parked for review:** (1) the Web process still has no Gateway (card extraction on upload, `web-data.ts`). (2) `ai call` log lines mask the `tokens` field (the logger masks keys containing "token"). (3) No `ai_calls` table: calls are logged, not stored. (4) Cost rate is unset, so `costMicros` is 0.
+- **Still open:** 21.2, 25.2, 26.2 (`mcp/main.ts`), 27. No GitHub Actions minutes or AWS compute were used.
