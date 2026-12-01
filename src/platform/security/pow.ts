@@ -41,13 +41,16 @@ export function verifyPow(secret: string, challenge: unknown, nonce: unknown, no
   return leadingZeroBits(digest) >= bits ? { ok: true } : { ok: false, reason: "weak" };
 }
 
-/** Browser side: runs in the page under the CSP nonce. Finds the nonce, writes it to the hidden field and enables the button. */
+/** Browser side: runs in the page under the CSP nonce. Finds the nonce, enables the button and writes the nonce to the hidden
+ * field on submit. The script can finish before React hydrates the form, and hydration resets the hidden field to its server
+ * value, so the field is filled at submit time rather than when the nonce is found. */
 export const POW_SCRIPT = `(function(){
 var f=document.getElementById("visitor-form");if(!f)return;
 var c=f.elements["pow_challenge"],n=f.elements["pow_nonce"],b=document.getElementById("visitor-submit"),s=document.getElementById("pow-status");
 if(!c||!n||!b||!window.crypto||!crypto.subtle){return;}
-var bits=${POW_BITS},enc=new TextEncoder();
+var bits=${POW_BITS},enc=new TextEncoder(),found="";
+f.addEventListener("submit",function(){if(found)f.elements["pow_nonce"].value=found;});
 function ok(h){var z=0,i=0;for(;i<h.length;i++){if(h[i]===0){z+=8;continue;}z+=Math.clz32(h[i])-24;break;}return z>=bits;}
-async function run(){for(var i=0;;i++){var h=new Uint8Array(await crypto.subtle.digest("SHA-256",enc.encode(c.value+":"+i)));if(ok(h)){n.value=String(i);b.disabled=false;if(s)s.textContent="Ready to send.";return;}}}
+async function run(){for(var i=0;;i++){var h=new Uint8Array(await crypto.subtle.digest("SHA-256",enc.encode(c.value+":"+i)));if(ok(h)){found=String(i);n.value=found;b.disabled=false;if(s)s.textContent="Ready to send.";return;}}}
 run();
 })();`;

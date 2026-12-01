@@ -20,16 +20,16 @@ test("a visitor submits the form, lands on a Receipt_Page, and withdraws", async
 
   await expect(page.getByRole("heading", { level: 1, name: "Your receipt" })).toBeVisible();
   await expect(page.locator("main [role=status]").first()).toContainText("Thank you");
-  await expect(page.getByText("You agreed")).toHaveCount(1);
+  await expect(page.getByText("You agreed", { exact: true })).toHaveCount(1);
 
   // Opening the receipt link again, with no query string, still shows it.
   await page.goto(receiptPath);
-  await expect(page.getByText("You agreed")).toHaveCount(1);
+  await expect(page.getByText("You agreed", { exact: true })).toHaveCount(1);
 
   await page.locator("form:has(input[name=which][value=follow_up]) button[type=submit]").click();
   await page.waitForURL(/withdrawn=/);
-  await expect(page.getByText("You withdrew")).toHaveCount(1);
-  await expect(page.getByText("You agreed")).toHaveCount(0);
+  await expect(page.getByText("You withdrew", { exact: true })).toHaveCount(1);
+  await expect(page.getByText("You agreed", { exact: true })).toHaveCount(0);
 });
 
 test("the form refuses a submit with no box ticked", async ({ page }) => {
