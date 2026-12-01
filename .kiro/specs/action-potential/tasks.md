@@ -1192,7 +1192,7 @@ Conventions (AC-R15.2):
     - Audited 2026-12-20: `tests/unit/scheduler-jobs.test.ts` passes. Done but not re-run in CI since PR #19 for the
       Postgres parts.
 
-- [ ] 24. [GP] Build the `/consent` page
+- [x] 24. [GP] Build the `/consent` page
   - Owner only: the Consent_Ledger, verification of the stored ledger or an uploaded Ledger_Export with the first break
     named, the Ledger_Export download, the Workspace public signing key (also in `docs/consent.md`), and "Not legal
     advice"; copy claims only that a changed event is detected (OI-2)
@@ -1200,9 +1200,15 @@ Conventions (AC-R15.2):
   - _Requirements: AC-R12.6a, AC-R12.6b, AC-R12.6c, AC-R35.1, AC-R35.2, AC-R39.5, AC-R41.4_
   - _Depends on: 14.4, 11.2, 10.3_
   - Done when: tests pass
-    - Remaining: not started. There is no `/consent` route under `app/` (checked 2026-12-20), no ledger page, no
-      uploaded-export verify, no export download, and no e2e or a11y test. The verifier and exporter modules (14.4)
-      exist.
+    - Build notes (2026-12-01, session after the audit): `app/consent/page.tsx` and `loading.tsx`,
+      `app/api/consent/export` (GET, JSON attachment) and `app/api/consent/verify` (POST, multipart, nothing stored),
+      `src/views/consent.ts`, `consentDeps()` in `src/web-data.ts`, `docs/consent.md`. An uploaded export of the same
+      workspace is checked against keys derived on the server for every key id it names; another workspace's file is
+      checked against its own keys and the page says that proves consistency only.
+    - Verified locally (Postgres 16.16, `next start`, Chromium): `tests/unit/views-consent.test.ts` 16 pass;
+      `tests/e2e/consent.spec.ts` 4 tests x 3 projects pass, including download, tamper found at event 1, axe in four
+      themes and no horizontal scroll at 320 px. Not CI-verified. The staff refusal (AC-R35.2) is unit tested only:
+      there is no way to create a staff member until invites (task 38).
 
 - [ ] 25. [GP] Build the demo: seed, personas and actions
     - Remaining: tick 25.2 and 25.3.

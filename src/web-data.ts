@@ -125,6 +125,22 @@ import type { ReceiptDeps, VisitorDeps } from "./views/public-consent.ts";
  * Deps for /c/e/[eventToken] and /c/r/[receiptToken]. No session: the token is the only credential, resolved through
  * resolve_public_token. Writes join one workspace transaction (createPgTx), so a failed submit or withdrawal stores nothing.
  */
+import type { ConsentDeps } from "./views/consent.ts";
+import { createLedgerExporter } from "./modules/consent/verifier/index.ts";
+
+/** Deps for /consent and its export and verify routes (task 24). Reads only; keys are derived here from CONSENT_MASTER_KEY. */
+export async function consentDeps(): Promise<ConsentDeps> {
+  const client = await dataClient();
+  const store = createPgConsentStore(client);
+  const keys = createKeyService(masterKey());
+  return {
+    store,
+    keys,
+    exporter: createLedgerExporter({ store, keys }),
+    signingKeyId: async (ws) => (await loadBusiness(client, ws))?.signingKeyId ?? null,
+  };
+}
+
 export async function publicDeps(): Promise<{ visitor: VisitorDeps; receipt: ReceiptDeps }> {
   const client = await dataClient();
   const tx = createPgTx(await dataPool());

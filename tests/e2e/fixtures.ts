@@ -47,6 +47,11 @@ export async function signIn(page: Page, email: string, password: string): Promi
 
 /** Signs up, signs in, sets the grievance contact, adds an event and returns the path of its public Visitor_Form. */
 export async function createBoothEvent(page: Page): Promise<string> {
+  return (await createBoothEventAsOwner(page)).formPath;
+}
+
+/** As createBoothEvent, and also returns the owner's sign-in and the event's page, for specs that come back as the owner. */
+export async function createBoothEventAsOwner(page: Page): Promise<{ formPath: string; eventPath: string; email: string; password: string }> {
   const { email, password } = await signUp(page);
   await signIn(page, email, password);
   await page.waitForURL((u) => u.pathname === "/");
@@ -61,10 +66,19 @@ export async function createBoothEvent(page: Page): Promise<string> {
   await page.getByRole("button", { name: "Create event" }).click();
   await page.waitForURL(/\/events\/[0-9a-f-]{36}$/);
 
+  const eventPath = new URL(page.url()).pathname;
   const url = (await page.locator(".poster-url").innerText()).trim();
   const path = new URL(url).pathname;
   expect(path).toMatch(/^\/c\/e\/[A-Za-z0-9_-]+$/);
-  return path;
+  return { formPath: path, eventPath, email, password };
+}
+
+/** Signs up and signs in a fresh owner, landing on Today. */
+export async function newOwner(page: Page): Promise<{ email: string; password: string }> {
+  const creds = await signUp(page);
+  await signIn(page, creds.email, creds.password);
+  await page.waitForURL((u) => u.pathname === "/");
+  return creds;
 }
 
 /** Submits the public Visitor_Form with one box ticked and returns the Receipt_Page path. */
