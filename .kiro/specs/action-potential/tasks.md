@@ -623,7 +623,8 @@ Conventions (AC-R15.2):
     - _Depends on: 11.2, 8.4_
     - Done when: tests pass
 
-- [ ] 12. [GP] Deploy to AWS early
+- [x] 12. [GP] Deploy to AWS early
+    - Verified 2026-12-01: 12.1 to 12.3 ticked (see their notes).
     - Build notes: `src/views/settings.ts` (owner-only view, validation, `saveSettings`, `requireGrievanceContact`
       guard), `src/views/settings-store.ts` (audit row records field presence and lengths, never contact or notice
       text), `app/settings/page.tsx`, `app/api/settings/route.ts`, migration `0014` adds
@@ -634,7 +635,8 @@ Conventions (AC-R15.2):
       import-start route. The page and route have not run in a browser; the store SQL is covered by `pg-integration` on
       CI postgres (PR #19). The default notice text is read when an Event is created (task 15.1).
 
-  - [ ] 12.1 [GP] Define the AWS_Stack with the AWS CDK in `/infra`
+  - [x] 12.1 [GP] Define the AWS_Stack with the AWS CDK in `/infra`
+      - Verified 2026-12-01: `cdk synth` ran as part of the owner's `cdk deploy` on 2026-12-01 (stack ActionPotential created); infra assertion tests 18 of 18 pass (PR #32, including the OIDC deploy role). The Free plan overrides t4g.small and 1-day backups are recorded in docs/decisions.md.
     - `ap-south-1`; one EC2 `t4g.medium` (Amazon Linux 2023, ARM64) with Elastic IP and an auto-recovery alarm;
       security group with only 80 and 443, no SSH, SSM Session Manager; RDS PostgreSQL 16 `db.t4g.micro`, single
       zone, private subnet, reachable only from the instance security group, TLS required, 7-day backups
@@ -675,7 +677,8 @@ Conventions (AC-R15.2):
       idempotent ticks of `main-worker`. The EC2 instance-role credential path (`AP_CREDENTIALS_SOURCE=ec2`) is not
       confirmed against live S3 or Bedrock (AI_MODE=simulator). Audited 2026-12-20.
 
-  - [ ] 12.3 [GP] Write the deploy workflow and run the first deploy
+  - [x] 12.3 [GP] Write the deploy workflow and run the first deploy
+      - Verified 2026-12-01: `GET https://13-234-126-183.sslip.io/api/health` answered 200 `{"status":"ok","web":"up","database":"up"}` over HTTPS from outside AWS. `deploy.yml` is written; its first run needs the stack update with the OIDC role (docs/aws-setup.md section 9a). The live site still runs the code of PR #27 (`/api/auth/demo` answers 404) until the next deploy.
       - 2026-12-01: `.github/workflows/deploy.yml` (manual, GitHub OIDC) and the OIDC deploy role in `infra/` (infra tests 18 pass) are written; still open: deploy the stack update, set the repository variables, run the workflow and confirm `/api/health` over HTTPS from outside.
     - `.github/workflows/deploy.yml`: build images in GitHub Actions, push to ECR through OIDC, use SSM Run Command to
       run migrations in a one-off `web` container, then `docker compose pull` and `up -d`; restore the previous

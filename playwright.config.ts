@@ -4,7 +4,10 @@
 import { defineConfig } from "@playwright/test";
 
 const port = Number(process.env.E2E_PORT ?? 3000);
-const baseURL = `http://localhost:${port}`;
+// E2E_BASE_URL runs the suite against a deployed site (task 30.2), for example https://13-234-126-183.sslip.io; then no local
+// server or Worker is started. Without it, the app and the Worker are started on localhost.
+const remote = process.env.E2E_BASE_URL?.replace(/\/+$/, "");
+const baseURL = remote ?? `http://localhost:${port}`;
 
 export default defineConfig({
   testDir: "tests/e2e",
@@ -20,7 +23,7 @@ export default defineConfig({
     { name: "mobile-360", use: { browserName: "chromium", viewport: { width: 360, height: 740 }, hasTouch: true } },
     { name: "narrow-320", use: { browserName: "chromium", viewport: { width: 320, height: 640 }, hasTouch: true } },
   ],
-  webServer: [
+  webServer: remote ? undefined : [
     {
       command: `npm run start -- --port ${port}`,
       url: `${baseURL}/api/health`,
