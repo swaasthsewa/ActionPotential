@@ -22,19 +22,19 @@ open box has a `Remaining:` note or a dated note in `tasks.md`.
 
 | Status | Tasks |
 |---|---|
-| Done (Done-when met; verified locally) | 20 |
-| Done in code; waiting on the owner, CI, Kiro or AWS | 9 |
+| Done (Done-when met; verified locally) | 21 |
+| Done in code; waiting on the owner, CI, Kiro or AWS | 8 |
 | Blocked checkpoint (needs CI green and the deployed checks) | 6 |
 | Not started (Post-GP backlog) | 23 |
 | **All tasks** | **58** |
 
 | Checkboxes in `tasks.md` | Ticked | Open | Total |
 |---|---|---|---|
-| Parent tasks (1 to 58) | 20 | 38 | 58 |
-| Sub-tasks (n.m) | 85 | 32 | 117 |
-| Numbered boxes | 105 | 70 | 175 |
+| Parent tasks (1 to 58) | 21 | 37 | 58 |
+| Sub-tasks (n.m) | 87 | 30 | 117 |
+| Numbered boxes | 108 | 67 | 175 |
 
-`tasks.md` also holds one unnumbered ticked box (inside 23.1), so a plain count of every `- [x]` and `- [ ]` line gives 106 ticked and 70 open, 176 in all.
+`tasks.md` also holds one unnumbered ticked box (inside 23.1), so a plain count of every `- [x]` and `- [ ]` line gives 109 ticked and 67 open, 176 in all.
 
 All golden-path (GP) tasks 1 to 32 that can be finished in code are done. What is left in 1 to 32 needs the owner, a CI run, Kiro or AWS (see "What needs the owner").
 
@@ -53,7 +53,7 @@ All golden-path (GP) tasks 1 to 32 that can be finished in code are done. What i
 | 9 | Build provider ports, Simulators and the AI gateway | Done | 9.1 to 9.6. Simulators now answer chat, email and card extraction, card reading and drafts by fixed rules, labelled *Simulated*. Bedrock not run live. |
 | 10 | Build the design system and app shell | Done | 10.3: `tests/e2e/a11y.spec.ts` covers every key page in four themes and at 320 px. 10.4: public `/docs` pages render the build log and a page per feature. Signed-in navigation added. |
 | 11 | Build sign-in, workspaces, roles and settings | Done | 11.3: `tests/e2e/settings.spec.ts`; the grievance contact is required before events and imports. |
-| 12 | Deploy to AWS early | Waiting on AWS | 12.2 done. Deployed once on 2026-12-01. `deploy.yml` (manual, GitHub OIDC) and the OIDC deploy role in `infra/` are written (infra tests 18 of 18). Open: deploy the stack update, set the repository variables, run the workflow, confirm `/api/health` over HTTPS from outside (12.1, 12.3). |
+| 12 | Deploy to AWS early | Done | 12.1 to 12.3 ticked. `/api/health` answers 200 over HTTPS from outside (checked 2026-12-01). The live site runs the code of PR #27 until the next deploy; `deploy.yml` needs the stack update with the OIDC role before its first run. |
 | 13 | Checkpoint: platform and hosting | Blocked | Needs a green CI run and the deployed health check (12). |
 | 14 | Build the consent core | Done | 14.1 to 14.6, property tests included. |
 | 15 | Build events and the public consent pages | Done | Booth_QR drawn on the poster (`qrcode-generator`, MIT; a test decodes it back to the booth URL); Visitor_Form and Receipt_Page e2e pass (a proof-of-work bug that blocked every submit was fixed). |
