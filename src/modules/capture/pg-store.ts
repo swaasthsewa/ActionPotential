@@ -9,8 +9,15 @@ import { createLedger } from "../consent/ledger/index.ts";
 import { createPgConsentStore } from "../consent/ledger/pg-store.ts";
 import { createReceiptSigner } from "../consent/receipt/index.ts";
 import { createBasisRecorder } from "../consent/gate/basis.ts";
-import { createPgPersonWriter } from "../../views/public-store.ts";
-import { CAPTURE_QUEUE, processCapture, simulatedCardRegions, type Agreement, type CaptureStore, type ProcessDeps, type StoredCapture } from "./index.ts";
+import { createPgPersonWriter, issueReceiptToken } from "../../views/public-store.ts";
+import { createConsentGate } from "../consent/gate/index.ts";
+import { createDraftService } from "../drafts/index.ts";
+import { createPgDraftStore } from "../drafts/pg-store.ts";
+import { createPgPersonDirectory } from "../identity/pg-store.ts";
+import { newToken } from "../../platform/security/tokens.ts";
+import { GatewayError } from "../../platform/ai-gateway/index.ts";
+import type { CardReader } from "../cards/reader.ts";
+import { CAPTURE_QUEUE, processCapture, type Agreement, type CaptureStore, type FollowUpInput, type ProcessDeps, type StoredCapture } from "./index.ts";
 
 type Row = Record<string, unknown>;
 const rowsOf = (r: unknown): Row[] => ((r as { rows?: Row[] })?.rows ?? []) as Row[];
@@ -88,8 +95,10 @@ export interface CaptureJobOptions {
   client: TxClient;
   gateway: Pick<Gateway, "run">;
   masterKey: string;
-  /** True when the Simulators run (Sandbox_Mode): a Simulated card reader stands in for the Vision port. */
-  simulated: boolean;
+  /** The Card_Reader: Bedrock vision when live, the Vision Simulator (labelled Simulated) in Sandbox_Mode. */
+  reader: CardReader;
+  /** APP_BASE_URL, for the receipt link in each follow-up draft's footer. */
+  appBaseUrl: string;
 }
 
 /** The Worker's capture_process handler (task 21.3). */
@@ -98,16 +107,52 @@ export function captureHandlers(o: CaptureJobOptions): Record<string, Handler> {
   const consent = createPgConsentStore(o.client);
   const ledger = createLedger({ store: consent });
   const people = createPgPersonWriter(o.client);
+  const gate = createConsentGate({ store: consent });
+  const drafts = createDraftService({
+    gate,
+    store: createPgDraftStore(o.client),
+    people: createPgPersonDirectory(o.client),
+    consent,
+    senderIdentity: async (ctx) =>
+      String(rowsOf(await withWorkspace(o.client, ctx.workspaceId, (tx) => tx.query("SELECT name FROM workspaces WHERE id = $1::uuid", [ctx.workspaceId])))[0]?.name ?? "Our team"),
+    // A fresh receipt token for the person's newest receipt: tokens are stored as hashes only, so an old one cannot be read back.
+    receiptLink: async (ctx, personId) => {
+      const receipts = await consent.receiptsForPerson(ctx.workspaceId, personId);
+      const last = receipts[receipts.length - 1];
+      if (!last) throw new Error("no receipt for this person");
+      const t = newToken();
+      await issueReceiptToken(o.client, ctx.workspaceId, last.id, t.hash);
+      return `${o.appBaseUrl.replace(/\/+$/, "")}/c/r/${t.token}`;
+    },
+  });
+  const followUp = async (_ws: string, f: FollowUpInput, ctx: { workspaceId: string; clockOffsetDays: number }): Promise<string> => {
+    const allowed = await gate.allow({ personId: f.personId, purpose: "follow_up", channel: f.channel }, ctx);
+    if (!allowed.allowed) return "No follow-up drafted: they agreed to updates, not to a follow-up.";
+    const sources = [
+      { id: "fact:person", text: f.name },
+      { id: "fact:event", text: f.eventName },
+      ...(f.organisation ? [{ id: "fact:organisation", text: f.organisation }] : []),
+    ];
+    let out: { body: string; evidence_refs: string[] };
+    try {
+      out = await o.gateway.run("follow_up_draft", { sources }, ctx);
+    } catch (e) {
+      // A refused or unusable draft leaves the capture read; budget and provider failures retry the job.
+      if (e instanceof GatewayError && e.code !== "budget" && e.code !== "provider") return "No follow-up drafted: the draft did not pass its checks.";
+      throw e;
+    }
+    const draft = await drafts.create({ personId: f.personId, purpose: "follow_up", channel: f.channel, body: out.body, subject: `Following up from ${f.eventName}`, evidenceRefs: out.evidence_refs }, ctx);
+    return draft.status === "waiting" ? "Follow-up drafted: waiting on the Approval desk." : "Follow-up drafted but blocked by the consent check.";
+  };
   const deps: ProcessDeps = {
     gateway: o.gateway,
-    simulated: o.simulated,
-    // No live Vision reader that returns region text is wired yet (task 21.1), so outside Sandbox_Mode the capture says so.
-    readRegions: async (image) => (o.simulated ? simulatedCardRegions(image) : null),
+    readCard: (image, ctx) => o.reader.read(image, ctx),
+    followUp,
     load: (ws, id) =>
       withWorkspace(o.client, ws, async (tx): Promise<StoredCapture | null> => {
         const r = rowsOf(
           await tx.query(
-            "SELECT c.id, c.agreement, c.captured_by, c.captured_at, c.image, c.status, coalesce(e.notice_version, 'v1') AS notice_version FROM captures c JOIN events e ON e.id = c.event_id WHERE c.workspace_id = $1::uuid AND c.id = $2::uuid",
+            "SELECT c.id, c.agreement, c.captured_by, c.captured_at, c.image, c.status, coalesce(e.notice_version, 'v1') AS notice_version, e.name AS event_name FROM captures c JOIN events e ON e.id = c.event_id WHERE c.workspace_id = $1::uuid AND c.id = $2::uuid",
             [ws, id],
           ),
         )[0];
@@ -121,6 +166,7 @@ export function captureHandlers(o: CaptureJobOptions): Record<string, Handler> {
           image: r.image instanceof Uint8Array ? r.image : null,
           status: String(r.status),
           noticeVersion: String(r.notice_version),
+          eventName: String(r.event_name),
         };
       }),
     ensurePerson: (ws, p) => people.ensure(ws, p),

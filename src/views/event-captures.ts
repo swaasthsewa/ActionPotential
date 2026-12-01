@@ -57,7 +57,7 @@ export function eventCapturesView(captures: CaptureInput[]): EventCapturesView {
       tagLabel: TAG_LABELS[c.tag] ?? "Untagged",
       agreementLabel: AGREEMENT_LABELS[c.agreement] ?? "Unknown",
       statusWord: STATUS_WORDS[c.status] ?? "Status unknown",
-      lines: [str(f.title), str(f.organisation), str(f.email), str(f.phone), str(f.reason)].filter((x): x is string => x !== null),
+      lines: [str(f.title), str(f.organisation), str(f.email), str(f.phone), str(f.reason), str(f.followUp)].filter((x): x is string => x !== null),
       note: c.note,
       simulated: c.simulated,
       personHref: c.personId ? `/people/${c.personId}` : null,

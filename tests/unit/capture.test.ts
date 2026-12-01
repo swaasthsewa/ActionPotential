@@ -2,7 +2,8 @@
 // AC-R3.5, AC-R3.8, AC-R3.9, AC-R29.2, AC-R29.3, AC-R36.3, AC-R36.4, AC-R36.5, AC-R13.3a, AC-R35.1, AC-R35.2
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { AGREEMENTS, processCapture, SIMULATED_CARDS, simulatedCardRegions, syncCapture, validateSync, type CaptureStore, type ProcessDeps, type StoredCapture } from "../../src/modules/capture/index.ts";
+import type { CardReading } from "../../src/modules/cards/reader.ts";
+import { AGREEMENTS, CardReadRetry, processCapture, SIMULATED_CARDS, simulatedCardRegions, syncCapture, validateSync, type CaptureStore, type ProcessDeps, type StoredCapture } from "../../src/modules/capture/index.ts";
 import { simulateCard } from "../../src/platform/simulators/extract-rules.ts";
 import { SimulatorText } from "../../src/platform/simulators/index.ts";
 import { createGateway, type Gateway } from "../../src/platform/ai-gateway/index.ts";
@@ -74,13 +75,13 @@ async function gateway(): Promise<Gateway> {
 }
 
 async function processFakes(agreement: StoredCapture["agreement"], regions = simulatedCardRegions(PNG)) {
-  const calls = { people: 0, basis: [] as string[], finished: [] as { status: string; fields: Record<string, unknown>; personId: string | null }[] };
+  const calls = { people: 0, basis: [] as string[], followUps: [] as string[], finished: [] as { status: string; fields: Record<string, unknown>; personId: string | null; simulated: boolean }[] };
   let status = "synced";
   const deps: ProcessDeps = {
     gateway: await gateway(),
-    simulated: true,
-    load: async () => ({ id: "c1", workspaceId: WS, agreement, capturedBy: "member-1", capturedAt: NOW, image: PNG, status, noticeVersion: "v1" }),
-    readRegions: async () => regions,
+    load: async () => ({ id: "c1", workspaceId: WS, agreement, capturedBy: "member-1", capturedAt: NOW, image: PNG, status, noticeVersion: "v1", eventName: "Delhi Stationery Expo" }),
+    readCard: async (): Promise<CardReading> => ({ ok: true, regions, simulated: true, unreadable: regions.length === 0 }),
+    followUp: async (_ws, f) => (calls.followUps.push(`${f.name}@${f.eventName}:${f.channel}`), "Follow-up drafted: waiting on the Approval desk."),
     ensurePerson: async () => ((calls.people += 1), "person-1"),
     recordBasis: async (_ws, b) => void calls.basis.push(`${b.agreement}:${b.channel}:${b.capturedBy}`),
     finish: async (_ws, _id, r) => {
@@ -105,6 +106,7 @@ test("not asked keeps the photo's person but records no basis (AC-R36.5); the an
   assert.equal(await processCapture(deps, WS, "c1", { workspaceId: WS, clockOffsetDays: 0 }), "done");
   assert.equal(calls.people, 1);
   assert.deepEqual(calls.basis, []);
+  assert.deepEqual(calls.followUps, [], "no follow-up without a basis");
   assert.equal(calls.finished[0].personId, "person-1");
 });
 
@@ -114,6 +116,11 @@ test("card given records card_given and verbal records staff_verbal, each with t
     await processCapture(deps, WS, "c1", { workspaceId: WS, clockOffsetDays: 0 });
     assert.equal(calls.basis.length, 1);
     assert.match(calls.basis[0], new RegExp(`^${expected}:(email|whatsapp):member-1$`));
+    // Task 21.5: the follow-up step runs after the basis, and its outcome is kept on the capture.
+    assert.equal(calls.followUps.length, 1);
+    assert.match(calls.followUps[0], /@Delhi Stationery Expo:/);
+    assert.equal(calls.finished[0].fields.followUp, "Follow-up drafted: waiting on the Approval desk.");
+    assert.equal(calls.finished[0].simulated, true);
   }
 });
 
@@ -126,9 +133,16 @@ test("processing runs once: a capture already read is skipped, and an unreadable
   assert.equal(await processCapture(blank.deps, WS, "c1", { workspaceId: WS, clockOffsetDays: 0 }), "unreadable");
   assert.equal(blank.calls.people, 0);
   const none = await processFakes("card_given");
-  none.deps.readRegions = async () => null;
+  none.deps.readCard = async () => ({ ok: false, code: "not_set_up", message: "Card reading is not set up on this site yet." });
   assert.equal(await processCapture(none.deps, WS, "c1", { workspaceId: WS, clockOffsetDays: 0 }), "failed");
   assert.match(String(none.calls.finished[0].fields.reason), /not set up/);
+  // Budget and provider failures retry the job instead of giving up on the card.
+  for (const code of ["budget", "provider"] as const) {
+    const busy = await processFakes("card_given");
+    busy.deps.readCard = async () => ({ ok: false, code, message: "later" });
+    await assert.rejects(() => processCapture(busy.deps, WS, "c1", { workspaceId: WS, clockOffsetDays: 0 }), CardReadRetry);
+    assert.equal(busy.calls.finished.length, 0);
+  }
 });
 
 test("the Event summary counts tags and names the consent gaps (AC-R3.9)", () => {

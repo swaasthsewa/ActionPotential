@@ -35,26 +35,58 @@ export const importsReader = async () => createPgImportsReader(await dataClient(
 export const settingsStore = async () => createPgSettingsStore(await dataClient());
 export const mcpKeyStore = async () => createPgMcpKeyStore(await dataClient());
 
-import type { RevivalEngine } from "./modules/revival/index.ts";
 import type { ReviveDeps } from "./views/revival.ts";
 import { createPgRevivalStore } from "./job-deps.ts";
 import { createPgOpportunityStore } from "./modules/revival/pg-store.ts";
 import { loadWorkspaceContext } from "./modules/scheduler-jobs/pg-store.ts";
 
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { createRevivalEngine } from "./modules/revival/index.ts";
+import { buildLiveGateway } from "./live-gateway.ts";
+import { bedrockFactories } from "./composition.ts";
+import { ec2CredentialsFromEnv, ecsCredentialsUriFromEnv } from "./platform/config/index.ts";
+import { SimulatorText } from "./platform/simulators/index.ts";
+import type { Gateway } from "./platform/ai-gateway/index.ts";
+import { createLogger } from "./platform/log/index.ts";
+import * as revivalDraft from "../prompts/revival_draft/schema.ts";
+
 /**
- * The Revival_Engine needs a live AI Gateway, a sender identity and a receipt link, none of which the Web process has yet
- * (docs/decisions.md). Until they exist the engine throws, and reviveAction answers "Drafting is not available right now".
+ * The Web process's AI Gateway, for Revive (task 23.5). Only revival_draft is loaded: its schema and guard are imported here, so
+ * the bundler includes them, and the prompt text is read from prompts/ at start. Bedrock when AI_MODE=live with credentials;
+ * otherwise the Simulator, which the Gateway refuses in production outside SANDBOX_MODE.
  */
-const unavailableEngine: RevivalEngine = {
-  draftRevival: () => Promise.reject(new Error("revival engine is not wired in the Web process")),
-};
+let webGateway: Promise<Gateway> | undefined;
+export function gatewayForWeb(): Promise<Gateway> {
+  webGateway ??= (async () => {
+    const config = loadConfig();
+    const live = bedrockFactories({ config, ecsCredentialsUri: ecsCredentialsUriFromEnv(), ec2Credentials: ec2CredentialsFromEnv() });
+    const text = live.text ? live.text() : new SimulatorText();
+    const log = createLogger((line) => console.log(line));
+    const root = join(process.cwd(), "prompts");
+    return buildLiveGateway({
+      client: await dataClient(),
+      promptsRoot: root,
+      purposes: { revival_draft: { name: "revival_draft", systemPrompt: readFileSync(join(root, "revival_draft", "prompt.md"), "utf8"), schema: revivalDraft.schema, guard: revivalDraft.guard, maxInputTokens: 1500 } },
+      dailyTokenBudget: config.get("AI_DAILY_TOKEN_BUDGET"),
+      allowSimulator: config.get("NODE_ENV") !== "production" || config.get("SANDBOX_MODE"),
+      text: () => text,
+      record: (r) => log.log(r.outcome === "ok" ? "info" : "warn", "ai call", { ...r }),
+    });
+  })().catch((e) => {
+    webGateway = undefined;
+    throw e;
+  });
+  return webGateway;
+}
 
 export async function reviveDeps(workspaceId: string): Promise<ReviveDeps> {
   const client = await dataClient();
   const revival = createPgRevivalStore(client);
   const opps = createPgOpportunityStore(client);
+  const consent = createPgConsentStore(client);
   return {
-    engine: unavailableEngine,
+    engine: createRevivalEngine({ gateway: await gatewayForWeb(), gate: createConsentGate({ store: consent }), drafts: await webDraftService(), people: createPgPersonDirectory(client) }),
     ctx: await loadWorkspaceContext(client, workspaceId),
     loadOpportunity: async (ws, id) => (await revival.listOpen(ws)).find((o) => o.id === id) ?? null,
     stallReason: async (ws, id) => (await opps.listOpen(ws)).find((o) => o.id === id)?.stallReason ?? null,
@@ -76,6 +108,30 @@ import { createPgPersonDirectory } from "./modules/identity/pg-store.ts";
 import { createConsentGate } from "./modules/consent/gate/index.ts";
 import { createPgConsentStore } from "./modules/consent/ledger/pg-store.ts";
 import type { ApprovalActionDeps } from "./views/approvals.ts";
+
+/**
+ * A DraftService that can create Drafts in the Web process: the sender is the workspace's name, and the receipt link is a fresh
+ * receipt token for the person's newest receipt (tokens are stored only as hashes, so an old one cannot be read back).
+ */
+export async function webDraftService() {
+  const client = await dataClient();
+  const consent = createPgConsentStore(client);
+  return createDraftService({
+    gate: createConsentGate({ store: consent }),
+    store: createPgDraftStore(client),
+    people: createPgPersonDirectory(client),
+    consent,
+    senderIdentity: async (ctx) => (await loadBusiness(client, ctx.workspaceId))?.name ?? "Our team",
+    receiptLink: async (ctx, personId) => {
+      const receipts = await consent.receiptsForPerson(ctx.workspaceId, personId);
+      const last = receipts[receipts.length - 1];
+      if (!last) throw new Error("no receipt for this person");
+      const t = newToken();
+      await issueReceiptToken(client, ctx.workspaceId, last.id, t.hash);
+      return `${appBaseUrl().replace(/\/+$/, "")}/c/r/${t.token}`;
+    },
+  });
+}
 
 /**
  * Approve, skip, edit and hand over need no sender identity or receipt link (create does, and the Web process does not create
@@ -202,7 +258,7 @@ export const demoEnabled = (): boolean => loadConfig().get("DEMO_ENABLED");
 export const isDemoCopy = async (workspaceId: string): Promise<boolean> => readIsDemoCopy(await dataClient(), workspaceId);
 
 export async function demoStore(): Promise<DemoStore> {
-  return createPgDemoStore(createPgTx(await dataPool()).client, (await demoAuthDeps()).auth);
+  return createPgDemoStore(createPgTx(await dataPool()).client, (await demoAuthDeps()).auth, { masterKey: masterKey() });
 }
 
 /**
@@ -229,22 +285,7 @@ export async function demoActionDeps(session: SessionInfo): Promise<DemoActionDe
     },
     visitor: pub.visitor,
     receipt: pub.receipt,
-    drafts: createDraftService({
-      gate: createConsentGate({ store: consent }),
-      store: createPgDraftStore(client),
-      people: createPgPersonDirectory(client),
-      consent,
-      senderIdentity: async (ctx) => (await loadBusiness(client, ctx.workspaceId))?.name ?? "Our team",
-      // A fresh receipt token for the person's newest receipt: tokens are stored only as hashes, so an old one cannot be read back.
-      receiptLink: async (ctx, personId) => {
-        const receipts = await consent.receiptsForPerson(ctx.workspaceId, personId);
-        const last = receipts[receipts.length - 1];
-        if (!last) throw new Error("no receipt for this person");
-        const t = newToken();
-        await issueReceiptToken(client, ctx.workspaceId, last.id, t.hash);
-        return `${appBaseUrl().replace(/\/+$/, "")}/c/r/${t.token}`;
-      },
-    }),
+    drafts: await webDraftService(),
     consent,
     exporter: createLedgerExporter({ store: consent, keys }),
     verifier: createLedgerVerifier({ store: consent, keys }),

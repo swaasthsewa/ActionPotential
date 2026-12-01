@@ -4,11 +4,11 @@
 // capture is stored, the capture_process Worker job reads the card, finds or creates the Person and records the basis:
 // card_given for "they gave me their card for a follow-up", staff_verbal with the staff member and time for "they agreed
 // verbally to updates", and nothing for "not asked" (AC-R36.5). The photo is dropped once read (AC-R29.5a).
-import { createHash } from "node:crypto";
 import type { WorkspaceContext } from "../../platform/clock/index.ts";
 import type { Gateway } from "../../platform/ai-gateway/index.ts";
 import { sniff } from "../upload/index.ts";
-import { extractCard, type CardRegion, type ExtractedCard } from "../cards/index.ts";
+import { extractCard, type ExtractedCard } from "../cards/index.ts";
+import type { CardReading } from "../cards/reader.ts";
 import type { Channel } from "../consent/types.ts";
 
 export const TAGS = ["hot", "warm", "cold"] as const;
@@ -101,6 +101,8 @@ export interface StoredCapture {
   status: string;
   /** The Event's notice version, which the receipt records. */
   noticeVersion: string;
+  /** The Event's name, for the follow-up draft. */
+  eventName: string;
 }
 
 export interface CardFields {
@@ -112,14 +114,34 @@ export interface CardFields {
   website: string | null;
 }
 
+/** Thrown for a budget or provider failure, so the Worker retries the job with backoff instead of giving up on the card. */
+export class CardReadRetry extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "CardReadRetry";
+  }
+}
+
+export interface FollowUpInput {
+  personId: string;
+  channel: Channel;
+  name: string;
+  organisation: string | null;
+  eventName: string;
+}
+
 export interface ProcessDeps {
   gateway: Pick<Gateway, "run">;
   load(ws: string, id: string): Promise<StoredCapture | null>;
-  /** Reads the card's regions. In Sandbox_Mode a Simulated reader stands in (simulatedCardRegions). Null: no reader is set up. */
-  readRegions(image: Uint8Array): Promise<CardRegion[] | null>;
-  simulated: boolean;
+  /** The Card_Reader (src/modules/cards/reader.ts): Bedrock vision when live, the Vision Simulator in Sandbox_Mode. */
+  readCard(image: Uint8Array, ctx: WorkspaceContext): Promise<CardReading>;
   ensurePerson(ws: string, p: { name: string; organisation: string | null; email: string | null; phone: string | null }): Promise<string>;
   recordBasis(ws: string, b: { personId: string; agreement: Exclude<Agreement, "not_asked">; channel: Channel; capturedBy: string; noticeVersion: string; personal: Record<string, string> }, ctx: WorkspaceContext): Promise<void>;
+  /**
+   * Task 21.5: writes a follow_up_draft for the person and puts it on the Approval_Desk, only when the Consent_Gate allows a
+   * follow-up on that channel. Returns what happened, in plain words, for the capture review list.
+   */
+  followUp?(ws: string, f: FollowUpInput, ctx: WorkspaceContext): Promise<string>;
   finish(ws: string, id: string, r: { status: "done" | "unreadable" | "not_a_card" | "failed"; fields: Record<string, unknown>; personId: string | null; simulated: boolean }): Promise<void>;
 }
 
@@ -142,18 +164,25 @@ export async function processCapture(deps: ProcessDeps, ws: string, id: string, 
     await deps.finish(ws, id, { status: "failed", fields: { reason: "The photo was not kept, so the card could not be read." }, personId: null, simulated: false });
     return "failed";
   }
-  const regions = await deps.readRegions(c.image);
-  if (regions === null) {
-    await deps.finish(ws, id, { status: "failed", fields: { reason: "Card reading is not set up on this site yet." }, personId: null, simulated: false });
+  const reading = await deps.readCard(c.image, ctx);
+  if (!reading.ok) {
+    if (reading.code === "budget" || reading.code === "provider") throw new CardReadRetry(reading.message);
+    await deps.finish(ws, id, { status: "failed", fields: { reason: reading.message }, personId: null, simulated: false });
     return "failed";
   }
-  const out = await extractCard(deps.gateway as Gateway, { cardId: id, regions }, ctx);
+  const simulated = reading.simulated;
+  if (reading.unreadable) {
+    await deps.finish(ws, id, { status: "unreadable", fields: {}, personId: null, simulated });
+    return "unreadable";
+  }
+  const out = await extractCard(deps.gateway as Gateway, { cardId: id, regions: reading.regions }, ctx);
   if (out.status !== "extracted") {
     const status = out.status === "failed" ? "failed" : out.status;
-    await deps.finish(ws, id, { status, fields: out.status === "failed" ? { reason: `The card could not be read (${out.code}).` } : {}, personId: null, simulated: deps.simulated });
+    await deps.finish(ws, id, { status, fields: out.status === "failed" ? { reason: `The card could not be read (${out.code}).` } : {}, personId: null, simulated });
     return status;
   }
   const f = cardFields(out.card);
+  const fields: Record<string, unknown> = { ...f };
   let personId: string | null = null;
   if (f.name && (f.email || f.phone)) {
     personId = await deps.ensurePerson(ws, { name: f.name, organisation: f.organisation, email: f.email, phone: f.phone });
@@ -163,27 +192,12 @@ export async function processCapture(deps: ProcessDeps, ws: string, id: string, 
       if (f.email) personal.email = f.email;
       if (f.phone) personal.phone = f.phone;
       await deps.recordBasis(ws, { personId, agreement: c.agreement, channel, capturedBy: c.capturedBy, noticeVersion: c.noticeVersion, personal }, ctx);
+      if (deps.followUp) fields.followUp = await deps.followUp(ws, { personId, channel, name: f.name, organisation: f.organisation, eventName: c.eventName }, ctx);
     }
   }
-  await deps.finish(ws, id, { status: "done", fields: { ...f }, personId, simulated: deps.simulated });
+  await deps.finish(ws, id, { status: "done", fields, personId, simulated });
   return "done";
 }
 
-// ---------- the Simulated card reader (Sandbox_Mode only; docs/decisions.md) ----------
-
-/** Synthetic cards: reserved .example.com domains and the 99999 0xxxx phone range used by the seed. */
-export const SIMULATED_CARDS: string[][] = [
-  ["Kavya Reddy", "Head of Purchase", "Reddy International School", "+91 99999 01101", "kavya@reddy-school.example.com", "www.reddy-school.example.com"],
-  ["Arjun Nair", "Principal", "Nair Public School", "+91 99999 01102", "arjun.nair@nair-school.example.com"],
-  ["Farah Khan", "Store Manager", "Khan Stationers", "+91 99999 01103", "farah@khan-stationers.example.com"],
-  ["Vikram Joshi", "Administrator", "Joshi Academy", "+91 99999 01104", "vikram@joshi-academy.example.com"],
-  ["Ananya Das", "Coordinator", "Das College of Arts", "+91 99999 01105", "ananya.das@das-college.example.com"],
-  ["Suresh Pillai", "Owner", "Pillai Book Depot", "+91 99999 01106"],
-];
-
-/** Picks a synthetic card from the photo's hash, so the same photo always reads the same way. Labelled *Simulated* in the UI. */
-export function simulatedCardRegions(image: Uint8Array): CardRegion[] {
-  const h = createHash("sha256").update(image).digest();
-  const card = SIMULATED_CARDS[h[0] % SIMULATED_CARDS.length];
-  return card.map((text, i) => ({ id: `r${i + 1}`, text, box: { x: 0.08, y: 0.12 + i * 0.13, width: 0.8, height: 0.1 } }));
-}
+// The Simulated card photos live with the Simulators; re-exported for tests and callers that name them here.
+export { SIMULATED_CARDS, simulatedCardRegions } from "../../platform/simulators/cards.ts";

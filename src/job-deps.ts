@@ -79,16 +79,14 @@ export function createPgImportSources(client: TxClient, storage: () => StoragePo
 }
 
 /**
- * Nothing stores whether a person's last message was a clear "no" yet (AC-R10.1). Until the importers do, the answer is unknown and
- * revival fails closed: every Opportunity counts as declined, so none is listed, scored or drafted. Set this to false only in the change
- * that reads the real value.
+ * AC-R10.1: a deal is listed only when the other side's newest inbound interaction was assessed (interactions.clear_no, migration
+ * 0018) and was not a clear no. No inbound interaction, or one never assessed, reads as a clear no: revival fails closed.
  */
-export const CLEAR_NO_UNKNOWN = true;
+export const clearNoOf = (v: unknown): boolean => v !== false;
 
 /**
  * Open Opportunities with the interaction facts revival needs, at most MAX_OPEN_OPPORTUNITIES, in two queries however many there
- * are. Assumptions, to confirm against the importers: direction 'outbound' means we wrote last; a clear no is not stored, so it
- * reads as true (CLEAR_NO_UNKNOWN) and nothing is listed.
+ * are. Direction 'outbound' means we wrote last; the clear no comes from the newest inbound interaction (clearNoOf).
  */
 export const MAX_OPEN_OPPORTUNITIES = 500;
 export function createPgRevivalStore(client: TxClient): RevivalJobStore {
@@ -104,7 +102,8 @@ export function createPgRevivalStore(client: TxClient): RevivalJobStore {
               "(SELECT count(*) FROM interactions i WHERE i.person_id = o.person_id AND i.workspace_id = o.workspace_id AND i.channel <> 'meeting') AS messages, " +
               "(SELECT count(*) FROM interactions i WHERE i.person_id = o.person_id AND i.workspace_id = o.workspace_id AND i.channel = 'meeting') AS meetings, " +
               "(SELECT max(i.occurred_at) FROM interactions i WHERE i.person_id = o.person_id AND i.workspace_id = o.workspace_id) AS last_at, " +
-              "(SELECT i.direction FROM interactions i WHERE i.person_id = o.person_id AND i.workspace_id = o.workspace_id ORDER BY i.occurred_at DESC, i.id DESC LIMIT 1) AS last_dir " +
+              "(SELECT i.direction FROM interactions i WHERE i.person_id = o.person_id AND i.workspace_id = o.workspace_id ORDER BY i.occurred_at DESC, i.id DESC LIMIT 1) AS last_dir, " +
+              "(SELECT i.clear_no FROM interactions i WHERE i.person_id = o.person_id AND i.workspace_id = o.workspace_id AND i.direction = 'inbound' ORDER BY i.occurred_at DESC, i.id DESC LIMIT 1) AS last_clear_no " +
               "FROM opportunities o WHERE o.workspace_id = $1::uuid AND o.stage = ANY($2::text[]) ORDER BY o.id LIMIT $3::int",
             [ws, [...STAGES], MAX_OPEN_OPPORTUNITIES],
           ),
@@ -137,7 +136,7 @@ export function createPgRevivalStore(client: TxClient): RevivalJobStore {
             stage: r.stage as Opportunity["stage"],
             lastInteractionAt: iso(last),
             lastMessageFrom: r.last_dir === "outbound" ? "us" : "them",
-            lastMessageClearNo: CLEAR_NO_UNKNOWN,
+            lastMessageClearNo: clearNoOf(r.last_clear_no),
             messageCount: Number(r.messages),
             meetingCount: Number(r.meetings),
             valueQuoted: r.value_minor == null ? null : Number(r.value_minor) / 100,

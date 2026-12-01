@@ -23,6 +23,8 @@ export async function loadAllPurposes(promptsRoot: string): Promise<Record<strin
 export interface LiveGatewayInput {
   client: TxClient;
   promptsRoot: string;
+  /** Purposes given directly (the Web process imports its few statically); otherwise every folder under promptsRoot is loaded. */
+  purposes?: Record<string, Purpose<any>>;
   dailyTokenBudget: number;
   /** Late-bound: the text port compose selects. Throws while unset, which fails the job and lets it retry. */
   text: () => AiTextPort | undefined;
@@ -33,7 +35,7 @@ export interface LiveGatewayInput {
 }
 
 export async function buildLiveGateway(i: LiveGatewayInput): Promise<Gateway> {
-  const purposes = await loadAllPurposes(i.promptsRoot);
+  const purposes = i.purposes ?? (await loadAllPurposes(i.promptsRoot));
   if (Object.keys(purposes).length === 0) throw new Error(`no AI purposes found under ${i.promptsRoot}`);
   const text: AiTextPort = {
     get kind() {

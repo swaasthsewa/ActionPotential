@@ -8,8 +8,8 @@ const dir = "db/migrations";
 const files = readdirSync(dir).filter((f) => f.endsWith(".sql")).sort();
 const all = files.map((f) => readFileSync(`${dir}/${f}`, "utf8")).join("\n").replace(/--[^\n]*/g, "");
 
-test("migrations are numbered 0001 to 0017 in order", () => {
-  assert.deepEqual(files.map((f) => f.slice(0, 4)), Array.from({ length: 17 }, (_, i) => String(i + 1).padStart(4, "0")));
+test("migrations are numbered 0001 to 0018 in order", () => {
+  assert.deepEqual(files.map((f) => f.slice(0, 4)), Array.from({ length: 18 }, (_, i) => String(i + 1).padStart(4, "0")));
 });
 
 test("every tenant table has workspace_id, forced RLS and a policy; append-only triggers exist", () => {

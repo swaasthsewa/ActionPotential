@@ -41,7 +41,10 @@ export interface Composition {
   schedules: Schedule[];
 }
 
-function credentialSource(o: CompositionOptions): S3Options["credentials"] | undefined {
+/** The parts of CompositionOptions that pick AI credentials; the Web process passes only these (src/web-data.ts). */
+export type AiSourceOptions = Pick<CompositionOptions, "config" | "s3Credentials" | "ecsCredentialsUri" | "ec2Credentials" | "bedrock">;
+
+function credentialSource(o: AiSourceOptions): S3Options["credentials"] | undefined {
   if (o.s3Credentials) return o.s3Credentials;
   if (o.ecsCredentialsUri) return ecsTaskRoleCredentials(o.ecsCredentialsUri);
   return o.ec2Credentials ? ec2InstanceRoleCredentials() : undefined;
@@ -58,7 +61,7 @@ export function s3Factory(o: CompositionOptions): (() => ReturnType<typeof creat
 }
 
 /** Bedrock factories for AI_MODE=live, or none when the region or credentials are missing (selectPorts then keeps the simulators). */
-export function bedrockFactories(o: CompositionOptions): Pick<LiveAdapters, "text" | "vision"> {
+export function bedrockFactories(o: AiSourceOptions): Pick<LiveAdapters, "text" | "vision"> {
   const region = o.config.get("AWS_REGION");
   const credentials: S3Options["credentials"] | undefined =
     credentialSource(o);

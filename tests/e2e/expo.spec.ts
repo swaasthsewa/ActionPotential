@@ -107,3 +107,17 @@ test("Expo Mode and the event summary fit the viewport and pass axe in every the
   await expectNoHorizontalScroll(page);
   await expectNoAxeViolationsInAllThemes(page);
 });
+
+test("a card given for a follow-up gets a follow-up draft on the Approval desk (task 21.5)", async ({ page }) => {
+  const eventPath = await openExpo(page);
+  await page.getByRole("radio", { name: "They gave me their card for a follow-up" }).check();
+  await capture(page, "Hot");
+  await expect(status(page)).toHaveText(/Nothing waiting to sync/, { timeout: 15_000 });
+  await page.goto(eventPath);
+  await expect(async () => {
+    await page.reload();
+    await expect(page.getByText("Follow-up drafted: waiting on the Approval desk.")).toBeVisible({ timeout: 1_000 });
+  }).toPass({ timeout: 60_000, intervals: [1_000, 2_000] });
+  await page.goto("/approvals");
+  await expect(page.locator("li.app-card").filter({ hasText: "thank you for stopping by our stall at Delhi Stationery Expo" }).locator(".app-status")).toHaveText("Waiting for you");
+});

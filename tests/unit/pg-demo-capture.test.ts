@@ -119,3 +119,57 @@ test("Property 7: random repeated and interleaved syncs store each client id exa
     await app.end();
   }
 });
+
+// ---- the stalled deal in the owner's copy (tasks 23.5, 25.2) ----
+
+import { createPgRevivalStore } from "../../src/job-deps.ts";
+import { score as revivalScore, createRevivalEngine } from "../../src/modules/revival/index.ts";
+import { createConsentGate } from "../../src/modules/consent/gate/index.ts";
+import { createPgConsentStore } from "../../src/modules/consent/ledger/pg-store.ts";
+import { createDraftService } from "../../src/modules/drafts/index.ts";
+import { createPgDraftStore } from "../../src/modules/drafts/pg-store.ts";
+import { createPgPersonDirectory } from "../../src/modules/identity/pg-store.ts";
+import { createGateway } from "../../src/platform/ai-gateway/index.ts";
+import { loadPurpose } from "../../src/platform/ai-gateway/load-purpose.ts";
+import { SimulatorText } from "../../src/platform/simulators/index.ts";
+
+test("the owner's copy lists the stalled deal at score 82, and Revive puts a draft on the Approval desk", { skip }, async () => {
+  const app = await openPool("ap_app");
+  try {
+    const store = createPgDemoStore(createPgTx(app as unknown as PgPool).client, as(app, "ap_web_login"), { masterKey: MASTER });
+    const s = await signInAsPersona(store, "owner", { masterKey: MASTER });
+    const ws = s.plan.workspace.id;
+    const client = createPgTx(app as unknown as PgPool).client;
+    const open = await createPgRevivalStore(client).listOpen(ws);
+    assert.equal(open.length, 1);
+    const opp = open[0];
+    assert.equal(opp.lastMessageClearNo, false, "their last reply was assessed and was not a no");
+    assert.equal(revivalScore(opp, "went_quiet_after_price", new Date()).score, 82);
+
+    const consent = createPgConsentStore(client);
+    const gate = createConsentGate({ store: consent });
+    const gateway = createGateway({
+      text: new SimulatorText(),
+      purposes: { revival_draft: await loadPurpose("prompts", "revival_draft") },
+      budget: { reserve: async () => true, adjust: async () => undefined },
+      dailyTokenBudget: 1_000_000,
+      record: async () => {},
+      clockMs: () => 0,
+    });
+    const drafts = createDraftService({ gate, store: createPgDraftStore(client), people: createPgPersonDirectory(client), consent, senderIdentity: async () => "Sharma Educational Supplies", receiptLink: async () => "https://example.test/c/r/demo" });
+    const engine = createRevivalEngine({ gateway, gate, drafts, people: createPgPersonDirectory(client) });
+    const r = await engine.draftRevival(
+      { opportunity: opp, stallReason: "went_quiet_after_price", channel: "email", reasonNow: "Our new term prices start next month.", facts: [], threadId: null, saidNo: false, isMinor: false, lastRevivedAt: null },
+      { workspaceId: ws, clockOffsetDays: 0 },
+    );
+    assert.ok(r.ok, r.ok ? "" : r.reason);
+    assert.equal(r.ok && r.draft.status, "waiting");
+
+    // An inbound reply that was never assessed hides the deal (fail closed).
+    await asRole(app, "ap_app", ws, (q) => q("INSERT INTO interactions (workspace_id, person_id, channel, direction, occurred_at, summary) VALUES ($1::uuid, $2::uuid, 'email', 'inbound', now() - interval '100 days', 'Unassessed reply')", [ws, opp.personId]));
+    const after = await createPgRevivalStore(client).listOpen(ws);
+    assert.equal(after[0].lastMessageClearNo, true);
+  } finally {
+    await app.end();
+  }
+});
