@@ -87,7 +87,29 @@ npx cdk synth -c account=<ACCOUNT_ID> -c budgetEmail=<EMAIL> -c budgetLimitUsd=6
 npx cdk deploy -c account=<ACCOUNT_ID> -c budgetEmail=<EMAIL> -c budgetLimitUsd=60
 ```
 
-Add `-c deployerPrincipalArn=<ARN>` if you want to limit who may assume the deploy role. Confirm the IAM changes when asked. It takes 10 to 20 minutes (the database is the slow part).
+Add `-c deployerPrincipalArn=<ARN>` if you want to limit who may assume the deploy role. Optional `-c dbBackupDays=<0-35>` (default 7) and `-c instanceType=<ARM64 type>` (default `t4g.medium`; must be Graviton such as `t4g.`, `m7g.`, `c7g.`) change the sizes.
+
+**Free plan accounts.** An AWS account on the Free plan (new-account credits) rejects 7-day RDS backups and allows only free-tier-eligible EC2 types. Deploy with:
+
+```
+npx cdk deploy -c account=<ACCOUNT_ID> -c budgetEmail=<EMAIL> -c budgetLimitUsd=60 -c dbBackupDays=1 -c instanceType=t4g.small
+```
+
+`t4g.small` has 2 GiB RAM for web, worker, scheduler and Caddy, so the host creates a 2 GiB swap file on first boot. See the decision "Hosting on the AWS Free plan" in `docs/decisions.md`.
+
+If a first deploy failed, clean up before retrying. The stack keeps the three ECR repositories and the uploads bucket (Retain policy), which blocks a new deploy with "already exists":
+
+```
+aws ecr delete-repository --repository-name actionpotential/web --force --region ap-south-1
+aws ecr delete-repository --repository-name actionpotential/worker --force --region ap-south-1
+aws ecr delete-repository --repository-name actionpotential/scheduler --force --region ap-south-1
+aws s3 ls                                  # find the bucket named actionpotential-uploads-...
+aws s3 rb s3://<name> --force
+aws cloudformation delete-stack --stack-name ActionPotential --region ap-south-1
+aws cloudformation wait stack-delete-complete --stack-name ActionPotential --region ap-south-1
+```
+
+Wait for the stack deletion to finish, then deploy again. Confirm the IAM changes when asked. It takes 10 to 20 minutes (the database is the slow part).
 
 Afterwards:
 
@@ -97,8 +119,8 @@ Afterwards:
 What the stack contains and why:
 
 - VPC with public subnets (server) and isolated subnets (database); no NAT gateway, which saves about 35 USD a month.
-- EC2 `t4g.medium` (Amazon Linux 2023, ARM64), Elastic IP, security group open only on 80 and 443, no SSH (you get a shell through Session Manager), IMDSv2 required, auto-recover alarm on system status.
-- RDS PostgreSQL 16 `db.t4g.micro`, one zone, private, encrypted, 7-day backups, TLS required (`rds.force_ssl=1`), reachable only from the server's security group. The admin password is generated and stored in Secrets Manager.
+- EC2 `t4g.medium` by default, `t4g.small` on the Free plan (Amazon Linux 2023, ARM64), Elastic IP, security group open only on 80 and 443, no SSH (you get a shell through Session Manager), IMDSv2 required, auto-recover alarm on system status.
+- RDS PostgreSQL 16 `db.t4g.micro`, one zone, private, encrypted, 7-day backups by default (1 day on the Free plan), TLS required (`rds.force_ssl=1`), reachable only from the server's security group. The admin password is generated and stored in Secrets Manager.
 - S3 bucket: private, encrypted (SSE-S3), HTTPS only, objects deleted after 7 days.
 - ECR repositories `actionpotential/web`, `worker`, `scheduler`.
 - Log group `/actionpotential/app` (30 days).
@@ -215,6 +237,7 @@ If you later want GitHub to do the build (option C), a manual `workflow_dispatch
 | Item | USD per month |
 |---|---|
 | EC2 `t4g.medium` | about 25 |
+| EC2 `t4g.small` (Free plan option) | about 12 |
 | EBS 30 GB gp3 | about 3 |
 | Public IPv4 address (Elastic IP) | about 4 |
 | RDS `db.t4g.micro` | about 14 |

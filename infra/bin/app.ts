@@ -27,5 +27,7 @@ if (optional("budgetEmail") === undefined && optional("budgetLimitUsd") === unde
     alertEmail: need("budgetEmail"),
     budgetLimitUsd: Number(need("budgetLimitUsd")),
     deployerPrincipalArn: optional("deployerPrincipalArn"),
+    dbBackupDays: optional("dbBackupDays") === undefined ? undefined : Number(optional("dbBackupDays")),
+    instanceType: optional("instanceType"),
   });
 }

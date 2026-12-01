@@ -26,11 +26,32 @@ export interface ActionPotentialStackProps extends cdk.StackProps {
   budgetLimitUsd: number;
   /** Optional IAM principal (for example your SSO administrator role) allowed to assume the deploy role. Defaults to this account. */
   deployerPrincipalArn?: string;
+  /** RDS automated backup retention in days, integer 0 to 35. Default 7. Free plan accounts need 1. */
+  dbBackupDays?: number;
+  /** EC2 instance type. Must be ARM64 Graviton (t4g., m7g., c7g., ...) because the images and AMI are ARM64. Default t4g.medium. */
+  instanceType?: string;
+}
+
+export const DEFAULT_INSTANCE_TYPE = "t4g.medium";
+export const DEFAULT_DB_BACKUP_DAYS = 7;
+// Graviton families: a letter or two, a digit, then "g" (optionally "gd", "gn"), for example t4g, m7g, c7gd, r8g.
+const GRAVITON_TYPE = /^[a-z]+\d+g[a-z]*\.(nano|micro|small|medium|large|x?large|\d+xlarge|metal)$/;
+
+export function validateInfraOptions(instanceType: string, dbBackupDays: number): void {
+  if (!GRAVITON_TYPE.test(instanceType)) {
+    throw new Error(`instanceType "${instanceType}" is not an ARM64 Graviton type (for example t4g.small, t4g.medium, m7g.large); the images and AMI are ARM64`);
+  }
+  if (!Number.isInteger(dbBackupDays) || dbBackupDays < 0 || dbBackupDays > 35) {
+    throw new Error(`dbBackupDays "${dbBackupDays}" must be an integer from 0 to 35`);
+  }
 }
 
 export class ActionPotentialStack extends cdk.Stack {
   constructor(scope: Construct, id: string, props: ActionPotentialStackProps) {
     super(scope, id, props);
+    const instanceType = props.instanceType ?? DEFAULT_INSTANCE_TYPE;
+    const dbBackupDays = props.dbBackupDays ?? DEFAULT_DB_BACKUP_DAYS;
+    validateInfraOptions(instanceType, dbBackupDays);
     const region = this.region;
 
     // Public subnets for the host, isolated subnets (no route to the internet, no NAT gateway) for the database.
@@ -129,6 +150,8 @@ export class ActionPotentialStack extends cdk.Stack {
       "curl -fsSL https://github.com/docker/compose/releases/download/v2.29.7/docker-compose-linux-aarch64 -o /usr/local/lib/docker/cli-plugins/docker-compose",
       "chmod +x /usr/local/lib/docker/cli-plugins/docker-compose",
       "mkdir -p /opt/actionpotential",
+      // 2 GiB swap file for small hosts (t4g.small has 2 GiB RAM). Runs once: skipped if the file exists.
+      "if [ ! -f /swapfile ]; then fallocate -l 2G /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile && echo '/swapfile none swap sw 0 0' >> /etc/fstab; fi",
       // Publishes 1 when /api/health does not answer 200, else 0. The health alarm reads this metric.
       `cat > /usr/local/bin/ap-health-metric.sh <<'SCRIPT'
 #!/bin/bash
@@ -145,7 +168,7 @@ SCRIPT`,
     const instance = new ec2.Instance(this, "Host", {
       vpc,
       vpcSubnets: { subnetType: ec2.SubnetType.PUBLIC },
-      instanceType: new ec2.InstanceType("t4g.medium"),
+      instanceType: new ec2.InstanceType(instanceType),
       machineImage: ec2.MachineImage.latestAmazonLinux2023({ cpuType: ec2.AmazonLinuxCpuType.ARM_64 }),
       securityGroup: hostSg,
       role,
@@ -157,7 +180,7 @@ SCRIPT`,
     });
     const eip = new ec2.CfnEIP(this, "HostIp", { instanceId: instance.instanceId, domain: "vpc" });
 
-    // Database: reachable only from the host security group, TLS required, 7-day backups, one zone.
+    // Database: reachable only from the host security group, TLS required, backups (default 7 days, see dbBackupDays), one zone.
     const dbSg = new ec2.SecurityGroup(this, "DbSg", { vpc, description: "PostgreSQL from the host only", allowAllOutbound: false });
     dbSg.addIngressRule(hostSg, ec2.Port.tcp(5432), "PostgreSQL from the host");
     const engine = rds.DatabaseInstanceEngine.postgres({ version: rds.PostgresEngineVersion.VER_16 });
@@ -176,7 +199,7 @@ SCRIPT`,
       databaseName: "actionpotential",
       credentials: rds.Credentials.fromGeneratedSecret("ap_admin"),
       parameterGroup: new rds.ParameterGroup(this, "DbParams", { engine, parameters: { "rds.force_ssl": "1" } }),
-      backupRetention: cdk.Duration.days(7),
+      backupRetention: cdk.Duration.days(dbBackupDays),
       deletionProtection: false,
       removalPolicy: cdk.RemovalPolicy.SNAPSHOT,
     });
