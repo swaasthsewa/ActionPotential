@@ -94,7 +94,7 @@ test("two sign-ins give two isolated copies with different signing key ids and d
   assert.equal(sessions.length, 2);
   assert.equal(sessions[0]!.userId, one.plan.member.userId);
   assert.equal(sessions[0]!.tokenHash, one.session.tokenHash);
-  assert.equal(one.location, "/today");
+  assert.equal(one.location, "/");
 });
 
 test("sign-in refuses an unknown persona and writes nothing", async () => {

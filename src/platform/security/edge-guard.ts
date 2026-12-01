@@ -59,7 +59,8 @@ export function clientIp(req: Pick<GuardRequest, "forwardedFor" | "remoteIp">): 
 /** Address to use when a request has none. Only `next dev` gets one (a local browser sends no X-Forwarded-For); production gets undefined and refuses such requests. */
 export const devFallbackIp = (nodeEnv: string | undefined): string | undefined => (nodeEnv === "development" ? "127.0.0.1" : undefined);
 
-const OPEN_PAGES = ["/signin", "/signup", "/api/health"];
+// /demo is the public persona page; /sw.js and /manifest.webmanifest are the Expo Mode service worker and app manifest.
+const OPEN_PAGES = ["/signin", "/signup", "/api/health", "/demo", "/sw.js", "/manifest.webmanifest"];
 
 /**
  * True for every route that needs a session: all but the sign-in and sign-up pages, /api/auth/*, /api/health and the public

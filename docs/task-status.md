@@ -2,7 +2,7 @@
 
 Audit of every task in `.kiro/specs/action-potential/tasks.md` against the code, tests and CI evidence. Audit date: 2026-12-20 (the real AWS deploy was on 2026-12-01). A box is ticked only when its Done-when is met; every unticked box has a `Remaining:` note in `tasks.md`.
 
-Update 2026-12-01: tasks 24, 18.3, 19.3 and 20.2 were built and run locally (Postgres 16.16, `next start`, Chromium); see `docs/build-log.md`. The totals below are from the audit and were not recounted.
+Update 2026-12-01: tasks 24, 18.3, 19.3, 20.2, 21.2 to 21.6, 25.2, 25.3 and signed-in navigation were built and run locally (Postgres 16.16, `next start`, Chromium); see `docs/build-log.md`. The totals below are from the audit and were not recounted.
 
 Evidence base: the last full green CI run is PR #19 (checks, build and postgres: 16 migrations, 751 tests pass, 0 skipped). CI has been manual-only since then. PRs #20 to #27 were not CI-verified, and the Playwright e2e job has never run to green (skipped in PR #19, failed in PR #20, nothing since). In the sandbox, `npm test` gives 822 tests: 791 pass, 0 fail, 31 skipped (Postgres-guarded).
 
@@ -49,11 +49,11 @@ Evidence base: the last full green CI run is PR #19 (checks, build and postgres:
 | 18 | Build uploads and the shared pipeline | Partly done | 18.1 and 18.2 done. 18.3 built 2026-12-01 (upload, question, result); e2e passes locally, not CI-verified. |
 | 19 | Build the WhatsApp Chat-to-Pipeline import | Partly done | 19.2 done. 19.1: H1 repair outstanding. 19.3: flow works end to end locally (2026-12-01); overdue promise marks and `import_existing_conversation` outstanding. 19.4: no performance test. |
 | 20 | Build the Email Dump to Pipeline import | Partly done | 20.2 works end to end locally (2026-12-01). Stored import idempotency is enforced by the imports unique key and tested on Postgres; the 20.3 property over stored rows and the H1 repair are outstanding. |
-| 21 | Build Expo Mode and card extraction | Partly done | 21.1 built and unit tested but no page renders it. Expo Mode capture (21.2 to 21.6) not started. |
+| 21 | Build Expo Mode and card extraction | Partly done | 21.2 to 21.6 built 2026-12-01 (capture, offline queue, service worker, sync, after-sync job, review list, summary); e2e and the Postgres property pass locally, not CI-verified. Card reading is *Simulated*; follow-up Drafts for captures and a live Vision reader are outstanding. |
 | 22 | Checkpoint: capture, consent and imports | Blocked | Tasks 15 to 21 are not ticked. |
 | 23 | Build the pipeline, next actions and Dead Deal Revival | Partly done | 23.2, 23.4 and 23.6 done. 23.1: rules done, rest outstanding. 23.3 and 23.5: pages exist, no e2e or a11y run. |
 | 24 | Build the `/consent` page | Done but unverified in CI | Built 2026-12-01. Unit and e2e (3 projects, axe) pass locally against Postgres 16.16. Staff refusal is unit tested only (no way to add staff yet). |
-| 25 | Build the demo: seed, personas and actions | Partly done | 25.1 done. 25.2 and 25.3: code over ports only; no Postgres `DemoStore`, no buttons or routes. |
+| 25 | Build the demo: seed, personas and actions | Partly done | 25.1 done. 25.2 and 25.3 built 2026-12-01 (Postgres DemoStore, `/demo`, demo actions on Today); Postgres and e2e tests pass locally, not CI-verified. The stalled deal is not loaded into the copy. |
 | 26 | Build the ActionPotential MCP server | Partly done | 26.1 done. 26.2: tools and JSON-RPC exist; `mcp/main.ts` and the Postgres adapters are missing. |
 | 27 | Build the Kiro power | Not started | `power/` holds only `.gitkeep`. |
 | 28 | Write the golden-path e2e tests and the daily demo check | Not started | No demo path suite (28.1), demo target tests (28.2) or `daily-demo.yml` (28.3). |

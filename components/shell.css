@@ -94,3 +94,160 @@
 .consent-check {
   margin: var(--space-4) 0;
 }
+/* Demo actions on Today (task 25.3). */
+.demo-actions {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: var(--space-2);
+}
+
+/* Signed-in navigation (AC-R35.1). Wraps at narrow widths; every link is a 44 px target. */
+.app-nav {
+  border-bottom: 1px solid var(--color-border);
+  background: var(--color-surface);
+}
+.app-nav ul {
+  list-style: none;
+  margin: 0 auto;
+  padding: var(--space-1) var(--space-4);
+  max-width: 64rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-1);
+}
+.app-nav a,
+.app-nav button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 var(--space-2);
+  color: var(--color-text);
+  text-decoration: none;
+  font: inherit;
+  font-size: var(--type-size-sm);
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+.app-nav a[aria-current="page"] {
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.app-nav a:focus-visible,
+.app-nav button:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+}
+.app-nav-skip {
+  position: absolute;
+  left: -10000px;
+}
+.app-nav-skip:focus {
+  position: static;
+}
+
+/* Expo Mode (task 21.2): one hand at 360 px. Big targets at the bottom half: shutter, then three tags. */
+.expo-page {
+  max-width: 28rem;
+}
+.expo {
+  display: grid;
+  gap: var(--space-3);
+}
+.expo-status {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  font-weight: 600;
+}
+.expo-offline {
+  border-color: var(--color-danger);
+}
+.expo-agree {
+  min-width: 0;
+  margin: 0;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+.expo-shutter {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 96px;
+  border-radius: var(--radius-md);
+  background: var(--color-accent);
+  color: var(--color-accent-text);
+  font-weight: 700;
+  font-size: var(--type-size-lg, 1.25rem);
+  cursor: pointer;
+}
+.expo-shutter input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.expo-shutter:focus-within {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+}
+.expo-preview {
+  max-width: 100%;
+  max-height: 12rem;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-border);
+}
+.expo-tags {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+.expo-tag {
+  min-height: 72px;
+  border: 2px solid var(--color-accent);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.expo-tag:disabled {
+  border-color: var(--color-border);
+  color: var(--color-text-muted);
+  cursor: not-allowed;
+}
+.expo-tag:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+}
+.expo-note {
+  display: grid;
+  gap: var(--space-1);
+}
+.expo-note textarea,
+.expo-note input {
+  min-height: 44px;
+  font: inherit;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text);
+  padding: var(--space-2);
+}
+.expo-saved {
+  min-height: 1.5em;
+  margin: 0;
+  font-weight: 600;
+}
+.demo-actions button {
+  padding-top: var(--space-2);
+  padding-bottom: var(--space-2);
+  text-align: left;
+}

@@ -38,6 +38,14 @@ export async function authDeps(kind: "signin" | "signup" | "signout"): Promise<A
   };
 }
 
+// Each demo sign-in creates a whole Demo_Copy, so it has its own, tighter per-address limit (provisional; docs/decisions.md).
+const demoLimiter = createRateLimiter(5, 60_000, nowMs);
+
+/** The ap_web_login client and limiter for Demo_Persona sign-in (task 25.2): demo_create_user and auth_create_session. */
+export async function demoAuthDeps(): Promise<{ auth: PgClient["client"]; limiter: typeof demoLimiter }> {
+  return { auth: (await getPg()).client, limiter: demoLimiter };
+}
+
 /** Reads the posted form into plain fields; only the three known keys are taken. */
 export async function readForm(req: Request): Promise<AuthForm> {
   const data = await req.formData();

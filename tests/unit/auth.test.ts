@@ -359,7 +359,8 @@ test("no magic-link, one-time-code or email-reset route exists", () => {
   const routes = listFiles("app").filter((f) => /route\.ts$|page\.tsx$/.test(f));
   assert.ok(routes.some((r) => r.endsWith("app/signin/page.tsx")) && routes.some((r) => r.endsWith("app/signup/page.tsx")));
   const authRoutes = routes.filter((r) => r.startsWith("app/api/auth/")).map((r) => r.split("/")[3]).sort();
-  assert.deepEqual(authRoutes, ["signin", "signout", "signup"]);
+  // "demo" is the Demo_Persona sign-in (task 25.2): one click, no email, no password, only when DEMO_ENABLED is on.
+  assert.deepEqual(authRoutes, ["demo", "signin", "signout", "signup"]);
   assert.ok(!routes.some((r) => /magic|otp|passwordless|reset|forgot|verify-email/i.test(r)));
   const store = Object.keys(fakeStore().store).sort();
   assert.deepEqual(store, ["createAccount", "createSession", "deleteSession", "findCredentials", "purgeExpiredSessions", "resolveSession", "updatePasswordHash"]);

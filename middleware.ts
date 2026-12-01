@@ -24,6 +24,8 @@ export function middleware(req: NextRequest): NextResponse {
   if (d.allowed) {
     const forward = new Headers(req.headers);
     forward.set("x-nonce", nonce);
+    // The layout reads the path to decide whether to show the signed-in navigation.
+    forward.set("x-ap-path", req.nextUrl.pathname);
     forward.set("Content-Security-Policy", d.headers["Content-Security-Policy"]);
     res = NextResponse.next({ request: { headers: forward } });
   } else if (d.status === 303) {

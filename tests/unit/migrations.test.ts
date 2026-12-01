@@ -8,8 +8,8 @@ const dir = "db/migrations";
 const files = readdirSync(dir).filter((f) => f.endsWith(".sql")).sort();
 const all = files.map((f) => readFileSync(`${dir}/${f}`, "utf8")).join("\n").replace(/--[^\n]*/g, "");
 
-test("migrations are numbered 0001 to 0016 in order", () => {
-  assert.deepEqual(files.map((f) => f.slice(0, 4)), ["0001", "0002", "0003", "0004", "0005", "0006", "0007", "0008", "0009", "0010", "0011", "0012", "0013", "0014", "0015", "0016"]);
+test("migrations are numbered 0001 to 0017 in order", () => {
+  assert.deepEqual(files.map((f) => f.slice(0, 4)), Array.from({ length: 17 }, (_, i) => String(i + 1).padStart(4, "0")));
 });
 
 test("every tenant table has workspace_id, forced RLS and a policy; append-only triggers exist", () => {
@@ -32,7 +32,8 @@ test("the app role has no BYPASSRLS and the definer functions are narrow", () =>
   // Plus six auth_* functions (0011).
   // Plus a new auth_create_account, the auth_create_session replacement and purge_expired_sessions (0012).
   // Plus list_workspace_ids (0013, ids only).
-  assert.equal((all.match(/SECURITY DEFINER/g) ?? []).length, 18);
+  // Plus demo_create_user and the purge_demo_workspace replacement (0017).
+  assert.equal((all.match(/SECURITY DEFINER/g) ?? []).length, 20);
   assert.match(all, /CREATE OR REPLACE FUNCTION claim_job[\s\S]*?locked_until/);
   assert.doesNotMatch(all, /GRANT[^;]*(UPDATE|DELETE)[^;]* ON (audit_log|consent_receipts|consent_events|ledger_checkpoints)\b/);
 });
@@ -196,4 +197,37 @@ test("0013 list_workspace_ids returns ids only, is owned by the definer and is g
   assert.match(sql, /REVOKE ALL ON FUNCTION list_workspace_ids\(uuid, integer\) FROM PUBLIC/);
   assert.match(sql, /GRANT EXECUTE ON FUNCTION list_workspace_ids\(uuid, integer\) TO ap_app;/);
   assert.doesNotMatch(sql, /TO ap_web_login/);
+});
+
+// ---- 0017: captures and Demo_Persona users ----
+
+const sql17 = readFileSync(`${dir}/0017_captures_demo_users.sql`, "utf8").replace(/--[^\n]*/g, "");
+const purge17 = /v_tables text\[\] := ARRAY\[([\s\S]*?)\];/.exec(sql17)?.[1] ?? "";
+const list17 = [...purge17.matchAll(/'(\w+)'/g)].map((x) => x[1]);
+
+test("0017 purge list is the 0010 list plus captures, before the tables captures references", () => {
+  assert.deepEqual([...list17].sort(), [...purgeList(), "captures"].sort());
+  for (const ref of ["events", "members", "people"]) assert.ok(list17.indexOf("captures") < list17.indexOf(ref), `captures before ${ref}`);
+  assert.ok(sql17.indexOf("DELETE FROM public.users") < sql17.indexOf("DELETE FROM public.workspaces WHERE id"), "users go before their workspace");
+  assert.ok(sql17.indexOf("DELETE FROM public.sessions") < sql17.indexOf("DELETE FROM public.users"), "sessions go before their users");
+  assert.match(sql17, /GRANT SELECT, DELETE ON captures, users, sessions TO ap_demo_purger/);
+  assert.doesNotMatch(sql17, /GRANT[^;]*\b(INSERT|UPDATE|TRUNCATE|ALL)\b[^;]*TO ap_demo_purger/);
+});
+
+test("0017 demo_create_user makes only @demo.test users for a live demo copy, with no usable password", () => {
+  const fn = /CREATE FUNCTION demo_create_user[\s\S]*?\n\$\$;/.exec(sql17)?.[0] ?? "";
+  assert.match(fn, /SECURITY DEFINER SET search_path = pg_catalog, public/);
+  assert.match(fn, /@demo\\.test\$/);
+  assert.match(fn, /demo_expires_at IS NOT NULL AND w\.demo_expires_at > now\(\)/);
+  assert.match(fn, /VALUES \(p_user_id, p_email, '!', p_workspace_id\)/);
+  assert.match(sql17, /REVOKE ALL ON FUNCTION demo_create_user\(uuid, text, uuid\) FROM PUBLIC/);
+  assert.match(sql17, /GRANT EXECUTE ON FUNCTION demo_create_user\(uuid, text, uuid\) TO ap_web_login;/);
+  assert.doesNotMatch(sql17, /GRANT EXECUTE ON FUNCTION demo_create_user[^;]*ap_app/);
+});
+
+test("0017 captures dedupe on the client id and keep no more than a 10 MB image", () => {
+  assert.match(sql17, /UNIQUE \(workspace_id, client_capture_id\)/);
+  assert.match(sql17, /octet_length\(image\) <= 10485760/);
+  assert.match(sql17, /ALTER TABLE captures FORCE ROW LEVEL SECURITY/);
+  assert.match(sql17, /GRANT SELECT, INSERT, UPDATE ON captures TO ap_app/);
 });

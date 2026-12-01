@@ -183,3 +183,84 @@ export async function publicDeps(): Promise<{ visitor: VisitorDeps; receipt: Rec
     },
   };
 }
+
+// ---------- demo (tasks 25.2, 25.3) ----------
+
+import { demoAuthDeps } from "./auth-server.ts";
+import { createPgDemoStore, demoBoothEvent, isDemoCopy as readIsDemoCopy } from "./modules/demo/pg-store.ts";
+import type { DemoStore } from "./modules/demo/index.ts";
+import type { DemoActionDeps } from "./modules/demo/actions.ts";
+import { buildSeed } from "../seed/index.ts";
+import { OWNER as SEED_OWNER } from "../seed/whatsapp.ts";
+import { OWNER_ADDRESS as SEED_OWNER_ADDRESS } from "../seed/mailbox.ts";
+import { answerMailbox, answerWhatsapp, startImport } from "./modules/imports/index.ts";
+import { createLedgerVerifier } from "./modules/consent/verifier/index.ts";
+import { eventToken } from "./views/events.ts";
+import { newToken } from "./platform/security/tokens.ts";
+
+export const demoEnabled = (): boolean => loadConfig().get("DEMO_ENABLED");
+export const isDemoCopy = async (workspaceId: string): Promise<boolean> => readIsDemoCopy(await dataClient(), workspaceId);
+
+export async function demoStore(): Promise<DemoStore> {
+  return createPgDemoStore(createPgTx(await dataPool()).client, (await demoAuthDeps()).auth);
+}
+
+/**
+ * Demo_Actions run through the same paths as real use: the import start and answer flow (as the seed's owner), the Visitor_Form
+ * and Receipt_Page deps, the DraftService (so the Consent_Gate decides), and the ledger exporter and verifier.
+ */
+export async function demoActionDeps(session: SessionInfo): Promise<DemoActionDeps> {
+  const client = await dataClient();
+  const pub = await publicDeps();
+  const consent = createPgConsentStore(client);
+  const keys = createKeyService(masterKey());
+  const imports = await importWriteStore();
+  const run = async (kind: "whatsapp" | "mbox", text: string, answer: (id: string) => Promise<unknown>) => {
+    const r = await startImport(imports, session.workspaceId, session.memberId, kind, new TextEncoder().encode(text));
+    if (!r.ok) throw new Error(`sample import refused: ${r.code}`);
+    if (!r.duplicate) await answer(r.id);
+    return { importId: r.id };
+  };
+  return {
+    seed: buildSeed(systemNow()),
+    importer: {
+      importChat: (_ctx, _name, text) => run("whatsapp", text, (id) => answerWhatsapp(imports, session.workspaceId, id, session.memberId, { me: SEED_OWNER })),
+      importMailbox: (_ctx, _name, mbox) => run("mbox", mbox, (id) => answerMailbox(imports, session.workspaceId, id, session.memberId, [SEED_OWNER_ADDRESS])),
+    },
+    visitor: pub.visitor,
+    receipt: pub.receipt,
+    drafts: createDraftService({
+      gate: createConsentGate({ store: consent }),
+      store: createPgDraftStore(client),
+      people: createPgPersonDirectory(client),
+      consent,
+      senderIdentity: async (ctx) => (await loadBusiness(client, ctx.workspaceId))?.name ?? "Our team",
+      // A fresh receipt token for the person's newest receipt: tokens are stored only as hashes, so an old one cannot be read back.
+      receiptLink: async (ctx, personId) => {
+        const receipts = await consent.receiptsForPerson(ctx.workspaceId, personId);
+        const last = receipts[receipts.length - 1];
+        if (!last) throw new Error("no receipt for this person");
+        const t = newToken();
+        await issueReceiptToken(client, ctx.workspaceId, last.id, t.hash);
+        return `${appBaseUrl().replace(/\/+$/, "")}/c/r/${t.token}`;
+      },
+    }),
+    consent,
+    exporter: createLedgerExporter({ store: consent, keys }),
+    verifier: createLedgerVerifier({ store: consent, keys }),
+    boothToken: async (ctx) => {
+      const id = await demoBoothEvent(client, ctx.workspaceId);
+      if (!id) throw new Error("the demo copy has no trade show event");
+      return eventToken(masterKey(), ctx.workspaceId, id).token;
+    },
+    powSecret: masterKey(),
+    nowMs: () => systemNow().getTime(),
+  };
+}
+
+// ---------- Expo_Mode (tasks 21.2 to 21.5) ----------
+
+import { createPgCaptureStore, listCaptures as readCaptures } from "./modules/capture/pg-store.ts";
+
+export const captureStore = async () => createPgCaptureStore(createPgTx(await dataPool()).client);
+export const listCaptures = async (ws: string, eventId: string) => readCaptures(await dataClient(), ws, eventId);

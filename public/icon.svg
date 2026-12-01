@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="ActionPotential">
+  <!-- Original mark: a card with a spark line across it. -->
+  <rect width="64" height="64" rx="14" fill="#1d4ed8"/>
+  <rect x="12" y="18" width="40" height="28" rx="4" fill="#ffffff"/>
+  <polyline points="16,36 26,36 30,26 34,42 38,32 48,32" fill="none" stroke="#1d4ed8" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

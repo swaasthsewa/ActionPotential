@@ -882,3 +882,20 @@ Provisional, pending owner confirmation.
 - Option C: per-file fixtures. Pros: exact control for the seed. Cons: works only for the seed files, not for a user's own chat.
 - **Impact:** only Simulator output changes; live adapters are untouched. The live Gateway already refuses the Simulator in production unless `SANDBOX_MODE` is on.
 - Recommendation: B, with the *Simulated* label on every fact from it.
+
+## 2026-12-01 | Expo Mode photos, the Simulated card reader, and demo users
+
+- **Photos (option A taken): a card photo is stored in `captures.image` (bytea, 10 MB cap) until the Worker has read it, then set to NULL.**
+  - Option A (taken): Postgres bytea. Pros: one transaction with the capture row and its job; works locally and on AWS with no storage port in the Web process; the photo is gone once read. Cons: up to 10 MB per row passes through the database; not the S3 path the spec names.
+  - Option B: S3 through presigned URLs. Pros: matches AC-R29.1. Cons: same CSP, CORS and local storage work as for imports (see 2026-12-01 "Browser upload path").
+  - Recommendation: A for the golden path, B with the import upload change.
+- **Card reading (option A taken): with the Simulators on, a *Simulated* reader picks one of six synthetic cards (reserved domains and phones) from the photo's hash, and `card_extract` names its fields by fixed rules. Outside Sandbox_Mode the capture says card reading is not set up.**
+  - Reason: no live Vision reader that returns region text is wired (task 21.1). Without the stand-in, no capture can show fields in the demo.
+  - Cons: a real card photo shows a synthetic card. Every card read this way carries the *Simulated* label.
+  - Impact: live mode needs a Vision port that returns regions before Expo Mode reads real cards.
+- **Demo users (option A taken): a Demo_Persona gets a real `users` row through a new definer `demo_create_user` (granted to `ap_web_login` only). It accepts only `@demo.test` addresses for a workspace that is a live Demo_Copy, and the password hash is `!`, which never verifies. Sessions use the normal `auth_create_session`, so every page resolves a demo session the same way.**
+  - Option B: a separate demo session type. Rejected: every page and route would need a second session path.
+  - The purge function now also deletes the copy's sessions and users, so nothing outlives the 24 hours.
+  - Rate limit: 5 demo sign-ins per address per minute (provisional), because each one builds a whole copy.
+- **Navigation:** the layout shows one wrapping navigation bar on signed-in pages, with Consent and Settings for the owner only. It is hidden on sign-in, sign-up, `/demo`, the public consent pages and Expo Mode (full screen, one hand). The middleware passes the path to the layout in `x-ap-path`.
+- **Scheduler backlog observed:** on a database with 10,000 workspaces, the Scheduler's per-workspace `demo_cleanup` and `revival_daily` jobs (12,000+ queued) starved import jobs for minutes. CI starts from an empty database, so tests are not affected. A real deployment with many demo copies could see the same delay. Recommendation: give pipeline queues priority in `claim_job`, or enqueue demo cleanup once for all copies.

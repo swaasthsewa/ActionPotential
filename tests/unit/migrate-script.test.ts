@@ -5,10 +5,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { migrationFiles } from "../../scripts/migrate.ts";
 
-test("migrationFiles lists db/migrations 0001 to 0016 in order", () => {
+test("migrationFiles lists db/migrations 0001 to 0017 in order", () => {
   const files = migrationFiles("db/migrations");
-  assert.equal(files.length, 16);
-  assert.deepEqual(files.map((f) => f.slice(0, 4)), Array.from({ length: 16 }, (_, i) => String(i + 1).padStart(4, "0")));
+  assert.equal(files.length, 17);
+  assert.deepEqual(files.map((f) => f.slice(0, 4)), Array.from({ length: 17 }, (_, i) => String(i + 1).padStart(4, "0")));
 });
 
 test("migrationFiles refuses a file name outside the numbered pattern", () => {

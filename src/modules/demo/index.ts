@@ -134,5 +134,6 @@ export async function signInAsPersona(store: DemoStore, persona: unknown, deps: 
   await store.create(plan);
   const session = newSession(now({ clockOffsetDays: 0 }, deps.system));
   await store.createSession(plan.member.userId, session.tokenHash, session.expiresAt);
-  return { plan, session, location: persona === "admissions_officer" ? "/events" : "/today" };
+  // Today is "/" (task 39); the admissions officer starts on Events, where the institutional Event is.
+  return { plan, session, location: persona === "admissions_officer" ? "/events" : "/" };
 }

@@ -1,0 +1,86 @@
+// View-model and action runner for the demo (tasks 25.2, 25.3, AC-R13.1, AC-R13.3a, AC-R13.3d, AC-R13.5, AC-R46.1 to AC-R46.3,
+// AC-R46.9, AC-R46.10). Pure apart from the ports it is given. The page at /demo offers the three Demo_Personas; inside a
+// Demo_Copy, Today shows the Demo_Actions. Every result and error goes back to the page as a fixed code.
+import { DEMO_PERSONAS, PERSONA_LABELS, type DemoPersona } from "../modules/demo/index.ts";
+import { DEMO_ACTIONS, DEMO_ACTION_LABELS, importSampleChat, importSampleMailbox, simulateVisitorConsent, tamperWithLedger, withdrawAsVisitor, type DemoAction, type DemoActionDeps } from "../modules/demo/actions.ts";
+import type { Role } from "../platform/auth/roles.ts";
+import type { WorkspaceContext } from "../platform/clock/index.ts";
+
+export const PERSONA_HINTS: Record<DemoPersona, string> = {
+  owner: "Sees everything: imports, the consent ledger, settings and the demo actions.",
+  booth_staff: "Captures cards at the expo booth in Expo Mode. No owner pages.",
+  admissions_officer: "Runs a college open house (an institutional event). No owner pages.",
+};
+
+export interface DemoPageView {
+  enabled: boolean;
+  sentence: string;
+  personas: { persona: DemoPersona; label: string; hint: string }[];
+}
+
+export function demoPageView(enabled: boolean): DemoPageView {
+  return {
+    enabled,
+    sentence: enabled
+      ? "Pick a role. Each click makes your own private copy of a sample business, with sample data only, deleted after 24 hours."
+      : "The demo is switched off on this site.",
+    personas: DEMO_PERSONAS.map((p) => ({ persona: p, label: PERSONA_LABELS[p], hint: PERSONA_HINTS[p] })),
+  };
+}
+
+/** Actions that change what the owner pages show are for the owner persona; staff copies get the visitor actions. */
+export const OWNER_ONLY_ACTIONS: readonly DemoAction[] = ["import_chat", "import_mailbox", "tamper_ledger"];
+
+export function demoActionsFor(role: Role): { action: DemoAction; label: string }[] {
+  return DEMO_ACTIONS.filter((a) => role === "owner" || !OWNER_ONLY_ACTIONS.includes(a)).map((a) => ({ action: a, label: DEMO_ACTION_LABELS[a] }));
+}
+
+export type DemoRunResult =
+  | { ok: true; location: string; receiptToken?: string }
+  | { ok: false; code: "unknown" | "owner_only" | "not_demo" | "no_receipt" | "empty_ledger" | "failed" };
+
+/** Runs one Demo_Action. `receiptToken` is the visitor's receipt from the last booth simulation in this browser, if any. */
+export async function runDemoAction(action: unknown, role: Role, ctx: WorkspaceContext, deps: DemoActionDeps, receiptToken: string | null): Promise<DemoRunResult> {
+  if (typeof action !== "string" || !(DEMO_ACTIONS as readonly string[]).includes(action)) return { ok: false, code: "unknown" };
+  const a = action as DemoAction;
+  if (role !== "owner" && OWNER_ONLY_ACTIONS.includes(a)) return { ok: false, code: "owner_only" };
+  switch (a) {
+    case "import_chat": {
+      const r = await importSampleChat(deps, ctx);
+      return r.ok ? { ok: true, location: r.location } : { ok: false, code: "failed" };
+    }
+    case "import_mailbox": {
+      const r = await importSampleMailbox(deps, ctx);
+      return r.ok ? { ok: true, location: r.location } : { ok: false, code: "failed" };
+    }
+    case "visitor_consent": {
+      const r = await simulateVisitorConsent(deps, ctx);
+      return r.ok ? { ok: true, location: `${r.location}?new=1`, receiptToken: r.receiptToken } : { ok: false, code: "failed" };
+    }
+    case "visitor_withdraw": {
+      if (!receiptToken) return { ok: false, code: "no_receipt" };
+      const r = await withdrawAsVisitor(deps, receiptToken);
+      return r.ok ? { ok: true, location: r.location } : { ok: false, code: "failed" };
+    }
+    case "tamper_ledger": {
+      const r = await tamperWithLedger(deps, ctx);
+      if (!r.ok) return { ok: false, code: "empty_ledger" };
+      // The changed file's result is shown on /consent with the same fixed codes an uploaded file gets.
+      return { ok: true, location: `/consent?check=break&scope=this&seq=${r.verification.firstBreakSeq}&reason=digest&demo=tamper#upload-result` };
+    }
+  }
+}
+
+export const DEMO_ERRORS: Record<string, string> = {
+  unknown: "That demo action does not exist.",
+  owner_only: "That demo action is for the owner role. Sign in to the demo as the owner to try it.",
+  not_demo: "Demo actions run only in a demo copy. Open the demo and pick a role.",
+  no_receipt: "Run \"Simulate a visitor consenting at the booth\" first, then withdraw as that visitor.",
+  empty_ledger: "The ledger is empty. Run \"Simulate a visitor consenting at the booth\" first, then tamper.",
+  failed: "The demo action could not finish. Nothing else was changed. Try again.",
+  disabled: "The demo is switched off on this site.",
+  busy: "Too many demo sign-ins from your network. Wait a minute and try again.",
+  persona: "Pick one of the three roles.",
+};
+
+export const demoErrorText = (code: string | undefined): string | null => (code && Object.hasOwn(DEMO_ERRORS, code) ? DEMO_ERRORS[code] : null);
