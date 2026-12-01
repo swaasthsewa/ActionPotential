@@ -671,6 +671,14 @@ Conventions (AC-R15.2):
     - _Requirements: AC-R47.9, AC-R47.10, AC-R47.11, AC-R47.15, AC-R50.5_
     - _Depends on: 12.1, 12.2, 8.1_
     - Done when: `/api/health` answers on the Public_URL over HTTPS; tests pass
+    - Build notes: no workflow, by the "Deploy path to AWS" decision (option A) and the manual-only CI decision.
+      `scripts/deploy/push-and-deploy.sh` ran the first deploy on 2026-12-01: migrations 0001 to 0016 applied on RDS
+      (re-run: 0 applied, 16 already applied), images pushed to ECR, healthy on the host. Migrations are not rolled
+      back.
+    - Remaining: Done-when needs `/api/health` answering on the Public_URL over HTTPS. The URL
+      https://13-234-126-183.sslip.io is provisional (OWNER DECISION 8 is open). Not confirmed: public HTTPS health
+      from outside the host, pages in a browser, sign-up and sign-in on the real site. Tick when `/api/health`
+      returns 200 over HTTPS from outside.
 
 - [ ] 13. [GP] Checkpoint - platform and hosting (hour 11)
   - Ensure all tests pass, ask the user if questions arise.
@@ -683,15 +691,11 @@ Conventions (AC-R15.2):
     health check is green on the host only (2026-12-01), not on the Public_URL. Tick when tasks 10 to 12 are ticked,
     a CI run is green and the public `/api/health` answers.
 
-- [ ] 14. [GP] Build the consent core
-    - Build notes: no workflow, by the "Deploy path to AWS" decision (option A) and the manual-only CI decision.
-      `scripts/deploy/push-and-deploy.sh` ran the first deploy on 2026-12-01: migrations 0001 to 0016 applied on RDS
-      (re-run: 0 applied, 16 already applied), images pushed to ECR, healthy on the host. Migrations are not rolled
-      back.
-    - Remaining: Done-when needs `/api/health` answering on the Public_URL over HTTPS. The URL
-      https://13-234-126-183.sslip.io is provisional (OWNER DECISION 8 is open). Not confirmed: public HTTPS health
-      from outside the host, pages in a browser, sign-up and sign-in on the real site. Tick when `/api/health`
-      returns 200 over HTTPS from outside.
+- [x] 14. [GP] Build the consent core
+    - Build notes: all six sub-tasks are ticked. `npm test` on 2026-12-20 passes the consent, ledger, verifier, gate,
+      drafts and withdrawal suites (291 pass, 0 fail, 1 skipped in the 14 to 20 group). The Postgres-guarded test
+      `ledger-concurrent-pg.test.ts` was skipped here and last ran green on CI (PR #19). Not re-run in CI since PR
+      #19. Audited 2026-12-20.
 
   - [x] 14.1 [GP] Implement the ReceiptSigner (receipt digest seam)
     - `src/modules/consent/receipt`: canonical JSON (sorted keys, UTF-8, no insignificant whitespace); a random salt
@@ -702,6 +706,8 @@ Conventions (AC-R15.2):
     - _Requirements: AC-R12.1, AC-R12.2a, AC-R37.1, AC-R37.2, AC-R37.3, AC-R37.4, AC-R37.12_
     - _Depends on: 7.3, 8.3_
     - Done when: tests pass
+    - Build notes: `src/modules/consent/receipt` with `tests/unit/consent-receipt.test.ts` (stable canonical form, any
+      field change changes the digest, signature verifies); passes 2026-12-20. Audited 2026-12-20.
 
   - [x] 14.2 [GP] Implement the Consent_Ledger append
     - `src/modules/consent/ledger`: per-workspace advisory lock, read head, write next gap-free `seq`,
@@ -710,6 +716,9 @@ Conventions (AC-R15.2):
     - _Requirements: AC-R12.2b, AC-R37.5, AC-R37.6, AC-R37.7_
     - _Depends on: 14.1_
     - Done when: tests pass
+    - Build notes: `src/modules/consent/ledger` (advisory lock, gap-free seq, hash chain, genesis per Workspace,
+      Postgres store) with `tests/unit/consent-ledger.test.ts`; passes 2026-12-20. The Postgres store runs on CI only
+      (PR #19). Audited 2026-12-20.
 
   - [x] 14.3 [GP] Write the property test for concurrent appends
     - **Property 14: Concurrent appends form one gap-free chain (AC-P13)**
@@ -719,6 +728,8 @@ Conventions (AC-R15.2):
     - Done when: the property runs at least 100 iterations; tests pass
     - Build notes: `tests/unit/ledger-concurrent-pg.test.ts` runs the property (100 iterations) as `ap_app` under
       forced RLS. verified on CI postgres:16, PR #18: 15 migrations applied, re-run idempotent, 712 tests pass with AP_TEST_DATABASE_URL.
+    - Audited 2026-12-20: the Postgres run was skipped in the sandbox (no database); the model run of 150 iterations
+      in `consent-ledger-property.test.ts` passes. Done but not re-run in CI since PR #19.
 
   - [x] 14.4 [GP] Implement the Ledger_Verifier and Ledger_Export
     - `LedgerExporter.export(ctx)`: JSON of Consent_Events, receipt digests and signatures, and public keys
@@ -728,6 +739,8 @@ Conventions (AC-R15.2):
     - _Requirements: AC-R12.6a, AC-R12.6b, AC-R37.8, AC-R37.9_
     - _Depends on: 14.2_
     - Done when: tests pass
+    - Build notes: `src/modules/consent/verifier` (one path for stored and exported ledgers, first break with seq and
+      reason, no repair) with `tests/unit/consent-verifier.test.ts`; passes 2026-12-20. Audited 2026-12-20.
 
   - [x] 14.5 [GP] Write the property test for single-change tamper detection
     - **Property 8: Single-change tamper detection (AC-P8a)**
@@ -736,6 +749,8 @@ Conventions (AC-R15.2):
     - **Validates: Requirements AC-R12.6a, AC-R13.5, AC-R37.9**
     - _Depends on: 14.4_
     - Done when: the property runs at least 100 iterations; tests pass
+    - Build notes: `tests/unit/consent-ledger-property.test.ts` runs 150 iterations for stored and exported copies and
+      passes 2026-12-20. Audited 2026-12-20.
 
   - [x] 14.6 [GP] Implement the Consent_Gate and basis recording
     - `ConsentGate.allow({personId, purpose, channel}, ctx)`: allow only when a valid receipt covers the Person,
@@ -748,8 +763,11 @@ Conventions (AC-R15.2):
     - _Requirements: AC-R36.1, AC-R36.3, AC-R36.4, AC-R36.5, AC-R36.7, AC-R36.8, AC-R36.9, AC-R36.13, AC-R12.1_
     - _Depends on: 14.2, 7.2_
     - Done when: tests pass
+    - Build notes: `src/modules/consent/gate` (`index.ts` gate, `basis.ts` recorder) with `tests/unit/consent-
+      gate.test.ts`; passes 2026-12-20. Audited 2026-12-20.
 
 - [ ] 15. [GP] Build events and the public consent pages
+    - Remaining: tick 15.1, 15.2 and 15.3 (see their notes).
   - [ ] 15.1 [GP] Build Events, the Booth_QR and the booth poster
     - `/events`, `/events/new` (owner), `/events/[id]`: name, kind (`trade_show`, `corporate`, `institutional`,
       `other` only until the age rule ships), venue, start and end dates, Consent_Notice
@@ -760,7 +778,11 @@ Conventions (AC-R15.2):
     - _Depends on: 11.3, 8.2, 10.3_
     - Done when: tests pass
     - Build notes: `src/views/events.ts` (kinds, validation, notice text and version, derived event token, `createEventAction` with owner check and `requireGrievanceContact`, list, new and poster view-models), `src/views/events-store.ts` (event, `visitor_form` token and audit row in one transaction), `app/events/page.tsx`, `app/events/new/page.tsx`, `app/events/[id]/page.tsx` (print CSS for A5 in `components/public.css`), `app/api/events/route.ts`, migration `0015` (`events.notice_text`); `tests/unit/events.test.ts`.
-    - Remaining: the Booth_QR is not drawn. No QR encoder is installed and a hand-written one could not be scanned here, so the poster prints the booth address in large type (see `docs/decisions.md`). e2e tests and the a11y suite entries are not written. Pages, route, CSS and SQL are unverified under Next.js and Postgres.
+    - Remaining: the Booth_QR is not drawn (`qrImage` is always null in `src/views/events.ts`; no QR encoder is
+      installed, see `docs/decisions.md`), so the poster prints the booth address in large type. `tests/e2e/public-
+      consent.spec.ts` has one poster test (fits the viewport) but no e2e run is on record, and `/events`,
+      `/events/new` and `/events/[id]` have no axe test. Pages, route, CSS and SQL have not run under Next.js. Tick
+      when the QR is drawn and the e2e and a11y tests pass.
 
   - [ ] 15.2 [GP] Build the Visitor_Form
     - `/c/e/[eventToken]` (public): name, phone or email, organisation or college, and Consent_Purposes, each unticked
@@ -772,7 +794,11 @@ Conventions (AC-R15.2):
     - _Depends on: 15.1, 14.6, 7.5_
     - Done when: tests pass
     - Build notes: `src/views/public-consent.ts` (`visitorFormView`, `submitVisitor`: token via the `resolve_public_token` port, honeypot, proof of work, validation, Person and `self_qr` receipts for exactly the ticked purposes and contacts in one transaction, receipt token), `src/platform/security/pow.ts`, `src/views/public-store.ts`, `publicDeps` in `src/web-data.ts`, `app/c/e/[eventToken]/page.tsx`, `app/api/c/e/[eventToken]/route.ts`, public prefixes `/c/e/`, `/c/r/`, `/api/c/e/`, `/api/c/r/` in `src/platform/security/edge-guard.ts` (rate limited per IP and per token); `tests/unit/public-consent.test.ts`, `pow.test.ts`, `public-store.test.ts`, `edge-guard.test.ts`.
-    - Remaining: e2e tests not written. The page, route, inline proof-of-work script and SQL are unverified under Next.js, a browser and Postgres. The form needs JavaScript for the proof of work (see `docs/decisions.md`).
+    - Remaining: the e2e specs are written (`tests/e2e/public-consent.spec.ts`: form opens unticked, submit then
+      receipt, refusal with no box ticked, invalid token, axe in every theme) but have never run, because CI is
+      manual-only and the e2e job has never completed its steps. The page, route, inline proof-of-work script and SQL
+      are unverified under Next.js, a browser and Postgres. The form needs JavaScript for the proof of work (see
+      `docs/decisions.md`). Tick when the e2e job passes.
 
   - [ ] 15.3 [GP] Build the Receipt_Page and withdrawal
     - `/c/r/[receiptToken]` (public, no sign-in, rate limited, no other person's data): business name; what the
@@ -785,9 +811,12 @@ Conventions (AC-R15.2):
     - _Depends on: 15.2, 16.2_
     - Done when: tests pass
     - Build notes: `receiptPageView`, `withdrawAction`, `withdrawalNotice` in `src/views/public-consent.ts` (only the holder's own receipts from that one form; purposes in words with when, where, how, channel; retention; rights; grievance contact; one Withdraw per purpose and Withdraw everything; calls `createWithdrawalService`, which blocks drafts in one transaction), `app/c/r/[receiptToken]/page.tsx`, `app/api/c/r/[receiptToken]/route.ts`; `tests/unit/public-consent.test.ts`.
-    - Remaining: e2e tests not written; nothing has run under Next.js or Postgres. The confirmation shows on the page the POST redirects to, not in the POST response body. Retention wording is taken from the requirements table and is not yet enforced (open item OI-1).
+    - Remaining: the e2e specs are written (receipt page, withdraw, invalid token, axe) but have never run; nothing
+      has run under Next.js. The confirmation shows on the page the POST redirects to, not in the POST response body.
+      Retention wording is not enforced (open item OI-1). Tick when the e2e job passes.
 
 - [ ] 16. [GP] Build drafts, the Approval_Desk and hand-over
+    - Remaining: tick 16.5.
   - [x] 16.1 [GP] Implement the DraftService
     - `create` calls the Consent_Gate (`waiting` or `blocked` with reason); `approve` checks the gate again;
       `handOver` builds `https://wa.me/<E.164>?text=<encoded>` or `mailto:`, records `handed_over` with the time and
@@ -833,11 +862,12 @@ Conventions (AC-R15.2):
     - _Requirements: AC-R11.1, AC-R11.2b, AC-R11.6, AC-R11.7, AC-R11.8, AC-R35.1_
     - _Depends on: 16.1, 10.3_
     - Done when: tests pass
-    - Remaining: `/approvals` and its route exist at view-model level (`src/views/approvals*.ts`,
-      `tests/unit/views-approvals.test.ts`). The e2e tests and the a11y suite entry are not written; nothing has
-      run under Next.js.
+    - Remaining: `/approvals` and `app/api/approvals/route.ts` exist (`src/views/approvals*.ts`, `tests/unit/views-
+      approvals.test.ts` passes). No e2e spec and no a11y entry cover it, and nothing has run under Next.js. Tick when
+      e2e and axe tests for `/approvals` pass.
 
 - [ ] 17. [GP] Build identity resolution and the Review_Queue
+    - Remaining: tick 17.4.
   - [x] 17.1 [GP] Implement the Identity_Resolver
     - Normalise phones to E.164 and emails to lower case; auto-merge on a shared normalised email or phone and record
       the Merge with a snapshot; propose for review on a name and organisation match, a role address (`info@`,
@@ -872,10 +902,12 @@ Conventions (AC-R15.2):
     - _Requirements: AC-R7.1, AC-R7.2, AC-R7.3, AC-R7.4, AC-R31.2, AC-R31.6, AC-R46.4, AC-R35.1_
     - _Depends on: 17.1, 10.3_
     - Done when: tests pass
-    - Remaining: `/review` exists for listing (`src/views/review*.ts`, `tests/unit/views-review.test.ts`).
-      Confirm, edit, reject, merge and accept-all are not built; e2e and a11y entries are not written.
+    - Remaining: `/review` lists items (`src/views/review*.ts`, `app/review/page.tsx`, `tests/unit/views-
+      review.test.ts` passes). There is no confirm, edit, reject, merge or accept-all action or route
+      (`app/review/page.tsx` renders the list only). No e2e or a11y entry. Tick when the actions are built and tested.
 
 - [ ] 18. [GP] Build uploads and the shared pipeline
+    - Remaining: tick 18.3.
   - [x] 18.1 [GP] Implement the Upload_Service
     - Presigned short-lived URLs to the private bucket; size limits (WhatsApp `.zip` 50 MB, `.mbox` 200 MB, image
       10 MB) stated on refusal; content sniffing that ignores the declared type; `.zip` path traversal and expansion
@@ -906,12 +938,14 @@ Conventions (AC-R15.2):
     - _Requirements: AC-R35.1, AC-R32.10, AC-R34.11_
     - _Depends on: 18.1, 10.3_
     - Done when: tests pass
-    - Remaining: `/imports`, `/imports/[id]` and `/imports/new` exist at view-model level. `/imports/new` cannot
-      upload yet (no storage adapter or import-start path in the Web process); `/imports/new` now shows the export help
-      and refuses without a grievance contact. e2e and a11y entries are not written.
+    - Remaining: `/imports`, `/imports/[id]` and `/imports/new` exist at view-model level (`tests/unit/views-
+      imports*.test.ts` pass). `/imports/new` cannot upload: `app/` has no upload or import-start route and the Web
+      process has no storage adapter wired. No e2e or a11y entry. Tick when upload starts an import end to end and e2e
+      and axe tests pass.
 
 - [ ] 19. [GP] Build the WhatsApp Chat-to-Pipeline import
-  - [x] 19.1 [GP] Implement the WhatsApp_Parser
+    - Remaining: tick 19.1, 19.3 and 19.4.
+  - [ ] 19.1 [GP] Implement the WhatsApp_Parser
     - Accept `.txt` or `.zip` with the `.txt` (media ignored and not stored); Android and iPhone line formats, 12-hour
       and 24-hour times, day-first and month-first dates, multi-line messages, system lines, deleted and media
       placeholders, right-to-left and Indian-language text including Hinglish
@@ -921,6 +955,11 @@ Conventions (AC-R15.2):
     - _Requirements: AC-R5.1, AC-R5.2, AC-R5.3a, AC-R5.6_
     - _Depends on: 1.3_
     - Done when: H1 runs on save; tests pass
+    - Remaining: the parser and `tests/unit/whatsapp-parser*.test.ts` pass (2026-12-20), but the Done-when "H1 runs on
+      save" is not met: `.kiro/hooks/h1-parser-guard.json` runs `npx vitest run tests/unit/<module>
+      tests/property/<module>`, vitest is not a dependency in `package.json`, tests use `node:test` and
+      `tests/unit/import-whatsapp` is not a path. The hook has never fired in Kiro (see 4.1). Tick when H1 runs `npm
+      test` style tests on save.
 
   - [x] 19.2 [GP] Write the property test for the WhatsApp parser
     - **Property 2: WhatsApp parser is total and round-trips (AC-P2)**
@@ -943,18 +982,23 @@ Conventions (AC-R15.2):
     - _Requirements: AC-R5.3b, AC-R5.4, AC-R5.5, AC-R5.7c, AC-R5.8, AC-R5.9, AC-R5.10, AC-R36.7, AC-R41.2_
     - _Depends on: 19.1, 18.2, 18.3_
     - Done when: tests pass
-    - Remaining: `src/views/import-flows.ts` covers the sender question, date order question, counts and range, and the
-      group chat refusal (unit tested). Not built: `chat_extract` windows, promise list with overdue marks, recording
-      `import_existing_conversation`, forms and routes for the answers, e2e tests.
+    - Remaining: `src/views/import-flows.ts` covers the sender question, date order question, counts and range, and
+      the group chat refusal (unit tested). The worker maps whatsapp imports to the `chat_extract` purpose (`src/job-
+      deps.ts`) but there are no windows of about 150 messages with 20 overlap, no promise list with overdue marks, no
+      recording of `import_existing_conversation` from an import, no forms or routes for the answers, and no e2e
+      tests.
 
   - [ ] 19.4 [GP] Write the chat import performance test
     - A 1,000-message chat in Sandbox_Mode is ready for review within 60 seconds of processing
     - _Requirements: AC-R5.11, AC-R46.12_
     - _Depends on: 19.3_
     - Done when: tests pass
+    - Remaining: not started. No performance test for a 1,000-message chat exists in `tests/unit/`; it depends on
+      19.3.
 
 - [ ] 20. [GP] Build the Email Dump to Pipeline import
-  - [x] 20.1 [GP] Implement the Mailbox_Importer parsing
+    - Remaining: tick 20.1, 20.2 and 20.3.
+  - [ ] 20.1 [GP] Implement the Mailbox_Importer parsing
     - Parse `.mbox` and `.eml`; rebuild threads from `Message-ID`, `In-Reply-To` and `References`, falling back to the
       normalised subject with time proximity; skip newsletters, automatic replies, receipts and no-reply senders using
       `List-Unsubscribe`, `Auto-Submitted` and `Precedence` before any AI call; strip quoted replies and signatures;
@@ -963,6 +1007,9 @@ Conventions (AC-R15.2):
     - _Requirements: AC-R6.1, AC-R6.2, AC-R6.3a, AC-R6.3b, AC-R6.4a_
     - _Depends on: 1.3, 9.4_
     - Done when: H1 runs on save; tests pass
+    - Remaining: `src/modules/import-mailbox` and `tests/unit/mailbox-parser.test.ts` pass (2026-12-20), but the Done-
+      when "H1 runs on save" is not met: the hook calls `npx vitest`, which is not a dependency, and has never fired
+      in Kiro (see 19.1 and 4.1). Tick when H1 works on save.
 
   - [ ] 20.2 [GP] Build the mailbox import flow
     - Filter report of mails kept and skipped and why; `email_extract` per thread; threads on the Import result page;
@@ -972,9 +1019,10 @@ Conventions (AC-R15.2):
     - _Requirements: AC-R6.4b, AC-R6.6, AC-R6.7, AC-R36.7_
     - _Depends on: 20.1, 18.2, 19.3_
     - Done when: tests pass
-    - Remaining: `mailboxFlowView` gives the filter report, threads and "You owe a reply" (unit tested). Not built:
-      `email_extract` per thread, recording `import_existing_conversation`, the result page wiring, e2e tests. The
-      user's own addresses are not stored yet.
+    - Remaining: `mailboxFlowView` gives the filter report, threads and "You owe a reply" (unit tested in `views-
+      import-flows.test.ts`). The worker maps mailbox imports to `email_extract` (`src/job-deps.ts`) but no import
+      starts from a page, `import_existing_conversation` is not recorded from an import, the result page is not wired,
+      there are no e2e tests, and the user's own addresses are not stored. Depends on 19.3.
 
   - [ ] 20.3 [GP] Write the property test for import idempotency
     - **Property 3: Import idempotency (AC-P3)**
@@ -984,9 +1032,11 @@ Conventions (AC-R15.2):
     - _Depends on: 19.3, 20.2_
     - Done when: the property runs at least 100 iterations; tests pass
     - Remaining: `import-idempotency-property.test.ts` runs 150 iterations for parse and flow results only. Stored
-      people, identities, facts, interactions and source items need the import pipeline and Postgres.
+      people, identities, facts, interactions and source items need the import pipeline, a start-import path and
+      Postgres.
 
 - [ ] 21. [GP] Build Expo Mode and card extraction
+    - Remaining: tick 21.1 to 21.6.
   - [ ] 21.1 [GP] Implement the Card_Extractor and card review
     - `card_extract` per card: name, title, organisation, phones, emails, website, address and other text, each with
       its image region and confidence; an unreadable card or non-card is reported and the rest continue
@@ -995,10 +1045,10 @@ Conventions (AC-R15.2):
     - _Requirements: AC-R4.3, AC-R4.4, AC-R4.5, AC-R34.13_
     - _Depends on: 9.4, 18.2, 10.3_
     - Done when: tests pass
-    - Remaining: `src/modules/cards` and `src/views/card-review.ts` are built and unit tested with Simulator fixtures (an
-      unreadable card, a non-card and a refused call do not stop later cards). Left unticked because 10.3 (a11y, contrast
-      and 320 px checks on key pages) is not done, no page renders the review view, and the Vision port that supplies
-      region text is not wired. Browser rendering is unverified.
+    - Remaining: `src/modules/cards` and `src/views/card-review.ts` are built and unit tested with Simulator fixtures
+      (`cards.test.ts`, `views-card-review.test.ts` pass; an unreadable card, a non-card and a refused call do not
+      stop later cards). Left unticked because no page renders the card review screen (no `app/` route), the Vision
+      port that supplies region text is not wired in the Web process, and 10.3 (a11y checks on key pages) is not done.
 
   - [ ] 21.2 [GP] Build the Expo_Mode installable view
     - `/capture/[eventId]`: web app manifest, service worker, IndexedDB Offline_Queue surviving a browser restart; photo
@@ -1012,6 +1062,8 @@ Conventions (AC-R15.2):
       AC-R3.10, AC-R33.6, AC-R29.6, AC-R34.10_
     - _Depends on: 21.1, 15.1_
     - Done when: tests pass
+    - Remaining: not started. There is no `app/capture` route, web app manifest, service worker or IndexedDB queue
+      (grep of `app/`, `src/`, `components/` finds none), and no e2e test. Depends on 21.1.
 
   - [ ] 21.3 [GP] Implement capture sync and after-sync processing
     - Sync endpoint upserting on `(workspace_id, client_capture_id)`; after sync, a Worker job runs card extraction,
@@ -1020,6 +1072,8 @@ Conventions (AC-R15.2):
     - _Requirements: AC-R3.5, AC-R3.8, AC-R36.3, AC-R36.4, AC-R36.5_
     - _Depends on: 21.2, 14.6_
     - Done when: tests pass
+    - Remaining: not started. There is no capture sync endpoint under `app/api/` and no after-sync Worker job. Depends
+      on 21.2.
 
   - [ ] 21.4 [GP] Write the property test for exactly-once sync
     - **Property 7: Offline capture syncs exactly once (AC-P7)**
@@ -1028,6 +1082,7 @@ Conventions (AC-R15.2):
     - **Validates: Requirements AC-R3.5**
     - _Depends on: 21.3_
     - Done when: the property runs at least 100 iterations; tests pass
+    - Remaining: not started. No exactly-once sync property test exists; it needs 21.3.
 
   - [ ] 21.5 [GP] Build the capture review list, Event summary and event follow-ups
     - Capture review list per Event with extracted fields, status and Evidence
@@ -1038,6 +1093,8 @@ Conventions (AC-R15.2):
     - _Requirements: AC-R3.9, AC-R2.5, AC-R11.9_
     - _Depends on: 21.3, 16.1_
     - Done when: tests pass
+    - Remaining: not started. No capture review list or Event summary page, and no `follow_up_draft` step is attached
+      to the pipeline (the pipeline has an optional `draft` step seam only). Depends on 21.3.
 
   - [ ] 21.6 [GP] Write the offline capture end-to-end test
     - At phone width, switch the network off, capture two cards, switch it on; each Capture syncs once and then shows
@@ -1045,6 +1102,8 @@ Conventions (AC-R15.2):
     - _Requirements: AC-R46.8, AC-R3.4a, AC-R3.5_
     - _Depends on: 21.5_
     - Done when: tests pass
+    - Remaining: not started. No offline capture e2e test exists (`tests/e2e` has auth and public-consent specs only).
+      Depends on 21.5.
 
 - [ ] 22. [GP] Checkpoint - capture, consent and imports (hour 20)
   - Ensure all tests pass, ask the user if questions arise.
@@ -1052,22 +1111,27 @@ Conventions (AC-R15.2):
   - _Requirements: AC-R48.6, AC-R24.1, AC-R24.2, AC-R24.3, AC-R24.4_
   - _Depends on: 14, 15, 16, 17, 18, 19, 20, 21_
   - Done when: CI and the deployed checks are green; tests pass
+    - Remaining: tasks 15 to 21 are not ticked, and the full suite has not been run against the deployed build (the
+      deploy of 2026-12-01 ran no suite, and CI is manual-only with no green run since PR #19). Tick when tasks 14 to
+      21 are ticked, a CI run is green and the deployed checks pass.
 
 - [ ] 23. [GP] Build the pipeline, next actions and Dead Deal Revival
+    - Remaining: tick 23.1, 23.3 and 23.5.
   - [ ] 23.1 [GP] Implement the Next_Action_Engine
     - One open next action per Person, first matching rule wins: `no_contact` "They withdrew on <date>"; `review` "No
       basis to contact yet: ask first"; `follow_up` due today "You owe them a reply"; `follow_up` due on a due or
       overdue promise date; `follow_up` within 24 hours of an Event for a hot tag in the last 3 days; `revive` for a
       stalled Opportunity with score 60 or more not excluded by AC-R10.5; otherwise `nurture` with no Draft; all
       times from the Clock
-    - Attach the next-action step to the shared pipeline (not done: pipeline tasks 18.2 and 21.5 are not built; `nextAction` in `src/modules/next-action/index.ts` is the pure function to call)
+    - Attach the next-action step to the shared pipeline
     - [x] Write one unit test per rule and for rule order
     - _Requirements: AC-R9.2, AC-R9.2.1, AC-R9.2.2, AC-R9.2.3, AC-R9.2.4, AC-R9.2.5, AC-R9.2.6, AC-R9.2.7_
     - _Depends on: 18.2, 21.5, 7.2_
     - Done when: tests pass
-    - Remaining: `nextAction` and its per-rule and rule-order tests are done (`tests/unit/next-action.test.ts`).
-      The pipeline has a `nextAction` step seam, but no composition code attaches this function to it, and task
-      21.5 is not built. The parent stays open until it is attached.
+    - Remaining: `nextAction` and its per-rule and rule-order tests are done (`tests/unit/next-action.test.ts`
+      passes), and `today` and `people` views call it. The shared pipeline (task 18.2, built) has a `nextAction` step
+      seam, but no composition code attaches this function to it. Depends on 21.5, which is not built. Tick when it is
+      attached and tested.
 
   - [x] 23.2 [GP] Implement the Today summary and people search queries
     - Today summary: reviews waiting, follow-ups due, revival candidates and Drafts waiting, used by each page's opening
@@ -1077,6 +1141,7 @@ Conventions (AC-R15.2):
     - _Requirements: AC-R9.4c, AC-R9.5, AC-R34.9_
     - _Depends on: 18.2_
     - Done when: tests pass
+    - Audited 2026-12-20: `tests/unit/today.test.ts` and `people-search.test.ts` pass.
 
   - [ ] 23.3 [GP] Build the People, Person and Pipeline_Board pages
     - `/people`, `/people/[id]` with the whole Timeline across sources, each item with its Evidence; `/pipeline` by
@@ -1086,8 +1151,8 @@ Conventions (AC-R15.2):
     - _Requirements: AC-R9.1, AC-R9.3, AC-R9.4a, AC-R46.5, AC-R46.6, AC-R35.1_
     - _Depends on: 23.1, 23.2, 10.3_
     - Done when: tests pass
-    - Remaining: `/`, `/people`, `/people/[id]` and `/pipeline` exist at view-model level. e2e and a11y entries
-      are not written; nothing has run under Next.js.
+    - Remaining: `/`, `/people`, `/people/[id]` and `/pipeline` exist (`app/`, `tests/unit/views-people.test.ts`
+      passes). No e2e or a11y entry, and nothing has run under Next.js. Tick when e2e and axe tests pass.
 
   - [x] 23.4 [GP] Implement the Revival_Engine
     - `detectStalled`: open Opportunities whose last interaction is older than the stall window (Clock) and whose last
@@ -1103,6 +1168,7 @@ Conventions (AC-R15.2):
     - _Requirements: AC-R10.1, AC-R10.2, AC-R10.3a, AC-R10.3b, AC-R10.4, AC-R10.5, AC-R10.6a, AC-R10.6b, AC-R10.6c_
     - _Depends on: 16.1, 9.4, 7.2_
     - Done when: tests pass
+    - Audited 2026-12-20: `tests/unit/revival.test.ts` passes.
 
   - [ ] 23.5 [GP] Build the Revival page
     - `/revival`: candidates in score order with the score factors, stall reason, Evidence and last contact; Revive
@@ -1111,7 +1177,8 @@ Conventions (AC-R15.2):
     - _Requirements: AC-R10.3c, AC-R46.7, AC-R35.1_
     - _Depends on: 23.4, 10.3_
     - Done when: tests pass
-    - Remaining: `/revival` and its route exist at view-model level. e2e and a11y entries are not written.
+    - Remaining: `/revival` and `app/api/revival/revive/route.ts` exist (`tests/unit/views-revival.test.ts` passes).
+      No e2e or a11y entry. Tick when e2e and axe tests pass.
 
   - [x] 23.6 [GP] Add the Scheduler jobs
     - Enqueue the daily stall detection and revival scoring job and the hourly deletion of Demo_Copies 24 hours old
@@ -1122,6 +1189,8 @@ Conventions (AC-R15.2):
     - Build notes: `demo-purge-pg.test.ts` now runs against Postgres: `purge_demo_workspace` removes every tenant
       table including the append-only ones, and `pg-integration` covers `expired_demo_workspaces` and
       `list_workspace_ids`. verified on CI postgres:16, PR #18: 15 migrations applied, re-run idempotent, 712 tests pass with AP_TEST_DATABASE_URL. Not covered: scheduler enqueue against Postgres.
+    - Audited 2026-12-20: `tests/unit/scheduler-jobs.test.ts` passes. Done but not re-run in CI since PR #19 for the
+      Postgres parts.
 
 - [ ] 24. [GP] Build the `/consent` page
   - Owner only: the Consent_Ledger, verification of the stored ledger or an uploaded Ledger_Export with the first break
@@ -1131,8 +1200,12 @@ Conventions (AC-R15.2):
   - _Requirements: AC-R12.6a, AC-R12.6b, AC-R12.6c, AC-R35.1, AC-R35.2, AC-R39.5, AC-R41.4_
   - _Depends on: 14.4, 11.2, 10.3_
   - Done when: tests pass
+    - Remaining: not started. There is no `/consent` route under `app/` (checked 2026-12-20), no ledger page, no
+      uploaded-export verify, no export download, and no e2e or a11y test. The verifier and exporter modules (14.4)
+      exist.
 
 - [ ] 25. [GP] Build the demo: seed, personas and actions
+    - Remaining: tick 25.2 and 25.3.
   - [x] 25.1 [GP] Write the synthetic Seed
     - `seed/`: the Workspace "Sharma Educational Supplies"; an Event that ended the day before the Demo_Copy was
       created and an earlier Event holding the expo Capture of "Priya Nair"; an `institutional` Event for the
@@ -1146,6 +1219,8 @@ Conventions (AC-R15.2):
     - _Depends on: 19.3, 20.2, 21.3, 23.4_
     - Done when: H9 rebuilds the seed on save; tests pass
     - Build notes: built (`seed/index.ts`, `seed/whatsapp.ts`, `seed/mailbox.ts`, `seed/check.ts`, `npm run demo:refresh` for H9, `tests/unit/seed.test.ts`). Unit tests pass in the sandbox: the chat parses to 600 messages with 4 people, 2 organisations, 3 prices and 2 promises (one overdue) each tied to its quoting message; the mailbox parses to 140 mails, 96 newsletters, 9 threads and one owed reply; the stalled deal scores 82 with the shipped `score()`; the secret scan passes on `seed/` and on the generated text. `tsc` and eslint run first on CI.
+    - Audited 2026-12-20: `tests/unit/seed.test.ts` passes, `npm run demo:refresh` (H9) exits 0, `scan:secrets` exits
+      0.
 
   - [ ] 25.2 [GP] Implement the Demo_Service personas and Demo_Copies
     - One-click sign-in for owner, booth staff and admissions officer; each opens a private Demo_Copy in Sandbox_Mode
@@ -1155,7 +1230,14 @@ Conventions (AC-R15.2):
     - _Requirements: AC-R13.1, AC-R13.2a, AC-R13.2c, AC-R13.8, AC-R27.6, AC-R46.1, AC-R49.6, AC-R49.12_
     - _Depends on: 25.1, 11.1_
     - Done when: tests pass
-    - Build notes: partly built (`src/modules/demo/index.ts`, `tests/unit/demo.test.ts`): personas, `planDemoCopy` (own `signing_key_id`, `demo_expires_at` 24 hours ahead, dates from the Clock, institutional Event for the admissions officer, no payment fields), `signInAsPersona` over a `DemoStore` port. Unit tests show two sign-ins give different workspaces, key ids and derived keys. Remaining: the Postgres `DemoStore`, the sign-in route and the integration test against Postgres (needs CI). See `docs/build-log.md`.
+    - Build notes: partly built (`src/modules/demo/index.ts`, `tests/unit/demo.test.ts`): personas, `planDemoCopy`
+      (own `signing_key_id`, `demo_expires_at` 24 hours ahead, dates from the Clock, institutional Event for the
+      admissions officer, no payment fields), `signInAsPersona` over a `DemoStore` port. Unit tests show two sign-ins
+      give different workspaces, key ids and derived keys.
+    - Remaining: the Postgres `DemoStore`, the sign-in route and the integration test against Postgres (needs CI). See
+      `docs/build-log.md`.
+    - Audited 2026-12-20: `src/modules/demo/index.ts` has no Postgres `DemoStore` implementation and `app/` has no
+      demo sign-in route.
 
   - [ ] 25.3 [GP] Implement the [GP] Demo_Actions
     - "Import the sample WhatsApp chat", "Import the sample mailbox", "Simulate a visitor consenting at the booth"
@@ -1166,9 +1248,16 @@ Conventions (AC-R15.2):
     - _Requirements: AC-R13.3a, AC-R13.3d, AC-R13.5, AC-R26.4, AC-R46.2, AC-R46.3, AC-R46.9, AC-R46.10_
     - _Depends on: 25.2, 15.3, 24_
     - Done when: tests pass
-    - Build notes: partly built (`src/modules/demo/actions.ts`, `tests/unit/demo.test.ts`): all five actions over ports, with unit tests for each outcome, including the stored ledger unchanged after tamper and the waiting Draft blocked after the visitor withdraws. Remaining: the importer and booth-token adapters, the buttons and routes, and integration tests on Postgres (needs CI). See `docs/build-log.md`.
+    - Build notes: partly built (`src/modules/demo/actions.ts`, `tests/unit/demo.test.ts`): all five actions over
+      ports, with unit tests for each outcome, including the stored ledger unchanged after tamper and the waiting
+      Draft blocked after the visitor withdraws.
+    - Remaining: the importer and booth-token adapters, the buttons and routes, and integration tests on Postgres
+      (needs CI). See `docs/build-log.md`.
+    - Audited 2026-12-20: `src/modules/demo/actions.ts` exists, but no importer or booth-token adapter, no buttons or
+      routes. Depends on 25.2, 15.3 (not ticked) and 24 (not started).
 
 - [ ] 26. [GP] Build the ActionPotential MCP server
+    - Remaining: tick 26.2.
   - [x] 26.1 [GP] Add MCP_Key creation on the Settings_Page
     - Owner creates the MCP_Key; show it once, store only its hash, replace any previous key of the Workspace (OI-6)
     - Write unit tests
@@ -1176,6 +1265,8 @@ Conventions (AC-R15.2):
     - _Depends on: 11.3, 8.2_
     - Done when: tests pass
     - Build notes: built (`src/modules/mcp-key`, migration 0016, `tests/unit/mcp-key.test.ts`, `tests/unit/pg-mcp-key.test.ts`). verified on CI postgres:16, PR #19: 16 migrations, 751 tests pass; `pg-mcp-key` passes, and `tsc` and `next build` pass on the new files.
+    - Audited 2026-12-20: `tests/unit/mcp-key.test.ts` passes; `pg-mcp-key.test.ts` is Postgres-guarded and was
+      skipped here. Done but not re-run in CI since PR #19.
 
   - [ ] 26.2 [GP] Implement the MCP_Server and its tools
     - `mcp/`: tools `today`, `search_people`, `get_timeline`, `import_status`, `explain_consent`,
@@ -1190,7 +1281,11 @@ Conventions (AC-R15.2):
       AC-R32.3_
     - _Depends on: 26.1, 23.2, 23.4, 24, 16.1, 18.3_
     - Done when: tests pass
-    - Build notes: partly built (`mcp/server.ts`, `mcp/rpc.ts`, `tests/unit/mcp-server.test.ts`): eight tools, key check, refusals with reasons, withdrawn-person rule, Simulated label, JSON-RPC adapter, 20 unit tests passing. Remaining: Postgres adapters for timeline, import status and revival candidates, the RLS scope binder and the stdio entry. See `docs/build-log.md`.
+    - Build notes: partly built (`mcp/server.ts`, `mcp/rpc.ts`, `tests/unit/mcp-server.test.ts`): eight tools, key
+      check, refusals with reasons, withdrawn-person rule, Simulated label, JSON-RPC adapter, 20 unit tests passing.
+    - Remaining: Postgres adapters for timeline, import status and revival candidates, the RLS scope binder and the
+      stdio entry. See `docs/build-log.md`. There is no `mcp/main.ts`, so the server cannot be started by Kiro.
+      Depends on 24 and 18.3, which are not done.
 
 - [ ] 27. [GP] Build the Kiro power
   - `power/`: manifest, `mcp.json` pointing at the MCP_Server with the MCP_Key from an environment reference, skill
@@ -1202,8 +1297,11 @@ Conventions (AC-R15.2):
   - _Requirements: AC-R20.1, AC-R20.2, AC-R20.3, AC-R20.4, AC-R46.11_
   - _Depends on: 26.2, 25.2_
   - Done when: tests pass
+    - Remaining: not started. `power/` holds only `.gitkeep` (no manifest, `mcp.json` or skills `event-follow-up` and
+      `consent-audit`) and there is no integration test of the demo prompt. Depends on 26.2 and 25.2.
 
 - [ ] 28. [GP] Write the golden-path end-to-end tests and the daily demo check
+    - Remaining: tick 28.1, 28.2 and 28.3.
   - [ ] 28.1 [GP] Write the demo path Playwright suite
     - AC-R46.1 to AC-R46.10 in order at 1440 px and 360 px with axe: sign in as owner, import chat, import mailbox,
       review, Priya Nair's Timeline, Pipeline_Board, revive, approve and hand over (shown as simulated), Expo_Mode
@@ -1212,6 +1310,9 @@ Conventions (AC-R15.2):
       AC-R46.9, AC-R46.10_
     - _Depends on: 25.3, 23.5, 16.5_
     - Done when: tests pass
+    - Remaining: not started. `tests/e2e` has only `auth.spec.ts` and `public-consent.spec.ts`; there is no demo path
+      suite, and AC-R46.1 to AC-R46.10 cannot run until the demo sign-in, imports, Expo_Mode and `/consent` exist. No
+      e2e run has ever completed.
 
   - [ ] 28.2 [GP] Write the demo target tests
     - One Capture in under 10 seconds; 0 duplicate people after importing the same person from 3 sources; Evidence on
@@ -1219,6 +1320,8 @@ Conventions (AC-R15.2):
     - _Requirements: AC-R46.12_
     - _Depends on: 25.3_
     - Done when: tests pass
+    - Remaining: not started. No demo target tests exist (capture under 10 seconds, 0 duplicate people across 3
+      sources, 0 Drafts without a Basis). Depends on 25.3.
 
   - [ ] 28.3 [GP] Write the daily scheduled demo check
     - `.github/workflows/daily-demo.yml`: sign in as a Demo_Persona on the Public_URL, run one Demo_Action, report any
@@ -1226,6 +1329,8 @@ Conventions (AC-R15.2):
     - _Requirements: AC-R47.14, AC-R50.5_
     - _Depends on: 25.3, 12.3_
     - Done when: a manual run of the workflow passes; tests pass
+    - Remaining: not started. `.github/workflows/` holds `ci.yml` only; there is no `daily-demo.yml`. A manual run on
+      the Public_URL is also blocked because no demo sign-in exists and public HTTPS health is not confirmed.
 
 - [ ] 29. [GP] Checkpoint - golden path complete in code (hour 32)
   - Ensure all tests pass, ask the user if questions arise.
@@ -1233,8 +1338,11 @@ Conventions (AC-R15.2):
   - _Requirements: AC-R48.6, AC-R24.1, AC-R24.2, AC-R24.3, AC-R24.4, AC-R24.5, AC-R24.6_
   - _Depends on: 23, 24, 25, 26, 27, 28_
   - Done when: CI and the deployed checks are green; tests pass
+    - Remaining: tasks 23 to 28 are not ticked, there is no green CI run since PR #19 (manual-only), and no suite has
+      run against the deployed build. Tick when tasks 23 to 28 are ticked and CI and the deployed checks are green.
 
 - [ ] 30. [GP] Run the GP release gate
+    - Remaining: tick 30.1 and 30.2.
   - [ ] 30.1 [GP] Write the README first form and a Docs_Page per [GP] feature
     - README sections: overview (purpose, category, public URL), architecture with a diagram, setup, scripts,
       environment variables, demo access and judge guide with test credentials per Demo_Persona, how Kiro was used,
@@ -1243,6 +1351,9 @@ Conventions (AC-R15.2):
     - _Requirements: AC-R46.13, AC-R50.2, AC-R32.9, AC-R13.9, AC-R24.5, AC-R24.7_
     - _Depends on: 29_
     - Done when: `check:copy` passes on README and docs; tests pass
+    - Remaining: not started. There is no `README.md` in the repo root (checked 2026-12-20) and `docs/` holds `aws-
+      setup.md`, `build-log.md`, `decisions.md` and `inspiration.md` only, with no `docs/<feature>.md` per [GP]
+      feature. Depends on 29.
 
   - [ ] 30.2 [GP] Redeploy, run the golden path on the Public_URL and tag `gp-complete`
     - Deploy through the deploy workflow; run the demo path suite (AC-R46.1 to AC-R46.10) against the Public_URL and the
@@ -1250,6 +1361,11 @@ Conventions (AC-R15.2):
     - _Requirements: AC-R46.13, AC-R46.14, AC-R46.11, AC-R50.5_
     - _Depends on: 30.1_
     - Done when: every golden-path step passes on the Public_URL; tests pass
+    - Remaining: blocked on 30.1 and 29. No `deploy.yml` exists (deploys are by `scripts/deploy/push-and-deploy.sh`,
+      option A). The 2026-12-01 deploy was healthy on the host only; public HTTPS health on
+      https://13-234-126-183.sslip.io (OWNER DECISION 8 open), browser pages, sign-in on the real site and live
+      Bedrock (AI_MODE=simulator) are not confirmed. The demo path suite does not exist, and the `gp-complete` tag
+      does not exist. Needs the owner to redeploy and run it.
 
 - [ ] 31. [GP] Checkpoint - after the release gate (hour 40)
   - Ensure all tests pass, ask the user if questions arise.
@@ -1257,8 +1373,11 @@ Conventions (AC-R15.2):
   - _Requirements: AC-R48.6, AC-R24.1, AC-R24.2_
   - _Depends on: 30_
   - Done when: CI and the deployed checks are green; tests pass
+    - Remaining: task 30 is not ticked and the full suite has not run against the deployed build. Tick when tasks 30
+      is ticked and CI and the deployed checks are green.
 
 - [ ] 32. [GP] Complete the submission
+    - Remaining: tick 32.1 to 32.5.
   - [ ] 32.1 [GP] Complete the README
     - "How Kiro was used" table linking every spec, Steering_File, Hook, MCP configuration, custom agent and the
       Kiro_Power, one line each on what it changed; screenshots of two Hooks firing; the demo prompt with its answer;
@@ -1267,6 +1386,8 @@ Conventions (AC-R15.2):
     - _Requirements: AC-R22.1, AC-R22.2, AC-R22.3, AC-R22.4, AC-R20.5, AC-R49.2, AC-R49.9, AC-R49.10, AC-R50.2_
     - _Depends on: 32.2_
     - Done when: `check:copy` and `spec:sync` pass; tests pass
+    - Remaining: not started. No README exists. Needs the screenshots of two Hooks firing (the hooks have not been
+      fired in Kiro, see 4.1 to 4.3), the demo prompt answer (needs 27) and the AI tools list from the owner.
 
   - [ ] 32.2 [GP] Capture the gallery screenshots
     - Playwright script, run with the browser automation server, capturing the key pages in the light, dark and
@@ -1274,6 +1395,8 @@ Conventions (AC-R15.2):
     - _Requirements: AC-R48.3, AC-R18.5_
     - _Depends on: 31_
     - Done when: the screenshots are committed under `docs/gallery/`; tests pass
+    - Remaining: not started. `docs/gallery/` does not exist and no screenshot script exists. Needs a running site
+      with the key pages, and a browser (none in this sandbox).
 
   - [ ] 32.3 [GP] Record and publish the demo video
     - Record the shots and voice-over of Appendix A unchanged, 3 minutes or less (VERIFY V1), on a public video site;
@@ -1281,6 +1404,8 @@ Conventions (AC-R15.2):
     - _Requirements: AC-R48.2, AC-R49.7_
     - _Depends on: 31_
     - Done when: the video link is public and the demo path suite still passes on the Public_URL; tests pass
+    - Remaining: not started. No video, voice-over or public link. Needs the owner to record it (3 minutes or less)
+      after the demo path suite passes on the Public_URL.
 
   - [ ] 32.4 [GP] Add the judged-branch guard
     - `.github/workflows/judged-branch.yml`: only permitted fixes reach the judged branch after the `submission` tag;
@@ -1288,6 +1413,8 @@ Conventions (AC-R15.2):
     - _Requirements: AC-R49.14, AC-R48.7_
     - _Depends on: 31_
     - Done when: a non-permitted change fails the workflow on a test branch; tests pass
+    - Remaining: not started. `.github/workflows/judged-branch.yml` and `docs/permitted-fixes.md` do not exist, and
+      there is no `develop` branch to create from here.
 
   - [ ] 32.5 [GP] Tag `submission` and submit on Devpost
     - Complete the PRD 15.4 checklist; enter the Frankenstein category (OWNER DECISION 3, VERIFY V2) and prepare the
@@ -1296,6 +1423,9 @@ Conventions (AC-R15.2):
     - _Requirements: AC-R48.1, AC-R48.4, AC-R48.5, AC-R48.8, AC-R49.14, AC-R50.1_
     - _Depends on: 32.1, 32.3, 32.4_
     - Done when: CI is green on the tagged commit and the Devpost entry is submitted; tests pass
+    - Remaining: not started. No `submission` tag, no Devpost entry; needs 32.1, 32.3 and 32.4 and the owner to
+      submit. The deadline in the task text (2026-12-04 14:00 PT) has passed as of this audit (2026-12-20); the owner
+      must confirm whether it still applies.
 
 - [ ] 33. [Post-GP] Add ledger checkpoints (backlog 1; only if time remains)
   - [ ] 33.1 [Post-GP] Implement the checkpoint job and truncation detection
