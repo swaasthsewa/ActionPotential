@@ -125,6 +125,12 @@ import type { ReceiptDeps, VisitorDeps } from "./views/public-consent.ts";
  * Deps for /c/e/[eventToken] and /c/r/[receiptToken]. No session: the token is the only credential, resolved through
  * resolve_public_token. Writes join one workspace transaction (createPgTx), so a failed submit or withdrawal stores nothing.
  */
+import { createPgImportWriteStore, importFacts as readImportFacts } from "./modules/imports/pg-store.ts";
+
+/** The import start and answer store (task 18.3). Each call is one workspace transaction. */
+export const importWriteStore = async () => createPgImportWriteStore(createPgTx(await dataPool()).client);
+export const importFacts = async (ws: string, importId: string) => readImportFacts(await dataClient(), ws, importId);
+
 import type { ConsentDeps } from "./views/consent.ts";
 import { createLedgerExporter } from "./modules/consent/verifier/index.ts";
 

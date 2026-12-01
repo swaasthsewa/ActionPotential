@@ -144,3 +144,16 @@ body {
 .app-factors {
   padding-left: var(--space-4);
 }
+
+/* Fieldsets default to min-width: min-content, and file inputs have a wide native width; both made forms overflow at 320 px. */
+.auth-form fieldset {
+  min-width: 0;
+}
+.auth-form input[type="file"] {
+  max-width: 100%;
+  min-width: 0;
+  padding: var(--space-2);
+}
+.public-tick {
+  overflow-wrap: anywhere;
+}

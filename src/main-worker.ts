@@ -47,6 +47,8 @@ export async function main(config: Config = loadConfig()): Promise<void> {
       demoCleanup: { store: createPgDemoCopyStore(pg.client, (id) => log.log("info", "demo copy purged", { workspaceId: id })), now: systemNow },
     });
     ports = composition.ports;
+    // One line at start, so operators (and the Playwright webServer wait) can tell the loops are running.
+    log.log("info", "worker started", { queues: Object.keys(composition.handlers).length });
     await runProcesses({
       composition,
       client,

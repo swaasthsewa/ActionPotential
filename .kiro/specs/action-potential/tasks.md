@@ -942,6 +942,12 @@ Conventions (AC-R15.2):
       imports*.test.ts` pass). `/imports/new` cannot upload: `app/` has no upload or import-start route and the Web
       process has no storage adapter wired. No e2e or a11y entry. Tick when upload starts an import end to end and e2e
       and axe tests pass.
+    - Build notes (2026-12-01): `/imports/new` uploads (multipart `POST /api/imports`; option B in `docs/decisions.md`
+      2026-12-01: checked and parsed in the Web process, raw file never stored), `/imports/[id]` asks the open question
+      and shows the result, `src/modules/imports` (+ `pg-store.ts`), pipeline `onImportDone` marks the import done, the
+      Worker is a second Playwright webServer. Verified locally: `tests/unit/imports-flow.test.ts` 10 pass,
+      `tests/unit/pg-imports.test.ts` passes on Postgres 16.16, `tests/e2e/imports.spec.ts` 5 tests x 3 projects pass
+      (axe in four themes, 320 px). Not CI-verified, so left unticked.
 
 - [ ] 19. [GP] Build the WhatsApp Chat-to-Pipeline import
     - Remaining: tick 19.1, 19.3 and 19.4.
@@ -987,6 +993,12 @@ Conventions (AC-R15.2):
       deps.ts`) but there are no windows of about 150 messages with 20 overlap, no promise list with overdue marks, no
       recording of `import_existing_conversation` from an import, no forms or routes for the answers, and no e2e
       tests.
+    - Build notes (2026-12-01): built the forms and routes for "Which of these is you?" and the date order, windows of
+      150 with 20 overlap as Source_Items, the group chat refusal (nothing stored), and the Import result page with
+      every fact's quote. With the Simulator, facts come from fixed rules (`src/platform/simulators/extract-rules.ts`,
+      labelled *Simulated*); on the seed chat they give exactly 4 people, 2 organisations, 3 prices and 2 promises.
+      e2e passes locally. Still open: overdue marks on promises, recording `import_existing_conversation` (needs the
+      resolved person), and interactions rows for the Timeline.
 
   - [ ] 19.4 [GP] Write the chat import performance test
     - A 1,000-message chat in Sandbox_Mode is ready for review within 60 seconds of processing
@@ -1023,6 +1035,11 @@ Conventions (AC-R15.2):
       import-flows.test.ts`). The worker maps mailbox imports to `email_extract` (`src/job-deps.ts`) but no import
       starts from a page, `import_existing_conversation` is not recorded from an import, the result page is not wired,
       there are no e2e tests, and the user's own addresses are not stored. Depends on 19.3.
+    - Build notes (2026-12-01): the mailbox flow asks "Which of these addresses are yours?", stores one Source_Item per
+      kept thread, and shows the filter report and "You owe a reply" on the result page (e2e passes locally on the seed
+      mailbox: 44 kept, 96 newsletters skipped, 9 threads, one owed reply). `owesReply` now flags a thread when the other
+      side wrote last (AC-R6.6); earlier replies in the thread no longer clear it, which matches the seed and the demo
+      script. Still open: recording `import_existing_conversation` and storing the user's addresses for later imports.
 
   - [ ] 20.3 [GP] Write the property test for import idempotency
     - **Property 3: Import idempotency (AC-P3)**

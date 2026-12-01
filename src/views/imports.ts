@@ -78,6 +78,16 @@ export function importRowView(r: ImportRecord): ImportRowView {
   let reason: string;
   let tone: ImportRowView["tone"];
   switch (r.status) {
+    case "needs_answer":
+      statusWord = "Needs your answer";
+      reason = "Answer the question on this page so the file can be read.";
+      tone = "waiting";
+      break;
+    case "refused":
+      statusWord = "Not imported";
+      reason = allErrors[0] ?? "Nothing was imported from this file.";
+      tone = "bad";
+      break;
     case "pending":
       statusWord = "Waiting to start";
       reason = "The file is saved and waits for its turn.";

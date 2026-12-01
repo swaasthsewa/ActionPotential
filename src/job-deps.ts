@@ -12,6 +12,7 @@ import { createPgConsentStore } from "./modules/consent/ledger/pg-store.ts";
 import { STAGES, type Opportunity } from "./modules/revival/index.ts";
 import { createPgOpportunityStore } from "./modules/revival/pg-store.ts";
 import { loadWorkspaceContext } from "./modules/scheduler-jobs/pg-store.ts";
+import { markImportDone } from "./modules/imports/pg-store.ts";
 import type { RevivalJobDeps, RevivalJobStore } from "./modules/scheduler-jobs/index.ts";
 
 type Row = Record<string, unknown>;
@@ -59,7 +60,7 @@ export function createPgImportSources(client: TxClient, storage: () => StoragePo
         const purpose = PURPOSE_BY_SOURCE[String(imp.source)];
         if (!purpose) throw new Error(`no AI purpose for import source ${String(imp.source)}`);
         const rows = rowsOf(
-          await tx.query("SELECT id, text, raw_ref FROM source_items WHERE import_id = $1::uuid AND workspace_id = $2::uuid ORDER BY occurred_at NULLS LAST, id", [importId, ws]),
+          await tx.query("SELECT id, text, raw_ref FROM source_items WHERE import_id = $1::uuid AND workspace_id = $2::uuid AND kind <> 'pending_export' ORDER BY occurred_at NULLS LAST, id", [importId, ws]),
         );
         const sources: SourceItem[] = [];
         for (const r of rows) {
@@ -170,6 +171,7 @@ export function buildJobDeps(i: JobDepsInput): { pipeline: PipelineDeps; revival
       identityStore,
       gate: createConsentGate({ store: createPgConsentStore(i.client) }),
       people: createPgPersonDirectory(i.client),
+      onImportDone: (ws, importId) => markImportDone(i.client, ws, importId),
     },
     revival: { store: createPgRevivalStore(i.client), gateway },
   };
