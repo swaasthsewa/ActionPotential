@@ -8,7 +8,7 @@ What gets created: one server (EC2) running the web app, the worker, the schedul
 
 ## 0. Status of the code (read once)
 
-The Worker reads AWS credentials from the EC2 instance role through IMDSv2 (`AP_CREDENTIALS_SOURCE=ec2` in `docker-compose.yml`), and the stack sets the metadata hop limit to 2 so containers can reach it. None of this has run against real AWS yet, so the first deploy is also the first real test. Expect to fix small things and use the log group `/actionpotential` and Session Manager to look.
+The Worker reads AWS credentials from the EC2 instance role through IMDSv2 (`AP_CREDENTIALS_SOURCE=ec2` in `docker-compose.yml`), and the stack sets the metadata hop limit to 2 so containers can reach it. The Worker now builds the AI Gateway (`src/live-gateway.ts`): with `AI_MODE=simulator` in production it refuses to process imports (so fake output never becomes real facts); set `AI_MODE=live` and `SANDBOX_MODE=false` once Bedrock model access is granted. None of this has run against real AWS yet, so the first deploy is also the first real test. Expect to fix small things and use the log group `/actionpotential` and Session Manager to look.
 
 ## 1. What you need to give me (checklist)
 

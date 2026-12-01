@@ -564,3 +564,10 @@ Append-only. Add new entries at the end. Never edit or remove an earlier entry (
 - **Tests run:** `npm test` (784 pass, 0 fail, 31 skipped). New tests: IMDSv2 flow and failure cases, composition with `ec2Credentials`, env flag, infra assertion for hop limit and Bedrock (infra tests not run, no registry).
 - **Not verified:** real IMDS, real S3, `cdk synth`, `tsc`, eslint.
 - **Still open:** Bedrock is not yet wired into `main-worker.ts` Gateway; 21.2, 25.2, 26.2, 27 not attempted.
+
+### 2026-12-16 | Worker AI Gateway wiring (task-batch6-aws-hosting-manual-ci FEAT-005)
+
+- **What it produced:** `src/live-gateway.ts` (`loadAllPurposes`, `buildLiveGateway`), wired in `src/main-worker.ts` through `buildJobDeps({ gateway })`; `tests/unit/live-gateway.test.ts` (5 tests). The Gateway uses the Postgres `BudgetStore`, a late-bound text port (Simulator or Bedrock from compose), and logs each call. A Simulator text port is refused when `NODE_ENV=production` and `SANDBOX_MODE` is off.
+- **Tests run:** `npm test` (789 pass, 0 fail), check:copy, scan:secrets. **Not run:** real Postgres or Bedrock, `tsc`, eslint.
+- **Parked for review:** (1) the Web process still has no Gateway (card extraction on upload, `web-data.ts`). (2) `ai call` log lines mask the `tokens` field (the logger masks keys containing "token"). (3) No `ai_calls` table: calls are logged, not stored. (4) Cost rate is unset, so `costMicros` is 0.
+- **Still open:** 21.2, 25.2, 26.2 (`mcp/main.ts`), 27. No GitHub Actions minutes or AWS compute were used.
