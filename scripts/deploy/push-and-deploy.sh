@@ -40,7 +40,14 @@ while true; do
   STATUS=$(aws ssm get-command-invocation --region "$REGION" --command-id "$CMD_ID" --instance-id "$INSTANCE_ID" --query Status --output text 2>/dev/null || echo Pending)
   case "$STATUS" in
     Success) break ;;
-    Failed|Cancelled|TimedOut) echo "deploy $STATUS" >&2; aws ssm get-command-invocation --region "$REGION" --command-id "$CMD_ID" --instance-id "$INSTANCE_ID" --query '[StandardOutputContent,StandardErrorContent]' --output text >&2; exit 1 ;;
+    Failed|Cancelled|TimedOut)
+      echo "deploy $STATUS" >&2
+      for field in StandardOutputContent StandardErrorContent; do
+        echo "--- last 80 lines of $field ---" >&2
+        aws ssm get-command-invocation --region "$REGION" --command-id "$CMD_ID" --instance-id "$INSTANCE_ID" --query "$field" --output text | tail -n 80 >&2
+      done
+      echo "Full output is in /opt/actionpotential/deploy.log on the host." >&2
+      exit 1 ;;
     *) sleep 5 ;;
   esac
 done
