@@ -1,0 +1,13 @@
+# Public domain comes from the DOMAIN variable (OWNER DECISION 8); it is set in the SSM parameter /actionpotential/DOMAIN.
+# Caddy gets and renews the certificate itself and redirects HTTP to HTTPS.
+{$DOMAIN} {
+	encode zstd gzip
+	# One proxy hop: the app trusts the X-Forwarded-For that Caddy sets.
+	reverse_proxy web:3000 {
+		header_up X-Forwarded-For {remote_host}
+	}
+}
+
+http://{$DOMAIN} {
+	redir https://{$DOMAIN}{uri} permanent
+}

@@ -1,0 +1,221 @@
+# AWS setup guide
+
+This guide takes you from no AWS account to a running Action Potential site. It assumes you have not used AWS before. Nothing here has been run against a real account: the code was written without AWS, Docker or the npm registry, so expect to fix small things on the first attempt and tell the developer what failed.
+
+How it works (decision "Deploy path to AWS" in `docs/decisions.md`, option A): you build the Docker images on your own computer, push them to AWS (ECR), and tell the server to pull and start them. GitHub Actions is not used, so no Actions minutes are spent.
+
+What gets created: one server (EC2) running the web app, the worker, the scheduler and the Caddy web server (which gets the HTTPS certificate); one PostgreSQL database (RDS); one private storage bucket (S3); three image repositories (ECR); alarms, logs and a budget alert.
+
+## 0. Before you start: a known gap you must hear about
+
+The app refuses to start in production without S3 credentials, and today it only knows how to get them from an ECS task role (`AWS_CONTAINER_CREDENTIALS_RELATIVE_URI`). This stack runs on EC2, which gives credentials through the instance metadata service instead. Until a small code change reads those credentials (the developer must add it), `NODE_ENV=production` containers will stop at start up with "production needs S3_BUCKET, AWS_REGION and S3 credentials". This is recorded in `docs/build-log.md` under "Parked for review". Do sections 1 to 6 now; hold section 9 (first deploy) until that change is merged.
+
+## 1. What you need to give me (checklist)
+
+| # | Value | Where it is used | Example |
+|---|---|---|---|
+| 1 | AWS account ID (12 digits) | `-c account=...` for CDK | `123456789012` |
+| 2 | AWS Region | fixed to `ap-south-1` (Mumbai) | |
+| 3 | Public domain name (OWNER DECISION 8) | parameter `DOMAIN` and `APP_BASE_URL`, DNS record | `app.yourdomain.in` |
+| 4 | Email for budget and alarm messages | `-c budgetEmail=...` | you@yourdomain.in |
+| 5 | Monthly budget limit in USD | `-c budgetLimitUsd=...` | `60` |
+| 6 | Optional: ARN of the role or user allowed to run deploys | `-c deployerPrincipalArn=...` | leave empty to allow this account |
+| 7 | Three random secrets you generate yourself | SSM parameters | see section 6 |
+| 8 | Database passwords | SSM parameters | see section 7 |
+
+Secrets (rows 7 and 8) never go in chat, email, Git or this repository. You type them into AWS yourself.
+
+## 2. Create the AWS account and an administrator sign-in
+
+1. Go to aws.amazon.com and choose Create an AWS account. You need an email address, a card and a phone number. This is the "root user".
+2. Sign in as the root user, open Account (top right) and turn on multi-factor authentication (MFA) with an authenticator app. Then stop using the root user for daily work.
+3. In the console search box open **IAM Identity Center** and choose Enable. Pick the region `ap-south-1` for it.
+4. In IAM Identity Center: Users, Add user (your email). Permission sets, Create permission set, "Predefined", **AdministratorAccess**. AWS accounts, select your account, Assign users or groups, pick your user and that permission set.
+5. Open the email invitation, set a password and MFA. Use the **AWS access portal URL** in the email to sign in from now on. Note your account ID (shown in the portal): this is value 1.
+
+## 3. Install the tools on your computer
+
+You need: Node 22, Docker Desktop (with buildx), the AWS CLI v2, `jq` and Git.
+
+1. Node 22: nodejs.org, or `nvm install 22`. Check: `node --version`.
+2. AWS CLI v2: docs.aws.amazon.com/cli, "Install or update". Check: `aws --version`.
+3. Docker Desktop: docker.com. Check: `docker buildx version`.
+4. jq: `brew install jq` (Mac) or `sudo apt install jq` (Linux).
+5. Sign the CLI in with Identity Center: `aws configure sso` (SSO start URL = the portal URL, SSO region `ap-south-1`, choose the account and AdministratorAccess, profile name `ap`). Then `export AWS_PROFILE=ap` and `aws sso login`. Check: `aws sts get-caller-identity` shows your account ID.
+6. CDK (the tool that creates the AWS resources) comes with the infra package, nothing global needed:
+
+```
+cd infra
+npm install
+```
+
+## 4. Bootstrap CDK (once per account and region)
+
+```
+cd infra
+npx cdk bootstrap aws://<ACCOUNT_ID>/ap-south-1
+```
+
+This creates a small staging bucket and roles that CDK uses. It costs almost nothing.
+
+## 5. Create the stack
+
+```
+cd infra
+npm test          # CDK assertion tests (unverified until you run them)
+npx cdk synth -c account=<ACCOUNT_ID> -c budgetEmail=<EMAIL> -c budgetLimitUsd=60
+npx cdk deploy -c account=<ACCOUNT_ID> -c budgetEmail=<EMAIL> -c budgetLimitUsd=60
+```
+
+Add `-c deployerPrincipalArn=<ARN>` if you want to limit who may assume the deploy role. Confirm the IAM changes when asked. It takes 10 to 20 minutes (the database is the slow part).
+
+Afterwards:
+
+1. Open your email and **confirm the two subscriptions** (alarms topic and budget). Alarms stay silent until you confirm.
+2. Note the stack outputs: `ElasticIp`, `InstanceId`, `BucketName`, `DbEndpoint`, `DbSecretArn`, `DeployRoleArn`, `EcrRegistry`.
+
+What the stack contains and why:
+
+- VPC with public subnets (server) and isolated subnets (database); no NAT gateway, which saves about 35 USD a month.
+- EC2 `t4g.medium` (Amazon Linux 2023, ARM64), Elastic IP, security group open only on 80 and 443, no SSH (you get a shell through Session Manager), IMDSv2 required, auto-recover alarm on system status.
+- RDS PostgreSQL 16 `db.t4g.micro`, one zone, private, encrypted, 7-day backups, TLS required (`rds.force_ssl=1`), reachable only from the server's security group. The admin password is generated and stored in Secrets Manager.
+- S3 bucket: private, encrypted (SSE-S3), HTTPS only, objects deleted after 7 days.
+- ECR repositories `actionpotential/web`, `worker`, `scheduler`.
+- Log group `/actionpotential/app` (30 days).
+- Alarms: instance status, system status (with auto-recover), `/api/health` failing (the server publishes a metric each minute), RDS free storage under 3 GiB.
+- Budget alert at 80 percent of actual and 100 percent of forecast spend.
+- IAM role `actionpotential-deployer` for pushing images and running the deploy through SSM. The server's own role can read only `/actionpotential/*` in Parameter Store.
+
+## 6. Set the parameters
+
+The server reads its settings from Parameter Store under `/actionpotential/` every time it deploys. The list lives in `infra/parameters.json` (one entry per setting the app reads, plus `DOMAIN` for Caddy). Secrets must be type `SecureString`. CDK cannot create them, so you do.
+
+Generate three secrets (each is 64 random characters; keep a copy in a password manager, especially `CONSENT_MASTER_KEY`, because losing it makes stored consent records unreadable):
+
+```
+openssl rand -base64 48    # run three times: AUTH_SECRET, CONSENT_MASTER_KEY, MCP_KEY_PEPPER
+```
+
+Set one parameter (repeat for each row below):
+
+```
+aws ssm put-parameter --region ap-south-1 --name /actionpotential/AUTH_SECRET --type SecureString --value '<value>' --overwrite
+aws ssm put-parameter --region ap-south-1 --name /actionpotential/APP_BASE_URL --type String --value 'https://app.yourdomain.in' --overwrite
+```
+
+| Parameter | Type | Value |
+|---|---|---|
+| `NODE_ENV` | String | `production` |
+| `APP_BASE_URL` | String | `https://<your domain>` |
+| `DOMAIN` | String | `<your domain>` (no https) |
+| `SANDBOX_MODE` | String | `true` (keep until the owner decides, `docs/decisions.md` issue 10) |
+| `S3_BUCKET` | String | stack output `BucketName` |
+| `AI_MODE` | String | `simulator` (no live AI adapter exists yet) |
+| `AI_DAILY_TOKEN_BUDGET` | String, optional | `100000` |
+| `DEMO_ENABLED` | String, optional | `false` |
+| `AUTH_SECRET` | SecureString | random, 32+ characters |
+| `CONSENT_MASTER_KEY` | SecureString | random, 32+ characters |
+| `MCP_KEY_PEPPER` | SecureString | random |
+| `DATABASE_URL` | SecureString | see section 7 |
+| `DATABASE_MIGRATION_URL` | SecureString | see section 7 |
+| `AUTH_DATABASE_URL` | SecureString | see section 7 |
+| `AI_TEXT_API_KEY`, `AI_VISION_API_KEY`, `AI_SPEECH_API_KEY` | SecureString, only if `AI_MODE=live` | provider keys |
+
+`AWS_REGION` is added automatically by the deploy script. Do not create empty parameters: Parameter Store rejects empty values, and the app treats a missing one as unset.
+
+### Bedrock and the AI keys
+
+There is no live AI adapter in the code yet (`docs/decisions.md`, "Open gap: no live AI Gateway"), so `AI_MODE=simulator` and no Bedrock access is needed to deploy. When the adapter is written: Bedrock model access is requested per model in the console (Bedrock, Model access) in a region that offers the model. Not every model is offered in `ap-south-1`; the developer will say which region and which model, and the host role will then need `bedrock:InvokeModel` for that model.
+
+## 7. Database users and connection strings
+
+Get the admin password: Secrets Manager, open the secret named in `DbSecretArn`, Retrieve secret value, copy `password`. If it contains characters such as `@` or `/`, URL-encode them in the strings below.
+
+Admin string (for `DATABASE_MIGRATION_URL`):
+
+```
+postgres://ap_admin:<admin password>@<DbEndpoint>:5432/actionpotential?sslmode=require
+```
+
+The migrations create the roles `ap_app` and `ap_web_login` without login. You add one login user for each, after the first migration has run (section 9, step 3), and choose their passwords yourself:
+
+```
+CREATE ROLE ap_app_login LOGIN PASSWORD '<password 1>' IN ROLE ap_app;
+CREATE ROLE ap_web_login_user LOGIN PASSWORD '<password 2>' IN ROLE ap_web_login;
+```
+
+Then set:
+
+- `DATABASE_URL` = `postgres://ap_app_login:<password 1>@<DbEndpoint>:5432/actionpotential?sslmode=require`
+- `AUTH_DATABASE_URL` = `postgres://ap_web_login_user:<password 2>@<DbEndpoint>:5432/actionpotential?sslmode=require`
+- `DATABASE_MIGRATION_URL` = the admin string above
+
+Run SQL from the server, because the database accepts connections only from it: `aws ssm start-session --target <InstanceId>`, then `sudo docker run --rm -it postgres:16 psql "<admin string>"`.
+
+Unverified risk: `scripts/migrate.ts` expects the connecting role to be able to `SET ROLE ap_migrator`. On RDS (PostgreSQL 16) the admin user is not a superuser, so run this once in psql before the first migration:
+
+```
+CREATE ROLE ap_migrator NOLOGIN NOBYPASSRLS;
+GRANT ap_migrator TO ap_admin;
+```
+
+Migration 0001 skips creating a role that exists. If a migration still fails on a permission error, send the error text to the developer.
+
+## 8. Domain and DNS
+
+1. Buy or pick a domain (OWNER DECISION 8, recorded in `docs/decisions.md` once you decide). Any registrar works.
+2. At the DNS provider create an **A record**: name = your host (for example `app`), value = the `ElasticIp` stack output. TTL 300.
+3. Wait until `nslookup app.yourdomain.in` shows that address. Caddy can only get its certificate after this resolves, and ports 80 and 443 are already open.
+4. Make sure the `DOMAIN` and `APP_BASE_URL` parameters match.
+
+## 9. First deploy
+
+Do this after the S3 credentials change (section 0).
+
+1. Log in and push (from the repository root, with `AWS_PROFILE` set):
+
+   ```
+   scripts/deploy/push-and-deploy.sh <InstanceId>
+   ```
+
+   The script builds three ARM64 images, pushes them to ECR, and sends one SSM command to the server. The server loads the parameters into `/opt/actionpotential/.env`, pulls the images, runs migrations in a one-off `web` container, starts everything and polls `http://127.0.0.1:3000/api/health` for two minutes. If the check fails it restarts the previous images.
+2. Set `DATABASE_MIGRATION_URL` (section 7) before this first run; the script stops without it. On the first run the migrations succeed but the health check fails, because `DATABASE_URL` and `AUTH_DATABASE_URL` cannot be set until the login users from section 7 exist. That is expected.
+3. Do the psql step in section 7 and set the three database parameters.
+4. Run the same script again. It finishes with `deploy: healthy on <tag>`.
+5. Check from your computer: `curl -i https://app.yourdomain.in/api/health` returns 200 with JSON. `curl -I http://app.yourdomain.in` returns a redirect to `https://`.
+
+Logs: CloudWatch, log group `/actionpotential/app`. A shell on the server: `aws ssm start-session --target <InstanceId>`, then `cd /opt/actionpotential && sudo docker compose ps`.
+
+Later deploys are the same single command. Rollback: migrations are forward-only and are not undone; images roll back automatically when the health check fails, or deploy an older tag by hand: `scripts/deploy/push-and-deploy.sh <InstanceId> <old-tag>` (rebuilds that tag from the current checkout, so check out the old commit first).
+
+If you later want GitHub to do the build (option C), a manual `workflow_dispatch` workflow can be added without changing the server. It is not created now, so no Actions minutes can be spent.
+
+## 10. Rough monthly cost (ap-south-1, always on, list prices, verify in the AWS Pricing Calculator)
+
+| Item | USD per month |
+|---|---|
+| EC2 `t4g.medium` | about 25 |
+| EBS 30 GB gp3 | about 3 |
+| Public IPv4 address (Elastic IP) | about 4 |
+| RDS `db.t4g.micro` | about 14 |
+| RDS storage 20 GB gp3 | about 3 |
+| CloudWatch logs and alarms | 2 to 4 |
+| S3, ECR, Secrets Manager, data out | 1 to 3 |
+| Total | about 50 to 55 |
+
+Set the budget limit (value 5) a little above this, for example 60. New accounts may get free-tier credits that lower the first months.
+
+## 11. Teardown
+
+1. Back up anything you need: take a manual RDS snapshot and export data.
+2. Empty the S3 bucket and the three ECR repositories (the stack keeps them on delete so data is not lost by accident): delete the images and objects in the console, then delete the buckets and repositories.
+3. `cd infra && npx cdk destroy -c account=<ACCOUNT_ID> -c budgetEmail=<EMAIL> -c budgetLimitUsd=60`. The database makes a final snapshot (delete it later if you do not want it, or it keeps costing a few cents).
+4. Delete the parameters: `aws ssm delete-parameters-by-path` is not available, so delete them in the console (Parameter Store, filter `/actionpotential/`).
+5. Remove the DNS record. Optionally close the AWS account.
+
+## Where the pieces are
+
+- CDK app and tests: `infra/` (`parameters.json` is the list of settings).
+- `Dockerfile` (targets `web`, `worker`, `scheduler`), `docker-compose.yml`, `Caddyfile`.
+- `scripts/deploy/push-and-deploy.sh` (your computer), `deploy.sh` and `load-env.sh` (the server).
+- Static checks: `tests/unit/deploy-assets.test.ts`.

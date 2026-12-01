@@ -1,0 +1,50 @@
+# Runs on the EC2 host in /opt/actionpotential. Environment comes from SSM Parameter Store: scripts/deploy/load-env.sh writes
+# /opt/actionpotential/.env (mode 600) from /actionpotential/* before every start. IMAGE_TAG and REGISTRY are set by the deploy script.
+x-logging: &logging
+  driver: awslogs
+  options:
+    awslogs-region: ${AWS_REGION:-ap-south-1}
+    awslogs-group: /actionpotential/app
+    awslogs-create-group: "false"
+
+services:
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DOMAIN: ${DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - web
+    logging: *logging
+
+  web:
+    image: ${REGISTRY:-local}/actionpotential/web:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+    env_file: .env
+    # Loopback only, for the host health metric. Public traffic goes through caddy.
+    ports:
+      - "127.0.0.1:3000:3000"
+    logging: *logging
+
+  worker:
+    image: ${REGISTRY:-local}/actionpotential/worker:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+    env_file: .env
+    logging: *logging
+
+  scheduler:
+    image: ${REGISTRY:-local}/actionpotential/scheduler:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+    env_file: .env
+    logging: *logging
+
+volumes:
+  caddy_data:
+  caddy_config:

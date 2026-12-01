@@ -4,7 +4,7 @@ import noRawDate from "./eslint-rules/no-raw-date.js";
 import noRawHex from "./eslint-rules/no-raw-hex.js";
 
 export default [
-  { ignores: ["node_modules/**", ".next/**", "out/**", "coverage/**", "playwright-report/**", "test-results/**", ".agents/**", "next-env.d.ts"] },
+  { ignores: ["node_modules/**", ".next/**", "out/**", "coverage/**", "playwright-report/**", "test-results/**", ".agents/**", "infra/**", "next-env.d.ts"] },
   {
     files: ["**/*.{ts,tsx,js,mjs}"],
     languageOptions: { parser: tsParser },

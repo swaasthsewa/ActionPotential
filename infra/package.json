@@ -1,0 +1,24 @@
+{
+  "name": "action-potential-infra",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "type": "commonjs",
+  "description": "AWS CDK app for the Action Potential single-host deployment. Own dependencies, separate from the app.",
+  "scripts": {
+    "build": "tsc --noEmit",
+    "test": "node --require ts-node/register --test \"test/*.test.ts\"",
+    "synth": "cdk synth",
+    "deploy": "cdk deploy"
+  },
+  "dependencies": {
+    "aws-cdk-lib": "^2.170.0",
+    "constructs": "^10.4.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "aws-cdk": "^2.170.0",
+    "ts-node": "^10.9.0",
+    "typescript": "^5.6.0"
+  }
+}

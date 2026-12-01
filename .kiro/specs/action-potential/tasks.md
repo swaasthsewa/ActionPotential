@@ -561,7 +561,8 @@ Conventions (AC-R15.2):
       AC-R47.15_
     - _Depends on: 6_
     - Done when: `cdk synth` succeeds; tests pass
-    - Remaining: not started. `infra/` holds only `.gitkeep`.
+    - Build notes: CDK app in `infra/` (own `package.json`; `bin/app.ts`, `lib/action-potential-stack.ts`, `test/stack.test.ts`, `parameters.json`). Deploy role follows the "Deploy path to AWS" decision (option A): an IAM role for ECR push and SSM SendCommand, no GitHub OIDC. Setup steps: `docs/aws-setup.md`.
+    - Remaining: `cdk synth` and `infra` tests have not run (no registry, no CDK, no AWS). The GitHub OIDC deploy role in the task text is replaced by the option A role. The S3 lifecycle covers the whole bucket (keys are `<workspaceId>/<id>`, no raw prefix). The health alarm reads a metric the host publishes each minute from cron. Not deployed.
 
   - [ ] 12.2 [GP] Write the containers and the proxy
     - Dockerfile (ARM64) for `web`, `worker` and `scheduler`; `docker-compose.yml` with `caddy`, `web`, `worker`,
@@ -570,7 +571,8 @@ Conventions (AC-R15.2):
     - _Requirements: AC-R47.2, AC-R47.6, AC-R47.8, AC-R47.13, AC-R32.3_
     - _Depends on: 8.5, 7.4_
     - Done when: `docker compose up` serves `/api/health` locally; tests pass
-    - Remaining: not started. There is no Dockerfile, compose file or Caddyfile.
+    - Build notes: `Dockerfile` (targets `web`, `worker`, `scheduler`; the last two run `src/main-worker.ts`, which already runs both loops, so the scheduler service duplicates idempotent ticks), `.dockerignore`, `docker-compose.yml`, `Caddyfile`; `tests/unit/deploy-assets.test.ts` checks them statically.
+    - Remaining: `docker compose up` and `/api/health` locally not run (no Docker). The app refuses production start without S3 credentials and only reads them from an ECS task role URI, so containers on EC2 will not start until an instance-metadata credential provider is added. The Next.js build inside the image is unverified.
 
   - [ ] 12.3 [GP] Write the deploy workflow and run the first deploy
     - `.github/workflows/deploy.yml`: build images in GitHub Actions, push to ECR through OIDC, use SSM Run Command to
@@ -580,7 +582,8 @@ Conventions (AC-R15.2):
     - _Requirements: AC-R47.9, AC-R47.10, AC-R47.11, AC-R47.15, AC-R50.5_
     - _Depends on: 12.1, 12.2, 8.1_
     - Done when: `/api/health` answers on the Public_URL over HTTPS; tests pass
-    - Remaining: not started. There is no deploy workflow.
+    - Build notes: no workflow, by the "Deploy path to AWS" decision (option A) and the manual-only CI decision. `scripts/deploy/push-and-deploy.sh` builds and pushes from a developer machine and runs `deploy.sh` on the host through SSM (migrations in a one-off `web` container, `/api/health` check, rollback to the previous tag).
+    - Remaining: the first deploy has not run; needs the owner's AWS account, domain and parameters (`docs/aws-setup.md`), and the S3 credential change above. Migrations are not rolled back.
 
 - [ ] 13. [GP] Checkpoint - platform and hosting (hour 11)
   - Ensure all tests pass, ask the user if questions arise.

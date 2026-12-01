@@ -541,3 +541,10 @@ Append-only. Add new entries at the end. Never edit or remove an earlier entry (
 
 - **Changed:** `ci.yml` now has `workflow_dispatch` only. Decisions for the trigger and the deploy path are in `docs/decisions.md`.
 - **Note:** CI has never run for the PR #20 code (Batch 5: e2e specs, seed, demo, MCP). `tsc`, eslint, `next build` and the e2e job are all unverified until someone runs the workflow by hand.
+
+### 2026-12-16 | Tasks 12.1 to 12.3: AWS stack, containers, deploy scripts, setup guide (task-batch6-aws-hosting-manual-ci FEAT-002)
+
+- **What it produced:** `infra/` CDK app (stack, assertion tests, `parameters.json`), `Dockerfile`, `.dockerignore`, `docker-compose.yml`, `Caddyfile`, `scripts/deploy/` (`push-and-deploy.sh`, `deploy.sh`, `load-env.sh`), `tests/unit/deploy-assets.test.ts`, `docs/aws-setup.md`; `infra/**` added to the ESLint ignores (the root tsconfig never included it).
+- **Requirement ids served:** AC-R47.1 to AC-R47.13, AC-R47.15 (code only), AC-R32.3
+- **Tests run:** `npm test` (new static checks pass); check:copy and scan:secrets. **Not run:** `cdk synth`, the infra tests, `docker build`, `docker compose up`, the shell scripts against AWS (only `bash -n`). Tasks 12.1 to 12.3 stay unticked.
+- **Parked for review:** (1) S3 credentials: production start needs them and the app only reads an ECS task role URI, so containers on EC2 will not start; add an instance-metadata provider in `src/platform/storage/s3.ts` and `src/main-worker.ts` before the first deploy. (2) Login users `ap_app_login` and `ap_web_login_user` and the `ap_migrator` membership for `ap_admin` are manual SQL steps (`docs/aws-setup.md` section 7); PostgreSQL 16 `SET ROLE` behaviour on RDS is unverified. (3) Bucket lifecycle expires every object after 7 days because uploads have no raw prefix. (4) The `scheduler` service runs the same process as `worker`. (5) No live AI adapter or Bedrock permissions yet. (6) Public IPv4 and cost figures in the guide are estimates. (7) The OIDC deploy role in the task text was replaced by the option A role.
