@@ -82,3 +82,27 @@ export function simulateExtract(data: string): { facts: RuleFact[] } {
 }
 
 export const RULE_PURPOSES: ReadonlySet<string> = new Set(["chat_extract", "email_extract"]);
+
+/**
+ * Simulated card_extract: names each card region by fixed rules (email, phone, website, a title word, an organisation word,
+ * else the first region is the name). Output in the card_extract schema shape; every value is its region's own text.
+ */
+export function simulateCard(data: string): { fields: { name: string; value: string; confidence: number; region: string }[] } {
+  const fields: { name: string; value: string; confidence: number; region: string }[] = [];
+  const taken = new Set<string>();
+  const put = (name: string, value: string, region: string, confidence: number) => {
+    if (taken.has(name) && name !== "phone" && name !== "email") return;
+    taken.add(name);
+    fields.push({ name, value, confidence, region });
+  };
+  const regions = sourcesOf(data).map((s) => ({ id: s.id, text: s.text.trim() })).filter((r) => r.text !== "");
+  for (const r of regions) {
+    if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(r.text)) put("email", r.text, r.id, 0.95);
+    else if (/^\+?[\d\s()-]{8,}$/.test(r.text)) put("phone", r.text, r.id, 0.9);
+    else if (/^(https?:\/\/|www\.)/i.test(r.text)) put("website", r.text, r.id, 0.9);
+    else if (/\b(Head|Principal|Manager|Director|Officer|Coordinator|Administrator|Owner|Founder|Teacher|Lead)\b/.test(r.text)) put("title", r.text, r.id, 0.8);
+    else if (/\b(School|College|University|Academy|Institute|Ltd|Stationers|Depot|Traders|Supplies|Enterprises)\b/.test(r.text)) put("organisation", r.text, r.id, 0.85);
+    else if (!taken.has("name")) put("name", r.text, r.id, 0.85);
+  }
+  return { fields };
+}

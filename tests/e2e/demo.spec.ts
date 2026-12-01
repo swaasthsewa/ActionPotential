@@ -1,0 +1,128 @@
+// The demo (tasks 25.2, 25.3): AC-R13.1, AC-R13.2a, AC-R13.2c, AC-R13.3a, AC-R13.3d, AC-R13.5, AC-R46.1, AC-R46.2, AC-R46.3,
+// AC-R46.9, AC-R46.10, AC-R35.2. Needs DEMO_ENABLED=true and the Worker (playwright.config.ts) for the imports.
+import type { Browser, Page } from "@playwright/test";
+import { expect, expectNoAxeViolationsInAllThemes, expectNoHorizontalScroll, test } from "./fixtures.ts";
+
+test.describe.configure({ timeout: 120_000 });
+
+async function persona(page: Page, label: "Owner" | "Booth staff" | "Admissions officer"): Promise<void> {
+  await page.goto("/demo");
+  await page.getByRole("button", { name: `Sign in as ${label.toLowerCase()}` }).click();
+  await page.waitForURL((u) => u.pathname === (label === "Admissions officer" ? "/events" : "/"));
+}
+
+async function act(page: Page, label: string): Promise<void> {
+  await page.goto("/");
+  await page.getByRole("region", { name: "Demo actions" }).getByRole("button", { name: label }).click();
+}
+
+async function waitFinished(page: Page): Promise<void> {
+  await expect(async () => {
+    await page.reload();
+    await expect(page.locator(".app-status").first()).toHaveText("Finished", { timeout: 1_000 });
+  }).toPass({ timeout: 90_000, intervals: [1_000, 2_000] });
+}
+
+const otherBrowser = async (browser: Browser, ip: string) => browser.newContext({ extraHTTPHeaders: { "x-forwarded-for": ip } });
+
+test("the demo page offers three roles and the owner lands on Today with the demo actions", async ({ page }) => {
+  await page.goto("/demo");
+  for (const r of ["owner", "booth staff", "admissions officer"]) await expect(page.getByRole("button", { name: `Sign in as ${r}` })).toBeVisible();
+  await persona(page, "Owner");
+  const actions = page.getByRole("region", { name: "Demo actions" });
+  for (const a of ["Import the sample WhatsApp chat", "Import the sample mailbox", "Simulate a visitor consenting at the booth", "Withdraw as a visitor", "Tamper with the ledger"]) {
+    await expect(actions.getByRole("button", { name: a })).toBeVisible();
+  }
+  await expect(page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Consent" })).toBeVisible();
+});
+
+test("the sample chat and mailbox import through the real flow", async ({ page }) => {
+  await persona(page, "Owner");
+  await act(page, "Import the sample WhatsApp chat");
+  await page.waitForURL(/\/imports\/[0-9a-f-]{36}/);
+  await waitFinished(page);
+  await expect(page.getByRole("region", { name: "People" }).getByRole("paragraph").filter({ hasText: /^Sunita Verma$/ })).toBeVisible();
+
+  await act(page, "Import the sample mailbox");
+  await page.waitForURL(/\/imports\/[0-9a-f-]{36}/);
+  await waitFinished(page);
+  await expect(page.getByRole("region", { name: "You owe a reply" }).locator("li")).toHaveCount(1);
+});
+
+test("a simulated visitor consents, withdraws, and the tampered export breaks while the stored ledger holds", async ({ page }) => {
+  await persona(page, "Owner");
+  await act(page, "Withdraw as a visitor");
+  await expect(page.getByRole("region", { name: "Demo actions" }).getByRole("alert")).toContainText("Run \"Simulate a visitor consenting at the booth\" first");
+  await act(page, "Tamper with the ledger");
+  await expect(page.getByRole("region", { name: "Demo actions" }).getByRole("alert")).toContainText("The ledger is empty.");
+
+  await act(page, "Simulate a visitor consenting at the booth");
+  await page.waitForURL(/\/c\/r\/[A-Za-z0-9_-]+/);
+  await expect(page.getByRole("heading", { level: 1, name: "Your receipt" })).toBeVisible();
+  await expect(page.getByText("You agreed", { exact: true })).toHaveCount(1);
+  const receipt = new URL(page.url()).pathname;
+
+  // The follow-up Draft waits on the Approval_Desk (AC-R13.3d).
+  await page.goto("/approvals");
+  await expect(page.locator(".app-status").filter({ hasText: /^Waiting for you$/ })).toHaveCount(1);
+
+  await act(page, "Withdraw as a visitor");
+  await page.waitForURL(/withdrawn=/);
+  await expect(page.getByText("You withdrew", { exact: true })).toHaveCount(1);
+  await page.goto(receipt);
+  await expect(page.getByText("You agreed", { exact: true })).toHaveCount(0);
+  // Withdrawal blocks the waiting Draft in the same request (AC-R12.4b, AC-R46.9).
+  await page.goto("/approvals");
+  await expect(page.locator(".app-status").filter({ hasText: /^Blocked$/ })).toHaveCount(1);
+
+  await act(page, "Tamper with the ledger");
+  await page.waitForURL(/\/consent\?check=break/);
+  await expect(page.getByRole("alert", { name: "Check of the uploaded file" })).toContainText("Failed: Break found in the file at event");
+  await expect(page.getByRole("status", { name: "Check of the stored ledger" })).toContainText("Passed: No break found");
+  // Granted events for the visitor's receipts plus the withdrawal; the check of the stored ledger finds no break.
+  await expect(page.locator(".app-lede")).toHaveText(/^Your ledger holds \d+ consent events for \d+ receipts\. The check on this page found no break\.$/);
+});
+
+test("two demo sign-ins get two private copies with different signing keys", async ({ page, browser }) => {
+  await persona(page, "Owner");
+  await act(page, "Simulate a visitor consenting at the booth");
+  await page.waitForURL(/\/c\/r\//);
+  await page.goto("/consent");
+  const keyA = await page.getByLabel("Public signing key in PEM format").innerText();
+
+  const other = await otherBrowser(browser, "10.77.0.2");
+  const p2 = await other.newPage();
+  await persona(p2, "Owner");
+  await p2.goto("/consent");
+  await expect(p2.getByRole("heading", { name: "No consent events yet" })).toBeVisible();
+  expect(await p2.getByLabel("Public signing key in PEM format").innerText()).not.toEqual(keyA);
+  await other.close();
+});
+
+test("booth staff and the admissions officer are staff: no owner pages, visitor actions only", async ({ page, browser }) => {
+  await persona(page, "Booth staff");
+  const nav = page.getByRole("navigation", { name: "Main" });
+  await expect(nav.getByRole("link", { name: "Today" })).toBeVisible();
+  await expect(nav.getByRole("link", { name: "Consent" })).toHaveCount(0);
+  await expect(nav.getByRole("link", { name: "Settings" })).toHaveCount(0);
+  const actions = page.getByRole("region", { name: "Demo actions" });
+  await expect(actions.getByRole("button", { name: "Simulate a visitor consenting at the booth" })).toBeVisible();
+  await expect(actions.getByRole("button", { name: "Tamper with the ledger" })).toHaveCount(0);
+  await page.goto("/consent");
+  await expect(page.locator("main [role=alert]")).toContainText("This page is for the owner");
+
+  const other = await otherBrowser(browser, "10.77.0.3");
+  const p2 = await other.newPage();
+  await persona(p2, "Admissions officer");
+  await expect(p2.getByText("Greenfield School Open House", { exact: false }).first()).toBeVisible();
+  await other.close();
+});
+
+test("the demo page and Today in a demo copy pass axe and fit the viewport", async ({ page }) => {
+  await page.goto("/demo");
+  await expectNoHorizontalScroll(page);
+  await expectNoAxeViolationsInAllThemes(page);
+  await persona(page, "Owner");
+  await expectNoHorizontalScroll(page);
+  await expectNoAxeViolationsInAllThemes(page);
+});

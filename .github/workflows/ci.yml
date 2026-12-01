@@ -117,6 +117,8 @@ jobs:
       CONSENT_MASTER_KEY: ci-only-consent-value-0123456789abcdef0123
       SANDBOX_MODE: "true"
       AI_MODE: simulator
+      # The demo personas and actions are part of the golden path (tasks 25.2, 25.3, 28).
+      DEMO_ENABLED: "true"
     steps:
       - uses: actions/checkout@v5
       # Steps are skipped until a Playwright config exists (hashFiles is not available in a job-level if).

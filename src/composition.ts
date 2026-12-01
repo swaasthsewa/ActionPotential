@@ -29,6 +29,8 @@ export interface CompositionOptions {
   pipeline: PipelineDeps;
   revival: RevivalJobDeps;
   demoCleanup: DemoCleanupDeps;
+  /** Further queues, for example capture_process (task 21.3). A queue name already taken throws. */
+  extraHandlers?: Record<string, Handler>;
 }
 
 export interface Composition {
@@ -83,5 +85,6 @@ export function compose(o: CompositionOptions): Composition {
   for (const [queue, h] of Object.entries(createPipeline(o.pipeline).handlers())) register(queue, h);
   register(REVIVAL_QUEUE, revivalDailyHandler(o.revival));
   register(DEMO_CLEANUP_QUEUE, demoCleanupHandler(o.demoCleanup));
+  for (const [queue, h] of Object.entries(o.extraHandlers ?? {})) register(queue, h);
   return { ports, handlers, schedules: schedulerJobSchedules };
 }

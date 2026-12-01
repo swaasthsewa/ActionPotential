@@ -1081,6 +1081,12 @@ Conventions (AC-R15.2):
     - Done when: tests pass
     - Remaining: not started. There is no `app/capture` route, web app manifest, service worker or IndexedDB queue
       (grep of `app/`, `src/`, `components/` finds none), and no e2e test. Depends on 21.1.
+    - Build notes (2026-12-01, branch feat/expo-demo-nav): `/capture/[eventId]` (`components/expo-capture.tsx`):
+      camera input, Hot/Warm/Cold saves to IndexedDB at once with "Saved", "How did they agree?" with "Not asked"
+      first and the last answer kept per Event, optional note (editable while queued), count waiting to sync,
+      HEIC refused with a request for JPEG, photos over 10 MB scaled in the browser. `/sw.js` (service worker) and
+      `/manifest.webmanifest`. e2e `tests/e2e/expo.spec.ts` passes locally at 1440, 360 and 320 px: Saved in under
+      one second, a capture in under 10 seconds, axe in four themes. Not CI-verified.
 
   - [ ] 21.3 [GP] Implement capture sync and after-sync processing
     - Sync endpoint upserting on `(workspace_id, client_capture_id)`; after sync, a Worker job runs card extraction,
@@ -1091,6 +1097,12 @@ Conventions (AC-R15.2):
     - Done when: tests pass
     - Remaining: not started. There is no capture sync endpoint under `app/api/` and no after-sync Worker job. Depends
       on 21.2.
+    - Build notes (2026-12-01): `POST /api/captures` upserts on `(workspace_id, client_capture_id)` (migration
+      0017 `captures`) and enqueues `capture_process` in the same transaction. The Worker job reads the card,
+      finds or creates the Person, records `card_given` or `staff_verbal` with the staff member, nothing for
+      "not asked", then drops the photo. In Sandbox_Mode a *Simulated* card reader picks one of six synthetic
+      cards from the photo's hash (`docs/decisions.md`); outside it the capture says card reading is not set up,
+      because no live Vision reader that returns region text exists yet (21.1). Unit tests in `capture.test.ts`.
 
   - [ ] 21.4 [GP] Write the property test for exactly-once sync
     - **Property 7: Offline capture syncs exactly once (AC-P7)**
@@ -1100,6 +1112,9 @@ Conventions (AC-R15.2):
     - _Depends on: 21.3_
     - Done when: the property runs at least 100 iterations; tests pass
     - Remaining: not started. No exactly-once sync property test exists; it needs 21.3.
+    - Build notes (2026-12-01): `tests/unit/pg-demo-capture.test.ts` "Property 7" runs 100 iterations of
+      random repeated and concurrent syncs against Postgres; stored rows and jobs equal the distinct client ids.
+      Passes locally on Postgres 16.16.
 
   - [ ] 21.5 [GP] Build the capture review list, Event summary and event follow-ups
     - Capture review list per Event with extracted fields, status and Evidence
@@ -1112,6 +1127,9 @@ Conventions (AC-R15.2):
     - Done when: tests pass
     - Remaining: not started. No capture review list or Event summary page, and no `follow_up_draft` step is attached
       to the pipeline (the pipeline has an optional `draft` step seam only). Depends on 21.3.
+    - Build notes (2026-12-01): `/events/[id]` has "Open Expo Mode", an Event summary (cards by tag and the
+      consent gaps in plain words) and the capture review list (fields, status, answer, note, *Simulated*).
+      Still open: follow-up Drafts for processed captures (`follow_up_draft`) are not attached.
 
   - [ ] 21.6 [GP] Write the offline capture end-to-end test
     - At phone width, switch the network off, capture two cards, switch it on; each Capture syncs once and then shows
@@ -1121,6 +1139,10 @@ Conventions (AC-R15.2):
     - Done when: tests pass
     - Remaining: not started. No offline capture e2e test exists (`tests/e2e` has auth and public-consent specs only).
       Depends on 21.5.
+    - Build notes (2026-12-01): `tests/e2e/expo.spec.ts` "with the network off, two captures wait on the
+      phone, survive a reload, and each syncs once" passes locally on all three projects: offline, two
+      captures, a reload served by the service worker with the queue intact, back online, both sync once and
+      are then read (7 cards on the Event including the 5 from the seed).
 
 - [ ] 22. [GP] Checkpoint - capture, consent and imports (hour 20)
   - Ensure all tests pass, ask the user if questions arise.
@@ -1261,6 +1283,12 @@ Conventions (AC-R15.2):
       `docs/build-log.md`.
     - Audited 2026-12-20: `src/modules/demo/index.ts` has no Postgres `DemoStore` implementation and `app/` has no
       demo sign-in route.
+    - Build notes (2026-12-01): `src/modules/demo/pg-store.ts` (copy rows as ap_app; the user through the new
+      `demo_create_user` definer, migration 0017, and the session through `auth_create_session`), `/demo`
+      persona page, `POST /api/auth/demo` (DEMO_ENABLED only, 5 per address per minute). Purge now removes
+      captures, users and sessions. Postgres tests: two sign-ins give two copies with different key ids and
+      sessions; demo users have no usable password; expired copies purge. e2e `tests/e2e/demo.spec.ts` passes
+      locally. Not CI-verified.
 
   - [ ] 25.3 [GP] Implement the [GP] Demo_Actions
     - "Import the sample WhatsApp chat", "Import the sample mailbox", "Simulate a visitor consenting at the booth"
@@ -1278,6 +1306,11 @@ Conventions (AC-R15.2):
       (needs CI). See `docs/build-log.md`.
     - Audited 2026-12-20: `src/modules/demo/actions.ts` exists, but no importer or booth-token adapter, no buttons or
       routes. Depends on 25.2, 15.3 (not ticked) and 24 (not started).
+    - Build notes (2026-12-01): Today shows "Demo actions" inside a Demo_Copy; `POST /api/demo/action` runs
+      each action through the real paths (import start and answer, Visitor_Form, DraftService, exporter and
+      verifier). Tamper shows the broken file on `/consent` while the stored check still passes. e2e covers
+      every action, the waiting Draft, and the Draft blocked after withdrawal. Staff personas get the visitor
+      actions only.
 
 - [ ] 26. [GP] Build the ActionPotential MCP server
     - Remaining: tick 26.2.

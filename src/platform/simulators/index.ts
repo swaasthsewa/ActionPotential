@@ -1,12 +1,12 @@
 // Simulators (AC-R28.2a): deterministic stand-ins for the AI and storage ports. No network.
 import type { AiTextPort, AiTextRequest, AiTextResponse, AiVisionPort, AiVisionRequest, StoragePort } from "../ports/index.ts";
-import { RULE_PURPOSES, simulateExtract } from "./extract-rules.ts";
+import { RULE_PURPOSES, simulateCard, simulateExtract } from "./extract-rules.ts";
 
 export type Fixtures = Record<string, unknown>;
 
 /**
- * Returns the fixture registered for a purpose. Without one, chat_extract and email_extract get rule-based simulated facts
- * (extract-rules.ts) and every other purpose an empty result. Token count is derived from input length.
+ * Returns the fixture registered for a purpose. Without one, chat_extract and email_extract get rule-based simulated facts,
+ * card_extract gets rule-based simulated fields (extract-rules.ts), and every other purpose an empty result. Token count is derived from input length.
  */
 export class SimulatorText implements AiTextPort {
   readonly kind = "simulator" as const;
@@ -15,7 +15,11 @@ export class SimulatorText implements AiTextPort {
     this.fixtures = fixtures;
   }
   async generate(req: AiTextRequest): Promise<AiTextResponse> {
-    const output = req.purpose in this.fixtures ? this.fixtures[req.purpose] : RULE_PURPOSES.has(req.purpose) ? simulateExtract(req.data) : { facts: [] };
+    const output =
+      req.purpose in this.fixtures ? this.fixtures[req.purpose]
+      : RULE_PURPOSES.has(req.purpose) ? simulateExtract(req.data)
+      : req.purpose === "card_extract" ? simulateCard(req.data)
+      : { facts: [] };
     return { output, tokens: Math.ceil((req.system.length + req.data.length) / 4) };
   }
 }

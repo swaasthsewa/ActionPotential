@@ -161,7 +161,7 @@ test("the Simulator uses the rules only when no fixture is registered, and sourc
   assert.ok((ruled.output as { facts: unknown[] }).facts.length > 0);
   const fixed = await new SimulatorText({ chat_extract: { facts: [] } }).generate({ purpose: "chat_extract", system: "", data });
   assert.deepEqual(fixed.output, { facts: [] });
-  const other = await new SimulatorText().generate({ purpose: "card_extract", system: "", data });
+  const other = await new SimulatorText().generate({ purpose: "stall_reason", system: "", data });
   assert.deepEqual(other.output, { facts: [] });
 });
 

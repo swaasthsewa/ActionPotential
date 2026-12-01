@@ -16,6 +16,7 @@ import { createLogger } from "./platform/log/index.ts";
 import { systemNow } from "./platform/clock/index.ts";
 import { createPgDemoCopyStore, createPgWorkspaceLister } from "./modules/scheduler-jobs/pg-store.ts";
 import { runProcesses } from "./processes.ts";
+import { captureHandlers } from "./modules/capture/pg-store.ts";
 import { abortableSleep, abortOnSignals } from "./worker.ts";
 
 const HOUR_MS = 3_600_000;
@@ -45,6 +46,8 @@ export async function main(config: Config = loadConfig()): Promise<void> {
       ec2Credentials: ec2CredentialsFromEnv(),
       ...buildJobDeps({ client, storage: () => ports?.storage, gateway }),
       demoCleanup: { store: createPgDemoCopyStore(pg.client, (id) => log.log("info", "demo copy purged", { workspaceId: id })), now: systemNow },
+      // Expo_Mode after-sync processing (task 21.3). Simulated card reading whenever the AI runs on the Simulators.
+      extraHandlers: captureHandlers({ client, gateway, masterKey: config.get("CONSENT_MASTER_KEY"), simulated: config.get("AI_MODE") !== "live" }),
     });
     ports = composition.ports;
     // One line at start, so operators (and the Playwright webServer wait) can tell the loops are running.
