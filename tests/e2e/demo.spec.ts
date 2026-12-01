@@ -91,9 +91,10 @@ test("two demo sign-ins get two private copies with different signing keys", asy
   const other = await otherBrowser(browser, "10.77.0.2");
   const p2 = await other.newPage();
   await persona(p2, "Owner");
-  // The second copy has only its own seed receipt (the stalled deal's earlier conversation), not the first copy's visitor.
+  // The second copy has only its own seed receipts (the stalled deal's earlier conversation, by mail and on WhatsApp), not the
+  // first copy's visitor.
   await p2.goto("/consent");
-  await expect(p2.locator(".app-lede")).toHaveText("Your ledger holds 1 consent event for 1 receipt. The check on this page found no break.");
+  await expect(p2.locator(".app-lede")).toHaveText("Your ledger holds 2 consent events for 2 receipts. The check on this page found no break.");
   expect(await p2.getByLabel("Public signing key in PEM format").innerText()).not.toEqual(keyA);
   await other.close();
 });
@@ -132,17 +133,20 @@ test("the owner's copy lists the stalled deal at score 82, and Revive puts a dra
   const deal = page.locator("li.app-card").filter({ hasText: "Kabir Mehta" });
   await expect(deal.getByRole("heading", { name: "Kabir Mehta: score 82" })).toBeVisible();
   await expect(deal.locator(".app-status")).toHaveText("They went quiet after the price");
-  // WhatsApp has no basis for this person (the conversation was by email), so the gate refuses it with the reason.
+  // The deal was talked over on WhatsApp too, so the seeded Basis lets the gate allow a WhatsApp draft (AC-R46.7).
   await deal.locator("input[name=reasonNow]").fill("Our new term prices start next month.");
   await deal.getByRole("button", { name: "Revive" }).click();
-  await page.waitForURL(/\/revival\?error=/);
-  await expect(page.locator("main [role=alert]").first()).toBeVisible();
-
-  await page.locator("li.app-card").filter({ hasText: "Kabir Mehta" }).locator("select[name=channel]").selectOption("email");
-  await page.locator("li.app-card").filter({ hasText: "Kabir Mehta" }).locator("input[name=reasonNow]").fill("Our new term prices start next month.");
-  await page.locator("li.app-card").filter({ hasText: "Kabir Mehta" }).getByRole("button", { name: "Revive" }).click();
   await page.waitForURL((u) => u.pathname === "/approvals");
   const draft = page.locator("li.app-card").filter({ hasText: "Our new term prices start next month." });
+  await expect(draft.getByRole("heading", { level: 2 })).toHaveText("Kabir Mehta: Follow-up by WhatsApp");
   await expect(draft.locator(".app-status")).toHaveText("Waiting for you");
   await expect(draft).toContainText("Would it help to talk about the price again?");
+
+  // A second revival of the same deal right away is refused (AC-R10.5: revived in the last 90 days).
+  await page.goto("/revival");
+  await page.locator("li.app-card").filter({ hasText: "Kabir Mehta" }).locator("select[name=channel]").selectOption("email");
+  await page.locator("li.app-card").filter({ hasText: "Kabir Mehta" }).locator("input[name=reasonNow]").fill("A second try by email.");
+  await page.locator("li.app-card").filter({ hasText: "Kabir Mehta" }).getByRole("button", { name: "Revive" }).click();
+  await page.waitForURL(/\/revival\?error=/);
+  await expect(page.locator("main [role=alert]").first()).toBeVisible();
 });

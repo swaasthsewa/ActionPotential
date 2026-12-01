@@ -74,6 +74,11 @@ test("the Timeline is newest first, spans sources, and each item carries its Evi
   assert.equal(v.sentence, "3 items across your sources");
 });
 
+test("imported mail threads and chat windows are named by their source (the kinds the importers store)", () => {
+  assert.equal(timelineItem(tl("m", "2026-01-01T00:00:00Z", { sourceKind: "mail_thread" })).evidence?.source.startsWith("Mail thread"), true);
+  assert.equal(timelineItem(tl("w", "2026-01-01T00:00:00Z", { sourceKind: "chat_window" })).evidence?.source.startsWith("WhatsApp chat"), true);
+});
+
 test("an item with no source has no Evidence, and a missing summary is said plainly", () => {
   const t = timelineItem(tl("x", "2026-01-01T00:00:00Z", { sourceKind: null, summary: null }));
   assert.equal(t.evidence, null);

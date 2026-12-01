@@ -17,6 +17,8 @@ import { createPgPersonDirectory } from "../identity/pg-store.ts";
 import { newToken } from "../../platform/security/tokens.ts";
 import { GatewayError } from "../../platform/ai-gateway/index.ts";
 import type { CardReader } from "../cards/reader.ts";
+import type { ExtractedCard } from "../cards/index.ts";
+import { now } from "../../platform/clock/index.ts";
 import { CAPTURE_QUEUE, processCapture, type Agreement, type CaptureStore, type FollowUpInput, type ProcessDeps, type StoredCapture } from "./index.ts";
 
 type Row = Record<string, unknown>;
@@ -89,6 +91,97 @@ export async function listCaptures(client: TxClient, ws: string, eventId: string
       personId: r.person_id == null ? null : String(r.person_id),
     })),
   );
+}
+
+/**
+ * The capture job's last write (task 21.1 retention change). A card that was read keeps its photo and its regions (`card`,
+ * migration 0019) until a member confirms it on /captures/[id]; every other outcome drops the photo now, as before.
+ */
+export async function finishCapture(tx: TxClient, ws: string, id: string, r: Parameters<ProcessDeps["finish"]>[2]): Promise<void> {
+  const card = r.status === "done" && r.card ? JSON.stringify(r.card) : null;
+  await tx.query(
+    "UPDATE captures SET status = $3, fields = $4::jsonb, person_id = $5::uuid, simulated = $6, card = $7::jsonb, " +
+      "image = CASE WHEN $7::jsonb IS NULL THEN NULL ELSE image END, image_type = CASE WHEN $7::jsonb IS NULL THEN NULL ELSE image_type END " +
+      "WHERE workspace_id = $1::uuid AND id = $2::uuid",
+    [ws, id, r.status, JSON.stringify(r.fields), r.personId, r.simulated, card],
+  );
+}
+
+export interface CaptureReviewRow {
+  id: string;
+  eventId: string;
+  eventName: string;
+  status: string;
+  fields: Record<string, unknown>;
+  /** The extracted card with each field's image region, or null once confirmed or when nothing was read. */
+  card: ExtractedCard | null;
+  hasImage: boolean;
+  simulated: boolean;
+  reviewedAt: string | null;
+}
+
+/** One capture for the card review screen. The photo bytes are not read here; the image route serves them. */
+export async function loadCaptureForReview(client: TxClient, ws: string, id: string): Promise<CaptureReviewRow | null> {
+  return withWorkspace(client, ws, async (tx) => {
+    const r = rowsOf(
+      await tx.query(
+        "SELECT c.id, c.event_id, e.name AS event_name, c.status, c.fields, c.card, c.image IS NOT NULL AS has_image, c.simulated, c.reviewed_at " +
+          "FROM captures c JOIN events e ON e.id = c.event_id AND e.workspace_id = c.workspace_id WHERE c.workspace_id = $1::uuid AND c.id = $2::uuid",
+        [ws, id],
+      ),
+    )[0];
+    if (!r) return null;
+    const json = (v: unknown): unknown => (typeof v === "string" ? JSON.parse(v) : v);
+    const fields = json(r.fields);
+    const card = json(r.card);
+    return {
+      id: String(r.id),
+      eventId: String(r.event_id),
+      eventName: String(r.event_name),
+      status: String(r.status),
+      fields: fields && typeof fields === "object" ? (fields as Record<string, unknown>) : {},
+      card: card && typeof card === "object" ? (card as ExtractedCard) : null,
+      hasImage: r.has_image === true,
+      simulated: r.simulated === true,
+      reviewedAt: r.reviewed_at == null ? null : iso(r.reviewed_at),
+    };
+  });
+}
+
+/** The kept photo of one capture, for the members-only image route. Null once the card is confirmed. */
+export async function readCaptureImage(client: TxClient, ws: string, id: string): Promise<{ bytes: Uint8Array; type: "jpeg" | "png" } | null> {
+  return withWorkspace(client, ws, async (tx) => {
+    const r = rowsOf(await tx.query("SELECT image, image_type FROM captures WHERE workspace_id = $1::uuid AND id = $2::uuid AND image IS NOT NULL", [ws, id]))[0];
+    if (!r || !(r.image instanceof Uint8Array)) return null;
+    return { bytes: r.image, type: r.image_type === "png" ? "png" : "jpeg" };
+  });
+}
+
+/**
+ * A member confirms the card (task 21.1): the corrected fields are saved over the read ones, the photo and the regions are
+ * dropped (AC-R29.5a), and one audit row names the fields that changed (not their values). Only a read, unconfirmed card.
+ */
+export async function confirmCardReview(
+  client: TxClient,
+  ctx: { workspaceId: string; clockOffsetDays: number },
+  id: string,
+  memberId: string,
+  corrected: Record<string, unknown>,
+  changed: string[],
+): Promise<"done" | "gone" | "reviewed"> {
+  const ws = ctx.workspaceId;
+  return withWorkspace(client, ws, async (tx) => {
+    const r = rowsOf(await tx.query("SELECT status, reviewed_at FROM captures WHERE workspace_id = $1::uuid AND id = $2::uuid FOR UPDATE", [ws, id]))[0];
+    if (!r || r.status !== "done") return "gone";
+    if (r.reviewed_at != null) return "reviewed";
+    await tx.query(
+      "UPDATE captures SET fields = fields || $3::jsonb, image = NULL, image_type = NULL, card = NULL, reviewed_at = $4::timestamptz, reviewed_by = $5::uuid " +
+        "WHERE workspace_id = $1::uuid AND id = $2::uuid",
+      [ws, id, JSON.stringify(corrected), now(ctx).toISOString(), memberId],
+    );
+    await recordAudit(tx, ctx, { actor: memberId, action: "capture.review_confirm", entity: "capture", entityId: id, before: { status: "done" }, after: { reviewed: true, changed_fields: changed, image_dropped: true } });
+    return "done";
+  });
 }
 
 export interface CaptureJobOptions {
@@ -177,17 +270,7 @@ export function captureHandlers(o: CaptureJobOptions): Record<string, Handler> {
       if (b.agreement === "card_given") await recorder.recordCardGiven(input, ctx);
       else await recorder.recordStaffVerbal(input, ctx);
     },
-    finish: (ws, id, r) =>
-      withWorkspace(o.client, ws, async (tx) => {
-        await tx.query("UPDATE captures SET status = $3, fields = $4::jsonb, person_id = $5::uuid, simulated = $6, image = NULL WHERE workspace_id = $1::uuid AND id = $2::uuid", [
-          ws,
-          id,
-          r.status,
-          JSON.stringify(r.fields),
-          r.personId,
-          r.simulated,
-        ]);
-      }),
+    finish: (ws, id, r) => withWorkspace(o.client, ws, (tx) => finishCapture(tx, ws, id, r)),
   };
   return {
     [CAPTURE_QUEUE]: async (job) => {

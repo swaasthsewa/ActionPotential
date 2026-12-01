@@ -20,10 +20,12 @@ const schema: Schema<{ facts: { quote: string; sourceId: string; note?: string }
     return { success: true, data: o as never };
   },
 };
+// any: Test purpose with a loose output type, so the cases can return any shape.
 const purpose: Purpose<any> = {
   name: "card_extract",
   systemPrompt: SYSTEM,
   schema,
+  // any: Test schema accepts any output shape on purpose.
   guard: (o) => (o.facts.some((f: any) => f.note === "forbidden") ? "forbidden note" : null),
 };
 
@@ -58,6 +60,7 @@ async function code(p: Promise<unknown>): Promise<string> {
 
 test("valid output passes and records purpose, cost and latency", async () => {
   const { gw, records } = setup(good);
+  // any: Test helper passes arbitrary outputs to the gateway.
   const out: any = await gw.run("card_extract", { sources: src }, ctx);
   assert.equal(out.facts[0].quote, "Asha Rao");
   assert.equal(records.length, 1);

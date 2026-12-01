@@ -910,3 +910,39 @@ Provisional, pending owner confirmation.
 - **Clear no (taken): `interactions.clear_no` (migration 0018). NULL means not assessed. The revival store reads the newest inbound interaction; NULL there, or no inbound interaction at all, counts as a clear no, so revival still fails closed.** `isClearNo` (English and Hinglish rules) is there for importers to set the value. The importers do not write interactions yet, so today only the demo's stalled deal (assessed: not a no) is listed. This replaces the `CLEAR_NO_UNKNOWN` constant.
 - **Revive in the Web process (taken): Revive now uses the real Revival_Engine with a Web Gateway that loads only `revival_draft` (imported statically so Next bundles it).** Bedrock when live, the Simulator in Sandbox_Mode. Simulated revival drafts follow fixed rules: the user's reason to talk now, one question about the stall reason, and a clear way to say no, in 70 words or fewer.
 - **Demo stalled deal:** the owner's copy now holds Kabir Mehta (Mehta Stationers): ten messages and three meetings, the last reply 120 days ago and assessed as not a no, the open Opportunity with its stall reason, and an `import_existing_conversation` receipt by email. Revival lists it at score 82. Revive by email is allowed; WhatsApp is refused by the gate because there is no basis on that channel.
+
+## 2026-12-01 | Booth_QR library (task 15.1)
+
+- **Status:** default taken; closes the owner item "provide or approve the QR library" unless the owner reverses it.
+- **Context:** the poster printed only the booth address (option A of "how the Booth_QR is drawn" above). The npm registry is
+  now reachable, so a library can be installed and checked by `check:licences`.
+- **Options considered:**
+  - A (taken): `qrcode-generator` 2.0.4 (MIT, no runtime dependencies, long-standing). Only its module matrix is used; the
+    SVG path is drawn in `src/views/booth-qr.ts` and rendered inline with classes, so no HTML string from the library is
+    injected and the CSP needs no change. Level M error correction, 4-module quiet zone.
+  - B: `qrcode` (MIT). Rejected: three runtime dependencies (pngjs, yargs, dijkstrajs) for features the poster does not use.
+  - C: `uqr` (MIT, no dependencies). Smaller and also suitable, but younger and less used than A.
+  - D: hand-written encoder. Rejected as before: a wrong code fails silently on paper.
+- **Decision:** A. `tests/unit/booth-qr.test.ts` decodes the matrix with an independent reader written for the tests
+  (`tests/unit/qr-decode.ts`, from ISO/IEC 18004, versions 1 to 10, level M) and checks it equals the booth URL.
+- **Consequence:** one runtime dependency. The QR is always dark on light (`.poster-qr-*` in `components/public.css`
+  use the CSS keywords black and white, not theme tokens), because many scanners cannot read an inverted code. Not yet
+  checked with a phone camera on a printed poster.
+
+## 2026-12-01 | Choices made while completing the GP tasks (branch feat/gp-complete)
+
+Each choice is provisional and reversible; the owner may overturn any of them.
+
+- **Review_Queue (17.4):** confirm and edit make a low-confidence fact count for identity resolution and queue a `pipeline_resolve` job; reject excludes it. A retried extract never overwrites a reviewed fact. A reviewer's merge is stored with rule `reviewed` and reapplied on later resolves; "keep apart" is stored so a later import does not merge them again. Name-only matches across sources become `same_name` / possible-duplicate items, never silent merges.
+- **Identity across sources (28.2):** windows of one chat share a conversation key and form one person. People created outside resolution (booth visitors, seeded people) are anchors that keep their id; two anchors are never merged automatically. Pipeline-made people use version-5 uuids, others uuid_v7, and anchors are told apart by the version digit (no new column).
+- **Card photos (21.1):** a read card now keeps its photo and regions until a member confirms the review; Confirm deletes both. Other outcomes still drop the photo at once. Open: there is no time limit yet for cards nobody confirms (recommendation: purge unconfirmed photos after 7 days, matching the S3 rule).
+- **Import conversations (19.3, 20.2):** one interaction per message (clear_no assessed for inbound), one `import_existing_conversation` basis per person and import, promise due dates parsed by rules and marked overdue against the Clock. A chat contact saved by name only has no phone, so it gets no basis. Upserts with fixed ids keep it idempotent; no Postgres hook ledger was needed.
+- **Consent gate in the pipeline:** imported people could never pass the basis check because the pipeline id was not the database uuid; `uuidGate` converts it first.
+- **Hand-over CSP:** `form-action 'self'` blocked every hand-over; `/approvals` now also allows `https://wa.me`, `https://api.whatsapp.com` and `mailto:`.
+- **Revive cooldown:** the revive action now applies the 90-day rule (AC-R10.5).
+- **Booth_QR (15.1):** `qrcode-generator` (MIT, no dependencies), drawn as one SVG path, always black on white, because scanners often fail on inverted codes. A test decodes the poster's QR back to the booth URL with an independent decoder.
+- **Docs (10.4, 30.1):** `/docs` and `/docs/<slug>` are public, render an allow-list of `docs/*.md` files with a small renderer that never emits raw HTML, and hide the signed-in nav. `.dockerignore` now lets `docs/*.md` into the image.
+- **MCP (26.2):** the key is resolved outside any workspace, then each tool call runs in one workspace transaction; ports are cut to read and draft. `draft_follow_up` for a person with no receipt answers `blocked` and saves nothing.
+- **Deploy (12.3):** a separate role `actionpotential-github-deployer` trusts only `repo:swaasthsewa/ActionPotential:ref:refs/heads/main` through GitHub OIDC, with ECR push to the three repositories and SSM `AWS-RunShellScript` on the one instance. The existing developer role is unchanged.
+- **Judged branch (32.4):** the guard runs on push and pull request to `main`; the permitted-fix categories in `docs/permitted-fixes.md` must be checked against the hackathon rules by the owner.
+- **ESLint (1.1):** `ap/no-unexplained-any` (a comment of three or more words on or above the line) and `ap/no-external-non-null` (non-null assertions on database rows, parsed JSON, request and form values, environment) are enabled.

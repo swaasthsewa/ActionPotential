@@ -21,6 +21,10 @@ export function securityHeaders(opts: HeaderOptions): Record<string, string> {
   if (opts.nonce !== undefined && !NONCE_SHAPE.test(opts.nonce)) throw new Error("nonce must be base64 of at least 12 bytes");
   const scriptSrc = ["'self'", ...(opts.nonce ? [`'nonce-${opts.nonce}'`] : []), ...(opts.scriptHashes ?? []).map((h) => `'sha256-${h}'`)].join(" ");
   const capture = opts.path === "/capture" || opts.path.startsWith("/capture/");
+  // The Approval desk's hand-over form answers with a redirect to the user's own WhatsApp (wa.me, which redirects on to
+  // api.whatsapp.com) or mail app (mailto:). form-action also covers redirects, so 'self' alone blocked every hand-over.
+  // Only that page gets the extra targets.
+  const formAction = opts.path === "/approvals" ? "form-action 'self' https://wa.me https://api.whatsapp.com mailto:" : "form-action 'self'";
   return {
     "Content-Security-Policy": [
       "default-src 'self'",
@@ -30,7 +34,7 @@ export function securityHeaders(opts: HeaderOptions): Record<string, string> {
       "connect-src 'self'",
       "object-src 'none'",
       "base-uri 'self'",
-      "form-action 'self'",
+      formAction,
       "frame-ancestors 'none'",
     ].join("; "),
     "Strict-Transport-Security": "max-age=63072000; includeSubDomains",

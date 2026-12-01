@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { Fact, Purpose } from "./index.ts";
 
+// any: The output type comes from a schema module loaded at run time, so it cannot be named here.
 export async function loadPurpose(promptsRoot: string, name: string): Promise<Purpose<any>> {
   const dir = join(promptsRoot, name);
   const mod = await import(pathToFileURL(join(dir, "schema.ts")).href);

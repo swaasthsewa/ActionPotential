@@ -36,6 +36,11 @@ const NAME = /\b[A-Z][a-z]{2,}\s[A-Z][a-z]{1,}\b/g;
 const NOT_NAME = /^(?:Namaste|Hello|Hi|Dear|Thanks|Thank|Good|Okay|Ok|Regards|Best|Happy|Re|Fwd|Subject|Date|From)\b/;
 const NEED = /\b(?:we need|need|looking for|require|requirement for)\b[^.!?\n]{3,80}/gi;
 const OBJECTION = /\b(?:too expensive|over budget|no budget|budget approval|budget is|not now|after (?:April|March|the exams|Diwali))\b[^.!?\n]{0,60}/gi;
+/**
+ * A Hinglish hedge about budget or timing ("Budget abhi pakka nahi hai, shayad April ke baad"). Fixed rules cannot tell a firm
+ * objection from a passing remark here, so the fact is low confidence and waits in the Review_Queue (AC-R7.1, AC-R31.6).
+ */
+const OBJECTION_HI = /\b(?:budget|paisa|payment)\b[^.!?\n]{0,40}?\b(?:pakka nahi|abhi nahi|tight hai|kam hai)\b[^.!?\n]{0,60}/gi;
 const ORG = /\b(?:[A-Z][\w&.-]*\s){0,4}(?:School|Schools|College|University|Academy|Institute|Ltd|Pvt Ltd|Private Limited|LLP|Traders|Enterprises|Supplies)\b/g;
 
 const clean = (s: string): string => s.trim().replace(/[,;:\s]+$/, "");
@@ -57,14 +62,16 @@ function factsFrom(src: { id: string; text: string }): RuleFact[] {
   for (line of src.text.split("\n")) {
     const chat = CHAT_LINE.exec(line);
     const from = FROM_LINE.exec(line);
-    const who = chat ? chat[1].trim() : from ? from[1].trim() : null;
-    if (who && who !== "You" && !/^(Date|Subject|To|Cc)$/i.test(who)) add("person", who, "high");
+    // A "From:" header names the sender (without the <address>); read it before the chat rule, which would take "From" as a name.
+    const who = from ? from[1].replace(/<[^<>]*>/g, "").replace(/"/g, "").trim() : chat ? chat[1].trim() : null;
+    if (who && who !== "You" && !/^(From|Date|Subject|To|Cc)$/i.test(who)) add("person", who, "high");
     const body = chat ? chat[2] : line;
     for (const m of body.matchAll(PRICE)) add("price", m[0], "medium");
     for (const m of body.matchAll(PROMISE)) add("promise", m[0], "medium");
     for (const m of body.matchAll(PROMISE_HI)) add("promise", m[0], "medium");
     for (const m of body.matchAll(NEED)) add("need", m[0], "medium");
     for (const m of body.matchAll(OBJECTION)) add("objection", m[0], "medium");
+    for (const m of body.matchAll(OBJECTION_HI)) add("objection", m[0], "low");
     const orgs = [...body.matchAll(ORG)].map((m) => m[0]);
     for (const o of orgs) add("organisation", o, "medium");
     for (const m of body.matchAll(NAME)) {
@@ -148,4 +155,20 @@ export function simulateRevival(data: string): { body: string; evidence_refs: st
   if (words(body) > 70) body = ["Hello,", ask, end].join(" ");
   const refs = fact ? [fact.id] : sources.filter((s) => s.id === "context:now").map((s) => s.id);
   return { body, evidence_refs: refs };
+}
+
+/** Price talk in an interaction summary or message: a quoted amount, or the words price, quote, rate. */
+const PRICE_TALK = /(?:₹|Rs\.?|INR)\s?\d[\d,]*|\b(?:price|prices|priced|quote|quoted|quotation|rate|rates)\b/i;
+
+/**
+ * Simulated stall_reason (Sandbox_Mode only): `went_quiet_after_price` when one of the recent items talks about the price,
+ * quoting that item; otherwise `unclear` at low confidence, which the schema keeps as `unclear`. Without this rule every
+ * Simulator run of the daily revival job read the demo's stalled deal as unclear and rescored it (82 became 77).
+ */
+export function simulateStallReason(data: string): { reason: string; quote: string; sourceId: string; confidence: "low" | "medium" } {
+  for (const s of sourcesOf(data)) {
+    const text = s.text.trim();
+    if (text && PRICE_TALK.test(text)) return { reason: "went_quiet_after_price", quote: text.slice(0, 1000), sourceId: s.id, confidence: "medium" };
+  }
+  return { reason: "unclear", quote: "", sourceId: "", confidence: "low" };
 }

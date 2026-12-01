@@ -9,6 +9,12 @@ const rowsOf = (r: unknown): Row[] => ((r as { rows?: Row[] })?.rows ?? []) as R
 
 const FACT_COLS = "id, workspace_id, import_ref, kind, value #>> '{}' AS value, quote, source_ref, confidence_label";
 const REVIEW_COLS = "id, workspace_id, import_ref, reason, detail, source_ref, fact_id";
+/**
+ * Which pipeline Facts feed identity resolution (task 17.4, AC-R7.4). Only pipeline Facts carry a confidence label, so the
+ * identity_person and identity_proposal rows never match. A rejected Fact never feeds it; a confirmed one does whatever its
+ * confidence; otherwise high and medium do and low waits in the Review_Queue.
+ */
+export const ACCEPTED_SQL = "confidence_label IS NOT NULL AND status <> 'rejected' AND (confidence_label <> 'low' OR status = 'confirmed')";
 
 const toFact = (r: Row): StoredFact => ({
   id: String(r.id).replace(/-/g, ""),
@@ -51,7 +57,7 @@ export function createPgFactStore(client: TxClient): FactStore {
              VALUES ($1::uuid, $2::uuid, $3, $4, $5::jsonb, $6, $7, $8)
              ON CONFLICT (id) DO UPDATE SET import_ref = EXCLUDED.import_ref, kind = EXCLUDED.kind, value = EXCLUDED.value,
                quote = EXCLUDED.quote, source_ref = EXCLUDED.source_ref, confidence_label = EXCLUDED.confidence_label
-             WHERE facts.workspace_id = EXCLUDED.workspace_id`,
+             WHERE facts.workspace_id = EXCLUDED.workspace_id AND facts.status = 'proposed'`,
             [f.id, f.workspaceId, f.importId, f.kind, JSON.stringify(f.value), f.quote, f.sourceId, f.confidence],
           );
         }
@@ -61,7 +67,7 @@ export function createPgFactStore(client: TxClient): FactStore {
       withWorkspace(client, ws, async (tx) =>
         rowsOf(
           await tx.query(
-            `SELECT ${FACT_COLS} FROM facts WHERE workspace_id = $1::uuid AND confidence_label IS NOT NULL AND confidence_label <> 'low' ORDER BY ord`,
+            `SELECT ${FACT_COLS} FROM facts WHERE workspace_id = $1::uuid AND ${ACCEPTED_SQL} ORDER BY ord`,
             [ws],
           ),
         ).map(toFact),

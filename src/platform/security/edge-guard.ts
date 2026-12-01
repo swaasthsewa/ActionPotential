@@ -60,7 +60,8 @@ export function clientIp(req: Pick<GuardRequest, "forwardedFor" | "remoteIp">): 
 export const devFallbackIp = (nodeEnv: string | undefined): string | undefined => (nodeEnv === "development" ? "127.0.0.1" : undefined);
 
 // /demo is the public persona page; /sw.js and /manifest.webmanifest are the Expo Mode service worker and app manifest.
-const OPEN_PAGES = ["/signin", "/signup", "/api/health", "/demo", "/sw.js", "/manifest.webmanifest"];
+// /docs and /docs/* are the published Docs_Pages (task 10.4, AC-R32.9).
+const OPEN_PAGES = ["/signin", "/signup", "/api/health", "/demo", "/sw.js", "/manifest.webmanifest", "/docs"];
 
 /**
  * True for every route that needs a session: all but the sign-in and sign-up pages, /api/auth/*, /api/health and the public

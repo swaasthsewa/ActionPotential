@@ -1,0 +1,71 @@
+name: deploy
+# Deploy to the existing AWS stack (task 12.3, AC-R47.9, AC-R47.10, AC-R47.11). Manual only, like ci.yml: no minutes are spent
+# on push or pull request. Run from the Actions tab on the main branch: the AWS role trusts only
+# repo:swaasthsewa/ActionPotential:ref:refs/heads/main, so a run on any other branch is stopped before it asks AWS. Do not add
+# `environment:` to the job; that changes the token subject to `...:environment:<name>` and AWS refuses it.
+#
+# Steps: assume the deploy role through GitHub OIDC (no long-lived AWS keys), then run scripts/deploy/push-and-deploy.sh, the
+# same path as a deploy from a developer machine (docs/aws-setup.md section 9): build the web, worker and scheduler images for
+# ARM64 on an ARM64 runner, push them to ECR, and send scripts/deploy/deploy.sh to the instance with SSM Run Command. On the
+# host, deploy.sh runs migrations in a one-off web container, runs `docker compose pull` and `up -d`, polls /api/health and
+# puts the previous images back if the check fails. Migrations are forward-only and are not rolled back. Last, the job checks
+# /api/health on the Public_URL over HTTPS.
+#
+# Repository variables (Settings, Secrets and variables, Actions, Variables); no secrets are needed:
+#   AWS_DEPLOY_ROLE_ARN  stack output GitHubDeployRoleArn (role actionpotential-github-deployer, assumed through GitHub OIDC)
+#   AP_INSTANCE_ID       stack output InstanceId (the role may send the deploy command only to this instance)
+#   AWS_REGION           optional, default ap-south-1
+#   PUBLIC_URL           optional, for the final HTTPS health check (for example https://app.example.com)
+on:
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: Redeploy an image tag already in ECR (skips the build). Leave empty to build this commit.
+        required: false
+        default: ""
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  deploy:
+    # Native ARM64 runner, so the images build without emulation (the instance is Graviton, ARM64).
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 45
+    env:
+      AWS_REGION: ${{ vars.AWS_REGION || 'ap-south-1' }}
+      INSTANCE_ID: ${{ vars.AP_INSTANCE_ID }}
+      ROLE_ARN: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+      PUBLIC_URL: ${{ vars.PUBLIC_URL }}
+      IMAGE_TAG_INPUT: ${{ inputs.image_tag }}
+    steps:
+      - name: Check the branch, the repository variables and the input
+        run: |
+          [ "$GITHUB_REF" = "refs/heads/main" ] || { echo "::error::Run this workflow on main. The AWS deploy role trusts only refs/heads/main (this run: $GITHUB_REF)."; exit 1; }
+          [ -n "$ROLE_ARN" ] || { echo "::error::Set the repository variable AWS_DEPLOY_ROLE_ARN (stack output GitHubDeployRoleArn)."; exit 1; }
+          printf '%s' "$ROLE_ARN" | grep -Eq '^arn:aws[a-z-]*:iam::[0-9]{12}:role/actionpotential-github-deployer$' || { echo "::error::AWS_DEPLOY_ROLE_ARN must be the stack output GitHubDeployRoleArn (role actionpotential-github-deployer)."; exit 1; }
+          [ -n "$INSTANCE_ID" ] || { echo "::error::Set the repository variable AP_INSTANCE_ID (stack output InstanceId)."; exit 1; }
+          if [ -n "$IMAGE_TAG_INPUT" ] && ! printf '%s' "$IMAGE_TAG_INPUT" | grep -Eq '^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$'; then
+            echo "::error::image_tag may hold only letters, digits, dot, dash and underscore."; exit 1
+          fi
+      - uses: actions/checkout@v5
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          role-session-name: actionpotential-deploy-${{ github.run_id }}
+          aws-region: ${{ env.AWS_REGION }}
+      - name: Build, push and deploy through SSM
+        run: |
+          if [ -n "$IMAGE_TAG_INPUT" ]; then
+            SKIP_BUILD=1 scripts/deploy/push-and-deploy.sh "$INSTANCE_ID" "$IMAGE_TAG_INPUT"
+          else
+            scripts/deploy/push-and-deploy.sh "$INSTANCE_ID"
+          fi
+      - name: Health over HTTPS on the Public_URL
+        if: env.PUBLIC_URL != ''
+        run: curl -fsS --retry 6 --retry-delay 10 --retry-all-errors --max-time 20 "${PUBLIC_URL%/}/api/health"

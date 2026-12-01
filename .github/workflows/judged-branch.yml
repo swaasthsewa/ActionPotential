@@ -1,0 +1,37 @@
+name: judged-branch
+# Judged-branch guard (task 32.4, AC-R49.14, AC-R48.7, norm N14): after the judged commit is tagged `submission`, only
+# permitted fixes reach the judged branch `main`. Later work goes to `develop`. The rules and the change log are in
+# docs/permitted-fixes.md; the check is scripts/check-judged-branch.ts. Before the tag exists the job passes with a notice.
+# Unlike ci.yml this runs on pushes and pull requests to main, because a guard that must be started by hand guards nothing.
+# It is one short job (checkout and a git log), and it does not run for other branches.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: judged-branch-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  permitted-fixes-only:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          # Full history and tags, so the range submission..HEAD can be read.
+          fetch-depth: 0
+          fetch-tags: true
+          # On a pull request, check the pull request's own commits rather than the temporary merge commit.
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Only permitted fixes after the submission tag
+        run: node --experimental-strip-types scripts/check-judged-branch.ts --tag submission --head HEAD

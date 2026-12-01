@@ -8,7 +8,7 @@
 import { createHash } from "node:crypto";
 import { withWorkspace, type TxClient } from "../../platform/tenancy/index.ts";
 import type { PersonContact, PersonDirectory } from "../drafts/index.ts";
-import type { IdentityPerson, IdentityState, IdentityStore, Merge, Proposal } from "./index.ts";
+import type { IdentityPerson, IdentityState, IdentityStore, Merge, Proposal, SourceItem } from "./index.ts";
 
 type Row = Record<string, unknown>;
 const rowsOf = (r: unknown): Row[] => ((r as { rows?: Row[] })?.rows ?? []) as Row[];
@@ -54,6 +54,42 @@ export function createPgPersonDirectory(client: TxClient): PersonDirectory {
 
 const displayName = (p: IdentityPerson): string => p.name?.trim() || p.emails[0] || p.phones[0] || "Unknown";
 
+/**
+ * SQL condition (alias `p` for people) for a person the People, Pipeline and Today pages list: not merged away (the row is
+ * kept for the merge snapshot) and not a mention only (someone named in another person's message, AC-R8.2).
+ */
+export const LISTED_PERSON_SQL =
+  "NOT EXISTS (SELECT 1 FROM merges m WHERE m.workspace_id = p.workspace_id AND m.merged_person_id = p.id AND m.status = 'applied') " +
+  "AND NOT EXISTS (SELECT 1 FROM facts mf WHERE mf.workspace_id = p.workspace_id AND mf.person_id = p.id AND mf.kind = 'identity_person' AND (mf.value ->> 'mentionOnly') = 'true')";
+
+/**
+ * People made outside identity resolution, as anchor items (PipelineDeps.anchors): a Visitor_Form visitor, a seeded person,
+ * a saved card. identityUuid gives every pipeline person a version 5 uuid; rows made by INSERT get uuid_v7 (version 7), so the
+ * version digit tells them apart without a new column. Erased people take no part (nothing is left to match on).
+ */
+export async function loadAnchors(client: TxClient, ws: string): Promise<SourceItem[]> {
+  return withWorkspace(client, ws, async (tx) => {
+    const rows = rowsOf(
+      await tx.query(
+        "SELECT p.id, p.display_name, o.name AS org, " +
+          "coalesce((SELECT array_agg(i.value_normalised ORDER BY i.value_normalised) FROM identities i WHERE i.workspace_id = p.workspace_id AND i.person_id = p.id AND i.kind = 'email'), '{}') AS emails, " +
+          "coalesce((SELECT array_agg(i.value_normalised ORDER BY i.value_normalised) FROM identities i WHERE i.workspace_id = p.workspace_id AND i.person_id = p.id AND i.kind = 'phone'), '{}') AS phones " +
+          "FROM people p LEFT JOIN organisations o ON o.id = p.organisation_id AND o.workspace_id = p.workspace_id " +
+          "WHERE p.workspace_id = $1::uuid AND substr(p.id::text, 15, 1) <> '5' AND p.status <> 'erased' ORDER BY p.id",
+        [ws],
+      ),
+    );
+    return rows.map((r) => ({
+      id: `anchor:${String(r.id)}`,
+      personId: String(r.id),
+      name: String(r.display_name),
+      organisation: r.org == null ? null : String(r.org),
+      emails: (r.emails as unknown[]).map(String),
+      phones: (r.phones as unknown[]).map(String),
+    }));
+  });
+}
+
 export function createPgIdentityStore(client: TxClient): IdentityStore {
   return {
     load: (ws) =>
@@ -79,13 +115,27 @@ export function createPgIdentityStore(client: TxClient): IdentityStore {
             [uid(p.id), ws, displayName(p)],
           );
         }
-        await tx.query("DELETE FROM identities WHERE workspace_id = $1::uuid", [ws]);
+        // Only the identities of people this store manages are replaced: people made outside identity resolution (a Visitor_Form
+        // visitor, a card capture, the demo's seeded deal) keep their email and phone rows. Deleting every row of the workspace
+        // left those people with no way to be reached, and moved their address to the imported duplicate.
+        const managed = new Set([...everyone.keys()].map(uid));
+        const before = rowsOf(
+          await tx.query(
+            "SELECT person_id FROM facts WHERE workspace_id = $1::uuid AND kind = 'identity_person' AND person_id IS NOT NULL " +
+              "UNION SELECT survivor_person_id FROM merges WHERE workspace_id = $1::uuid UNION SELECT merged_person_id FROM merges WHERE workspace_id = $1::uuid",
+            [ws],
+          ),
+        );
+        for (const r of before) managed.add(String(r.person_id));
+        const managedIds = [...managed].sort();
+        await tx.query("DELETE FROM identities WHERE workspace_id = $1::uuid AND person_id = ANY($2::uuid[])", [ws, managedIds]);
         for (const p of state.people) {
           const rows: [string, string][] = [...p.emails.map((v) => ["email", v] as [string, string]), ...p.phones.map((v) => ["phone", v] as [string, string])];
           for (const [kind, value] of rows) {
             await tx.query(
-              "INSERT INTO identities (workspace_id, person_id, kind, value_normalised) VALUES ($1::uuid, $2::uuid, $3, $4) ON CONFLICT (workspace_id, kind, value_normalised) DO UPDATE SET person_id = EXCLUDED.person_id",
-              [ws, uid(p.id), kind, value],
+              "INSERT INTO identities (workspace_id, person_id, kind, value_normalised) VALUES ($1::uuid, $2::uuid, $3, $4) " +
+                "ON CONFLICT (workspace_id, kind, value_normalised) DO UPDATE SET person_id = EXCLUDED.person_id WHERE identities.person_id = ANY($5::uuid[])",
+              [ws, uid(p.id), kind, value, managedIds],
             );
           }
         }

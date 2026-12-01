@@ -40,7 +40,10 @@ export interface ReviewItem {
 export interface FactStore {
   /** Upsert by fact id, so a retried job adds nothing. */
   save(facts: StoredFact[]): Promise<void>;
-  /** Facts that may feed identity resolution: every fact of the Workspace except low confidence ones, which wait in the Review_Queue. */
+  /**
+   * Facts that may feed identity resolution: every fact of the Workspace except low confidence ones, which wait in the
+   * Review_Queue. The Postgres store also counts a low one once a reviewer confirms it, and drops a rejected one (task 17.4).
+   */
   accepted(workspaceId: string): Promise<StoredFact[]>;
 }
 
@@ -105,6 +108,20 @@ export interface PipelineDeps {
   hookLedger?: HookLedger;
   /** Called after the basis step of an import, so the import shows as finished (task 18.3). Idempotent. */
   onImportDone?(workspaceId: string, importId: string): Promise<void>;
+  /**
+   * Facts read by fixed rules from a source the Gateway read, such as the other side's address in a mail header (tasks 19.3,
+   * 20.2). They pass the same checks as model output: the quote must be in the source.
+   */
+  sourceFacts?(src: GatewaySource): { kind: string; value: string; quote: string; confidence: Confidence }[];
+  /**
+   * Runs after identity resolution and before the basis check of an import: interactions, the import_existing_conversation
+   * Basis and promise dates (src/modules/imports/conversation.ts). Idempotent per import.
+   */
+  afterResolve?(importId: string, state: IdentityState, ctx: WorkspaceContext): Promise<unknown>;
+  /** Conversation key by Source_Item id, for items that are windows of one conversation with one counterpart (a chat). */
+  conversations?(workspaceId: string): Promise<Map<string, string>>;
+  /** People made outside identity resolution (booth visitors, seeded people), so an import joins them instead of copying them. */
+  anchors?(workspaceId: string): Promise<IdentitySource[]>;
 }
 
 export interface ExtractResult {
@@ -122,6 +139,8 @@ export interface Pipeline {
    * With an importId, only people with a Source_Item in that import are checked and each hook runs once per person and import.
    */
   basisCheck(state: IdentityState, ctx: WorkspaceContext, importId?: string): Promise<BasisOutcome>;
+  /** The last job of an import: reads the stored resolution, runs afterResolve, the basis check with the hooks, then onImportDone. */
+  finishImport(importId: string, ctx: WorkspaceContext): Promise<BasisOutcome>;
   /** Job handlers keyed by queue name for the Worker. Each enqueues the next step in the same transaction. */
   handlers(): Record<string, Handler>;
 }
@@ -168,6 +187,51 @@ const IDENTITY_KINDS: Record<string, "name" | "organisation" | "email" | "phone"
   phone: "phone",
 };
 
+const normName = (s: string): string => s.trim().replace(/\s+/g, " ").toLowerCase();
+/** Id of the identity item for a person named in a Source_Item: `<sourceId>~<normalised name>`. */
+export const mentionItemId = (sourceId: string, name: string): string => `${sourceId}~${normName(name)}`;
+
+/**
+ * The identity items of one Source_Item (AC-R8.1, AC-R8.2). Pure; `facts` are in extraction order.
+ *  - The author: who wrote the item (the first high-confidence person fact, such as a chat sender or a mail's From; else the
+ *    first person fact). It takes the organisation, the other facts, and any email or phone not tied to a mention.
+ *  - One mention per other person named in the item, marked `mention`. An email or phone quoted by the same line as the
+ *    mention is that person's ("Priya Nair ka number ... hai"), so a colleague's number never joins the writer.
+ *  - `conversation` (windows of one chat) gives the author that key and each mention the key plus its name, so the same
+ *    counterpart, or the same named person, across windows is one person.
+ */
+export function identityItems(sourceId: string, facts: Pick<StoredFact, "kind" | "value" | "quote" | "confidence">[], conversation: string | null): IdentitySource[] {
+  const people = facts.filter((f) => IDENTITY_KINDS[f.kind] === "name");
+  const author = people.find((f) => f.confidence === "high") ?? people[0];
+  const item: IdentitySource = { id: sourceId, facts: [] };
+  if (author) item.name = author.value;
+  if (conversation) item.conversation = conversation;
+  const mentions = new Map<string, IdentitySource>();
+  const quoteOwner = new Map<string, IdentitySource>();
+  for (const f of people) {
+    if (f === author || normName(f.value) === normName(author!.value)) continue;
+    const id = mentionItemId(sourceId, f.value);
+    let m = mentions.get(id);
+    if (!m) {
+      m = { id, name: f.value, mention: true, facts: [{ kind: "mentioned_in", value: f.quote }] };
+      if (conversation) m.conversation = `${conversation}~${normName(f.value)}`;
+      mentions.set(id, m);
+    }
+    if (!quoteOwner.has(f.quote)) quoteOwner.set(f.quote, m);
+  }
+  for (const f of facts) {
+    const slot = IDENTITY_KINDS[f.kind];
+    if (slot === "name") continue;
+    if (slot === "email" || slot === "phone" || slot === "organisation") {
+      // The line that names someone else describes that person: their number, address or organisation.
+      const named = quoteOwner.get(f.quote);
+      if (named) named[slot] ??= f.value;
+      else item[slot] ??= f.value;
+    } else item.facts!.push({ kind: f.kind, value: f.value });
+  }
+  return [item, ...mentions.values()];
+}
+
 export function createPipeline(deps: PipelineDeps): Pipeline {
   async function extract(importId: string, ctx: WorkspaceContext): Promise<ExtractResult> {
     const { purpose, sources } = await deps.sources.load(ctx.workspaceId, importId);
@@ -194,7 +258,8 @@ export function createPipeline(deps: PipelineDeps): Pipeline {
         });
         continue;
       }
-      for (const raw of Array.isArray(output.facts) ? output.facts : []) {
+      const ruled: unknown[] = (deps.sourceFacts?.(src) ?? []).map((f) => ({ ...f, sourceId: src.id }));
+      for (const raw of [...(Array.isArray(output.facts) ? output.facts : []), ...ruled]) {
         if (!validFact(raw, src)) {
           items.push({
             id: idOf(importId, src.id, "invalid_fact", JSON.stringify(raw) ?? ""),
@@ -233,16 +298,13 @@ export function createPipeline(deps: PipelineDeps): Pipeline {
 
   async function resolve(ctx: WorkspaceContext): Promise<IdentityState> {
     const facts = await deps.facts.accepted(ctx.workspaceId);
-    const bySource = new Map<string, IdentitySource>();
-    for (const f of facts) {
-      const item = bySource.get(f.sourceId) ?? { id: f.sourceId, facts: [] };
-      const slot = IDENTITY_KINDS[f.kind];
-      if (slot === "name") item.name ??= f.value;
-      else if (slot) item[slot] ??= f.value;
-      else item.facts!.push({ kind: f.kind, value: f.value });
-      bySource.set(f.sourceId, item);
-    }
-    return deps.identity.resolve([...bySource.values()], ctx);
+    const conversations = (await deps.conversations?.(ctx.workspaceId)) ?? new Map<string, string>();
+    const bySource = new Map<string, StoredFact[]>();
+    for (const f of facts) bySource.set(f.sourceId, [...(bySource.get(f.sourceId) ?? []), f]);
+    const items: IdentitySource[] = [];
+    for (const [sourceId, list] of bySource) items.push(...identityItems(sourceId, list, conversations.get(sourceId) ?? null));
+    const anchors = (await deps.anchors?.(ctx.workspaceId)) ?? [];
+    return deps.identity.resolve([...items, ...anchors], ctx);
   }
 
   const ledger = deps.hookLedger ?? createInMemoryHookLedger();
@@ -308,16 +370,21 @@ export function createPipeline(deps: PipelineDeps): Pipeline {
         await next(tx, job, QUEUES.basis, importId);
       },
       [QUEUES.basis]: async (job) => {
-        const importId = importIdOf(job.payload);
-        const ctx = ctxOf(job.workspaceId, job.payload);
-        // The state is read again inside the job: resolve replaces the stored resolution, and a retry must see the stored one.
-        await basisCheck(await deps.identityStore.load(ctx.workspaceId), ctx, importId);
-        await deps.onImportDone?.(job.workspaceId, importId);
+        await finishImport(importIdOf(job.payload), ctxOf(job.workspaceId, job.payload));
       },
     };
   }
 
-  return { extract, resolve, basisCheck, handlers };
+  async function finishImport(importId: string, ctx: WorkspaceContext): Promise<BasisOutcome> {
+    // The state is read again inside the job: resolve replaces the stored resolution, and a retry must see the stored one.
+    const state = await deps.identityStore.load(ctx.workspaceId);
+    await deps.afterResolve?.(importId, state, ctx);
+    const out = await basisCheck(state, ctx, importId);
+    await deps.onImportDone?.(ctx.workspaceId, importId);
+    return out;
+  }
+
+  return { extract, resolve, basisCheck, finishImport, handlers };
 }
 
 // ---------- in-memory ports for tests and the Simulator-backed local run ----------

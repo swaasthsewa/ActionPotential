@@ -9,6 +9,7 @@ import { walk } from "../../scripts/lib/files.ts";
 import { parse } from "../../src/modules/import-whatsapp/index.ts";
 import { parseMailbox } from "../../src/modules/import-mailbox/index.ts";
 import { score, detectStalled, type Opportunity } from "../../src/modules/revival/index.ts";
+import { isOverdue, promiseDue } from "../../src/modules/imports/promises.ts";
 
 const AT = new Date("2026-12-01T09:00:00.000Z");
 const CTX = { workspaceId: "11111111-1111-4111-8111-111111111111", clockOffsetDays: 0 };
@@ -71,6 +72,13 @@ test("chat: 600 Hinglish messages with 4 people, 2 organisations, 3 prices and 2
   const promises = by("promise");
   assert.equal(promises.filter((p) => p.overdue).length, 1);
   for (const p of promises) assert.equal(p.overdue, new Date(p.dueAt!).getTime() < AT.getTime());
+  // The import reads the due date from the words, so exactly one of the two is overdue on the Import page too (AC-R46.2).
+  const today = AT.toISOString().slice(0, 10);
+  const read = promises.map((p) => {
+    const m = chat.messages[p.messageIndex]!;
+    return isOverdue(promiseDue(m.text, m.at?.slice(0, 10) ?? null), today);
+  });
+  assert.deepEqual(read, promises.map((p) => p.overdue));
 });
 
 test("mailbox: 140 mails, 96 newsletters, 9 threads, and exactly one thread owes a reply", () => {

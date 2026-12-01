@@ -3,6 +3,7 @@ import { withWorkspace, type TxClient } from "../platform/tenancy/index.ts";
 import { loadWorkspaceContext } from "../modules/scheduler-jobs/pg-store.ts";
 import type { Stage } from "../modules/revival/index.ts";
 import { loadPersonFacts, TODAY_PEOPLE_LIMIT } from "./today-store.ts";
+import { LISTED_PERSON_SQL } from "../modules/identity/pg-store.ts";
 import type { PeopleLoad, PersonRecord, TimelineRecord } from "./people.ts";
 
 type Row = Record<string, unknown>;
@@ -20,9 +21,13 @@ async function load(client: TxClient, ws: string, only?: string): Promise<Loaded
     rowsOf(
       await tx.query(
         "SELECT p.id, p.display_name, p.status, o.name AS org, " +
-          "(SELECT max(i.occurred_at) FROM interactions i WHERE i.person_id = p.id AND i.workspace_id = p.workspace_id) AS last_at " +
+          "(SELECT max(i.occurred_at) FROM interactions i WHERE i.person_id = p.id AND i.workspace_id = p.workspace_id AND i.direction <> 'mention') AS last_at " +
           "FROM people p LEFT JOIN organisations o ON o.id = p.organisation_id AND o.workspace_id = p.workspace_id " +
-          "WHERE p.workspace_id = $1::uuid AND ($3::uuid IS NULL OR p.id = $3::uuid) ORDER BY p.created_at DESC, p.id DESC LIMIT $2",
+          "WHERE p.workspace_id = $1::uuid AND ($3::uuid IS NULL OR p.id = $3::uuid) " +
+          // A merged-away person keeps its row for the merge snapshot (identity pg-store); only the survivor is listed. A person
+          // only named in someone else's message is not listed either (LISTED_PERSON_SQL).
+          `AND ${LISTED_PERSON_SQL} ` +
+          "ORDER BY p.created_at DESC, p.id DESC LIMIT $2",
         [ws, TODAY_PEOPLE_LIMIT, only ?? null],
       ),
     ),
@@ -61,9 +66,14 @@ export async function loadPersonDetail(client: TxClient, ws: string, id: string)
   const timeline = await withWorkspace(client, ws, async (tx) =>
     rowsOf(
       await tx.query(
-        "SELECT i.id, i.occurred_at, i.channel, i.direction, i.summary, s.kind AS source_kind, s.author_label, left(s.text, 400) AS quote " +
+        // The Timeline covers the people merged into this one (merges keep each row, so an earlier import's messages stay on
+        // the row they were written for), followed through chains of merges. A mention quotes the message that names them.
+        "WITH RECURSIVE joined(id) AS (SELECT $2::uuid UNION SELECT m.merged_person_id FROM merges m JOIN joined j ON m.survivor_person_id = j.id " +
+          "WHERE m.workspace_id = $1::uuid AND m.status = 'applied') " +
+          "SELECT i.id, i.occurred_at, i.channel, i.direction, i.summary, s.kind AS source_kind, s.author_label, " +
+          "CASE WHEN i.direction = 'mention' THEN i.summary ELSE left(s.text, 400) END AS quote " +
           "FROM interactions i LEFT JOIN source_items s ON s.id = i.source_item_id AND s.workspace_id = i.workspace_id " +
-          "WHERE i.workspace_id = $1::uuid AND i.person_id = $2::uuid ORDER BY i.occurred_at DESC, i.id DESC LIMIT $3",
+          "WHERE i.workspace_id = $1::uuid AND i.person_id IN (SELECT id FROM joined) ORDER BY i.occurred_at DESC, i.id DESC LIMIT $3",
         [ws, id, TIMELINE_LIMIT],
       ),
     ).map(

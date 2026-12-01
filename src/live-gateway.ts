@@ -10,6 +10,7 @@ import type { AiTextPort } from "./platform/ports/index.ts";
 
 /** Loads every prompts/<name>/ folder that has the three files loadPurpose needs. */
 export async function loadAllPurposes(promptsRoot: string): Promise<Record<string, Purpose<any>>> {
+  // any: Purposes have different output types, so the map holds Purpose of any output.
   const out: Record<string, Purpose<any>> = {};
   for (const e of readdirSync(promptsRoot, { withFileTypes: true })) {
     if (!e.isDirectory()) continue;

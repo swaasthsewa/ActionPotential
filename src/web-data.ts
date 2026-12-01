@@ -38,6 +38,7 @@ export const mcpKeyStore = async () => createPgMcpKeyStore(await dataClient());
 import type { ReviveDeps } from "./views/revival.ts";
 import { createPgRevivalStore } from "./job-deps.ts";
 import { createPgOpportunityStore } from "./modules/revival/pg-store.ts";
+import { lastDraftSince } from "./views/revival-store.ts";
 import { loadWorkspaceContext } from "./modules/scheduler-jobs/pg-store.ts";
 
 import { readFileSync } from "node:fs";
@@ -90,6 +91,7 @@ export async function reviveDeps(workspaceId: string): Promise<ReviveDeps> {
     ctx: await loadWorkspaceContext(client, workspaceId),
     loadOpportunity: async (ws, id) => (await revival.listOpen(ws)).find((o) => o.id === id) ?? null,
     stallReason: async (ws, id) => (await opps.listOpen(ws)).find((o) => o.id === id)?.stallReason ?? null,
+    lastRevivedAt: (ws, personId, since) => lastDraftSince(client, ws, personId, since),
   };
 }
 

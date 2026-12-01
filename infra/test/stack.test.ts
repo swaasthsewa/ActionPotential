@@ -1,4 +1,4 @@
-// CDK assertion tests (task 12.1). UNVERIFIED: written without the CDK installed; run `npm install && npm test` in /infra.
+// CDK assertion tests (task 12.1: AC-R47.1-5, AC-R47.7, AC-R47.8, AC-R47.12, AC-R47.13, AC-R47.15; GitHub deploy role, task 12.3: AC-R47.9). Run `npm install && npm test` in /infra.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import * as cdk from "aws-cdk-lib";
@@ -95,10 +95,107 @@ test("budget alert uses the supplied email and limit", () => {
   });
 });
 
-test("deploy role has no OIDC trust and can push only to the three repositories", () => {
-  t.hasResourceProperties("AWS::IAM::Role", { RoleName: "actionpotential-deployer" });
-  const providers = Object.values(json.Resources).filter((r) => r.Type.includes("OIDCProvider"));
-  assert.equal(providers.length, 0);
+type Statement = { Effect: string; Action: string | string[]; Resource?: unknown; Principal?: Record<string, unknown>; Condition?: Record<string, Record<string, unknown>> };
+const roleLogicalId = (tpl: Template, roleName: string): string => {
+  const entry = Object.entries(tpl.findResources("AWS::IAM::Role")).find(([, r]) => (r.Properties as { RoleName?: string }).RoleName === roleName);
+  assert.ok(entry, roleName);
+  return entry[0];
+};
+const statementsOf = (tpl: Template, roleId: string): Statement[] =>
+  Object.values(tpl.findResources("AWS::IAM::Policy"))
+    .filter((p) => JSON.stringify((p.Properties as { Roles: unknown[] }).Roles).includes(`"${roleId}"`))
+    .flatMap((p) => (p.Properties as { PolicyDocument: { Statement: Statement[] } }).PolicyDocument.Statement);
+const trustOf = (tpl: Template, roleId: string): Statement[] =>
+  ((tpl.toJSON().Resources[roleId].Properties as { AssumeRolePolicyDocument: { Statement: Statement[] } }).AssumeRolePolicyDocument.Statement);
+
+test("developer deploy role keeps account trust and no web identity trust", () => {
+  const id = roleLogicalId(t, "actionpotential-deployer");
+  const trust = trustOf(t, id);
+  assert.equal(trust.length, 1);
+  assert.deepEqual([trust[0].Action].flat(), ["sts:AssumeRole"]);
+  assert.ok(!JSON.stringify(trust).includes("Federated"));
+});
+
+test("stack creates the GitHub Actions OIDC provider for sts.amazonaws.com", () => {
+  t.resourceCountIs("AWS::IAM::OIDCProvider", 1);
+  t.hasResourceProperties("AWS::IAM::OIDCProvider", { Url: "https://token.actions.githubusercontent.com", ClientIdList: ["sts.amazonaws.com"] });
+  t.resourceCountIs("Custom::AWSCDKOpenIdConnectProvider", 0);
+});
+
+test("GitHub deploy role trusts only this repository on refs/heads/main through the provider", () => {
+  const id = roleLogicalId(t, "actionpotential-github-deployer");
+  const trust = trustOf(t, id);
+  assert.equal(trust.length, 1);
+  const s = trust[0];
+  assert.equal(s.Effect, "Allow");
+  assert.deepEqual([s.Action].flat(), ["sts:AssumeRoleWithWebIdentity"]);
+  assert.deepEqual(Object.keys(s.Principal ?? {}), ["Federated"]);
+  const providerId = Object.keys(t.findResources("AWS::IAM::OIDCProvider"))[0];
+  assert.deepEqual(s.Principal?.Federated, { "Fn::GetAtt": [providerId, "Arn"] });
+  // Exact match only: no StringLike, no wildcards, both audience and subject pinned.
+  assert.deepEqual(s.Condition, {
+    StringEquals: {
+      "token.actions.githubusercontent.com:aud": "sts.amazonaws.com",
+      "token.actions.githubusercontent.com:sub": "repo:swaasthsewa/ActionPotential:ref:refs/heads/main",
+    },
+  });
+  t.hasOutput("GitHubDeployRoleArn", { Value: { "Fn::GetAtt": [id, "Arn"] } });
+});
+
+test("GitHub deploy role may only push to the three repositories and run AWS-RunShellScript on the host", () => {
+  const id = roleLogicalId(t, "actionpotential-github-deployer");
+  const statements = statementsOf(t, id);
+  assert.ok(statements.length > 0);
+  const repoIds = Object.keys(t.findResources("AWS::ECR::Repository")).sort();
+  const instanceId = Object.keys(t.findResources("AWS::EC2::Instance"))[0];
+  const allowed = new Set([
+    "ecr:GetAuthorizationToken",
+    "ecr:BatchCheckLayerAvailability", "ecr:GetDownloadUrlForLayer", "ecr:BatchGetImage",
+    "ecr:PutImage", "ecr:InitiateLayerUpload", "ecr:UploadLayerPart", "ecr:CompleteLayerUpload",
+    "ssm:SendCommand", "ssm:GetCommandInvocation",
+  ]);
+  const pushTargets = new Set<string>();
+  for (const s of statements) {
+    assert.equal(s.Effect, "Allow");
+    const actions = [s.Action].flat();
+    for (const a of actions) assert.ok(allowed.has(a), `unexpected action ${a}`);
+    const resources = [s.Resource].flat();
+    const wildcard = resources.includes("*");
+    if (wildcard) {
+      // Only the actions that have no resource-level permissions may use "*".
+      for (const a of actions) assert.ok(a === "ecr:GetAuthorizationToken" || a === "ssm:GetCommandInvocation", `${a} on *`);
+    }
+    if (actions.some((a) => a.startsWith("ecr:") && a !== "ecr:GetAuthorizationToken")) {
+      for (const r of resources) {
+        const target = (r as { "Fn::GetAtt"?: [string, string] })["Fn::GetAtt"]?.[0];
+        assert.ok(target && repoIds.includes(target), `ECR push on ${JSON.stringify(r)}`);
+        pushTargets.add(target);
+      }
+    }
+    if (actions.includes("ssm:SendCommand")) {
+      assert.deepEqual(actions, ["ssm:SendCommand"]);
+      const text = JSON.stringify(resources);
+      assert.equal(resources.length, 2);
+      assert.ok(text.includes(`{"Ref":"${instanceId}"}`) && text.includes(":instance/"), "SendCommand scoped to the host");
+      assert.ok(text.includes("::document/AWS-RunShellScript"), "SendCommand scoped to the deploy document");
+      assert.ok(!text.includes("document/*") && !text.includes("instance/*"));
+    }
+  }
+  assert.deepEqual([...pushTargets].sort(), repoIds, "ECR push on exactly the three repositories");
+  const all = statements.flatMap((s) => [s.Action].flat());
+  for (const a of ["ecr:PutImage", "ecr:GetAuthorizationToken", "ssm:SendCommand", "ssm:GetCommandInvocation"]) assert.ok(all.includes(a), a);
+  assert.ok(!all.some((a) => a.includes("*")), "no action wildcards");
+});
+
+test("an existing GitHub OIDC provider is imported by ARN instead of created", () => {
+  const arn = "arn:aws:iam::111111111111:oidc-provider/token.actions.githubusercontent.com";
+  const o = build({ githubOidcProviderArn: arn });
+  o.resourceCountIs("AWS::IAM::OIDCProvider", 0);
+  const trust = trustOf(o, roleLogicalId(o, "actionpotential-github-deployer"));
+  assert.equal(trust[0].Principal?.Federated, arn);
+  assert.equal(trust[0].Condition?.StringEquals["token.actions.githubusercontent.com:sub"], "repo:swaasthsewa/ActionPotential:ref:refs/heads/main");
+  assert.throws(() => build({ githubOidcProviderArn: "arn:aws:iam::111111111111:oidc-provider/example.com" }), /githubOidcProviderArn/);
+  assert.throws(() => build({ githubOidcProviderArn: "token.actions.githubusercontent.com" }), /githubOidcProviderArn/);
 });
 
 test("host role may invoke Bedrock models and nothing broader on Bedrock", () => {

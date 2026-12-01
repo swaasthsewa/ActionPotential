@@ -33,6 +33,8 @@ export interface RevivalRowView {
   personId: string;
   name: string;
   score: number;
+  /** The candidate in one plain sentence (AC-R46.7), such as "Went quiet after the price, 4 months ago, score 82." */
+  summary: string;
   /** Plain-words reason; when the score is 0, the reason it was set to 0. */
   stallReason: string;
   zeroReason: string | null;
@@ -58,6 +60,32 @@ export interface RevivalData {
   ctx: WorkspaceContext & { stallWindowDays: number };
 }
 
+/** The stall reason as the start of a sentence about the person, for the summary line. */
+export const STALL_PHRASES: Record<StallReason, string> = {
+  went_quiet_after_price: "Went quiet after the price",
+  waiting_for_budget: "Waiting for budget",
+  decision_maker_changed: "The person who decides changed",
+  timing: "The timing was not right",
+  chose_another_option: "Chose another option",
+  our_follow_up_stopped: "Our follow-up stopped",
+  question_unanswered: "Their question was not answered",
+  unclear: "Went quiet for a reason that is not clear",
+};
+
+/** "4 months ago" from days: whole days under 45, then months (30 days, rounded), then years from 365 days. */
+export function quietFor(days: number): string {
+  const d = Math.max(0, Math.floor(days));
+  if (d < 45) return d === 1 ? "1 day ago" : `${d} days ago`;
+  if (d < 365) {
+    const m = Math.round(d / 30);
+    return `${m} months ago`;
+  }
+  const y = Math.floor(d / 365);
+  return y === 1 ? "1 year ago" : `${y} years ago`;
+}
+
+export const revivalSummary = (reason: StallReason, daysQuiet: number, scoreValue: number): string => `${STALL_PHRASES[reason]}, ${quietFor(daysQuiet)}, score ${scoreValue}.`;
+
 const asReason = (v: string | null | undefined): StallReason => (STALL_REASONS as readonly string[]).includes(v ?? "") ? (v as StallReason) : "unclear";
 const round1 = (n: number): number => Math.round(n * 10) / 10;
 
@@ -72,17 +100,19 @@ export function revivalRows(d: RevivalData, system?: () => Date): RevivalRowView
     const reason = asReason(d.stallReasons[o.id]);
     const s = score(o, reason, at);
     if (s.score <= 0) continue; // a zero score is not a candidate (AC-R10.3b)
+    const daysQuiet = Math.max(0, Math.floor((at.getTime() - new Date(o.lastInteractionAt).getTime()) / DAY_MS));
     rows.push({
       opportunityId: o.id,
       personId: o.personId,
       name: d.names[o.personId] ?? "Someone in your people list",
       score: s.score,
+      summary: revivalSummary(reason, daysQuiet, s.score),
       stallReason: STALL_LABELS[reason],
       zeroReason: s.zeroReason,
       factors: s.factors.map((f) => ({ label: FACTOR_LABELS[f.name], points: round1(f.points), max: f.max })),
       evidence: o.recent.slice(0, 3).map((r) => r.text),
       lastContact: o.lastInteractionAt.slice(0, 10),
-      daysQuiet: Math.max(0, Math.floor((at.getTime() - new Date(o.lastInteractionAt).getTime()) / DAY_MS)),
+      daysQuiet,
     });
   }
   return rows.sort((a, b) => b.score - a.score || a.opportunityId.localeCompare(b.opportunityId));
@@ -112,6 +142,11 @@ export interface ReviveDeps {
   loadOpportunity(workspaceId: string, id: string): Promise<Opportunity | null>;
   /** Stored stall reason of the Opportunity. */
   stallReason(workspaceId: string, id: string): Promise<string | null>;
+  /**
+   * AC-R10.5: ISO time of the newest Draft (not skipped or blocked) made for the person after the deal's last interaction, so a
+   * deal revived in the last 90 days is refused. Without it, the 90-day rule is not checked.
+   */
+  lastRevivedAt?(workspaceId: string, personId: string, since: string): Promise<string | null>;
   ctx: WorkspaceContext;
 }
 
@@ -150,8 +185,9 @@ export async function reviveAction(deps: ReviveDeps, form: ReviveForm): Promise<
     const opportunity = await deps.loadOpportunity(ws, id);
     if (!opportunity) return back("notFound");
     const reason = asReason(await deps.stallReason(ws, id));
+    const lastRevivedAt = deps.lastRevivedAt ? await deps.lastRevivedAt(ws, opportunity.personId, opportunity.lastInteractionAt) : null;
     result = await deps.engine.draftRevival(
-      { opportunity, stallReason: reason, channel, reasonNow, facts: [], threadId: null, saidNo: false, isMinor: false, lastRevivedAt: null },
+      { opportunity, stallReason: reason, channel, reasonNow, facts: [], threadId: null, saidNo: false, isMinor: false, lastRevivedAt },
       deps.ctx,
     );
   } catch {

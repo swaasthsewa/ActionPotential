@@ -9,6 +9,7 @@ import { createPgRevivalStore } from "../job-deps.ts";
 import type { TodayPersonFacts, TodayStore } from "../modules/today/index.ts";
 import type { Opportunity } from "../modules/revival/index.ts";
 import { personFacts, type PersonRaw } from "./today.ts";
+import { LISTED_PERSON_SQL } from "../modules/identity/pg-store.ts";
 
 type Row = Record<string, unknown>;
 const rowsOf = (r: unknown): Row[] => ((r as { rows?: Row[] })?.rows ?? []) as Row[];
@@ -33,10 +34,10 @@ export async function loadPersonFacts(client: TxClient, ws: string, onlyPersonId
     const rows = rowsOf(
       await tx.query(
         "SELECT p.id, p.status, p.minor_flag, " +
-          "(SELECT i.direction FROM interactions i WHERE i.person_id = p.id AND i.workspace_id = p.workspace_id ORDER BY i.occurred_at DESC, i.id DESC LIMIT 1) AS last_dir, " +
+          "(SELECT i.direction FROM interactions i WHERE i.person_id = p.id AND i.workspace_id = p.workspace_id AND i.direction IN ('inbound', 'outbound') ORDER BY i.occurred_at DESC, i.id DESC LIMIT 1) AS last_dir, " +
           "(SELECT max(e.at) FROM consent_events e JOIN consent_receipts r ON r.id = e.receipt_id AND r.workspace_id = e.workspace_id " +
           "WHERE r.person_id = p.id AND r.workspace_id = p.workspace_id AND e.kind = 'withdrawn') AS withdrawn_at " +
-          "FROM people p WHERE p.workspace_id = $1::uuid AND ($3::uuid IS NULL OR p.id = $3::uuid) ORDER BY p.created_at DESC, p.id DESC LIMIT $2",
+          `FROM people p WHERE p.workspace_id = $1::uuid AND ($3::uuid IS NULL OR p.id = $3::uuid) AND ${LISTED_PERSON_SQL} ORDER BY p.created_at DESC, p.id DESC LIMIT $2`,
         [ws, TODAY_PEOPLE_LIMIT, onlyPersonId ?? null],
       ),
     );

@@ -1,4 +1,4 @@
-// Task 15.1: Events, the booth address and the poster.
+// Task 15.1: Events, the booth address and the poster. AC-R2.1a, AC-R14.5, AC-R30 (fixed error text on /events/new).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -7,7 +7,9 @@ import {
   eventDetailView,
   eventsListView,
   eventToken,
+  EVENT_ERRORS,
   EVENT_KINDS,
+  eventErrorText,
   newEventView,
   noticeFor,
   parseEvent,
@@ -21,6 +23,7 @@ import { GRIEVANCE_REQUIRED, type WorkspaceSettings } from "../../src/views/sett
 import { createPgEventStore } from "../../src/views/events-store.ts";
 import { hashToken } from "../../src/platform/security/tokens.ts";
 import { PAGE_REFUSAL } from "../../src/platform/auth/roles.ts";
+import { readQr } from "./qr-decode.ts";
 
 const WS = "11111111-1111-4111-8111-111111111111";
 const ID = "77777777-7777-4777-8777-777777777777";
@@ -135,7 +138,8 @@ test("the poster carries the booth address, the notice in words and the grievanc
   assert.equal(v.poster.url, boothUrl("https://app.example", eventToken(KEY, WS, ID).token));
   assert.equal(v.poster.noticeText, "Notice words.");
   assert.match(v.poster.grievanceLine, /help@acme\.example/);
-  assert.equal(v.poster.qrImage, null);
+  assert.ok(v.poster.qrImage, "the poster draws the Booth_QR");
+  assert.equal(readQr(v.poster.qrImage.modules).text, v.poster.url, "the QR decodes back to the printed booth address");
   assert.equal(v.poster.legal, "Not legal advice.");
   assert.match(eventDetailView(row, { ...settings, grievanceContact: null }, "https://app.example", KEY, WS).poster.grievanceLine, /ask the staff/);
 });
@@ -159,4 +163,28 @@ test("the Postgres store writes the event, its visitor_form token and an audit r
   assert.deepEqual(tok.params, [WS, hash, ID]);
   assert.ok(sqls.some((s) => s.startsWith("INSERT INTO audit_log")));
   assert.equal(sqls[sqls.length - 1], "COMMIT");
+});
+
+test("/events/new shows only fixed error text: the URL picks a code, it never supplies the words (AC-R30)", async () => {
+  const { store } = fakeStore();
+  const deps = { store, settings: { get: async () => settings }, masterKey: KEY };
+  const cases: [Record<string, string>, keyof typeof EVENT_ERRORS][] = [
+    [{ name: "" }, "name"],
+    [{ kind: "picnic" }, "kind"],
+    [{ venue: "x".repeat(201) }, "venue"],
+    [{ startsOn: "2026-02-30" }, "start"],
+    [{ endsOn: "15/03/2026" }, "end"],
+    [{ startsOn: "2026-03-16", endsOn: "2026-03-15" }, "order"],
+  ];
+  for (const [change, code] of cases) {
+    const r = await createEventAction(deps, owner, { ...good, ...change });
+    assert.equal(r.location, `/events/new?error=${code}`, code);
+    assert.equal(eventErrorText(code), EVENT_ERRORS[code]);
+    assert.equal(r.message, EVENT_ERRORS[code]);
+  }
+  assert.equal(eventErrorText("unavailable"), "The event could not be saved right now. Try again.");
+  // Text from a crafted link is never shown, and inherited names are not codes.
+  for (const crafted of ["<script>alert(1)</script>", "Call 99999 01234 to claim a prize", "Enter an event name of up to 120 characters.", "constructor", "toString", "__proto__", "", undefined]) {
+    assert.equal(eventErrorText(crafted), null, String(crafted));
+  }
 });

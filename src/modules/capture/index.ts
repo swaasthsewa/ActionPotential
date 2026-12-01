@@ -3,13 +3,15 @@
 // (workspace_id, client_capture_id), so a capture sent twice, or by two tabs at once, is stored once (AC-P7). After a new
 // capture is stored, the capture_process Worker job reads the card, finds or creates the Person and records the basis:
 // card_given for "they gave me their card for a follow-up", staff_verbal with the staff member and time for "they agreed
-// verbally to updates", and nothing for "not asked" (AC-R36.5). The photo is dropped once read (AC-R29.5a).
+// verbally to updates", and nothing for "not asked" (AC-R36.5). A card that was read keeps its photo until a member confirms
+// it on the card review screen (task 21.1); any other outcome drops the photo once read (AC-R29.5a).
 import type { WorkspaceContext } from "../../platform/clock/index.ts";
 import type { Gateway } from "../../platform/ai-gateway/index.ts";
 import { sniff } from "../upload/index.ts";
 import { extractCard, type ExtractedCard } from "../cards/index.ts";
 import type { CardReading } from "../cards/reader.ts";
 import type { Channel } from "../consent/types.ts";
+import { normaliseEmail, normalisePhone } from "../identity/index.ts";
 
 export const TAGS = ["hot", "warm", "cold"] as const;
 export type Tag = (typeof TAGS)[number];
@@ -142,7 +144,11 @@ export interface ProcessDeps {
    * follow-up on that channel. Returns what happened, in plain words, for the capture review list.
    */
   followUp?(ws: string, f: FollowUpInput, ctx: WorkspaceContext): Promise<string>;
-  finish(ws: string, id: string, r: { status: "done" | "unreadable" | "not_a_card" | "failed"; fields: Record<string, unknown>; personId: string | null; simulated: boolean }): Promise<void>;
+  /**
+   * Stores the outcome. With a `card` (status done), the photo is kept with the card's regions until a member confirms the card
+   * on /captures/[id] (task 21.1, AC-R4.5); without one the photo is dropped here (AC-R29.5a).
+   */
+  finish(ws: string, id: string, r: { status: "done" | "unreadable" | "not_a_card" | "failed"; fields: Record<string, unknown>; personId: string | null; simulated: boolean; card?: ExtractedCard | null }): Promise<void>;
 }
 
 export function cardFields(card: ExtractedCard): CardFields {
@@ -184,18 +190,22 @@ export async function processCapture(deps: ProcessDeps, ws: string, id: string, 
   const f = cardFields(out.card);
   const fields: Record<string, unknown> = { ...f };
   let personId: string | null = null;
-  if (f.name && (f.email || f.phone)) {
-    personId = await deps.ensurePerson(ws, { name: f.name, organisation: f.organisation, email: f.email, phone: f.phone });
+  // People are matched on the normalised forms (E.164 phone, lowercase email), as the Visitor_Form and the Identity_Resolver do;
+  // a card's "+91 99999 01106" stored as written could not be matched or handed over to WhatsApp.
+  const email = normaliseEmail(f.email);
+  const phone = normalisePhone(f.phone);
+  if (f.name && (email || phone)) {
+    personId = await deps.ensurePerson(ws, { name: f.name, organisation: f.organisation, email, phone });
     if (c.agreement !== "not_asked" && c.capturedBy) {
-      const channel: Channel = f.email ? "email" : "whatsapp";
+      const channel: Channel = email ? "email" : "whatsapp";
       const personal: Record<string, string> = { name: f.name };
-      if (f.email) personal.email = f.email;
-      if (f.phone) personal.phone = f.phone;
+      if (email) personal.email = email;
+      if (phone) personal.phone = phone;
       await deps.recordBasis(ws, { personId, agreement: c.agreement, channel, capturedBy: c.capturedBy, noticeVersion: c.noticeVersion, personal }, ctx);
       if (deps.followUp) fields.followUp = await deps.followUp(ws, { personId, channel, name: f.name, organisation: f.organisation, eventName: c.eventName }, ctx);
     }
   }
-  await deps.finish(ws, id, { status: "done", fields, personId, simulated });
+  await deps.finish(ws, id, { status: "done", fields, personId, simulated, card: out.card });
   return "done";
 }
 

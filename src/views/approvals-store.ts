@@ -44,3 +44,8 @@ export async function loadApprovals(client: TxClient, workspaceId: string): Prom
     ).map(toApproval),
   );
 }
+
+/** True when the Workspace is in Sandbox_Mode (a Demo_Copy): its hand-overs are labelled Simulated. */
+export async function workspaceSandbox(client: TxClient, workspaceId: string): Promise<boolean> {
+  return withWorkspace(client, workspaceId, async (tx) => rowsOf(await tx.query("SELECT sandbox FROM workspaces WHERE id = $1::uuid", [workspaceId]))[0]?.sandbox === true);
+}

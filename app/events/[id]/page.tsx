@@ -1,5 +1,5 @@
 // /events/[id] (task 15.1, AC-R2.2a, AC-R2.2b): the event, its booth address and a printable A5 poster. UNVERIFIED under Next.js.
-// The Booth_QR image is not drawn yet (no QR library installed); the poster prints the booth address in large type.
+// The poster draws the Booth_QR as an inline SVG (attributes and classes only, no style attribute) above the booth address.
 import { notFound } from "next/navigation";
 import { sessionOrRedirect, eventStore, settingsStore, masterKey, appBaseUrl, listCaptures } from "../../../src/web-data.ts";
 import { eventDetailView } from "../../../src/views/events.ts";
@@ -75,6 +75,9 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
                   </ul>
                 ) : null}
                 {c.note ? <p>Note: {c.note}</p> : null}
+                <p>
+                  <a href={`/captures/${encodeURIComponent(c.id)}`}>Review this card</a>
+                </p>
                 <p className="app-muted">{c.when} UTC</p>
               </li>
             ))}
@@ -86,6 +89,19 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
         <h2 className="poster-title">{p.heading}</h2>
         {p.venue ? <p>{p.venue}</p> : null}
         <p>{p.callToAction}</p>
+        {p.qrImage ? (
+          <svg
+            className="poster-qr"
+            viewBox={`0 0 ${p.qrImage.size} ${p.qrImage.size}`}
+            role="img"
+            aria-label={p.qrLabel}
+            shapeRendering="crispEdges"
+            xmlns="http://www.w3.org/2000/svg"
+          >
+            <rect className="poster-qr-light" x="0" y="0" width={p.qrImage.size} height={p.qrImage.size} />
+            <path className="poster-qr-dark" d={p.qrImage.path} />
+          </svg>
+        ) : null}
         <p className="poster-url">{p.url}</p>
         <h3>{p.noticeHeading}</h3>
         <p>{p.noticeText}</p>

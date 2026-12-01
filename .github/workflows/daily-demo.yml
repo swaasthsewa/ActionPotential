@@ -1,0 +1,54 @@
+name: daily-demo
+# Daily check of the live demo (task 28.3, AC-R47.14, AC-R50.5): sign in as the owner Demo_Persona on the Public_URL, run one
+# Demo_Action and fail (GitHub then notifies by email) if either step fails. One short job a day, no npm install.
+# Needs the repository variable PUBLIC_URL (for example https://app.example.com) and DEMO_ENABLED=true on the site.
+# Scheduled runs use the workflow file on the default branch only.
+on:
+  schedule:
+    - cron: "17 3 * * *" # 03:17 UTC, 08:47 IST
+  workflow_dispatch:
+    inputs:
+      action:
+        description: Demo_Action to run
+        type: choice
+        default: visitor_consent
+        options: [visitor_consent, import_chat, import_mailbox, tamper_ledger]
+
+concurrency:
+  group: daily-demo
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  demo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      PUBLIC_URL: ${{ vars.PUBLIC_URL }}
+      DEMO_ACTION: ${{ inputs.action || 'visitor_consent' }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Public_URL is set
+        run: |
+          if [ -z "$PUBLIC_URL" ]; then echo "::error::Set the repository variable PUBLIC_URL (Settings, Secrets and variables, Actions, Variables)."; exit 1; fi
+      - name: Health over HTTPS
+        run: curl -fsS --retry 3 --retry-delay 10 --max-time 20 "${PUBLIC_URL%/}/api/health"
+      - name: Sign in as the owner persona and run one Demo_Action
+        run: |
+          set -o pipefail
+          node --experimental-strip-types scripts/demo-check.ts "$PUBLIC_URL" "$DEMO_ACTION" 2>&1 | tee demo-check.txt
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "### Daily demo check"
+            echo "Site: \`$PUBLIC_URL\`, action: \`$DEMO_ACTION\`, result: ${{ job.status }}"
+            echo '```'
+            cat demo-check.txt 2>/dev/null || echo "no output"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

@@ -22,10 +22,13 @@ const OWNER_LINKS: { href: string; label: string }[] = [
   { href: "/settings", label: "Settings" },
 ];
 
-/** Paths with no signed-in navigation: sign-in and sign-up, the demo picker, the public consent pages and Expo Mode (one hand, full screen). */
+/**
+ * Paths with no signed-in navigation: sign-in and sign-up, the demo picker, the published docs, the public consent pages and
+ * Expo Mode (one hand, full screen).
+ */
 export function showsNav(path: string | null): boolean {
   if (!path) return false;
-  if (["/signin", "/signup", "/demo"].includes(path)) return false;
+  if (["/signin", "/signup", "/demo", "/docs"].includes(path) || path.startsWith("/docs/")) return false;
   return !["/c/", "/capture/", "/api/", "/_next/"].some((p) => path.startsWith(p));
 }
 

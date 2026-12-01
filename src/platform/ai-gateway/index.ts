@@ -68,6 +68,7 @@ export interface GatewayRecord {
 
 export interface GatewayDeps {
   text: AiTextPort;
+  // any: Purposes have different output types; each run call narrows its own output type.
   purposes: Record<string, Purpose<any>>;
   budget: BudgetStore;
   /** Output allowance reserved when a purpose sets no maxOutputTokens. Defaults to 0 (input only). */

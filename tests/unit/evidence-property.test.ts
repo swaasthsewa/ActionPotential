@@ -19,6 +19,7 @@ function mulberry32(a: number) {
 }
 
 const ALPHA = "abcdefghijklmnopqrstuvwxyz ABCDEFG0123456789.,@-";
+// any: Property test feeds arbitrary model outputs, so the type is loose on purpose.
 const schema: Schema<any> = { safeParse: (v) => ({ success: true, data: v }) };
 const ctx = { workspaceId: "11111111-1111-4111-8111-111111111111", clockOffsetDays: 0 };
 
@@ -53,6 +54,7 @@ test(`evidence is verbatim (${ITERATIONS} iterations, seed ${seed})`, async () =
       const expectAccept = facts.every(verbatim);
       let accepted = true;
       try {
+        // any: Property test feeds arbitrary model outputs, so the type is loose on purpose.
         const out: any = await gw.run("p", { sources }, ctx);
         for (const f of out.facts) assert.ok(verbatim(f));
       } catch (e) {

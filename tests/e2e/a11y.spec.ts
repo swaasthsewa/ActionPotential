@@ -1,0 +1,74 @@
+// Accessibility on every key page (task 10.3): AC-R23.4, AC-R23.5, AC-R34.6, AC-R34.10, AC-R35.1; the Booth_QR (AC-R2.2a).
+// axe (WCAG 2 A and AA) in all four themes and no horizontal scroll, in each Playwright project (1440, 360 and 320 px).
+// Data comes from a Demo_Copy (owner persona) plus the demo actions, so every page has content rather than its empty state.
+import type { Page } from "@playwright/test";
+import { expect, expectNoAxeViolationsInAllThemes, expectNoHorizontalScroll, test } from "./fixtures.ts";
+import { captureAndRead, demoAction, demoImport, open, openExpoEvent, persona, settled } from "./demo-helpers.ts";
+
+test.describe.configure({ timeout: 180_000 });
+
+/** Opens a page, checks its heading, then axe in every theme and the viewport width. */
+async function check(page: Page, path: string | null, heading: string | RegExp): Promise<void> {
+  await test.step(`${path ?? page.url()}: ${heading}`, async () => {
+    if (path) await open(page, path);
+    else await settled(page);
+    await expect(page.getByRole("heading", { level: 1, name: heading })).toBeVisible();
+    await expectNoHorizontalScroll(page);
+    await expectNoAxeViolationsInAllThemes(page);
+  });
+}
+
+test("Today, Events (list, new, detail with the Booth_QR), Expo Mode and card review", async ({ page }) => {
+  await persona(page, "Owner");
+  await check(page, "/", "Today");
+  await check(page, "/events", "Events");
+  await check(page, "/events/new", "Add an event");
+  const eventPath = await openExpoEvent(page);
+  await expect(page.getByRole("article", { name: "Booth poster" }).getByRole("img")).toBeVisible();
+  await check(page, null, "Delhi Stationery Expo");
+  await check(page, eventPath.replace("/events/", "/capture/"), "Expo Mode");
+
+  await captureAndRead(page, eventPath, { card: 0 });
+  await page.getByRole("region", { name: "Captured cards" }).locator("li.app-card").filter({ hasText: "Kavya Reddy" }).getByRole("link", { name: "Review this card" }).click();
+  await page.waitForURL(/\/captures\/[0-9a-f-]{36}$/);
+  await check(page, null, /^Review this card/);
+});
+
+test("Imports (list, new, result), Review, People, a Person and the Pipeline", async ({ page }) => {
+  await persona(page, "Owner");
+  await check(page, "/imports/new", "Add an import");
+  const chat = await demoImport(page, "chat");
+  await check(page, chat, /WhatsApp/);
+  await demoImport(page, "mailbox");
+  await check(page, null, /Mail/);
+  await check(page, "/imports", "Imports");
+  await check(page, "/review", "Review");
+  await check(page, "/people", "People");
+  await page.locator("main").getByRole("link", { name: "Kabir Mehta" }).first().click();
+  await page.waitForURL(/\/people\/[0-9a-f-]{36}$/);
+  await check(page, null, "Kabir Mehta");
+  await check(page, "/pipeline", "Pipeline");
+});
+
+test("Revival, Approvals (with a waiting and a blocked draft), Consent and Settings", async ({ page }) => {
+  await persona(page, "Owner");
+  await check(page, "/revival", "Revival");
+  await demoAction(page, "Simulate a visitor consenting at the booth");
+  await page.waitForURL(/\/c\/r\//);
+  await check(page, "/approvals", "Approvals");
+  await demoAction(page, "Withdraw as a visitor");
+  await page.waitForURL(/withdrawn=/);
+  await open(page, "/approvals");
+  await expect(page.locator(".app-status").filter({ hasText: /^Blocked$/ })).toHaveCount(1);
+  await check(page, null, "Approvals");
+  await check(page, "/consent", /Consent/);
+  await check(page, "/settings", "Settings");
+});
+
+test("the Docs index, a Docs_Page and the demo page", async ({ page }) => {
+  await check(page, "/docs", /./);
+  await expect(page.locator("main a.doc-index-link")).not.toHaveCount(0);
+  await check(page, "/docs/consent", /./);
+  await check(page, "/docs/approvals", /./);
+  await check(page, "/demo", /./);
+});

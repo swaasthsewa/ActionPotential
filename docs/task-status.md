@@ -1,5 +1,29 @@
 # Task status
 
+## Status after the GP pass of 2026-12-01 (branch feat/gp-complete)
+
+Every GP task whose Done-when can be met in code is now ticked in `tasks.md`, verified locally (Postgres 16.16, `next start`
+and the Worker, Chromium): 1029 unit tests with Postgres and 189 Playwright tests across three viewports pass, with every CI
+check script. CI has not run on these changes.
+
+GP items still open, and who unblocks them:
+
+| Task | What is left | Who |
+|---|---|---|
+| 1 (AC-R49.1) | Make the repository public with the LICENSE shown | Owner |
+| 3.9, 13, 22, 29, 31 | Run CI from the Actions tab and get it green | Owner (one click) |
+| 4.1 to 4.3, 5.1, 5.2, 6, 19.1, 20.1 | Fire the hooks, MCP servers and agents inside Kiro; screenshots | Owner in Kiro |
+| 12.1, 12.3 | Deploy the stack update (OIDC role), set repository variables, run `deploy.yml`, confirm HTTPS health from outside | Owner (AWS) |
+| 28.3 | Run `daily-demo.yml` once against the Public_URL | Owner, after the redeploy |
+| 30.2 | Run the demo path on the Public_URL, tag `gp-complete` | Owner |
+| 32.1, 32.3 | Hook screenshots, demo video, demo prompt answer, AI tools list in the README | Owner |
+| 32.4 | Show a non-permitted change failing the judged-branch workflow on a test branch | Owner (GitHub) |
+| 32.5 | Tag `submission` and submit on Devpost | Owner |
+
+Not verified anywhere: live Bedrock (text and vision), the AWS deploy of these changes, a printed Booth_QR scanned by a phone.
+
+The audit below (2026-12-20) is kept as it was written; its per-task rows are superseded by the table above and by `tasks.md`.
+
 Audit of every task in `.kiro/specs/action-potential/tasks.md` against the code, tests and CI evidence. Audit date: 2026-12-20 (the real AWS deploy was on 2026-12-01). A box is ticked only when its Done-when is met; every unticked box has a `Remaining:` note in `tasks.md`.
 
 Update 2026-12-01: tasks 24, 18.3, 19.3, 20.2, 21.2 to 21.6, 25.2, 25.3 and signed-in navigation were built and run locally (Postgres 16.16, `next start`, Chromium); see `docs/build-log.md`. The totals below are from the audit and were not recounted.

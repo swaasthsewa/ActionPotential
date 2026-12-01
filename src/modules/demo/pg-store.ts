@@ -11,7 +11,8 @@ import { createLedger } from "../consent/ledger/index.ts";
 import { createPgConsentStore } from "../consent/ledger/pg-store.ts";
 import { createReceiptSigner } from "../consent/receipt/index.ts";
 import { createBasisRecorder } from "../consent/gate/basis.ts";
-import type { SeedStalledDeal } from "../../../seed/index.ts";
+import type { SeedCapture, SeedStalledDeal } from "../../../seed/index.ts";
+import { normaliseEmail, normalisePhone } from "../identity/index.ts";
 import type { DemoCopyPlan, DemoStore } from "./index.ts";
 
 type Row = Record<string, unknown>;
@@ -21,39 +22,15 @@ const rowsOf = (r: unknown): Row[] => ((r as { rows?: Row[] })?.rows ?? []) as R
 export const DEMO_GRIEVANCE_CONTACT = "grievance@sharma-supplies.test";
 
 const DAY_MS = 86_400_000;
-const DEAL_EMAIL = "kabir@mehta-stationers.example.com";
 
-/** The conversation behind the stalled deal, oldest first; the last line is theirs and is not a no (clear_no = false). */
-export function dealHistory(d: SeedStalledDeal): { channel: "email" | "meeting"; direction: "inbound" | "outbound"; at: string; summary: string }[] {
+/**
+ * The conversation behind the stalled deal (seed history), oldest first, six days apart and ending at the last interaction.
+ * The last line is theirs and is not a no (clear_no = false).
+ */
+export function dealHistory(d: SeedStalledDeal): { channel: "email" | "whatsapp" | "meeting"; direction: "inbound" | "outbound"; at: string; summary: string }[] {
   const last = new Date(d.lastInteractionAt).getTime();
-  const lines = [
-    ["inbound", "Asked for notebooks and art kits for 12 branches"],
-    ["outbound", "Sent the catalogue and the bulk price list"],
-    ["inbound", "Asked about delivery to the branches"],
-    ["outbound", "Confirmed delivery in two lots"],
-    ["inbound", "Asked for a sample set"],
-    ["outbound", "Sent the sample set"],
-    ["inbound", "Liked the samples and asked for a final quote"],
-    ["outbound", "Quoted Rs 4,00,000 for the full order"],
-    ["outbound", "Asked if the quote works for them"],
-    ["inbound", "Said they will review the quote with their partner"],
-  ] as const;
-  const out: { channel: "email" | "meeting"; direction: "inbound" | "outbound"; at: string; summary: string }[] = [];
-  const total = d.messageCount + d.meetingCount;
-  let m = 0;
-  for (let i = 0; i < total; i++) {
-    const at = new Date(last - (total - 1 - i) * 6 * DAY_MS).toISOString();
-    // Meetings sit in the middle of the conversation; the newest entry is always their last message.
-    if (i > 1 && i % 4 === 2 && out.filter((x) => x.channel === "meeting").length < d.meetingCount) {
-      out.push({ channel: "meeting", direction: "outbound", at, summary: "Met at their office to go through the order" });
-    } else {
-      const [direction, summary] = lines[Math.min(m, lines.length - 1)];
-      m++;
-      out.push({ channel: "email", direction, at, summary });
-    }
-  }
-  out[out.length - 1] = { ...out[out.length - 1], channel: "email", direction: "inbound", at: d.lastInteractionAt, summary: lines[lines.length - 1][1] };
-  return out;
+  const n = d.history.length;
+  return d.history.map((h, i) => ({ ...h, at: new Date(last - (n - 1 - i) * 6 * DAY_MS).toISOString() }));
 }
 
 export function createPgDemoStore(app: TxClient, auth: Pick<TxClient, "query">, opts: { masterKey?: string } = {}): DemoStore {
@@ -75,10 +52,11 @@ export function createPgDemoStore(app: TxClient, auth: Pick<TxClient, "query">, 
           await tx.query("INSERT INTO public_tokens (workspace_id, token_hash, kind, target_id) VALUES ($1::uuid, $2, 'visitor_form', $3::uuid)", [w.id, e.tokenHash, e.id]);
           // The seed's booth captures arrive already read (Simulated), so the capture review list and Event summary have content.
           for (const [i, c] of e.captures.entries()) {
+            const person = c.savedAsPerson ? await loadSavedCard(tx, w.id, e, c) : null;
             await tx.query(
-              `INSERT INTO captures (workspace_id, event_id, client_capture_id, captured_by, captured_at, tag, agreement, note, status, fields, simulated)
-               VALUES ($1::uuid, $2::uuid, $3, $4::uuid, $5::timestamptz, $6, 'card_given', $7, 'done', $8::jsonb, true)`,
-              [w.id, e.id, `seed-${e.id.slice(0, 8)}-${i}`, member, `${e.endsOn}T10:00:00Z`, c.hot ? "hot" : "warm", c.note || null, JSON.stringify({ name: c.name, organisation: c.organisation, title: c.title, email: c.email, phone: c.phone })],
+              `INSERT INTO captures (workspace_id, event_id, client_capture_id, captured_by, captured_at, tag, agreement, note, status, fields, simulated, person_id)
+               VALUES ($1::uuid, $2::uuid, $3, $4::uuid, $5::timestamptz, $6, 'card_given', $7, 'done', $8::jsonb, true, $9::uuid)`,
+              [w.id, e.id, `seed-${e.id.slice(0, 8)}-${i}`, member, `${e.endsOn}T10:00:00Z`, c.hot ? "hot" : "warm", c.note || null, JSON.stringify({ name: c.name, organisation: c.organisation, title: c.title, email: c.email, phone: c.phone }), person],
             );
           }
         }
@@ -110,6 +88,31 @@ export async function demoBoothEvent(client: TxClient, workspaceId: string): Pro
 }
 
 /**
+ * A card saved as a Person before the copy was made (seed `savedAsPerson`, AC-R13.7, AC-R46.5): the organisation, the person
+ * with the card's email and phone (normalised as identities hold them), the card text as a Source_Item (kind capture) and the
+ * capture on their Timeline with it as Evidence. No Basis is recorded: the card says nothing about consent to messages.
+ */
+async function loadSavedCard(tx: TxClient, ws: string, e: DemoCopyPlan["events"][number], c: SeedCapture): Promise<string> {
+  const org = c.organisation ? String(rowsOf(await tx.query("INSERT INTO organisations (workspace_id, name) VALUES ($1::uuid, $2) RETURNING id", [ws, c.organisation]))[0].id) : null;
+  const person = String(rowsOf(await tx.query("INSERT INTO people (workspace_id, display_name, title, organisation_id) VALUES ($1::uuid, $2, $3, $4::uuid) RETURNING id", [ws, c.name, c.title, org]))[0].id);
+  const ids: [string, string | null][] = [["email", normaliseEmail(c.email)], ["phone", normalisePhone(c.phone)]];
+  for (const [kind, value] of ids) {
+    if (value) await tx.query("INSERT INTO identities (workspace_id, person_id, kind, value_normalised) VALUES ($1::uuid, $2::uuid, $3, $4)", [ws, person, kind, value]);
+  }
+  const at = `${e.endsOn}T10:00:00Z`;
+  const card = [c.name, c.title, c.organisation, c.email, c.phone, c.note ? `Note: ${c.note}` : null].filter((x): x is string => !!x).join("\n");
+  const item = String(rowsOf(await tx.query("INSERT INTO source_items (workspace_id, kind, occurred_at, author_label, text) VALUES ($1::uuid, 'capture', $2::timestamptz, $3, $4) RETURNING id", [ws, at, `${e.name}, card of ${c.name}`, card]))[0].id);
+  await tx.query("INSERT INTO interactions (workspace_id, person_id, source_item_id, channel, direction, occurred_at, summary) VALUES ($1::uuid, $2::uuid, $3::uuid, 'capture', 'met', $4::timestamptz, $5)", [
+    ws,
+    person,
+    item,
+    at,
+    `Card given at ${e.name}${c.note ? `: ${c.note}` : ""}`,
+  ]);
+  return person;
+}
+
+/**
  * The owner copy's stalled deal (seed: "Went quiet after the price, 4 months ago, score 82"): the organisation, the person with
  * their email, the conversation with the last reply assessed as not a no, the open Opportunity with its stall reason, and an
  * import_existing_conversation receipt, so the Consent_Gate allows a revival on email.
@@ -119,7 +122,8 @@ async function loadStalledDeal(tx: TxClient, app: TxClient, plan: DemoCopyPlan, 
   const ctx = { workspaceId: ws, clockOffsetDays: 0 };
   const org = String(rowsOf(await tx.query("INSERT INTO organisations (workspace_id, name) VALUES ($1::uuid, $2) RETURNING id", [ws, d.organisation]))[0].id);
   const person = String(rowsOf(await tx.query("INSERT INTO people (workspace_id, display_name, organisation_id) VALUES ($1::uuid, $2, $3::uuid) RETURNING id", [ws, d.person, org]))[0].id);
-  await tx.query("INSERT INTO identities (workspace_id, person_id, kind, value_normalised) VALUES ($1::uuid, $2::uuid, 'email', $3)", [ws, person, DEAL_EMAIL]);
+  await tx.query("INSERT INTO identities (workspace_id, person_id, kind, value_normalised) VALUES ($1::uuid, $2::uuid, 'email', $3)", [ws, person, normaliseEmail(d.email)]);
+  await tx.query("INSERT INTO identities (workspace_id, person_id, kind, value_normalised) VALUES ($1::uuid, $2::uuid, 'phone', $3)", [ws, person, normalisePhone(d.phone)]);
   for (const h of dealHistory(d)) {
     await tx.query("INSERT INTO interactions (workspace_id, person_id, channel, direction, occurred_at, summary, clear_no) VALUES ($1::uuid, $2::uuid, $3, $4, $5::timestamptz, $6, $7)", [
       ws,
@@ -137,8 +141,16 @@ async function loadStalledDeal(tx: TxClient, app: TxClient, plan: DemoCopyPlan, 
   );
   const consent = createPgConsentStore(app);
   const recorder = createBasisRecorder({ signer: createReceiptSigner({ keys: createKeyService(masterKey), signingKeyId: plan.workspace.signingKeyId }), ledger: createLedger({ store: consent }), store: consent });
+  // The deal was talked over by mail and on WhatsApp, so the earlier conversation is a Basis on both channels (AC-R36.7), each
+  // limited to that conversation, and the Consent_Gate decides each Draft as usual (AC-R46.7: revive and open in WhatsApp).
   await recorder.recordImportedConversation(
-    { personId: person, channel: "email", noticeVersion: "v1", conversationRef: "seed:mailbox:catalogue-for-the-new-term", subject: "catalogue for the new term", capturedBy: member, personal: { name: d.person, email: DEAL_EMAIL } },
+    { personId: person, channel: "email", noticeVersion: "v1", conversationRef: "seed:mailbox:catalogue-for-the-new-term", subject: "catalogue for the new term", capturedBy: member, personal: { name: d.person, email: d.email } },
     ctx,
   );
+  if (d.history.some((h) => h.channel === "whatsapp")) {
+    await recorder.recordImportedConversation(
+      { personId: person, channel: "whatsapp", noticeVersion: "v1", conversationRef: "seed:whatsapp:kabir-mehta", subject: `WhatsApp chat with ${d.person}`, capturedBy: member, personal: { name: d.person, phone: d.phone } },
+      ctx,
+    );
+  }
 }
