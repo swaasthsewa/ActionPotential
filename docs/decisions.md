@@ -946,3 +946,89 @@ Each choice is provisional and reversible; the owner may overturn any of them.
 - **Deploy (12.3):** a separate role `actionpotential-github-deployer` trusts only `repo:swaasthsewa/ActionPotential:ref:refs/heads/main` through GitHub OIDC, with ECR push to the three repositories and SSM `AWS-RunShellScript` on the one instance. The existing developer role is unchanged.
 - **Judged branch (32.4):** the guard runs on push and pull request to `main`; the permitted-fix categories in `docs/permitted-fixes.md` must be checked against the hackathon rules by the owner.
 - **ESLint (1.1):** `ap/no-unexplained-any` (a comment of three or more words on or above the line) and `ap/no-external-non-null` (non-null assertions on database rows, parsed JSON, request and form values, environment) are enabled.
+
+## 2026-12-01 | Pending owner decisions from PRD Addendum 01 (audit reconciliation)
+
+Full options, pros, cons and impact are in `PRD/ActionPotential-prd-addendum-01.md` section 8. Summary and recommendations:
+
+- **OD-A Public form match to an existing person:** A pending match confirmed on `/review` (recommended) / B as today (attach and re-activate) / C one-time code (conflicts with "the App sends nothing"). Until decided: stop adding identities to people who already have one of that kind.
+- **OD-B Receipt-link withdrawal scope:** A only that link's receipts (recommended for "withdraw this") / B everything for the person (today).
+- **OD-C Demo on the live stack:** A `DEMO_ENABLED=true` (recommended) / B false.
+- **OD-D CI trigger:** A checks and build on every PR, e2e manual or main-only (recommended) / B manual only (today) / C full suite on every PR.
+- **OD-E Live AI:** A Simulators for the hackathon, then B the India geo inference profile after a smoke test (recommended order). Claude 3 Haiku is no longer offered in ap-south-1.
+- **OD-F Sign-up before retention and erasure ship:** A demo-only now, C ship Post-GP 33 to 36 before the first real customer (recommended) / B open sign-up with manual-erasure wording.
+- **OD-G Upload path:** B Web upload with the CR-D06 limits for the hackathon, A presigned S3 before customers (recommended).
+- **OD-H Unconfirmed card photos:** A delete after 7 days (recommended) / B 30 days / C no limit (today).
+- **OD-I Stack conformance:** A amend `tech.md` and `structure.md` to the stack as built (recommended now) / B migrate to Zod, Drizzle, better-auth, Vitest and fast-check (post-hackathon AxonsGTM item).
+- **OD-J Scope before the 2026-12-04 deadline:** A the judging cut in Addendum 01 section 13 (recommended) / B MUST items only / C the full feature plan (does not fit).
+- **OD-K Erasure from the receipt page:** A "Request erasure" completed by the owner (recommended, after submission) / B instant self-serve (bearer-token risk) / C none until task 35.
+- **OD-L Public /demo playground:** A presets only (recommended, after the judging cut) / B public paste box (rejected: third-party data with no basis).
+- **OD-M Outcome model after hand-over:** A outcomes on drafts plus won and lost stages, with interactions and audit rows (recommended) / B interactions only.
+- **OD-N HTML prototype:** A none, build in the app (recommended) / B Stitch Board spike in the app / C full standalone prototype (not before the deadline).
+- **OD-O Default motion level:** A calm by default, off with prefers-reduced-motion (recommended) / B full by default.
+- **Note:** dated notes from 2026-12-10 to 2026-12-20 in tasks.md, build-log.md, decisions.md and task-status.md are later than today (2026-12-01), and the statement that the deadline "has passed" is wrong; to be corrected under CR-Q02.
+
+## 2026-12-01 | Owner direction on Addendum 01 section 15 (approved visual design) and new pending decisions
+
+**Decided by the owner (2026-12-01):**
+- **OD-J:** build the full approved design, ordered in phases A to K (Addendum 15.12) so that the tail can be cut if time runs out.
+- **OD-N:** superseded; the owner has an approved visual design (AP Visual System v1, six pages), to be built in the app.
+- **OD-O:** B, full motion by default; `prefers-reduced-motion` starts at off; calm and off stay one click away.
+- **OD-L:** B, as the approved design shows: the playground runs its rules in the browser with no network call. Mitigations: text output only, nothing stored or sent, *Simulated* label.
+- **Specs:** the addendum spec lives in `.kiro/specs/action-potential-cr-01/`; the original spec files are not edited except to tick boxes.
+
+**Correction:** earlier Addendum text presented agent recommendations (calm by default, presets only, no prototype, request-only erasure, "Quoted value", a 30-hour cut) in the same voice as PRD rules. Addendum 15 now separates PRD rules, facts about the current code (the CSP blocks `style` attributes), and agent recommendations.
+
+**Pending owner decisions** (full options, pros, cons, impact and recommendation in Addendum 15.13; the spec uses the recommendation until answered):
+- **OD-K Erasure:** A instant in a demo copy, request then owner completion in a real workspace (recommended) / B instant from any receipt link (forwarded-link risk; changes AC-R12.7).
+- **OD-P Names of protected people:** A names in demo copies and public pages, count only in a real workspace with names on the owner's Audit lens (recommended) / B names everywhere / C count only.
+- **OD-Q "Copy visitor link" on the staff phone:** A copy the booth form link; the receipt link appears only on the visitor's screen (recommended) / B copy a new receipt link on the staff device.
+- **OD-R Pipeline stages:** A stored `new`, `contacted`, `quoted`, `negotiating`, `won`, `lost`, with "Quiet or Revival" derived from the revival engine (recommended) / B store `quiet` as a stage.
+- **OD-S Expo recap numbers:** A measure capture time and self-consent share, "Not measured yet" until data, sample values on public pages (recommended) / B sample numbers only.
+- **OD-T Badge QR and Voice note chips:** A build last (phase J), "Coming soon" until then (recommended) / B hide until built.
+- **OD-U Wording:** "Quoted value" in real workspaces, the design's "Recoverable quote" allowed on public pages (recommended); AC ids and code names only in the Audit lens, Judge Mode, `/lab` and `/trust` (recommended).
+- **OD-V Sample data:** B keep the current seed and add the missing cases (recommended; about 1 hour, keeps the tested demo path) / A rewrite the seed to the design's sample set (about 3 to 4 hours) / C two sample sets.
+- OD-A to OD-I and OD-M stay pending as recorded above.
+- **OD-W Admin and operations page** (Addendum 15.13): A owner-only `/admin` in the dashboard design with members and roles (task 38), workspace settings, MCP keys (task 34), AI usage and budget, data and privacy, and the audit log, about 7 to 9 hours (recommended, as phase E2) / B A plus a cross-workspace operator console `/ops` (new role and sign-in; most sensitive surface; recommended only after submission, read-only and aggregate-only) / C restyle `/settings` only.
+
+## 2026-12-01 | Owner direction: admin, operator console, marketing and pricing (Addendum 01 section 16)
+
+**Decided by the owner (2026-12-01):**
+- **OD-W:** B, the workspace admin page `/admin` plus the operator console `/ops`. Its security conditions are requirements, not options: a separate operator sign-in with an allow-list and TOTP; aggregate-only cross-workspace reads through definer functions; no person data; an append-only operator audit log; flags read-only.
+- **Scope added:**
+  - marketing pages `/how-it-works`, `/features` and `/pricing` next to the landing page;
+  - plans, prices, limits, costing and flat service charges managed in `/ops`.
+
+**Assumed, to confirm:** "owners" who manage pricing are the platform operators. Workspace owners see their own plan, usage and charges read-only.
+
+**Rule recorded:** no plan limit ever blocks the receipt page, withdrawal, export, erasure, the visitor consent form, consent verification or the Consent_Gate.
+
+**Pending owner decisions** (options, pros, cons, impact and recommendation in Addendum 16.11):
+- **OD-X Payment collection:**
+  - A none yet; statement estimate only; invoice outside the App (recommended now);
+  - B Razorpay subscriptions with GST invoices, about 3 to 5 days, before the first paying customer;
+  - C Stripe.
+- **OD-Y Who sets prices:**
+  - A operators only (recommended);
+  - B workspace owners pick a published plan themselves (needs OD-X = B).
+- **OD-Z Behaviour at a limit:**
+  - A hard on AI tokens, imports, import size, members and MCP rate; soft on captures and storage; warn at 80% (recommended);
+  - B soft everywhere with charged overage;
+  - C hard everywhere.
+
+**Time:** the plan is now about 96 agent hours against about 30 to 40 left before the deadline. Recommended for the submission: phases A to F without E2, then I. Phases E2, G, H, J, L, M and K follow on `develop`, with L and M before the first paying customer.
+
+## 2026-12-01 | Owner decisions OD-X, OD-Y, OD-Z and demo limits
+
+- **OD-X = A:** no payment collection yet; statement estimate only; Razorpay before the first paying customer.
+- **OD-Y = A:** operators set prices in `/ops`; workspace owners see their plan read-only.
+- **OD-Z = A:**
+  - hard on AI tokens, imports, import size, members and MCP call rate;
+  - soft on captures and storage;
+  - warn at 80%.
+- **Demo and judging limits (Addendum 16.12):**
+  - demo copies get the Demo plan, all soft except the global AI ceiling, with no 80% notices;
+  - the demo sign-in limit rises from 5 to 30 per minute per address (`DEMO_SIGNIN_PER_MINUTE`);
+  - the Judge Mode tour reuses one demo copy.
+- **Push:** the Addendum and the CR-01 spec go to the PR #34 branch.
+- **Other decisions:** the spec proceeds with the recommended option.
