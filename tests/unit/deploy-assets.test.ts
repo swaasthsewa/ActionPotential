@@ -156,3 +156,12 @@ test("no workflow runs deploys automatically", () => {
   // ci.yml runs on pull requests and pushes to main (OD-D = A) but never deploys; tests/unit/ci-workflow.test.ts covers it.
   for (const f of ["deploy.yml"]) assert.doesNotMatch(read(`.github/workflows/${f}`), /^\s+(push|pull_request|schedule):/m);
 });
+
+test("Dockerfile installs the committed lock file with npm ci, retries and a cached npm folder (CR-O02)", () => {
+  const d = read("Dockerfile");
+  assert.match(d, /^# syntax=docker\/dockerfile:1\.\d+$/m, "BuildKit syntax for the cache mount");
+  assert.match(d, /^COPY package\.json package-lock\.json \.\/$/m, "the lock file is required, not optional");
+  assert.match(d, /RUN --mount=type=cache,target=\/root\/\.npm[^\n]* npm ci\b/);
+  assert.doesNotMatch(d, /\bnpm install\b/);
+  assert.match(d, /npm_config_fetch_retries=\d+/);
+});

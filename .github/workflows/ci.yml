@@ -85,6 +85,40 @@ jobs:
         env:
           AP_TEST_DATABASE_URL: ${{ env.DATABASE_URL }}
 
+  unit-windows:
+    # Contributors run `npm test` on Windows laptops. This job catches backslash paths, symlink permissions and CRLF
+    # checkouts in the tests. The Postgres-guarded files skip here because AP_TEST_DATABASE_URL is not set; the unit job runs them.
+    runs-on: windows-latest
+    timeout-minutes: 20
+    env:
+      FAST_CHECK_SEED: ${{ github.run_id }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Unit and property tests (node:test) on Windows
+        run: npm test
+
+  docker:
+    # Builds the production image from the Dockerfile so a broken Dockerfile fails on the pull request, not during a deploy.
+    # The deploy builds linux/arm64; this job builds linux/amd64 natively because emulated arm64 takes too long for every PR.
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+      - uses: docker/setup-buildx-action@v3
+      - name: docker build (no push)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64
+          push: false
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
   infra:
     runs-on: ubuntu-latest
     timeout-minutes: 10

@@ -4,7 +4,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
-import { dirname, join, relative, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
+import { rel } from "./posix-path.ts";
 
 const ROOT = join(import.meta.dirname, "..", "..");
 
@@ -40,12 +41,12 @@ function chainToServer(file: string, seen = new Set<string>()): string[] | null 
   seen.add(file);
   const src = readFileSync(file, "utf8");
   for (const spec of valueImports(src)) {
-    if (SERVER_ONLY.some((r) => r.test(spec))) return [relative(ROOT, file), spec];
+    if (SERVER_ONLY.some((r) => r.test(spec))) return [rel(ROOT, file), spec];
     if (!spec.startsWith(".")) continue;
     const target = resolve(dirname(file), spec);
     if (!existsSync(target) || !/\.(ts|tsx)$/.test(target)) continue;
     const rest = chainToServer(target, seen);
-    if (rest) return [relative(ROOT, file), ...rest];
+    if (rest) return [rel(ROOT, file), ...rest];
   }
   return null;
 }

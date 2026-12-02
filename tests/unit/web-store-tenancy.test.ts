@@ -4,8 +4,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync, statSync } from "node:fs";
-import { join, relative } from "node:path";
+import { join } from "node:path";
 import { createPgTx } from "../../src/platform/tenancy/pg-tx.ts";
+import { rel } from "./posix-path.ts";
 
 const ROOT = join(import.meta.dirname, "..", "..");
 
@@ -23,7 +24,7 @@ const webFiles = [...files(join(ROOT, "app")), ...files(join(ROOT, "components")
 
 test("no Web file calls the removed dataClient()", () => {
   const offenders = webFiles.filter((f) => !f.endsWith("web-data.ts") && /\bdataClient\b/.test(readFileSync(f, "utf8").replace(/\/\/.*$/gm, "")));
-  assert.deepEqual(offenders.map((f) => relative(ROOT, f)), []);
+  assert.deepEqual(offenders.map((f) => rel(ROOT, f)), []);
 });
 
 // The health probe keeps its own small pool for `SELECT 1` only, so a stuck product pool cannot hide a reachable database.
@@ -31,9 +32,9 @@ const OWN_POOL_ALLOWED = new Set(["app/api/health/route.ts"]);
 
 test("no Web file opens its own Postgres pool (except the health probe's SELECT 1)", () => {
   const offenders = webFiles.filter(
-    (f) => !f.endsWith("web-data.ts") && !OWN_POOL_ALLOWED.has(relative(ROOT, f)) && /\bcreatePgClient\s*\(|new\s+\w*\.?Pool\s*\(/.test(readFileSync(f, "utf8")),
+    (f) => !f.endsWith("web-data.ts") && !OWN_POOL_ALLOWED.has(rel(ROOT, f)) && /\bcreatePgClient\s*\(|new\s+\w*\.?Pool\s*\(/.test(readFileSync(f, "utf8")),
   );
-  assert.deepEqual(offenders.map((f) => relative(ROOT, f)), []);
+  assert.deepEqual(offenders.map((f) => rel(ROOT, f)), []);
 });
 
 test("the unscoped pool client reaches only the public-token resolver", () => {
