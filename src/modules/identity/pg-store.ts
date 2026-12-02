@@ -6,7 +6,10 @@
 // source item ids, organisation text) or a Proposal, so those ride as `facts` rows of kind identity_person and identity_proposal.
 // A merged-away person keeps its people row because merges reference it.
 import { createHash } from "node:crypto";
+// setStatus writes one masked person.status_change audit row in its transaction (CR1-R3.2); save links organisations (CR1-R7.1).
 import { withWorkspace, type TxClient } from "../../platform/tenancy/index.ts";
+import { recordAudit } from "../../platform/audit/index.ts";
+import { organisationKey, upsertOrganisation } from "../people/organisations.ts";
 import type { PersonContact, PersonDirectory } from "../drafts/index.ts";
 import type { IdentityPerson, IdentityState, IdentityStore, Merge, Proposal, SourceItem } from "./index.ts";
 
@@ -44,10 +47,26 @@ export function createPgPersonDirectory(client: TxClient): PersonDirectory {
         // The id comes back in the form the caller used, so pipeline ids (p_<item>) stay comparable.
         return { id: personId, status: r.status as PersonContact["status"], phoneE164: r.phone == null ? null : String(r.phone), email: r.email == null ? null : String(r.email) };
       }),
-    setStatus: (ws, personId, status) =>
+    setStatus: (ws, personId, status, by) =>
       withWorkspace(client, ws, async (tx) => {
-        const r = await tx.query("UPDATE people SET status = $3 WHERE id = $1::uuid AND workspace_id = $2::uuid", [identityUuid(ws, personId), ws, status]);
+        const id = identityUuid(ws, personId);
+        // The CTE reads the old status under a row lock, so the audit row names the change that really happened.
+        const r = await tx.query(
+          "WITH old AS (SELECT id, status FROM people WHERE id = $1::uuid AND workspace_id = $2::uuid FOR UPDATE) " +
+            "UPDATE people p SET status = $3 FROM old WHERE p.id = old.id AND p.workspace_id = $2::uuid RETURNING old.status AS before",
+          [id, ws, status],
+        );
         if (countOf(r) !== 1) throw new Error("person not found");
+        const before = rowsOf(r)[0]?.before;
+        if (before === status) return;
+        await recordAudit(tx, by.ctx, {
+          actor: by.actor,
+          action: "person.status_change",
+          entity: "person",
+          entityId: id,
+          before: { status: before == null ? null : String(before) },
+          after: { status },
+        });
       }),
   };
 }
@@ -109,10 +128,19 @@ export function createPgIdentityStore(client: TxClient): IdentityStore {
         const everyone = new Map<string, IdentityPerson>();
         for (const m of state.merges) for (const p of [m.snapshot.survivor, m.snapshot.merged]) everyone.set(p.id, p);
         for (const p of state.people) everyone.set(p.id, p);
+        // Each person's organisation is upserted and linked (CR1-R7.1). A person resolved with no organisation keeps the one held.
+        const orgIds = new Map<string, string | null>();
+        const orgOf = async (p: IdentityPerson): Promise<string | null> => {
+          const key = organisationKey(p.organisation);
+          if (key === "") return null;
+          if (!orgIds.has(key)) orgIds.set(key, await upsertOrganisation(tx, ws, p.organisation));
+          return orgIds.get(key) ?? null;
+        };
         for (const p of everyone.values()) {
           await tx.query(
-            "INSERT INTO people (id, workspace_id, display_name) VALUES ($1::uuid, $2::uuid, $3) ON CONFLICT (id) DO UPDATE SET display_name = EXCLUDED.display_name",
-            [uid(p.id), ws, displayName(p)],
+            "INSERT INTO people (id, workspace_id, display_name, organisation_id) VALUES ($1::uuid, $2::uuid, $3, $4::uuid) " +
+              "ON CONFLICT (id) DO UPDATE SET display_name = EXCLUDED.display_name, organisation_id = coalesce(EXCLUDED.organisation_id, people.organisation_id)",
+            [uid(p.id), ws, displayName(p), await orgOf(p)],
           );
         }
         // Only the identities of people this store manages are replaced: people made outside identity resolution (a Visitor_Form

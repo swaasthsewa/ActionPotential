@@ -19,6 +19,21 @@ export interface PersonRaw {
   lastDirection: "inbound" | "outbound" | null;
   /** Promise dates (ISO) of open promises by the user. */
   promiseDueDates: string[];
+  /** Times (ISO) the person was tagged hot at an Event (captures with tag hot), within the hot window (CR1-R5.2). */
+  hotEventTimes: string[];
+  /** ISO time of the person's newest Draft that was not skipped or blocked, or null. See revivedAfter. */
+  lastDraftAt: string | null;
+}
+
+/**
+ * AC-R10.5, CR1-R5.2: the last revival of a deal is a Draft made after the deal's last interaction (the rule lastDraftSince
+ * applies for Revive). Null without a deal or a later Draft. An unreadable time counts as a revival, so the cooldown fails closed.
+ */
+export function revivedAfter(draftAt: string | null, since: string | null): string | null {
+  if (draftAt === null || since === null) return null;
+  const d = new Date(draftAt).getTime();
+  const s = new Date(since).getTime();
+  return Number.isNaN(d) || Number.isNaN(s) || d > s ? draftAt : null;
 }
 
 export interface OpportunityRaw {
@@ -49,13 +64,11 @@ export function personFacts(people: PersonRaw[], o: OpportunityRaw, system?: () 
         hasFollowUpBasis: p.hasFollowUpBasis,
         awaitingMyReply: p.lastDirection === "inbound",
         promiseDueDates: p.promiseDueDates,
-        // No table links a Person to an Event tagged hot yet (docs/decisions.md), so the hot rule never fires here.
-        hotEventTimes: [],
+        hotEventTimes: p.hotEventTimes,
         opportunity: opp ? { stalled: stalled.has(opp.id), revivalScore: score(opp, reason, at).score, stallReason: reason } : null,
         saidNo: opp?.lastMessageClearNo ?? false,
         isMinor: p.minor,
-        // Revival Drafts are not told apart from other Drafts in the drafts table, so the 90 day rule cannot be read here.
-        lastRevivedAt: null,
+        lastRevivedAt: revivedAfter(p.lastDraftAt, opp?.lastInteractionAt ?? null),
       },
     };
   });

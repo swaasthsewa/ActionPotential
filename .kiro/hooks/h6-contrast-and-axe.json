@@ -9,7 +9,7 @@
       "timeout": 600,
       "action": {
         "type": "command",
-        "command": "npm run --silent check:contrast && npm run --silent test:e2e -- tests/e2e/a11y.spec.ts --project=desktop-1440 --project=mobile-360"
+        "command": "node --experimental-strip-types scripts/hooks/h6-contrast-and-axe.ts"
       }
     }
   ]

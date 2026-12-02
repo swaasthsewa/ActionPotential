@@ -4,6 +4,7 @@
 import { requireGrievanceContact, type WorkspaceSettings } from "./settings.ts";
 import { EXPORT_HELP } from "./import-flows.ts";
 import { RESPONSIBILITY_NOTICE, SIZE_LIMITS, type UploadKind } from "../modules/upload/index.ts";
+import type { StartResult } from "../modules/imports/index.ts";
 
 export interface ImportKindView {
   kind: UploadKind;
@@ -49,14 +50,21 @@ export function importsNewView(settings: Pick<WorkspaceSettings, "grievanceConta
   };
 }
 
-/** Fixed codes from POST /api/imports. Unknown codes show nothing, so no text from the URL reaches the page. */
-export const IMPORT_ERRORS: Record<string, string> = {
+/** Every code POST /api/imports redirects with: each refusal of startImport (Upload_Service codes included) and the route's own. */
+export type ImportErrorCode = Extract<StartResult, { ok: false }>["code"] | "no_file" | "grievance" | "unavailable";
+
+/**
+ * Fixed codes from POST /api/imports. Unknown codes show nothing, so no text from the URL reaches the page. Typed by
+ * ImportErrorCode, so a new refusal code without plain-words text fails the typecheck (CR1-R6.3).
+ */
+export const IMPORT_ERRORS: Readonly<Record<ImportErrorCode, string>> = {
   kind: "Choose a WhatsApp chat or a mailbox file.",
   no_file: "Choose a file to send.",
   too_large: "That file is over the size limit shown above. Export a shorter period, or a chat without media.",
   empty: "That file is empty.",
   unsupported_type: "That file is not a chat export or a mailbox file.",
   type_mismatch: "That file does not look like the kind you chose. Check the choice and try again.",
+  heic_unsupported: "That file is a HEIC photo, which is not read here. Choose a WhatsApp chat or a mailbox file.",
   zip_unreadable: "The .zip file could not be read. Export the chat again and try once more.",
   zip_path_traversal: "The .zip file holds a file outside its own folder, so it was not opened.",
   zip_expansion_bomb: "The .zip file would expand to far more than its size, so it was not opened.",
@@ -67,4 +75,4 @@ export const IMPORT_ERRORS: Record<string, string> = {
   unavailable: "The file could not be imported right now. Nothing was stored. Try again in a moment.",
 };
 
-export const importErrorText = (code: string | undefined): string | null => (code && Object.hasOwn(IMPORT_ERRORS, code) ? IMPORT_ERRORS[code] : null);
+export const importErrorText = (code: string | undefined): string | null => (code && Object.hasOwn(IMPORT_ERRORS, code) ? IMPORT_ERRORS[code as ImportErrorCode] : null);

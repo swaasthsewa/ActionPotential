@@ -21,6 +21,7 @@ import { createCardReader, CARD_READ } from "./modules/cards/reader.ts";
 import { loadPurpose } from "./platform/ai-gateway/load-purpose.ts";
 import { createSqlBudgetStore } from "./platform/ai-gateway/budget-store.ts";
 import { abortableSleep, abortOnSignals } from "./worker.ts";
+import { isMain } from "./platform/entry/index.ts";
 
 const HOUR_MS = 3_600_000;
 
@@ -87,7 +88,7 @@ export async function main(config: Config = loadConfig()): Promise<void> {
   }
 }
 
-if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).href) {
+if (isMain(import.meta.url)) {
   main().catch((e) => {
     console.error(e instanceof Error ? e.message : String(e));
     process.exitCode = 1;

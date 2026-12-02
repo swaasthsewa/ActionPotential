@@ -50,9 +50,13 @@ test("page states", () => {
 
 function deps(over: Partial<ReviveDeps> = {}, calls: unknown[] = []): ReviveDeps {
   return {
-    ctx: { workspaceId: "w", clockOffsetDays: 0 },
+    ctx: { workspaceId: "w", clockOffsetDays: 0, stallWindowDays: 45 },
+    system,
+    gate: { allow: async () => ({ allowed: true }) },
     loadOpportunity: async (_w, id) => (id === "a" ? opp("a") : null),
     stallReason: async () => "timing",
+    personFacts: async () => ({ minor: false, lastInboundClearNo: false }),
+    lastRevivedAt: async () => null,
     engine: { draftRevival: async (req) => { calls.push(req); return { ok: true, draft: {} as never }; } },
     ...over,
   };

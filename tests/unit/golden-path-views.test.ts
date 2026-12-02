@@ -43,9 +43,9 @@ test("the Revival list says the seed's sentence for the stalled deal (AC-R46.7)"
   assert.equal(revivalSummary("waiting_for_budget", 200, 64), "Waiting for budget, 7 months ago, score 64.");
 });
 
-test("Revive passes the last revival time to the engine, so a second revival within 90 days is refused (AC-R10.5)", async () => {
+test("Revive reads the last revival time, so a second revival within 90 days is refused (AC-R10.5, CR1-R2.4)", async () => {
   const seen: RevivalRequest[] = [];
-  const opportunity = { id: "o1", personId: "p1", lastInteractionAt: "2026-08-01T00:00:00.000Z" } as Opportunity;
+  const opportunity = { id: "o1", personId: "p1", status: "open", lastMessageClearNo: false, lastInteractionAt: "2026-08-01T00:00:00.000Z" } as Opportunity;
   const deps: ReviveDeps = {
     engine: {
       draftRevival: async (req) => {
@@ -56,13 +56,18 @@ test("Revive passes the last revival time to the engine, so a second revival wit
     loadOpportunity: async () => opportunity,
     stallReason: async () => "went_quiet_after_price",
     lastRevivedAt: async (_ws, personId, since) => (personId === "p1" && since === opportunity.lastInteractionAt ? "2026-11-30T10:00:00.000Z" : null),
-    ctx: { workspaceId: "w", clockOffsetDays: 0 },
+    gate: { allow: async () => ({ allowed: true }) },
+    personFacts: async () => ({ minor: false, lastInboundClearNo: false }),
+    ctx: { workspaceId: "w", clockOffsetDays: 0, stallWindowDays: 45 },
+    system: () => AT,
   };
+  // CR1-R2.4: the preflight cooldown check refuses before the engine is asked, with its own reason.
   const r = await reviveAction(deps, { opportunityId: "o1", channel: "whatsapp", reasonNow: "New term prices." });
-  assert.equal(r.location, "/revival?error=refused");
-  assert.equal(seen[0]!.lastRevivedAt, "2026-11-30T10:00:00.000Z");
+  assert.equal(r.location, "/revival?error=cooldown");
+  assert.equal(seen.length, 0);
   const first = await reviveAction({ ...deps, lastRevivedAt: async () => null }, { opportunityId: "o1", channel: "whatsapp", reasonNow: "New term prices." });
   assert.equal(first.location, "/approvals");
+  assert.equal(seen[0]!.lastRevivedAt, null);
 });
 
 test("in a Demo_Copy the hand-over is labelled Simulated; in a real Workspace it is not (AC-R46.7, AC-R13.1)", () => {

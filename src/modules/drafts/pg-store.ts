@@ -2,9 +2,11 @@
 // The drafts table has no subject column, so the subject rides in evidence_refs as {"refs": [...], "subject": "..."};
 // reads also accept a bare array. person ids such as p_<item> map to uuids with identityUuid, so Draft.personId reads back as the uuid. saveIf is one conditional UPDATE and rowCount decides, so a concurrent withdrawal's
 // `blocked` cannot be overwritten. Build the client with createPgTx so saveIf joins the withdrawal transaction.
+// Every write records its masked audit row in the same transaction (CR1-R3.1, AC-R26.5).
 import { withWorkspace, type TxClient } from "../../platform/tenancy/index.ts";
+import { recordAudit } from "../../platform/audit/index.ts";
 import { identityUuid } from "../identity/pg-store.ts";
-import type { Draft, DraftStatus, DraftStore } from "./index.ts";
+import type { Draft, DraftAudit, DraftStatus, DraftStore } from "./index.ts";
 
 type Row = Record<string, unknown>;
 const rowsOf = (r: unknown): Row[] => ((r as { rows?: Row[] })?.rows ?? []) as Row[];
@@ -40,33 +42,54 @@ function toDraft(r: Row): Draft {
 const SET_CLAUSE = "body = $3, evidence_refs = $4::jsonb, status = $5, blocked_reason = $6, approved_by = $7::uuid, handed_over_at = $8::timestamptz";
 const setParams = (d: Draft): unknown[] => [d.body, packEvidence(d), d.status, d.blockedReason, d.approvedBy, d.handedOverAt];
 
+/**
+ * The draft's audit row (CR1-R3.1): ids, status, channel, purpose and the fixed blocked reason. The body and subject are message
+ * text and never go in; recordAudit masks personal keys as a second guard.
+ */
+async function auditDraft(tx: TxClient, d: Draft, audit: DraftAudit, before: DraftStatus | null): Promise<void> {
+  if (audit.ctx.workspaceId !== d.workspaceId) throw new Error("the audit row and the draft are in different workspaces");
+  await recordAudit(tx, audit.ctx, {
+    actor: audit.actor,
+    action: audit.action,
+    entity: "draft",
+    entityId: d.id,
+    before: before === null ? null : { status: before },
+    after: { status: d.status, person: identityUuid(d.workspaceId, d.personId), channel: d.channel, purpose: d.purpose, reason: d.blockedReason },
+  });
+}
+
 export function createPgDraftStore(client: TxClient): DraftStore {
   return {
-    insert: (d) =>
+    insert: (d, audit) =>
       withWorkspace(client, d.workspaceId, async (tx) => {
         await tx.query(
           `INSERT INTO drafts (id, workspace_id, created_at, person_id, channel, purpose, body, evidence_refs, status, blocked_reason, approved_by, handed_over_at)
            VALUES ($1::uuid, $2::uuid, $3::timestamptz, $4::uuid, $5, $6, $7, $8::jsonb, $9, $10, $11::uuid, $12::timestamptz)`,
           [d.id, d.workspaceId, d.createdAt, identityUuid(d.workspaceId, d.personId), d.channel, d.purpose, d.body, packEvidence(d), d.status, d.blockedReason, d.approvedBy, d.handedOverAt],
         );
+        await auditDraft(tx, d, audit, null);
       }),
     get: (ws, id) =>
       withWorkspace(client, ws, async (tx) => {
         const rows = rowsOf(await tx.query(`SELECT ${COLS} FROM drafts WHERE id = $1::uuid AND workspace_id = $2::uuid`, [id, ws]));
         return rows[0] ? toDraft(rows[0]) : null;
       }),
-    save: (d) =>
+    save: (d, audit) =>
       withWorkspace(client, d.workspaceId, async (tx) => {
         const r = await tx.query(`UPDATE drafts SET ${SET_CLAUSE} WHERE id = $1::uuid AND workspace_id = $2::uuid`, [d.id, d.workspaceId, ...setParams(d)]);
         if (countOf(r) !== 1) throw new Error("draft not found");
+        await auditDraft(tx, d, audit, null);
       }),
-    saveIf: (d, expected) =>
+    saveIf: (d, expected, audit) =>
       withWorkspace(client, d.workspaceId, async (tx) => {
         const r = await tx.query(
           `UPDATE drafts SET ${SET_CLAUSE} WHERE id = $1::uuid AND workspace_id = $2::uuid AND status = $9`,
           [d.id, d.workspaceId, ...setParams(d), expected],
         );
-        return countOf(r) === 1;
+        // A lost race wrote nothing, so it records nothing.
+        if (countOf(r) !== 1) return false;
+        await auditDraft(tx, d, audit, expected);
+        return true;
       }),
     forPerson: (ws, personId) =>
       withWorkspace(client, ws, async (tx) =>

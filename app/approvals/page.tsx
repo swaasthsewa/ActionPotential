@@ -1,6 +1,6 @@
 // /approvals (task 16.5). UNVERIFIED: Next.js is not installed here. The logic is in src/views/approvals.ts.
 import { logFailure } from "../../src/web-log.ts";
-import { dataClient, sessionOrRedirect } from "../../src/web-data.ts";
+import { workspaceClient, sessionOrRedirect } from "../../src/web-data.ts";
 import { loadApprovals, workspaceSandbox } from "../../src/views/approvals-store.ts";
 import { Simulated } from "../../components/shell.tsx";
 import { approvalErrorMessage, approvalsPageView } from "../../src/views/approvals.ts";
@@ -13,7 +13,7 @@ export default async function ApprovalsPage({ searchParams }: { searchParams?: P
   const flash = approvalErrorMessage(Array.isArray(q?.error) ? q?.error[0] : q?.error);
   let view;
   try {
-    const client = await dataClient();
+    const client = await workspaceClient();
     view = approvalsPageView({ ok: true, records: await loadApprovals(client, session.workspaceId), sandbox: await workspaceSandbox(client, session.workspaceId) });
   } catch (e) {
     logFailure("/approvals", e);

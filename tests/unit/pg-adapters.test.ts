@@ -1,4 +1,5 @@
-// Postgres adapters against a recording fake client (no database). AC-R11.2a, AC-R12.4a, AC-R12.4b, AC-R8.3, AC-R10.1, AC-R25.1, AC-R26.1a.
+// Postgres adapters against a recording fake client (no database). AC-R11.2a, AC-R12.4a, AC-R12.4b, AC-R8.3, AC-R10.1, AC-R25.1, AC-R26.1a,
+// CR1-R3.1, CR1-R3.2.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createPgDraftStore } from "../../src/modules/drafts/pg-store.ts";
@@ -28,17 +29,25 @@ const draft: Draft = {
   body: "Hi", subject: "Re: hello", evidenceRefs: ["e1"], status: "blocked", blockedReason: "Withdrawn", approvedBy: null, handedOverAt: null,
   createdAt: "2026-12-01T00:00:00.000Z",
 };
+const CTX = { workspaceId: WS, clockOffsetDays: 0 };
+const BLOCK = { actor: "person:test", ctx: CTX, action: "draft.block" as const };
+const CREATE = { actor: "member-1", ctx: CTX, action: "draft.create" as const };
+const BY = { actor: "person:test", ctx: CTX };
 
 test("saveIf is a conditional UPDATE on status and rowCount decides", async () => {
   const hit = fake(() => ({ rowCount: 1, rows: [] }));
-  assert.equal(await createPgDraftStore(hit.client).saveIf(draft, "waiting"), true);
+  assert.equal(await createPgDraftStore(hit.client).saveIf(draft, "waiting", BLOCK), true);
   const c = body(hit.log)[0];
   assert.match(c.sql, /^UPDATE drafts SET .* WHERE id = \$1::uuid AND workspace_id = \$2::uuid AND status = \$9$/);
   assert.equal(c.params[8], "waiting");
   assert.equal(c.params[0], draft.id);
+  const audit = body(hit.log).filter((x) => x.sql.startsWith("INSERT INTO audit_log"));
+  assert.equal(audit.length, 1, "a write that lands records one audit row");
+  assert.deepEqual([audit[0].params[2], audit[0].params[3], audit[0].params[4], audit[0].params[5]], ["person:test", "draft.block", "draft", draft.id]);
   const miss = fake(() => ({ rowCount: 0, rows: [] }));
-  assert.equal(await createPgDraftStore(miss.client).saveIf(draft, "waiting"), false);
+  assert.equal(await createPgDraftStore(miss.client).saveIf(draft, "waiting", BLOCK), false);
   assert.deepEqual(miss.log.map((x) => x.sql).filter((s) => s === "COMMIT" || s === "ROLLBACK"), ["COMMIT"]);
+  assert.ok(!miss.log.some((x) => x.sql.includes("audit_log")), "a lost race records nothing");
 });
 
 test("draft store round trips the subject through evidence_refs and sets the workspace", async () => {
@@ -47,7 +56,7 @@ test("draft store round trips the subject through evidence_refs and sets the wor
   const store = createPgDraftStore(client);
   const d = await store.get(WS, draft.id);
   assert.deepEqual(d, draft);
-  await store.insert(draft);
+  await store.insert(draft, CREATE);
   const ins = body(log).find((c) => c.sql.startsWith("INSERT INTO drafts"))!;
   assert.equal(ins.params[7], JSON.stringify({ refs: ["e1"], subject: "Re: hello" }));
   assert.ok(log.some((c) => c.sql.includes("set_config") && c.params[0] === WS));
@@ -55,16 +64,19 @@ test("draft store round trips the subject through evidence_refs and sets the wor
 
 test("every adapter statement is parameterised and appends only to append-only tables", async () => {
   const { client, log } = fake(() => ({ rows: [], rowCount: 1 }));
-  await createPgDraftStore(client).insert(draft);
+  await createPgDraftStore(client).insert(draft, CREATE);
   await createPgDraftStore(client).forPerson(WS, PID);
   await createPgPersonDirectory(client).get(WS, PID);
-  await createPgPersonDirectory(client).setStatus(WS, PID, "withdrawn");
+  await createPgPersonDirectory(client).setStatus(WS, PID, "withdrawn", BY);
   await createPgOpportunityStore(client).listOpen(WS);
   await createPgIdentityStore(client).save(WS, { people: [{ id: "p_a", name: "A", organisation: null, emails: ["a@x.in"], phones: ["+919876543210"], facts: [], sourceItemIds: ["a"] }], merges: [], proposals: [] });
   for (const c of body(log)) {
-    assert.doesNotMatch(c.sql, /\b(consent_receipts|consent_events|audit_log|ledger_checkpoints)\b/);
+    assert.doesNotMatch(c.sql, /\b(consent_receipts|consent_events|ledger_checkpoints)\b/);
+    // audit_log is only ever appended to: the draft insert and the status change each add one row (CR1-R3).
+    if (/\baudit_log\b/.test(c.sql)) assert.match(c.sql, /^INSERT INTO audit_log /);
     assert.doesNotMatch(c.sql, /\$\{|'\s*\+/);
   }
+  assert.equal(body(log).filter((c) => c.sql.startsWith("INSERT INTO audit_log")).length, 2);
 });
 
 test("person directory reads contact details and setStatus throws for an unknown person", async () => {
@@ -72,7 +84,7 @@ test("person directory reads contact details and setStatus throws for an unknown
   assert.deepEqual(await dir.get(WS, PID), { id: PID, status: "active", phoneE164: "+919876543210", email: null });
   const none = createPgPersonDirectory(fake(() => ({ rows: [], rowCount: 0 })).client);
   assert.equal(await none.get(WS, PID), null);
-  await assert.rejects(none.setStatus(WS, PID, "withdrawn"), /person not found/);
+  await assert.rejects(none.setStatus(WS, PID, "withdrawn", BY), /person not found/);
 });
 
 test("identity store maps ids to stable uuids, keeps merges, and prunes stale ones", async () => {
@@ -138,7 +150,7 @@ test("TxRunner binds one transaction to the call chain and stores join it", asyn
   const { runner, client } = createPgTx(pool);
   const drafts = createPgDraftStore(client);
   await runner.run(WS, async () => {
-    await drafts.saveIf(draft, "waiting");
+    await drafts.saveIf(draft, "waiting", BLOCK);
     await drafts.get(WS, draft.id);
   });
   assert.equal(log.filter((s) => s === "BEGIN").length, 1);
@@ -153,7 +165,7 @@ test("TxRunner rolls back every write when the function throws, and releases the
   const { runner, client } = createPgTx(pool);
   await assert.rejects(
     runner.run(WS, async () => {
-      await createPgDraftStore(client).saveIf(draft, "waiting");
+      await createPgDraftStore(client).saveIf(draft, "waiting", BLOCK);
       throw new Error("kept changing");
     }),
     /kept changing/,
@@ -166,7 +178,7 @@ test("TxRunner rolls back every write when the function throws, and releases the
 test("a store used outside run opens its own short transaction, and chains do not share connections", async () => {
   const { pool, log } = fakePool();
   const { runner, client } = createPgTx(pool);
-  await createPgDraftStore(client).saveIf(draft, "waiting");
+  await createPgDraftStore(client).saveIf(draft, "waiting", BLOCK);
   assert.deepEqual(log.filter((s) => s === "BEGIN" || s === "COMMIT"), ["BEGIN", "COMMIT"]);
   await assert.rejects(client.query("SELECT 1"), /no transaction/);
   await assert.rejects(runner.run(WS, () => runner.run("55555555-5555-4555-8555-555555555555", async () => 1)), /two workspaces/);
@@ -176,11 +188,16 @@ test("directory and draft store map pipeline ids such as p_<item> to uuids befor
   const { client, log } = fake(() => ({ rows: [{ id: "x", status: "active", phone: null, email: "a@x.in" }], rowCount: 1 }));
   const contact = await createPgPersonDirectory(client).get(WS, "p_s1");
   assert.equal(contact?.id, "p_s1");
-  await createPgPersonDirectory(client).setStatus(WS, "p_s1", "withdrawn");
-  await createPgDraftStore(client).insert({ ...draft, personId: "p_s1" });
+  await createPgPersonDirectory(client).setStatus(WS, "p_s1", "withdrawn", BY);
+  await createPgDraftStore(client).insert({ ...draft, personId: "p_s1" }, CREATE);
   await createPgDraftStore(client).forPerson(WS, "p_s1");
   const want = identityUuid(WS, "p_s1");
-  const bound = body(log).map((c) => c.params).filter((p) => p.includes(want));
+  const writes = body(log).filter((c) => !c.sql.startsWith("INSERT INTO audit_log"));
+  const bound = writes.map((c) => c.params).filter((p) => p.includes(want));
   assert.equal(bound.length, 4);
   assert.ok(!body(log).some((c) => c.params.includes("p_s1")));
+  // The status change's audit row names the person by the same uuid (CR1-R3.2).
+  const audits = body(log).filter((c) => c.sql.startsWith("INSERT INTO audit_log"));
+  assert.deepEqual(audits.map((c) => [c.params[3], c.params[5]]), [["person.status_change", want], ["draft.create", draft.id]]);
+  assert.ok(audits.every((c) => !JSON.stringify(c.params).includes("p_s1")));
 });

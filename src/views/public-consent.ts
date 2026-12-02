@@ -76,9 +76,18 @@ export interface EventContext {
   business: BusinessInfo;
 }
 
+/**
+ * Where a PersonWriter call comes from, for its audit rows (CR1-R3.2). A Visitor_Form submit is made by the visitor, so the row
+ * names `person:<id>`; a card capture names the member who captured it, or "system".
+ */
+export type PersonWriteBy = { via: "visitor_form"; ctx: WorkspaceContext } | { via: "card_capture"; actor: string; ctx: WorkspaceContext };
+
 export interface PersonWriter {
-  /** Finds the person by phone or email, or creates one. Runs inside the submit transaction. */
-  ensure(workspaceId: string, p: { name: string; organisation: string | null; phone: string | null; email: string | null }): Promise<string>;
+  /**
+   * Finds the person by phone or email, or creates one, and links the organisation (CR1-R7.1). Runs inside the submit
+   * transaction, and writes one masked audit row there for an insert or a status change.
+   */
+  ensure(workspaceId: string, p: { name: string; organisation: string | null; phone: string | null; email: string | null }, by: PersonWriteBy): Promise<string>;
 }
 
 export interface VisitorDeps {
@@ -222,7 +231,7 @@ export async function submitVisitor(deps: VisitorDeps, token: string, input: Vis
   const { token: receiptToken, hash } = newToken();
   // One transaction: a failure leaves no Person, no receipt and no token.
   const receipts = await deps.tx.run(workspaceId, async () => {
-    const personId = await deps.people.ensure(workspaceId, { name, organisation: organisation === "" ? null : organisation, phone, email });
+    const personId = await deps.people.ensure(workspaceId, { name, organisation: organisation === "" ? null : organisation, phone, email }, { via: "visitor_form", ctx });
     const made = await deps.recorderFor(ec.business.signingKeyId).recordSelfQr(
       { personId, noticeVersion: ec.event.noticeVersion, personal, ticks, evidenceRef: `event:${ec.event.id};form:${randomUUID()}` },
       ctx,

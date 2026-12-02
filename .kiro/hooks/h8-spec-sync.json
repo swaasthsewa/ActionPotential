@@ -7,7 +7,7 @@
       "matcher": "\\.kiro/specs/action-potential/requirements\\.md$",
       "action": {
         "type": "command",
-        "command": "npm run --silent spec:sync"
+        "command": "node --experimental-strip-types scripts/hooks/h8-spec-sync.ts"
       }
     }
   ]

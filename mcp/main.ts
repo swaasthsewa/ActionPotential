@@ -12,6 +12,7 @@ import { createPgClient, type PgClient } from "../src/pg-client.ts";
 import { handleRpc } from "./rpc.ts";
 import { createMcpServer, type McpServer } from "./server.ts";
 import { createPgMcpDeps } from "./pg-adapters.ts";
+import { isMain } from "../src/platform/entry/index.ts";
 
 /** A longer line is answered with an error and not parsed. */
 export const MAX_LINE_CHARS = 1_000_000;
@@ -139,7 +140,7 @@ export async function main(io: MainIo = processIo()): Promise<number> {
   }
 }
 
-if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).href) {
+if (isMain(import.meta.url)) {
   // stdout is the protocol channel: anything a module prints with console.log or console.info goes to stderr instead.
   console.log = console.error;
   console.info = console.error;

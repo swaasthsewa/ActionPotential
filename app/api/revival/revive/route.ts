@@ -18,7 +18,7 @@ export async function POST(req: Request): Promise<Response> {
       const v = data.get(k);
       return typeof v === "string" ? v : undefined;
     };
-    const result = await reviveAction(await reviveDeps(gate.session.workspaceId), {
+    const result = await reviveAction(await reviveDeps(gate.session.workspaceId, gate.session.memberId), {
       opportunityId: field("opportunityId"),
       channel: field("channel"),
       reasonNow: field("reasonNow"),

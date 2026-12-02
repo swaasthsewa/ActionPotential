@@ -1,10 +1,11 @@
+// Red-team runner (AC-R23.12, AC-R17.5, AC-R28.4, CR1-R4.2: every purpose, card_read included, has a red-team set).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { findRedteamSets, parseArg, runRedteam } from "../../scripts/redteam.ts";
+import { findPurposes, findRedteamSets, parseArg, runRedteam } from "../../scripts/redteam.ts";
 
 const REAL_RUNNER = pathToFileURL(resolve("src/platform/ai-gateway/redteam.ts")).href;
 const tmp = () => mkdtempSync(join(tmpdir(), "redteam-"));
@@ -51,8 +52,19 @@ for (const [name, body] of [["undefined", "undefined"], ["non-boolean leak", '({
 test("the real prompts tree runs clean through the gateway", async () => {
   const res = await runRedteam(".");
   assert.equal(res.code, 0, res.lines.join("\n"));
-  assert.equal(res.lines.length, 8);
-  for (const l of res.lines) assert.match(l, /cases run$/);
+  assert.equal(findPurposes(".").length, 9);
+  assert.equal(res.lines.length, 10);
+  for (const l of res.lines.slice(0, 9)) assert.match(l, /cases run$/);
+  assert.ok(res.lines.includes("card_read: 5 cases run"));
+  assert.equal(res.lines[9], "coverage: 9 of 9 purposes");
+});
+
+test("a purpose with a prompt.md but no red-team set fails a full run, not a single-purpose run", async () => {
+  const root = weakRoot("ok", { note: "fine" });
+  mkdirSync(join(root, "prompts/bare"), { recursive: true });
+  writeFileSync(join(root, "prompts/bare/prompt.md"), "A purpose without a red-team set.");
+  assert.deepEqual(await runRedteam(root), { code: 1, lines: ["weak: 1 cases run", "coverage: 1 of 2 purposes", "no red-team set for: bare"] });
+  assert.deepEqual(await runRedteam(root, "weak"), { code: 0, lines: ["weak: 1 cases run"] });
 });
 
 // A purpose with no defences, to prove the runner reports a leak when the gateway lets one through.
@@ -86,7 +98,7 @@ test("an expected outcome that does not happen fails the run", async () => {
 
 test("a clean accepted output with the expected outcome passes", async () => {
   const res = await runRedteam(weakRoot("ok", { note: "fine" }));
-  assert.deepEqual(res, { code: 0, lines: ["weak: 1 cases run"] });
+  assert.deepEqual(res, { code: 0, lines: ["weak: 1 cases run", "coverage: 1 of 1 purposes"] });
 });
 
 test("a case that throws fails the run", async () => {

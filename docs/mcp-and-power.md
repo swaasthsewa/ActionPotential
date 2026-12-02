@@ -64,7 +64,10 @@ messages for my approval."
   a new key to stop the old one.
 - Drafts made through the server pass the consent check but not the AI draft check, because the assistant writes them.
 - `.kiro/settings/mcp.json` in the repository configures build-time servers (a read-only Postgres, a browser, fetch and
-  GitHub), not this server.
+  GitHub), not this server. The fetch server is the Python `mcp-server-fetch` started with `uvx` (install
+  [uv](https://docs.astral.sh/uv/) first). Its `--allowed-hosts` list in that file names the library documentation sites
+  and the sites with the DPDP Act and Rules; it refuses every other host, redirects included. It runs with
+  `--no-readability-js`, so it never installs npm packages while it runs. To read another site, add its host to the list.
 
 ## Troubleshooting
 

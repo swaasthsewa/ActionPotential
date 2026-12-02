@@ -137,7 +137,8 @@ export interface ProcessDeps {
   load(ws: string, id: string): Promise<StoredCapture | null>;
   /** The Card_Reader (src/modules/cards/reader.ts): Bedrock vision when live, the Vision Simulator in Sandbox_Mode. */
   readCard(image: Uint8Array, ctx: WorkspaceContext): Promise<CardReading>;
-  ensurePerson(ws: string, p: { name: string; organisation: string | null; email: string | null; phone: string | null }): Promise<string>;
+  /** Finds or creates the person and links the organisation; `by` names the capturing member (or "system") for the audit row. */
+  ensurePerson(ws: string, p: { name: string; organisation: string | null; email: string | null; phone: string | null }, by: { actor: string; ctx: WorkspaceContext }): Promise<string>;
   recordBasis(ws: string, b: { personId: string; agreement: Exclude<Agreement, "not_asked">; channel: Channel; capturedBy: string; noticeVersion: string; personal: Record<string, string> }, ctx: WorkspaceContext): Promise<void>;
   /**
    * Task 21.5: writes a follow_up_draft for the person and puts it on the Approval_Desk, only when the Consent_Gate allows a
@@ -195,7 +196,7 @@ export async function processCapture(deps: ProcessDeps, ws: string, id: string, 
   const email = normaliseEmail(f.email);
   const phone = normalisePhone(f.phone);
   if (f.name && (email || phone)) {
-    personId = await deps.ensurePerson(ws, { name: f.name, organisation: f.organisation, email, phone });
+    personId = await deps.ensurePerson(ws, { name: f.name, organisation: f.organisation, email, phone }, { actor: c.capturedBy ?? "system", ctx });
     if (c.agreement !== "not_asked" && c.capturedBy) {
       const channel: Channel = email ? "email" : "whatsapp";
       const personal: Record<string, string> = { name: f.name };

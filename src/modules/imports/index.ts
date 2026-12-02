@@ -7,7 +7,7 @@
 // chat, nothing stored (AC-R5.4). Mailbox: "Which of these addresses are yours?", then one Source_Item per kept thread, with the
 // filter report and the "You owe a reply" list kept in the import's counts (AC-R6.4b, AC-R6.7).
 import { chatText, parse, type DateOrder, type ParseResult } from "../import-whatsapp/index.ts";
-import { parseMailbox, type MailboxResult } from "../import-mailbox/index.ts";
+import { decodeMailboxInput, parseMailbox, type MailboxResult } from "../import-mailbox/index.ts";
 import { dateRange, mailboxFlowView, whatsappFlowView, type WhatsappFlowView } from "../../views/import-flows.ts";
 import { inspect, sha256Hex, SIZE_LIMITS, type Refusal, type Sniffed, type UploadKind } from "../upload/index.ts";
 
@@ -81,7 +81,9 @@ function decodeFor(source: ImportSourceKind, bytes: Uint8Array, _sniffed: Sniffe
     const t = chatText(bytes);
     return t.ok ? t : { ok: false, message: CHAT_ISSUES[t.issue] };
   }
-  return { ok: true, text: new TextDecoder("utf-8", { fatal: false }).decode(bytes) };
+  // The raw bytes go to the Mailbox_Importer's own decoder, so a windows-1252 mail keeps its accents instead of becoming
+  // replacement characters (CR1-R6.2). The question and answer steps parse this text as parseMailbox would parse the bytes.
+  return { ok: true, text: decodeMailboxInput(bytes) };
 }
 
 // ---------- the question step ----------

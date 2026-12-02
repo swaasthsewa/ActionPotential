@@ -1032,3 +1032,49 @@ Full options, pros, cons and impact are in `PRD/ActionPotential-prd-addendum-01.
   - the Judge Mode tour reuses one demo copy.
 - **Push:** the Addendum and the CR-01 spec go to the PR #34 branch.
 - **Other decisions:** the spec proceeds with the recommended option.
+
+## 2026-12-01 | CR-01 phase A (security and correctness), branch cr1/a-security
+
+- **Tenancy (CR1-R1):**
+  - `src/web-data.ts` builds every workspace store on `workspaceClient()`, one shared `createPgTx` client, so each workspace transaction stays on one connection.
+  - `dataClient()` throws.
+  - The autocommitting client is private (`unscopedClient()`) and reaches only `createPgPublicResolver` (definer `resolve_public_token`).
+  - The health probe keeps its own `SELECT 1` pool.
+  - `tests/unit/web-store-tenancy.test.ts` guards all of this.
+  - CR1-P1 passes at 100 rounds of 50 concurrent reads on a pool of 5.
+- **Revive checks (CR1-R2):**
+  - `src/modules/revival/checks.ts` `reviveChecks(person, deal, { at, draft? })` returns basis, minor, clear_no, cooldown, injection, digits. `reviveAction` refuses with the first failure, then refuses "not stalled" (checked after the six, so a clear no is reported as a clear no).
+  - A NULL `clear_no` fails closed with its own reason.
+  - A minor is always refused until the guardian flow (CR1-R46).
+  - The basis check is per channel, and a Consent_Gate error fails it.
+  - Refusals travel as fixed `?error=` codes.
+  - Facts stay out of revival sources, because contact numbers would weaken the digits check.
+- **Today (CR1-R5):**
+  - The review count shares the `/review` predicate (`OPEN_REVIEW_ITEM_SQL`) and adds open duplicate proposals, with no page limit.
+  - Hot captures (3 days) and the last revival draft are read in one batched query each.
+  - A revival draft is any draft not skipped or blocked, made after the deal's last interaction.
+- **Audit rows (CR1-R3):**
+  - Stores write `recordAudit` inside the same `withWorkspace` as the change, and only when the write lands.
+  - Action names: `draft.create`, `draft.edit`, `draft.approve`, `draft.skip`, `draft.hand_over`, `draft.block`, `person.create_from_visitor_form`, `person.create_from_card`, `person.status_change`, `person.withdraw`.
+  - Actors: member id in the Web process, `person:<id>` for the visitor and receipt page, `mcp`, `system`.
+  - The audit argument is required, so a missing row fails typecheck.
+- **Organisations (CR1-R7):**
+  - `src/modules/people/organisations.ts` matches names trimmed, space-collapsed and case-insensitive, serialised by an advisory lock instead of a unique index, because old data may hold duplicates.
+  - The visitor form and the card job keep a held organisation; a confirmed card replaces it.
+- **Card reads (CR1-R4):**
+  - `scanRegions` runs `findSecret` and `leaksPrompt` on each region and on all regions joined. A failure refuses the card with `secret_leak` or `prompt_leak`, and nothing is kept.
+  - The `card_read` red-team set has 5 cases; `npm run redteam` fails when a purpose with a prompt has no red-team set (9 of 9 covered).
+- **Mail (CR1-R6):**
+  - A new sniff result `eml` needs at least 2 of From, Date, Subject, Message-ID, MIME-Version and To in the first header block.
+  - Raw bytes go to the mailbox decoder (UTF-8, with a fallback to Windows-1252).
+  - `IMPORT_ERRORS` is typed by the code union, so a code without text fails typecheck.
+- **Upload limits (CR1-R8):**
+  - `checkContentLength` answers 411 when the header is missing and 400 when it is malformed.
+  - An oversize import goes back to the form with `too_large`; an oversize capture gets a JSON 413.
+  - Caddy: `/api/imports` 210 MiB, `/api/captures` and `/api/consent/verify` 11 MiB, everything else 1 MiB.
+  - Memory: web 768m, worker 512m, scheduler 256m, caddy 128m.
+- **Windows (CR1-R9):**
+  - One `isMain` in `src/platform/entry/index.ts`: real paths, case-insensitive on win32, and a bare argv gets `.ts`.
+  - Every hook command is `node --experimental-strip-types scripts/hooks/<name>.ts`. The scripts read the payload on stdin and normalise `\`. H7 matches `git … commit` with `-C` and `-c`.
+- **Kiro fetch server (CR1-R10):** `uvx mcp-server-fetch@2026.11.27 --no-readability-js --allowed-hosts …`, using the server's own allow-list, which also checks redirects. The host list is in `mcp.json`.
+- **Demo (CR1-R11):** `DEMO_ENABLED=true` for the public stack in `infra/parameters.json` and `docs/aws-setup.md`.

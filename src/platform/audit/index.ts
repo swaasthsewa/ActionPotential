@@ -1,6 +1,6 @@
 // Audit_Log (AC-R33.9, AC-R26.2): one append-only row per change, personal fields masked, corrections are new rows.
 import { now, type WorkspaceContext } from "../clock/index.ts";
-import type { TxClient } from "../tenancy/index.ts";
+import { withWorkspace, type TxClient } from "../tenancy/index.ts";
 
 const PERSONAL_KEY =
   /^(email|phone|mobile|name|full_?name|display_?name|first_?name|last_?name|value|value_?normalised|value_?normalized|address|contact|guardian|body|text|note|notes|quote|dob|date_of_birth)$/i;
@@ -48,4 +48,21 @@ export async function recordAudit(client: TxClient, ctx: WorkspaceContext, entry
       entry.requestId ?? null,
     ],
   );
+}
+
+/** Who made a change and in which Workspace context, for a store that writes the change and its audit row together (CR1-R3). */
+export interface AuditBy {
+  actor: string;
+  ctx: WorkspaceContext;
+}
+
+/** Writes one audit row for a domain service that has no client of its own. Must join the caller's transaction. */
+export type AuditWriter = (entry: AuditEntry, ctx: WorkspaceContext) => Promise<void>;
+
+/**
+ * An AuditWriter on a createPgTx client: inside `runner.run` the row joins the ambient transaction, so a rollback removes it with
+ * the change it describes.
+ */
+export function createPgAuditWriter(client: TxClient): AuditWriter {
+  return (entry, ctx) => withWorkspace(client, ctx.workspaceId, (tx) => recordAudit(tx, ctx, entry));
 }

@@ -212,7 +212,7 @@ test("approve and handOver lose to a withdrawal that lands after their gate chec
     raced = true;
     winner.set(d.id, { ...winner.get(d.id)!, status: "blocked", blockedReason: "Withdrawn" });
   };
-  const store = { ...racing, saveIf: async (x: never, s: never) => { await hit(); return racing.saveIf(x, s); } };
+  const store = { ...racing, saveIf: async (x: never, s: never, a: never) => { await hit(); return racing.saveIf(x, s, a); } };
   const svc = (await import("../../src/modules/drafts/index.ts")).createDraftService({
     gate: { allow: origAllow }, store, people: b.people, consent: b.store,
     senderIdentity: async () => "Asha Traders", receiptLink: async () => "https://x/r", system: b.system,
@@ -228,7 +228,7 @@ test("approve and handOver lose to a withdrawal that lands after their gate chec
   raced = false;
   winner.set(d2.id, { ...winner.get(d2.id)! });
   const hit2 = async () => { winner.set(d2.id, { ...winner.get(d2.id)!, status: "blocked", blockedReason: "Withdrawn" }); };
-  const store2 = { ...racing, saveIf: async (x: never, s: never) => { await hit2(); return racing.saveIf(x, s); } };
+  const store2 = { ...racing, saveIf: async (x: never, s: never, a: never) => { await hit2(); return racing.saveIf(x, s, a); } };
   const svc2 = (await import("../../src/modules/drafts/index.ts")).createDraftService({
     gate: { allow: origAllow }, store: store2, people: b.people, consent: b.store,
     senderIdentity: async () => "Asha Traders", receiptLink: async () => "https://x/r", system: b.system,
@@ -245,12 +245,12 @@ async function racingWithdrawal(mutate: (rows: Map<string, import("../../src/mod
   let hit = false;
   const store = {
     ...b.draftStore,
-    saveIf: async (x: never, s: never) => {
+    saveIf: async (x: never, s: never, a: never) => {
       if (!hit) {
         hit = true;
         mutate(b.draftRows, d.id);
       }
-      return b.draftStore.saveIf(x, s);
+      return b.draftStore.saveIf(x, s, a);
     },
   };
   const r = await b.makeWithdrawal(store).withdraw({ personId: PERSON, purpose: "all", actor: PERSON }, CTX);
@@ -283,7 +283,7 @@ test("a lost race while blocking returns the changed-draft reason, not the gate 
   const b = await withConsent();
   const mod = await import("../../src/modules/drafts/index.ts");
   const d = await b.drafts.create(input("whatsapp"), CTX);
-  const store = { ...b.draftStore, saveIf: async (x: never, s: never) => { b.draftRows.set(d.id, { ...b.draftRows.get(d.id)!, status: "approved", approvedBy: STAFF }); return b.draftStore.saveIf(x, s); } };
+  const store = { ...b.draftStore, saveIf: async (x: never, s: never, a: never) => { b.draftRows.set(d.id, { ...b.draftRows.get(d.id)!, status: "approved", approvedBy: STAFF }); return b.draftStore.saveIf(x, s, a); } };
   const svc = mod.createDraftService({
     gate: { allow: async () => ({ allowed: false, reason: "no consent" }) as never }, store, people: b.people, consent: b.store,
     senderIdentity: async () => "Asha Traders", receiptLink: async () => "https://x/r", system: b.system,

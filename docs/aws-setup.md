@@ -155,7 +155,7 @@ aws ssm put-parameter --region ap-south-1 --name /actionpotential/APP_BASE_URL -
 | `S3_BUCKET` | String | stack output `BucketName` |
 | `AI_MODE` | String | `simulator` (`live` uses Bedrock through the host role, see the next section) |
 | `AI_DAILY_TOKEN_BUDGET` | String, optional | `100000` |
-| `DEMO_ENABLED` | String, optional | `false` |
+| `DEMO_ENABLED` | String | `true` on the public demo stack (see below); `false` on any other stack |
 | `AUTH_SECRET` | SecureString | random, 32+ characters |
 | `CONSENT_MASTER_KEY` | SecureString | random, 32+ characters |
 | `MCP_KEY_PEPPER` | SecureString | random |
@@ -165,6 +165,12 @@ aws ssm put-parameter --region ap-south-1 --name /actionpotential/APP_BASE_URL -
 | `AI_TEXT_API_KEY`, `AI_VISION_API_KEY`, `AI_SPEECH_API_KEY` | not needed | the Bedrock adapter signs with the host role, so no key is read |
 
 `AWS_REGION` is added automatically by the deploy script. Do not create empty parameters: Parameter Store rejects empty values, and the app treats a missing one as unset.
+
+**The public demo stack runs with the demo on.** Set `DEMO_ENABLED` to `true`, as `infra/parameters.json` does, so `/demo` on the public URL signs a visitor in to a private Demo_Copy of the sample business (see [The demo](demo.md)). Each copy holds sample data only, runs in Sandbox_Mode and is deleted after 24 hours; the demo sign-in has its own per-address limit, and the upload limits in the Caddyfile and the routes apply to demo copies too. A missing parameter counts as `false`, so the demo stays off on a stack where you leave it out. After you change it, restart the Web container (deploy again) for the new value to apply.
+
+```
+aws ssm put-parameter --region ap-south-1 --name /actionpotential/DEMO_ENABLED --type String --value 'true' --overwrite
+```
 
 ### Bedrock and the AI keys
 

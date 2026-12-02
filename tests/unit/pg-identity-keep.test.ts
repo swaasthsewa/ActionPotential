@@ -21,7 +21,7 @@ test("an import's save keeps a visitor's identities and does not take their addr
     const client = poolClient(pool);
     const shared = `${randomUUID()}@example.test`;
     const own = `${randomUUID()}@example.test`;
-    const visitor = await createPgPersonWriter(client).ensure(ws, { name: "Visitor", organisation: null, phone: null, email: shared });
+    const visitor = await createPgPersonWriter(client).ensure(ws, { name: "Visitor", organisation: null, phone: null, email: shared }, { via: "visitor_form", ctx: { workspaceId: ws, clockOffsetDays: 0 } });
     const store = createPgIdentityStore(client);
     const dir = createPgPersonDirectory(client);
 

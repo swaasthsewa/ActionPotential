@@ -2,6 +2,31 @@
 # Caddy gets and renews the certificate itself and redirects HTTP to HTTPS.
 {$DOMAIN} {
 	encode zstd gzip
+
+	# Request body limits per path (CR1-R8.2, CR-D06): Caddy stops a body, chunked or not, once it passes the limit, so a
+	# large upload cannot fill the memory of the 2 GiB host. Each upload path allows a little more than the App's own limit
+	# (src/modules/upload/content-length.ts and MAX_EXPORT_BYTES), so the App answers first with its plain reason; everything
+	# else is a small form. MiB here means 1024 * 1024 bytes, as in the code.
+	@imports path /api/imports
+	request_body @imports {
+		# Largest import (200 MB mailbox) plus 1 MB of form framing = 201 MiB in the App.
+		max_size 210MiB
+	}
+	@captures path /api/captures
+	request_body @captures {
+		# 10 MB photo plus 64 KiB of form fields in the App.
+		max_size 11MiB
+	}
+	@consentVerify path /api/consent/verify
+	request_body @consentVerify {
+		# 10 MB Ledger_Export plus 64 KiB of framing in the App.
+		max_size 11MiB
+	}
+	@otherRequests not path /api/imports /api/captures /api/consent/verify
+	request_body @otherRequests {
+		max_size 1MiB
+	}
+
 	# One proxy hop: the app trusts the X-Forwarded-For that Caddy sets.
 	reverse_proxy web:3000 {
 		header_up X-Forwarded-For {remote_host}

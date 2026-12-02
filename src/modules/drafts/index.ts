@@ -4,6 +4,7 @@
 import { randomUUID } from "node:crypto";
 import { now, type WorkspaceContext } from "../../platform/clock/index.ts";
 import type { TxRunner } from "../../platform/tenancy/index.ts";
+import type { AuditBy, AuditWriter } from "../../platform/audit/index.ts";
 import type { ConsentGate } from "../consent/gate/index.ts";
 import type { BasisRecorder } from "../consent/gate/basis.ts";
 import type { ConsentStore } from "../consent/ledger/index.ts";
@@ -32,10 +33,22 @@ export interface Draft {
   createdAt: string;
 }
 
+/** Audit_Log actions of a Draft (CR1-R3.1, AC-R26.5), named `<entity>.<verb>` like the other audit rows. */
+export type DraftAction = "draft.create" | "draft.edit" | "draft.approve" | "draft.skip" | "draft.hand_over" | "draft.block";
+
+/** The audit row a DraftStore write records in the same transaction as the write. */
+export interface DraftAudit extends AuditBy {
+  action: DraftAction;
+}
+
+/**
+ * Writes take the audit row they must record: a Postgres adapter inserts it (masked) in the same transaction as the write, and
+ * only when the write lands, so a rolled-back or lost write leaves no row.
+ */
 export interface DraftStore {
-  insert(draft: Draft): Promise<void>;
+  insert(draft: Draft, audit: DraftAudit): Promise<void>;
   get(workspaceId: string, id: string): Promise<Draft | null>;
-  save(draft: Draft): Promise<void>;
+  save(draft: Draft, audit: DraftAudit): Promise<void>;
   /**
    * Compare-and-set: writes `draft` only if the stored row still has status `expected`, and returns whether it did.
    * A Postgres adapter must use `UPDATE ... WHERE id = $1 AND status = $expected` so a concurrent withdrawal's `blocked`
@@ -43,7 +56,7 @@ export interface DraftStore {
    * first keeps its `handed_over` status and `handedOverAt`. Withdrawal's "kept changing" throw only undoes earlier blocks
    * if `saveIf` runs inside the transaction `TransactionRunner.run` opened, so an adapter must join it. Callers that must not lose a write use `saveIf`, not `save`.
    */
-  saveIf(draft: Draft, expected: DraftStatus): Promise<boolean>;
+  saveIf(draft: Draft, expected: DraftStatus, audit: DraftAudit): Promise<boolean>;
   forPerson(workspaceId: string, personId: string): Promise<Draft[]>;
 }
 
@@ -57,7 +70,8 @@ export interface PersonContact {
 
 export interface PersonDirectory {
   get(workspaceId: string, personId: string): Promise<PersonContact | null>;
-  setStatus(workspaceId: string, personId: string, status: PersonContact["status"]): Promise<void>;
+  /** Writes one `person.status_change` audit row in the same transaction when the status changes (CR1-R3.2). */
+  setStatus(workspaceId: string, personId: string, status: PersonContact["status"], by: AuditBy): Promise<void>;
 }
 
 export interface DraftInput {
@@ -92,6 +106,11 @@ export interface DraftDeps {
   senderIdentity(ctx: WorkspaceContext): Promise<string>;
   /** The person's private Receipt_Page link (AC-R12.3). */
   receiptLink(ctx: WorkspaceContext, personId: string): Promise<string>;
+  /**
+   * Who the audit rows of create, edit, skip, hand over and block name: the signed-in member's id in the Web process, "mcp" for
+   * the MCP_Server, "system" for a Worker job (the default). Approve names the approver it is given.
+   */
+  actor?: string;
   system?: () => Date;
   newId?: () => string;
 }
@@ -161,6 +180,8 @@ export function mailtoLink(email: string, subject: string, text: string): string
 
 export function createDraftService(deps: DraftDeps): DraftService {
   const newId = deps.newId ?? randomUUID;
+  const actor = deps.actor ?? "system";
+  const by = (action: DraftAction, ctx: WorkspaceContext, who: string = actor): DraftAudit => ({ actor: who, ctx, action });
 
   /** Gate call that fails closed. */
   async function decide(draft: Pick<Draft, "personId" | "purpose" | "channel">, ctx: WorkspaceContext): Promise<{ ok: true } | { ok: false; reason: string }> {
@@ -179,14 +200,14 @@ export function createDraftService(deps: DraftDeps): DraftService {
   }
 
   /** Writes `next` only if the row still has the status we read. On a lost race returns the current row instead. */
-  const commit = async (prev: Draft, next: Draft, ctx: WorkspaceContext): Promise<{ ok: true; draft: Draft } | { ok: false; draft: Draft }> => {
-    if (await deps.store.saveIf(next, prev.status)) return { ok: true, draft: next };
-    return { ok: false, draft: await load(prev.id, ctx) };
+  const commit = async (prev: Draft, next: Draft, audit: DraftAudit): Promise<{ ok: true; draft: Draft } | { ok: false; draft: Draft }> => {
+    if (await deps.store.saveIf(next, prev.status, audit)) return { ok: true, draft: next };
+    return { ok: false, draft: await load(prev.id, audit.ctx) };
   };
 
   /** Blocks the draft. On a lost race the draft is whatever won, so the reason says it changed instead of repeating the gate's. */
   const block = async (draft: Draft, reason: string, ctx: WorkspaceContext): Promise<{ ok: false; draft: Draft; reason: string }> => {
-    const r = await commit(draft, { ...draft, status: "blocked", blockedReason: reason }, ctx);
+    const r = await commit(draft, { ...draft, status: "blocked", blockedReason: reason }, by("draft.block", ctx));
     return { ok: false, draft: r.draft, reason: r.ok ? reason : CHANGED_REASON };
   };
 
@@ -227,7 +248,7 @@ export function createDraftService(deps: DraftDeps): DraftService {
         handedOverAt: null,
         createdAt: now(ctx, deps.system).toISOString(),
       };
-      await deps.store.insert(draft);
+      await deps.store.insert(draft, by("draft.create", ctx));
       return draft;
     },
 
@@ -237,7 +258,7 @@ export function createDraftService(deps: DraftDeps): DraftService {
       needsOpen(draft, ["waiting"], "approved");
       const v = await decide(draft, ctx);
       if (!v.ok) return block(draft, v.reason, ctx);
-      const r = await commit(draft, { ...draft, status: "approved", approvedBy }, ctx);
+      const r = await commit(draft, { ...draft, status: "approved", approvedBy }, by("draft.approve", ctx, approvedBy));
       return r.ok ? r : { ok: false, draft: r.draft, reason: CHANGED_REASON };
     },
 
@@ -258,7 +279,7 @@ export function createDraftService(deps: DraftDeps): DraftService {
       }
       // Nothing is sent: the link opens the user's own app. We only record that it was handed over.
       const next: Draft = { ...draft, status: "handed_over", handedOverAt: now(ctx, deps.system).toISOString() };
-      const r = await commit(draft, next, ctx);
+      const r = await commit(draft, next, by("draft.hand_over", ctx));
       if (!r.ok) return { ok: false, draft: r.draft, reason: CHANGED_REASON };
       return { ok: true, draft: next, link, label: HANDED_OVER_LABEL, policyReminder: draft.channel === "whatsapp" ? WHATSAPP_REMINDER : null };
     },
@@ -278,14 +299,14 @@ export function createDraftService(deps: DraftDeps): DraftService {
         status: "waiting",
         approvedBy: null,
       };
-      const r = await commit(draft, next, ctx);
+      const r = await commit(draft, next, by("draft.edit", ctx));
       return r.ok ? r : { ok: false, draft: r.draft, reason: CHANGED_REASON };
     },
 
     async skip(draftId, ctx) {
       const draft = await load(draftId, ctx);
       needsOpen(draft, ["waiting", "approved"], "skipped");
-      const r = await commit(draft, { ...draft, status: "skipped" }, ctx);
+      const r = await commit(draft, { ...draft, status: "skipped" }, by("draft.skip", ctx));
       if (!r.ok) throw new Error(CHANGED_REASON);
       return r.draft;
     },
@@ -298,6 +319,8 @@ export interface WithdrawalDeps {
   store: DraftStore;
   people: PersonDirectory;
   tx: TxRunner;
+  /** Writes the `person.withdraw` audit row inside the withdrawal transaction (CR1-R3.2). */
+  audit: AuditWriter;
   system?: () => Date;
 }
 
@@ -336,6 +359,7 @@ export function createWithdrawalService(deps: WithdrawalDeps): WithdrawalService
           withdrawn.push(purpose);
         }
         const reason = withdrawnReason(at);
+        const blockAudit: DraftAudit = { actor: input.actor, ctx, action: "draft.block" };
         const blockedDraftIds: string[] = [];
         const handedOverDraftIds: string[] = [];
         const inScope = (d: Draft): boolean => input.purpose === "all" || d.purpose === input.purpose;
@@ -349,7 +373,7 @@ export function createWithdrawalService(deps: WithdrawalDeps): WithdrawalService
               d = null;
             } else if (d.status !== "waiting" && d.status !== "approved") {
               d = null;
-            } else if (await deps.store.saveIf({ ...d, status: "blocked", blockedReason: reason }, d.status)) {
+            } else if (await deps.store.saveIf({ ...d, status: "blocked", blockedReason: reason }, d.status, blockAudit)) {
               blockedDraftIds.push(d.id);
               d = null;
             } else {
@@ -363,7 +387,18 @@ export function createWithdrawalService(deps: WithdrawalDeps): WithdrawalService
             }
           }
         }
-        if (input.purpose === "all") await deps.people.setStatus(ctx.workspaceId, input.personId, "withdrawn");
+        if (input.purpose === "all") await deps.people.setStatus(ctx.workspaceId, input.personId, "withdrawn", { actor: input.actor, ctx });
+        // One row for the withdrawal itself; each blocked draft and the status change above wrote their own.
+        await deps.audit(
+          {
+            actor: input.actor,
+            action: "person.withdraw",
+            entity: "person",
+            entityId: input.personId,
+            after: { purpose: input.purpose, withdrawn, blocked_drafts: blockedDraftIds, handed_over_drafts: handedOverDraftIds },
+          },
+          ctx,
+        );
         return { withdrawn, blockedDraftIds, handedOverDraftIds, at: at.toISOString() };
       });
     },

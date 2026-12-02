@@ -3,7 +3,7 @@
 // and src/modules/imports.
 import { logFailure } from "../../../src/web-log.ts";
 import { notFound } from "next/navigation";
-import { dataClient, importFacts, importsReader, importWriteStore, sessionOrRedirect } from "../../../src/web-data.ts";
+import { workspaceClient, importFacts, importsReader, importWriteStore, sessionOrRedirect } from "../../../src/web-data.ts";
 import { importPromises } from "../../../src/modules/imports/conversation-store.ts";
 import { localDay } from "../../../src/modules/imports/promises.ts";
 import { now } from "../../../src/platform/clock/index.ts";
@@ -202,7 +202,7 @@ export default async function ImportPage({ params, searchParams }: { params: Pro
       const row = await (await importWriteStore()).get(session.workspaceId, id);
       question = row ? questionView(row, q.dateOrder) : null;
     } else if (record && (record.status === "processing" || record.status === "done")) {
-      const p = await importPromises(await dataClient(), session.workspaceId, id);
+      const p = await importPromises(await workspaceClient(), session.workspaceId, id);
       const today = localDay(now({ clockOffsetDays: p.clockOffsetDays }), p.timeZone);
       result = importResultView(record.source, record.status, record.counts, await importFacts(session.workspaceId, id), { lines: p.lines, today });
     }

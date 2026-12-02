@@ -1,4 +1,4 @@
-// Postgres reader for the Today page: per-Person next-action facts, plus the review and draft counts. UNVERIFIED: written without a database.
+// Postgres reader for the Today page: per-Person next-action facts, plus the review and draft counts (CR1-R5).
 // Reads only. Basis comes from the Consent_Gate (the one authority), so a Person with no Basis reads as "ask first", never as a follow-up.
 import { withWorkspace, type TxClient } from "../platform/tenancy/index.ts";
 import { createConsentGate } from "../modules/consent/gate/index.ts";
@@ -10,11 +10,16 @@ import type { TodayPersonFacts, TodayStore } from "../modules/today/index.ts";
 import type { Opportunity } from "../modules/revival/index.ts";
 import { personFacts, type PersonRaw } from "./today.ts";
 import { LISTED_PERSON_SQL } from "../modules/identity/pg-store.ts";
+import { now } from "../platform/clock/index.ts";
+import { HOT_WINDOW_DAYS } from "../modules/next-action/index.ts";
+import { countReviewWaiting } from "./review-store.ts";
+import { lastDraftTimes } from "./revival-store.ts";
 
 type Row = Record<string, unknown>;
 const rowsOf = (r: unknown): Row[] => ((r as { rows?: Row[] })?.rows ?? []) as Row[];
 const iso = (v: unknown): string => (v instanceof Date ? v.toISOString() : String(v));
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}/;
+const DAY_MS = 86_400_000;
 
 /** One page reads at most this many people, newest first. A bigger Workspace needs paging (docs/decisions.md). */
 export const TODAY_PEOPLE_LIMIT = 500;
@@ -56,10 +61,20 @@ export async function loadPersonFacts(client: TxClient, ws: string, onlyPersonId
         hasFollowUpBasis: false,
         lastDirection: r.last_dir === "inbound" || r.last_dir === "outbound" ? r.last_dir : null,
         promiseDueDates: promises,
+        hotEventTimes: [],
+        lastDraftAt: null,
       });
     }
     return out;
   });
+  // CR1-R5.2: hot captures and the newest Draft, one batched query each, after the read above has closed.
+  const ids = raw.map((p) => p.personId);
+  const hot = await hotCaptureTimes(client, ws, ids, now(ctx));
+  const drafts = await lastDraftTimes(client, ws, ids);
+  for (const p of raw) {
+    p.hotEventTimes = hot.get(p.personId) ?? [];
+    p.lastDraftAt = drafts.get(p.personId) ?? null;
+  }
   // The gate opens its own scoped transaction, so it runs after the read above has closed.
   for (const p of raw) {
     if (p.status !== "active") continue;
@@ -73,11 +88,37 @@ export async function loadPersonFacts(client: TxClient, ws: string, onlyPersonId
   return { raw, facts: personFacts(raw, { opportunities, stallReasons, ctx }), opportunities };
 }
 
+/**
+ * CR1-R5.2, AC-R9.2.5: when each person was tagged hot at an Event (captures with tag hot linked to the person), within the
+ * Next_Action_Engine's hot window ending at `at` (the Clock time). One query for all the people.
+ */
+export async function hotCaptureTimes(client: TxClient, ws: string, personIds: readonly string[], at: Date): Promise<Map<string, string[]>> {
+  const out = new Map<string, string[]>();
+  if (personIds.length === 0) return out;
+  const from = new Date(at.getTime() - HOT_WINDOW_DAYS * DAY_MS);
+  await withWorkspace(client, ws, async (tx) => {
+    const rows = rowsOf(
+      await tx.query(
+        "SELECT person_id, captured_at FROM captures WHERE workspace_id = $1::uuid AND tag = 'hot' AND person_id = ANY($2::uuid[]) " +
+          "AND captured_at >= $3::timestamptz AND captured_at <= $4::timestamptz ORDER BY person_id, captured_at DESC, id DESC",
+        [ws, [...personIds], from.toISOString(), at.toISOString()],
+      ),
+    );
+    for (const r of rows) {
+      const list = out.get(String(r.person_id)) ?? [];
+      list.push(iso(r.captured_at));
+      out.set(String(r.person_id), list);
+    }
+  });
+  return out;
+}
+
 export function createPgTodayStore(client: TxClient): TodayStore {
   const count = (ws: string, sql: string): Promise<number> =>
     withWorkspace(client, ws, async (tx) => Number(rowsOf(await tx.query(sql, [ws]))[0]?.n ?? 0));
   return {
-    reviewsWaiting: (ws) => count(ws, "SELECT count(*) AS n FROM review_items WHERE workspace_id = $1::uuid"),
+    // CR1-R5.1: the same open items and duplicate proposals /review lists.
+    reviewsWaiting: (ws) => countReviewWaiting(client, ws),
     draftsWaiting: (ws) => count(ws, "SELECT count(*) AS n FROM drafts WHERE workspace_id = $1::uuid AND status = 'waiting'"),
     people: async (ws) => (await loadPersonFacts(client, ws)).facts,
   };

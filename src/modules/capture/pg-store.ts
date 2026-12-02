@@ -2,6 +2,7 @@
 import { withWorkspace, type TxClient } from "../../platform/tenancy/index.ts";
 import { enqueue } from "../../platform/jobs/index.ts";
 import { recordAudit } from "../../platform/audit/index.ts";
+import { linkPersonOrganisation } from "../people/organisations.ts";
 import type { Handler } from "../../platform/jobs/index.ts";
 import type { Gateway } from "../../platform/ai-gateway/index.ts";
 import { createKeyService } from "../../platform/keys/index.ts";
@@ -159,7 +160,8 @@ export async function readCaptureImage(client: TxClient, ws: string, id: string)
 
 /**
  * A member confirms the card (task 21.1): the corrected fields are saved over the read ones, the photo and the regions are
- * dropped (AC-R29.5a), and one audit row names the fields that changed (not their values). Only a read, unconfirmed card.
+ * dropped (AC-R29.5a), the person made from the card is linked to its organisation (CR1-R7.1), and one audit row names the
+ * fields that changed (not their values). Only a read, unconfirmed card.
  */
 export async function confirmCardReview(
   client: TxClient,
@@ -171,7 +173,7 @@ export async function confirmCardReview(
 ): Promise<"done" | "gone" | "reviewed"> {
   const ws = ctx.workspaceId;
   return withWorkspace(client, ws, async (tx) => {
-    const r = rowsOf(await tx.query("SELECT status, reviewed_at FROM captures WHERE workspace_id = $1::uuid AND id = $2::uuid FOR UPDATE", [ws, id]))[0];
+    const r = rowsOf(await tx.query("SELECT status, reviewed_at, person_id FROM captures WHERE workspace_id = $1::uuid AND id = $2::uuid FOR UPDATE", [ws, id]))[0];
     if (!r || r.status !== "done") return "gone";
     if (r.reviewed_at != null) return "reviewed";
     await tx.query(
@@ -179,7 +181,17 @@ export async function confirmCardReview(
         "WHERE workspace_id = $1::uuid AND id = $2::uuid",
       [ws, id, JSON.stringify(corrected), now(ctx).toISOString(), memberId],
     );
-    await recordAudit(tx, ctx, { actor: memberId, action: "capture.review_confirm", entity: "capture", entityId: id, before: { status: "done" }, after: { reviewed: true, changed_fields: changed, image_dropped: true } });
+    // The member confirmed this card, so its organisation replaces the one the person held (CR1-R7.1). A cleared one changes nothing.
+    const organisation = typeof corrected.organisation === "string" ? corrected.organisation : null;
+    const organisationId = r.person_id == null ? null : await linkPersonOrganisation(tx, ws, String(r.person_id), organisation, { keepHeld: false });
+    await recordAudit(tx, ctx, {
+      actor: memberId,
+      action: "capture.review_confirm",
+      entity: "capture",
+      entityId: id,
+      before: { status: "done" },
+      after: { reviewed: true, changed_fields: changed, image_dropped: true, ...(organisationId === null ? {} : { organisation_id: organisationId }) },
+    });
     return "done";
   });
 }
@@ -262,7 +274,7 @@ export function captureHandlers(o: CaptureJobOptions): Record<string, Handler> {
           eventName: String(r.event_name),
         };
       }),
-    ensurePerson: (ws, p) => people.ensure(ws, p),
+    ensurePerson: (ws, p, by) => people.ensure(ws, p, { via: "card_capture", actor: by.actor, ctx: by.ctx }),
     recordBasis: async (ws, b, ctx) => {
       const keyId = String(rowsOf(await withWorkspace(o.client, ws, (tx) => tx.query("SELECT signing_key_id FROM workspaces WHERE id = $1::uuid", [ws])))[0]?.signing_key_id);
       const recorder = createBasisRecorder({ signer: createReceiptSigner({ keys, signingKeyId: keyId }), ledger, store: consent });

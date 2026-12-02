@@ -1,6 +1,7 @@
+// Today view-model (AC-R9.4b, AC-R9.4c, AC-R9.2.5, AC-R10.5; CR1-R5.2 for the hot and last-revival facts).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { personFacts, todayPageView, type OpportunityRaw, type PersonRaw } from "../../src/views/today.ts";
+import { personFacts, revivedAfter, todayPageView, type OpportunityRaw, type PersonRaw } from "../../src/views/today.ts";
 import { todaySummary, type TodayStore } from "../../src/modules/today/index.ts";
 import type { Opportunity } from "../../src/modules/revival/index.ts";
 
@@ -9,7 +10,8 @@ const system = () => AT;
 const daysAgo = (n: number) => new Date(AT.getTime() - n * 86_400_000).toISOString();
 const ctx = { workspaceId: "w", clockOffsetDays: 0, stallWindowDays: 45 };
 const person = (id: string, over: Partial<PersonRaw> = {}): PersonRaw => ({
-  personId: id, status: "active", minor: false, withdrawnAt: null, hasFollowUpBasis: true, lastDirection: "outbound", promiseDueDates: [], ...over,
+  personId: id, status: "active", minor: false, withdrawnAt: null, hasFollowUpBasis: true, lastDirection: "outbound", promiseDueDates: [],
+  hotEventTimes: [], lastDraftAt: null, ...over,
 });
 const opp = (id: string, personId: string, over: Partial<Opportunity> = {}): Opportunity => ({
   id, personId, status: "open", stage: "quoted", lastInteractionAt: daysAgo(100), lastMessageFrom: "them", lastMessageClearNo: false,
@@ -56,4 +58,32 @@ test("page: error, empty, ready", async () => {
   assert.deepEqual(ready.lists.map((l) => [l.key, l.href]), [["follow_ups", "/pipeline"], ["reviews", "/review"], ["drafts", "/approvals"]]);
   assert.equal(ready.lists[0].label, "3 people need a follow-up this week");
   assert.equal(ready.lists[1].label, "1 item is waiting for your review");
+});
+
+test("CR1-R5.2: a hot capture within 3 days makes a follow-up due the next day; an older one does not", async () => {
+  const facts = personFacts([person("a", { hotEventTimes: [daysAgo(2)] }), person("b", { hotEventTimes: [daysAgo(4)] })], none, system);
+  assert.deepEqual(facts[0].facts.hotEventTimes, [daysAgo(2)]);
+  const store: TodayStore = { reviewsWaiting: async () => 0, draftsWaiting: async () => 0, people: async () => facts };
+  assert.equal((await todaySummary(store, ctx, system)).followUpsDue, 1);
+});
+
+test("CR1-R5.2: a Draft after the deal went quiet is its last revival, so the person is not a revive candidate for 90 days", async () => {
+  const o: OpportunityRaw = { opportunities: [opp("o1", "a"), opp("o2", "b"), opp("o3", "c")], stallReasons: { o1: "waiting_for_budget", o2: "waiting_for_budget", o3: "waiting_for_budget" }, ctx };
+  const people = [person("a", { lastDraftAt: daysAgo(20) }), person("b", { lastDraftAt: daysAgo(120) }), person("c")];
+  const facts = personFacts(people, o, system);
+  assert.equal(facts[0].facts.lastRevivedAt, daysAgo(20), "a Draft after the last interaction is a revival");
+  assert.equal(facts[1].facts.lastRevivedAt, null, "a Draft before the last interaction is not");
+  assert.equal(facts[2].facts.lastRevivedAt, null);
+  const store: TodayStore = { reviewsWaiting: async () => 0, draftsWaiting: async () => 0, people: async () => facts };
+  assert.equal((await todaySummary(store, ctx, system)).revivalCandidates, 2, "the person revived 20 days ago drops out");
+});
+
+test("revivedAfter: later Draft only, no deal means no revival, unreadable times fail closed", () => {
+  assert.equal(revivedAfter(daysAgo(1), daysAgo(10)), daysAgo(1));
+  assert.equal(revivedAfter(daysAgo(10), daysAgo(1)), null);
+  assert.equal(revivedAfter(daysAgo(10), daysAgo(10)), null);
+  assert.equal(revivedAfter(null, daysAgo(10)), null);
+  assert.equal(revivedAfter(daysAgo(1), null), null);
+  assert.equal(revivedAfter("bad", daysAgo(10)), "bad");
+  assert.equal(revivedAfter(daysAgo(1), "bad"), daysAgo(1));
 });

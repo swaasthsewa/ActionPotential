@@ -3,6 +3,8 @@
 // the Scheduler uses, so the factors shown always add up to the score shown.
 import { now, type WorkspaceContext } from "../platform/clock/index.ts";
 import { detectStalled, score, STALL_REASONS, wordCount, type Opportunity, type RevivalFactor, type RevivalEngine, type StallReason } from "../modules/revival/index.ts";
+import { REVIVE_REFUSALS, refusalOf, reviveChecks, saidNoOf, type ReviveDeal, type RevivePerson } from "../modules/revival/checks.ts";
+import type { ConsentGate } from "../modules/consent/gate/index.ts";
 import type { Channel } from "../modules/consent/types.ts";
 import type { PageState } from "./imports.ts";
 
@@ -138,16 +140,25 @@ export interface ReviveForm {
 
 export interface ReviveDeps {
   engine: RevivalEngine;
+  /** The Consent_Gate, for the basis check (the engine asks it again before drafting). */
+  gate: Pick<ConsentGate, "allow">;
   /** The Opportunity as the Scheduler sees it, or null when it is not open in this Workspace. */
   loadOpportunity(workspaceId: string, id: string): Promise<Opportunity | null>;
   /** Stored stall reason of the Opportunity. */
   stallReason(workspaceId: string, id: string): Promise<string | null>;
   /**
-   * AC-R10.5: ISO time of the newest Draft (not skipped or blocked) made for the person after the deal's last interaction, so a
-   * deal revived in the last 90 days is refused. Without it, the 90-day rule is not checked.
+   * CR1-R2: people.minor_flag, and interactions.clear_no of the person's newest inbound message (null when there is none or it
+   * was not assessed). Null when the person is not in this Workspace.
    */
-  lastRevivedAt?(workspaceId: string, personId: string, since: string): Promise<string | null>;
-  ctx: WorkspaceContext;
+  personFacts(workspaceId: string, personId: string): Promise<{ minor: boolean; lastInboundClearNo: boolean | null } | null>;
+  /**
+   * AC-R10.5: ISO time of the newest Draft (not skipped or blocked) made for the person after the deal's last interaction, so a
+   * deal revived in the last 90 days is refused.
+   */
+  lastRevivedAt(workspaceId: string, personId: string, since: string): Promise<string | null>;
+  ctx: WorkspaceContext & { stallWindowDays: number };
+  /** System time, injectable for tests; the Clock adds the workspace offset. */
+  system?: () => Date;
 }
 
 export interface ReviveResult {
@@ -163,6 +174,8 @@ export const REVIVE_ERRORS = {
   tooLong: `Keep the reason under ${MAX_REASON_CHARS} characters.`,
   unavailable: "Drafting is not available right now. Nothing was changed. Try again later.",
   refused: "A draft was not made. Nothing was changed.",
+  // CR1-R2.4: the preflight reasons, word for word, so the page and the strip say the same thing.
+  ...REVIVE_REFUSALS,
 } as const;
 
 export type ReviveErrorCode = keyof typeof REVIVE_ERRORS;
@@ -184,10 +197,20 @@ export async function reviveAction(deps: ReviveDeps, form: ReviveForm): Promise<
   try {
     const opportunity = await deps.loadOpportunity(ws, id);
     if (!opportunity) return back("notFound");
-    const reason = asReason(await deps.stallReason(ws, id));
-    const lastRevivedAt = deps.lastRevivedAt ? await deps.lastRevivedAt(ws, opportunity.personId, opportunity.lastInteractionAt) : null;
+    const facts = await deps.personFacts(ws, opportunity.personId);
+    if (!facts) return back("notFound");
+    const deal: ReviveDeal = { lastMessageClearNo: facts.lastInboundClearNo, stallReason: asReason(await deps.stallReason(ws, id)) };
+    const lastRevivedAt = await deps.lastRevivedAt(ws, opportunity.personId, opportunity.lastInteractionAt);
+    const basis = await deps.gate.allow({ personId: opportunity.personId, purpose: "follow_up", channel }, deps.ctx).catch(() => ({ allowed: false }));
+    const person: RevivePerson = { hasFollowUpBasis: basis.allowed, minor: facts.minor, lastRevivedAt };
+    // CR1-R2.4: the same checks as the preflight strip, refused with the first failing reason. Checks 5 and 6 run in the
+    // AI_Gateway while the draft is written (the same injectionCheck and numbersNotInSources), before anything is stored.
+    const failed = reviveChecks(person, deal, { at: now(deps.ctx, deps.system) }).find((c) => !c.ok);
+    if (failed) return back(refusalOf(failed) ?? "refused");
+    // CR1-R2.2: the engine's own reading of "stalled" (open, quiet past the workspace's stall window, last reply not a no).
+    if (detectStalled([opportunity], deps.ctx, deps.ctx.stallWindowDays, deps.system).length === 0) return back("not_stalled");
     result = await deps.engine.draftRevival(
-      { opportunity, stallReason: reason, channel, reasonNow, facts: [], threadId: null, saidNo: false, isMinor: false, lastRevivedAt },
+      { opportunity, stallReason: deal.stallReason, channel, reasonNow, facts: [], threadId: null, saidNo: saidNoOf(deal), isMinor: person.minor, lastRevivedAt },
       deps.ctx,
     );
   } catch {

@@ -1,6 +1,6 @@
 // /pipeline (task 23.3). UNVERIFIED: Next.js is not installed here. The logic is in src/views/people.ts.
 import { logFailure } from "../../src/web-log.ts";
-import { dataClient, sessionOrRedirect } from "../../src/web-data.ts";
+import { workspaceClient, sessionOrRedirect } from "../../src/web-data.ts";
 import { loadPeople } from "../../src/views/people-store.ts";
 import { pipelinePageView, type PeopleLoad } from "../../src/views/people.ts";
 import { PersonCard } from "../people/person-card.tsx";
@@ -11,7 +11,7 @@ export default async function PipelinePage() {
   const session = await sessionOrRedirect();
   let load: PeopleLoad;
   try {
-    load = await loadPeople(await dataClient(), session.workspaceId);
+    load = await loadPeople(await workspaceClient(), session.workspaceId);
   } catch (e) {
     logFailure("/pipeline", e);
     load = { ok: false };

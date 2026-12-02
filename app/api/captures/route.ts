@@ -6,8 +6,11 @@ import { crossSite, requireSession } from "../../../src/auth-server.ts";
 import { captureStore } from "../../../src/web-data.ts";
 import { MAX_IMAGE_BYTES, syncCapture } from "../../../src/modules/capture/index.ts";
 import { systemNow } from "../../../src/platform/clock/index.ts";
+import { UPLOAD_BODY_LIMITS, checkContentLength, megabytes } from "../../../src/modules/upload/content-length.ts";
 
 export const dynamic = "force-dynamic";
+
+const IMAGE_TOO_LARGE = `This photo is over ${megabytes(MAX_IMAGE_BYTES)}. Take it again at a lower resolution.`;
 
 const json = (status: number, body: unknown): Response => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" } });
 
@@ -16,9 +19,9 @@ export async function POST(req: Request): Promise<Response> {
   const gate = await requireSession();
   if (!gate.ok) return json(401, { ok: false, code: "signed_out", message: "You are signed out. Sign in again; your captures stay saved on this phone." });
   try {
-    if (Number(req.headers.get("content-length") ?? "0") > MAX_IMAGE_BYTES + 64 * 1024) {
-      return json(413, { ok: false, code: "image_too_large", message: "This photo is over 10 MB. Take it again at a lower resolution." });
-    }
+    // Refuse a missing, malformed or oversize Content-Length before reading the body (CR1-R8.1).
+    const length = checkContentLength(req.headers.get("content-length"), UPLOAD_BODY_LIMITS.captures, IMAGE_TOO_LARGE);
+    if (!length.ok) return json(length.status, { ok: false, code: length.code === "too_large" ? "image_too_large" : length.code, message: length.reason });
     const data = await req.formData();
     const s = (k: string): unknown => data.get(k);
     const f = data.get("image");

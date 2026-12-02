@@ -22,6 +22,5 @@ export function walk(dir: string, filter: (p: string) => boolean = () => true): 
   return out;
 }
 
-export function isMain(metaUrl: string): boolean {
-  return process.argv[1] !== undefined && new URL(metaUrl).pathname === process.argv[1];
-}
+/** The shared entry-point check (CR1-R9.1). Defined in src/ so the Worker and the MCP server use the same one. */
+export { isMain } from "../../src/platform/entry/index.ts";
