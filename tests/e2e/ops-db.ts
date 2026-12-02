@@ -2,7 +2,8 @@
 // `npm run ops:add-operator` (src/ops/add-operator.ts: allow-list, scrypt hash, sealed secret, ops_audit row), on
 // ADMIN_DATABASE_URL, which the e2e job sets (a throwaway service container); the writes run as role ap_ops. An operator
 // left by an earlier run is reset (new password and secret), so the spec always knows both. ageSession moves a session's
-// times back to test the idle limit, which only the admin connection may do.
+// times back to test the idle limit, which only the admin connection may do. opsAuditCount and demoPersonData serve the console
+// tab spec (tasks 59.1 and 59.2): the audit row count of one operator write, and the person data the Workspaces tab must not show.
 import pg from "pg";
 import { hashPassword } from "../../src/platform/auth/password.ts";
 import { addOperator, AddOperatorRefusal } from "../../src/ops/add-operator.ts";
@@ -83,5 +84,27 @@ export async function sessionAudit(email: string): Promise<string[]> {
       [email],
     );
     return r.rows.map((row: { action: string }) => row.action);
+  });
+}
+
+/** The number of ops_audit rows of this operator with this action (CR1-P12: one per operator write). */
+export async function opsAuditCount(email: string, action: string): Promise<number> {
+  return withAdmin(async (c) => {
+    const r = await c.query("SELECT count(*)::int AS n FROM ops_audit a JOIN operators o ON o.id = a.operator_id WHERE o.email = $1 AND a.action = $2", [email, action]);
+    return Number(r.rows[0]?.n ?? 0);
+  });
+}
+
+/**
+ * Person data of every Demo_Copy (CR1-P9 check of the Workspaces tab): the people's names and their identity values (emails,
+ * phones). Read on the admin connection, which bypasses row-level security; only the test sees these.
+ */
+export async function demoPersonData(): Promise<string[]> {
+  return withAdmin(async (c) => {
+    const r = await c.query(
+      "SELECT p.display_name AS v FROM people p JOIN workspaces w ON w.id = p.workspace_id WHERE w.demo_expires_at IS NOT NULL " +
+        "UNION SELECT i.value_normalised FROM identities i JOIN workspaces w ON w.id = i.workspace_id WHERE w.demo_expires_at IS NOT NULL",
+    );
+    return r.rows.map((row: { v: string }) => row.v).filter((v) => v.trim().length >= 3);
   });
 }

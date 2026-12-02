@@ -1,0 +1,109 @@
+// View-model for the operator console Flags tab (CR-01 task 59.1; CR1-R54.5; design "Flags view"). Pure and read-only:
+// the console has no write path for a flag. Each row shows a value of src/platform/config and where it is set.
+//   * Flags set by an SSM parameter: DEMO_ENABLED, AI_MODE, SANDBOX_MODE and the budgets (AI_DAILY_TOKEN_BUDGET and the cost
+//     rates). The parameter name is the manifest's path and the key, as scripts/deploy/load-env.sh maps them
+//     (/actionpotential/AUTH_SECRET becomes AUTH_SECRET), read from infra/parameters.json.
+//   * Settings fixed in the code, with no parameter: the sign-up mode (anyone may sign up at /signup; there is no invite-only
+//     switch) and the model ids (src/platform/ai-live: the Bedrock text and vision model ids and Amazon Transcribe). The row
+//     says so rather than naming a parameter that does not exist.
+// Only the keys listed in SSM_FLAGS appear, each must be a non-secret parameter in the manifest, and a key the manifest marks
+// secret is never shown (tests/unit/ops-flags.test.ts checks both). No secret value can reach this page.
+import type { EnvShape } from "../platform/config/index.ts";
+import { DEFAULT_TEXT_MODEL_ID, DEFAULT_VISION_MODEL_ID } from "../platform/ai-live/bedrock.ts";
+import { TRANSCRIBE_MODEL } from "../platform/ai-live/transcribe.ts";
+import { tokensText } from "./admin-ai-usage.ts";
+
+export interface ParameterManifest {
+  path: string;
+  parameters: readonly { name: string; secret: boolean }[];
+}
+
+/** The non-secret config keys the tab shows, in order. */
+export const SSM_FLAGS = ["DEMO_ENABLED", "AI_MODE", "SANDBOX_MODE", "AI_DAILY_TOKEN_BUDGET", "AI_COST_PER_1K_INPUT_INR", "AI_COST_PER_1K_OUTPUT_INR"] as const;
+export type SsmFlag = (typeof SSM_FLAGS)[number];
+
+type FlagConfig = { get<K extends SsmFlag>(key: K): EnvShape[K] };
+
+export type FlagSource = { kind: "ssm"; parameter: string } | { kind: "code"; where: string };
+
+export interface FlagRow {
+  /** The config key, or a name for a setting fixed in the code. */
+  key: string;
+  label: string;
+  value: string;
+  note: string;
+  source: FlagSource;
+  /** The words of the "Set by" cell. */
+  setBy: string;
+}
+
+export interface FlagGroup {
+  id: "switches" | "budgets" | "fixed";
+  title: string;
+  rows: FlagRow[];
+}
+
+const onOff = (v: boolean): string => (v ? "On (true)" : "Off (false)");
+const rupees = (n: number): string => `Rs ${n} per 1,000 tokens`;
+
+/** The SSM parameter name of a config key, as the infra writes it: `<path>/<key>`. Null when the manifest has no such entry. */
+export function parameterName(manifest: ParameterManifest, key: string): string | null {
+  const p = manifest.parameters.find((e) => e.name === key);
+  return p && !p.secret ? `${manifest.path.replace(/\/+$/, "")}/${p.name}` : null;
+}
+
+export const isSecretKey = (manifest: ParameterManifest, key: string): boolean => manifest.parameters.some((p) => p.name === key && p.secret);
+
+export const CODE_ONLY = "Set in the code; no SSM parameter changes it.";
+
+export function flagsView(config: FlagConfig, manifest: ParameterManifest): { groups: FlagGroup[]; aiLive: boolean } {
+  const aiLive = !config.get("SANDBOX_MODE") && config.get("AI_MODE") === "live";
+  const ssm = (key: SsmFlag, label: string, value: string, note: string): FlagRow | null => {
+    if (isSecretKey(manifest, key)) return null;
+    const parameter = parameterName(manifest, key);
+    return {
+      key,
+      label,
+      value,
+      note,
+      source: parameter ? { kind: "ssm", parameter } : { kind: "code", where: "No SSM parameter is listed for this key in infra/parameters.json." },
+      setBy: parameter ?? "No SSM parameter is listed for this key in infra/parameters.json.",
+    };
+  };
+  const code = (key: string, label: string, value: string, note: string, where: string): FlagRow => ({ key, label, value, note, source: { kind: "code", where }, setBy: `${CODE_ONLY} ${where}` });
+  const modelNote = aiLive ? "In use: AI_MODE is live and SANDBOX_MODE is off." : "Not in use now: the Simulators answer, because AI_MODE is not live or SANDBOX_MODE is on.";
+  const keep = (rows: (FlagRow | null)[]): FlagRow[] => rows.filter((r): r is FlagRow => r !== null);
+  return {
+    aiLive,
+    groups: [
+      {
+        id: "switches",
+        title: "Switches",
+        rows: keep([
+          ssm("DEMO_ENABLED", "Demo copies", onOff(config.get("DEMO_ENABLED")), "When on, /demo signs a visitor in to a private demo copy of the sample workspace."),
+          ssm("AI_MODE", "AI mode", config.get("AI_MODE"), "simulator: the Simulators answer every AI call. live: the AI Gateway calls the models below."),
+          ssm("SANDBOX_MODE", "Sandbox mode", onOff(config.get("SANDBOX_MODE")), "When on, the site is a sandbox: no live model is called, whatever AI_MODE says."),
+          code("SIGN_UP_MODE", "Sign-up mode", "Open", "Anyone may create a workspace at /signup with an email and a password. There is no invite-only switch.", "src/platform/auth/signup.ts"),
+        ]),
+      },
+      {
+        id: "budgets",
+        title: "Budgets",
+        rows: keep([
+          ssm("AI_DAILY_TOKEN_BUDGET", "Daily AI token ceiling", `${tokensText(config.get("AI_DAILY_TOKEN_BUDGET"))} tokens`, "Per workspace and UTC day. The AI Gateway refuses calls past it."),
+          ssm("AI_COST_PER_1K_INPUT_INR", "Cost rate for input tokens", rupees(config.get("AI_COST_PER_1K_INPUT_INR")), "Used for the cost estimates. 0 means no rate is set."),
+          ssm("AI_COST_PER_1K_OUTPUT_INR", "Cost rate for output tokens", rupees(config.get("AI_COST_PER_1K_OUTPUT_INR")), "Used for the cost estimates. 0 means no rate is set."),
+        ]),
+      },
+      {
+        id: "fixed",
+        title: "Model ids",
+        rows: [
+          code("TEXT_MODEL_ID", "Text model", DEFAULT_TEXT_MODEL_ID, modelNote, "src/platform/ai-live/bedrock.ts"),
+          code("VISION_MODEL_ID", "Vision model", DEFAULT_VISION_MODEL_ID, modelNote, "src/platform/ai-live/bedrock.ts"),
+          code("SPEECH_MODEL_ID", "Speech model", TRANSCRIBE_MODEL, "Amazon Transcribe is not set up yet: with live AI, voice notes cannot be turned into text.", "src/platform/ai-live/transcribe.ts"),
+        ],
+      },
+    ],
+  };
+}

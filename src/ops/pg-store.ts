@@ -1,7 +1,8 @@
 // Postgres reads of the operator console (CR1-R53.6, CR1-R54.1 to CR1-R54.4, CR1-R54.6, CR1-P9). `client` is connected as
 // ap_ops (OPS_DATABASE_URL; tests use SET ROLE ap_ops). ap_ops has no grant on any workspace table, so every cross-workspace
 // figure comes from the ops_ definer functions of migration 0035, which return aggregates and workspace-level fields only.
-// The heartbeats are read straight from process_heartbeats, a platform table. Each call is one autocommitted statement.
+// The heartbeats are read straight from process_heartbeats, and the Operator audit tab (CR1-R54.7) reads ops_audit with the
+// operators' emails, all platform tables ap_ops may SELECT. Each call is one autocommitted statement.
 import type { TxClient } from "../platform/tenancy/index.ts";
 import { PROCESSES, type ProcessName } from "../platform/heartbeat/index.ts";
 
@@ -69,6 +70,30 @@ export interface OpsHeartbeat {
   commit: string;
 }
 
+/** One ops_audit row with the operator's email (operators are not workspace people; CR1-R54.7). */
+export interface OpsAuditRow {
+  id: string;
+  operatorId: string;
+  operatorEmail: string;
+  action: string;
+  targetKind: string;
+  targetId: string | null;
+  before: unknown;
+  after: unknown;
+  at: Date;
+}
+
+export interface OpsAuditQuery {
+  operatorId: string | null;
+  /** One action code, for example demo_purge_queued. */
+  action: string | null;
+  /** UTC days YYYY-MM-DD, both included. */
+  from: string | null;
+  to: string | null;
+  limit: number;
+  offset: number;
+}
+
 export interface OpsStore {
   workspaceSummary(): Promise<OpsWorkspaceSummary[]>;
   /** `month` is YYYY-MM (UTC). */
@@ -82,6 +107,10 @@ export interface OpsStore {
   heartbeats(since: Date): Promise<OpsHeartbeat[]>;
   /** Queues the demo purge job and writes one ops_audit row (CR1-R54.4, CR1-P12). Returns the job id. */
   queueDemoPurge(operatorId: string): Promise<string>;
+  /** ops_audit rows newest first, filtered; up to `limit` rows from `offset`, and whether there are more (CR1-R54.7). */
+  auditPage(q: OpsAuditQuery): Promise<{ rows: OpsAuditRow[]; hasMore: boolean }>;
+  /** The choices of the audit filters: every operator (by email) and every action that has a row. */
+  auditChoices(): Promise<{ operators: { id: string; email: string }[]; actions: string[] }>;
 }
 
 type Row = Record<string, unknown>;
@@ -96,6 +125,10 @@ const num = (v: unknown): number => {
 const text = (v: unknown): string => String(v ?? "");
 const date = (v: unknown): Date => (v instanceof Date ? v : new Date(String(v)));
 
+const ACTION = /^[a-z][a-z0-9_]{1,63}$/;
+/** The most audit rows one call returns, and the deepest offset (so a URL cannot ask for a huge scan). */
+export const OPS_AUDIT_MAX_LIMIT = 200;
+export const OPS_AUDIT_MAX_OFFSET = 100_000;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MONTH = /^(\d{4})-(0[1-9]|1[0-2])$/;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -197,6 +230,42 @@ export function createOpsPgStore(client: Pick<TxClient, "query">): OpsStore {
       const id = (await q("SELECT ops_queue_demo_purge($1::uuid) AS job_id", [operatorId]))[0]?.job_id;
       if (typeof id !== "string") throw new Error("the demo purge was not queued");
       return id;
+    },
+
+    async auditPage(f) {
+      if (f.operatorId !== null && !UUID.test(f.operatorId)) throw new Error("the operator id must be a UUID");
+      if (f.action !== null && !ACTION.test(f.action)) throw new Error("the action must be an ops_audit action code");
+      if ((f.from !== null && !isDay(f.from)) || (f.to !== null && !isDay(f.to))) throw new Error("the days must be YYYY-MM-DD");
+      if (!Number.isInteger(f.limit) || f.limit < 1 || f.limit > OPS_AUDIT_MAX_LIMIT) throw new Error("the limit is out of range");
+      if (!Number.isInteger(f.offset) || f.offset < 0 || f.offset > OPS_AUDIT_MAX_OFFSET) throw new Error("the offset is out of range");
+      // The days are UTC: from 00:00 UTC of `from` up to (not including) 00:00 UTC of the day after `to`.
+      const rows = await q(
+        "SELECT a.id, a.operator_id, o.email, a.action, a.target_kind, a.target_id, a.before, a.after, a.at FROM ops_audit a JOIN operators o ON o.id = a.operator_id " +
+          "WHERE ($1::uuid IS NULL OR a.operator_id = $1::uuid) AND ($2::text IS NULL OR a.action = $2::text) " +
+          "AND ($3::date IS NULL OR a.at >= ($3::date)::timestamp AT TIME ZONE 'UTC') AND ($4::date IS NULL OR a.at < ($4::date + 1)::timestamp AT TIME ZONE 'UTC') " +
+          "ORDER BY a.at DESC, a.id DESC LIMIT $5 OFFSET $6",
+        [f.operatorId, f.action, f.from, f.to, f.limit + 1, f.offset],
+      );
+      return {
+        hasMore: rows.length > f.limit,
+        rows: rows.slice(0, f.limit).map((r) => ({
+          id: text(r.id),
+          operatorId: text(r.operator_id),
+          operatorEmail: text(r.email),
+          action: text(r.action),
+          targetKind: text(r.target_kind),
+          targetId: r.target_id === null || r.target_id === undefined ? null : text(r.target_id),
+          before: r.before ?? null,
+          after: r.after ?? null,
+          at: date(r.at),
+        })),
+      };
+    },
+
+    async auditChoices() {
+      const operators = (await q("SELECT id, email FROM operators ORDER BY email, id")).map((r) => ({ id: text(r.id), email: text(r.email) }));
+      const actions = (await q("SELECT DISTINCT action FROM ops_audit ORDER BY action")).map((r) => text(r.action));
+      return { operators, actions };
     },
   };
 }

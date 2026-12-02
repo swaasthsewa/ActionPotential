@@ -105,3 +105,100 @@
 .ops-zone .auth-page {
   margin-top: var(--space-10);
 }
+
+/* ─── Tab pages (CR-01 tasks 59.1 and 59.2; CR1-R54) ─── */
+.ops-head {
+  display: grid;
+  gap: var(--space-2);
+}
+.ops-head > * {
+  margin: 0;
+}
+
+/* Headline figures: as many columns as fit, one per row at 320 px. */
+.ops-kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: var(--space-4);
+}
+.ops-kpis .kpi {
+  align-content: start;
+}
+/* A KPI that is words ("2 hours 5 minutes") rather than one number. */
+.ops-kpi-text {
+  font-size: var(--type-h3);
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+/* A wide table scrolls sideways inside its own labelled region (focusable, so the keyboard can scroll it); the page never
+   scrolls sideways. The focus ring is the shared one of base.css. */
+.ops-table-wrap {
+  max-width: 100%;
+  min-width: 0;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+}
+.ops-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--type-size-sm);
+}
+.ops-table-wide {
+  min-width: 72rem;
+}
+.ops-table th,
+.ops-table td {
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--line);
+  text-align: start;
+  vertical-align: top;
+}
+.ops-table tbody tr:last-child > * {
+  border-bottom: 0;
+}
+.ops-table thead th {
+  background: var(--bg-2);
+  color: var(--ink);
+  font-weight: 800;
+  white-space: nowrap;
+}
+.ops-table tbody th {
+  font-weight: 800;
+  min-width: 8rem;
+}
+.ops-table .num {
+  text-align: end;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.ops-table td {
+  min-width: 6rem;
+}
+/* Long unbroken values (emails, summaries) wrap rather than widen the table without end. */
+.ops-wrap {
+  min-width: 12rem;
+  overflow-wrap: anywhere;
+}
+/* A second line under a cell's main value. */
+.ops-sub {
+  display: block;
+  margin-top: var(--space-1);
+  font-weight: 600;
+}
+
+/* GET filter forms: as many fields per row as fit. */
+.ops-filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: var(--space-3) var(--space-4);
+  align-items: end;
+}
+.ops-filter-actions {
+  grid-column: 1 / -1;
+}
+.ops-pager {
+  justify-content: space-between;
+}

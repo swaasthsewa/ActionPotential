@@ -1,25 +1,16 @@
 // CR-01 task 56.2 (CR1-R53.1, CR1-R53.2, CR1-R53.4, CR1-R53.7): operator sign-in at /ops/signin. Covers a sign-in and
 // sign-out, a wrong code, an address not on OPS_ALLOWED_CIDRS, the 30-minute idle limit, a workspace session refused in
 // /ops, and an operator session not opening a workspace page. Operators are made through the ops:add-operator code
-// (tests/e2e/ops-db.ts) and the codes are computed with src/ops/totp.ts. Each test and viewport has its own operator
-// email (all on OPS_ALLOWED_EMAILS in the e2e job), so parallel tests never share a code step or a rate-limit count.
+// (tests/e2e/ops-db.ts), the codes are computed with src/ops/totp.ts and the sign-in form is filled by tests/e2e/ops-session.ts.
+// Each test and viewport has its own operator email (all on OPS_ALLOWED_EMAILS in the e2e job), so parallel tests never share
+// a code step or a rate-limit count.
 // The e2e job sets OPS_ALLOWED_CIDRS=10.0.0.0/8: the fixtures' addresses are 10.x, and the refused one is 198.51.100.x.
-import type { Page, TestInfo } from "@playwright/test";
 import { expect, expectNoAxeViolationsInAllThemes, expectNoHorizontalScroll, newOwner, test } from "./fixtures.ts";
 import { ageSessions, ensureOperator, sessionAudit } from "./ops-db.ts";
+import { operatorEmailFor as emailFor, opsSignIn } from "./ops-session.ts";
 import { totpAt } from "../../src/ops/totp.ts";
 import { OPS_ADDRESS_REFUSAL, OPS_ERROR_MESSAGES, OPS_NOTICE_MESSAGES } from "../../src/ops/signin.ts";
 import { OPS_TABS } from "../../src/ops/tabs.ts";
-
-const emailFor = (name: string, info: TestInfo): string => `ops-e2e-${name}-${info.project.name}@example.com`;
-
-async function opsSignIn(page: Page, email: string, password: string, code: string): Promise<void> {
-  await page.goto("/ops/signin");
-  await page.getByLabel("Email").fill(email);
-  await page.getByLabel("Password").fill(password);
-  await page.getByLabel("Code from your authenticator app").fill(code);
-  await page.getByRole("button", { name: "Sign in" }).click();
-}
 
 test("an operator signs in with email, password and code, sees the console without workspace chrome, and signs out", async ({ page }, info) => {
   const op = await ensureOperator(emailFor("signin", info));
@@ -35,9 +26,9 @@ test("an operator signs in with email, password and code, sees the console witho
   await opsSignIn(page, op.email, op.password, totpAt(op.secret, Date.now()));
   await page.waitForURL((u) => u.pathname === "/ops");
   await expect(page.getByRole("heading", { level: 1, name: "Operator console" })).toBeVisible();
-  await expect(page.locator("main")).toContainText(`Signed in as ${op.email}`);
+  await expect(page.locator("main.ops-page")).toContainText(`Signed in as ${op.email}`);
   for (const t of OPS_TABS) {
-    await expect(page.locator("main").getByRole("link", { name: t.label, exact: true })).toHaveAttribute("href", `/ops/${t.slug}`);
+    await expect(page.locator("main.ops-page").getByRole("link", { name: t.label, exact: true })).toHaveAttribute("href", `/ops/${t.slug}`);
     await expect(page.getByRole("navigation", { name: "Operator console tabs" }).getByRole("link", { name: t.label, exact: true })).toBeVisible();
   }
   // No workspace chrome: no top bar, no legal strip, no Judge Mode panel.
@@ -131,5 +122,5 @@ test("an operator session does not open a workspace page: the operator gets the 
   }
   // The operator session itself is untouched.
   await page.goto("/ops");
-  await expect(page.locator("main")).toContainText(`Signed in as ${op.email}`);
+  await expect(page.locator("main.ops-page")).toContainText(`Signed in as ${op.email}`);
 });

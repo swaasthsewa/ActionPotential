@@ -152,7 +152,8 @@ test("e2e keeps its environment, its login users and the Playwright run that sta
   assert.equal(env.AI_MODE, "simulator");
   assert.ok(hasRun(e2e, "CREATE ROLE ap_e2e_app LOGIN"));
   assert.ok(hasRun(e2e, "CREATE ROLE ap_e2e_web LOGIN"));
-  // The operator console (CR-01 task 56.2): its ap_ops login user and throwaway keys, valid for the config check.
+  // The operator console (CR-01 tasks 56.2, 59.1, 59.2): its ap_ops login user and throwaway keys, valid for the config
+  // check, and one operator email per console test and viewport.
   assert.ok(hasRun(e2e, "CREATE ROLE ap_e2e_ops LOGIN PASSWORD 'ci_only_e2e_ops' NOSUPERUSER NOBYPASSRLS IN ROLE ap_ops"));
   const ops = parseOpsEnv(Object.fromEntries(Object.entries(env).map(([k, v]) => [k, String(v)])));
   assert.equal(opsEnabled(ops), true, "the console is on in e2e");
@@ -160,7 +161,7 @@ test("e2e keeps its environment, its login users and the Playwright run that sta
   assert.equal(Buffer.from(String(ops.get("OPS_TOTP_KEY")), "base64").toString("utf8"), "ci_only_ops_totp_key_not_secret!");
   assert.deepEqual(ops.get("OPS_ALLOWED_CIDRS"), ["10.0.0.0/8"]);
   for (const project of ["desktop-1440", "mobile-360", "narrow-320"]) {
-    for (const name of ["signin", "code", "idle", "zone"]) assert.ok(ops.get("OPS_ALLOWED_EMAILS").includes(`ops-e2e-${name}-${project}@example.com`), `${name} ${project}`);
+    for (const name of ["signin", "code", "idle", "zone", "tabs", "purge", "people"]) assert.ok(ops.get("OPS_ALLOWED_EMAILS").includes(`ops-e2e-${name}-${project}@example.com`), `${name} ${project}`);
   }
   assert.ok(hasRun(e2e, "npm run build"));
   assert.ok(hasRun(e2e, "npx playwright test --project=${{ matrix.project }}"));

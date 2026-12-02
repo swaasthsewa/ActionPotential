@@ -1338,3 +1338,36 @@ Full options, pros, cons and impact are in `PRD/ActionPotential-prd-addendum-01.
 **Also:**
 - The `/lab` phone preview now says it shows Card photo only, instead of "Coming soon"; `docs/expo-mode.md` describes both modes.
 - No new SECURITY DEFINER function (count stays 33).
+
+## 2026-12-02 | CR-01 phase L (operator console), branch cr1/l-ops
+
+**Numbering:** the design names migrations 0029 and 0031 for the console, but those numbers were taken by earlier phases. The console uses 0034 (tables) and 0035 (functions).
+
+**Database (tasks 55.1, 57.1, 58.1):**
+- Platform tables `operators`, `ops_sessions`, `ops_audit` and `process_heartbeats`. `ops_audit` is append-only through `reject_mutation()` triggers and is covered by `check:append-only`.
+- `check:migration-rls` fails on any grant to `ap_ops` outside the schema, the platform tables, the `ops_` functions and `uuid_v7`, including `ALL ... IN SCHEMA`, default privileges and role grants.
+- The `ops_` functions are owned by a new role, `ap_ops_definer` (NOLOGIN, BYPASSRLS, as `ap_demo_purger` is). It may only SELECT the counted tables plus `operators` and `workspaces`, and INSERT into `jobs` and `ops_audit`; a Postgres test pins that set. SECURITY DEFINER count: 40.
+- CR1-P9: a Postgres test checks every function's result columns against an allow-list and that `ap_ops` is refused on the person tables. CR1-P12: `ops_queue_demo_purge` writes exactly one `ops_audit` row.
+- Failures by error code needed two new `jobs` columns, `failed_at` (set by a trigger) and `error_code` (letters, digits and underscores only). Jobs that failed before 0035 have no `failed_at` and do not appear in the 24-hour failures.
+- `plan_code` in `ops_workspace_summary` is NULL until phase M. `ops_storage_bytes` counts database rows only, not S3 files.
+- `/api/health` adds `worker` and `scheduler` (up under 90 seconds). Its HTTP status still follows only the database, so a stopped Worker does not trigger the deploy rollback. The Web heartbeat is written by the health route at most every 20 seconds; Docker probes it every 30.
+
+**Sign-in (tasks 56.1, 56.2):**
+- **Cookie scope, options:**
+  - **A. Two cookies with the same token, `Path=/ops` and `Path=/api/ops` (chosen).** Pro: matches CR1-R53.2 literally; the token never travels with workspace requests. Con: two Set-Cookie headers to keep in step (one helper does it).
+  - **B. One cookie at `Path=/`, ignored outside the zone by middleware.** Pro: simpler. Con: the token is sent with every workspace request; a middleware bug would expose it.
+  - Recommendation and choice: A.
+- `OPS_TOTP_KEY` must be exactly 32 bytes in base64 and is used as the AES-256-GCM key directly; a truncated parameter fails at start-up. The sealed secret is bound to the operator's email, so a box copied to another row does not open.
+- TOTP: RFC 6238, one step of drift, constant-time comparison of all three candidates, and `totp_last_step` moves forward in the same transaction that opens the session (replay guard).
+- Rate limits: 10 tries per 15 minutes per address (IPv6 by /64) and 5 per email. Wrong email, password or code all get one message; an unknown email checks a decoy hash so timing does not reveal it.
+- Middleware: in the zone it strips `ap_session`, adds `X-Robots-Tag: noindex, nofollow` and `Cache-Control: no-store`; outside it strips `ap_ops`. With the console off, every zone path answers the normal 404. No robots.txt entry, because a Disallow line would name the console.
+- Audited: `signed_in`, `signed_out`, `operator_added`, `operator_reset`, `demo_purge_queued`. Refused sign-ins are logged with a reason code only, never the email.
+- The root layout renders a bare page for the zone (no top bar, Judge Mode or palette).
+
+**Tabs (tasks 59.1, 59.2):**
+- Uptime counts the newest heartbeat span of a running process up to now, and rounds down, so only a full window reads 100%.
+- AI spend shows the daily ceiling per workspace per UTC day, as the Gateway applies it; every cost is headed "Cost (estimate)".
+- Flags: the sign-up mode and the model ids have no SSM parameter (they are fixed in code), and the tab says so.
+- Workspaces shows "Not assigned", "Not priced" and "No plan" until phase M adds plans; "Assign plan" and "Add service charge" come with tasks 62.1 and 65.1.
+
+**Deploy docs:** `docs/aws-setup.md` covers `OPS_DATABASE_URL`, `OPS_ALLOWED_EMAILS`, `OPS_ALLOWED_CIDRS`, `OPS_TOTP_KEY`, the `ap_ops_login` user and `ops:add-operator`.

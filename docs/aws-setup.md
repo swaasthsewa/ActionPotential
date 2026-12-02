@@ -166,14 +166,43 @@ aws ssm put-parameter --region ap-south-1 --name /actionpotential/APP_BASE_URL -
 | `DATABASE_MIGRATION_URL` | SecureString | see section 7 |
 | `AUTH_DATABASE_URL` | SecureString | see section 7 |
 | `AI_TEXT_API_KEY`, `AI_VISION_API_KEY`, `AI_SPEECH_API_KEY` | not needed | the Bedrock adapter signs with the host role, so no key is read |
+| `OPS_DATABASE_URL` | SecureString, optional | the operator console's connection string, see [The operator console](#the-operator-console-ops) |
+| `OPS_ALLOWED_EMAILS` | String, optional | comma-separated operator emails, for example `you@<your domain>` |
+| `OPS_ALLOWED_CIDRS` | String, optional | comma-separated addresses or ranges allowed to open `/ops`, for example your office address `203.0.113.7` |
+| `OPS_TOTP_KEY` | SecureString, optional | `openssl rand -base64 32` (exactly 32 bytes); back it up |
 
-`AWS_REGION` is added automatically by the deploy script. Do not create empty parameters: Parameter Store rejects empty values, and the app treats a missing one as unset.
+`AWS_REGION` is added automatically by the deploy script. `APP_COMMIT` is set by `docker-compose.yml` from the image tag, so it needs no parameter. Do not create empty parameters: Parameter Store rejects empty values, and the app treats a missing one as unset.
 
 **The public demo stack runs with the demo on.** Set `DEMO_ENABLED` to `true`, as `infra/parameters.json` does, so `/demo` on the public URL signs a visitor in to a private Demo_Copy of the sample business (see [The demo](demo.md)). Each copy holds sample data only, runs in Sandbox_Mode and is deleted after 24 hours; the demo sign-in has its own per-address limit, and the upload limits in the Caddyfile and the routes apply to demo copies too. A missing parameter counts as `false`, so the demo stays off on a stack where you leave it out. After you change it, restart the Web container (deploy again) for the new value to apply.
 
 ```
 aws ssm put-parameter --region ap-south-1 --name /actionpotential/DEMO_ENABLED --type String --value 'true' --overwrite
 ```
+
+### The operator console (`/ops`)
+
+The console is off until `OPS_DATABASE_URL`, `OPS_ALLOWED_EMAILS` and `OPS_TOTP_KEY` are all set; until then every `/ops` address answers "not found". No page links to it, and it sends `noindex`.
+
+1. After the deploy that applies migrations 0034 and 0035, add a login user for the `ap_ops` role in psql (section 7 shows how to open psql on the server). `ap_ops` has no `BYPASSRLS` and no grant on any workspace table; it reads across workspaces only through the `ops_` functions, which return counts and workspace-level fields.
+   ```
+   CREATE ROLE ap_ops_login LOGIN PASSWORD '<password 3>' IN ROLE ap_ops;
+   ```
+2. Put the four parameters:
+   ```
+   aws ssm put-parameter --region ap-south-1 --name /actionpotential/OPS_DATABASE_URL --type SecureString --value 'postgres://ap_ops_login:<password 3>@<DbEndpoint>:5432/actionpotential?sslmode=verify-full' --overwrite
+   aws ssm put-parameter --region ap-south-1 --name /actionpotential/OPS_ALLOWED_EMAILS --type String --value 'you@<your domain>' --overwrite
+   aws ssm put-parameter --region ap-south-1 --name /actionpotential/OPS_ALLOWED_CIDRS --type String --value '<your address>' --overwrite
+   aws ssm put-parameter --region ap-south-1 --name /actionpotential/OPS_TOTP_KEY --type SecureString --value "$(openssl rand -base64 32)" --overwrite
+   ```
+   `OPS_ALLOWED_CIDRS` is optional; leave it out to allow any address to try to sign in. Keep a copy of `OPS_TOTP_KEY` somewhere safe: without it, every operator has to set up TOTP again.
+3. Deploy again, so the containers read the new values.
+4. Add yourself as an operator on the server. The password is read from the terminal and is never part of the command, so it does not land in the shell history:
+   ```
+   cd /opt/actionpotential && sudo docker compose exec web npm run ops:add-operator -- you@<your domain>
+   ```
+   The script prints the TOTP set-up link and the secret once. Add it to an authenticator app, then sign in at `https://<your domain>/ops/signin` with the email, the password and the 6-digit code. `--reset-password` and `--reset-totp` change an existing operator and close their open sessions.
+
+A session ends after 30 minutes without a request, and always after 8 hours. Sign-in is limited to 10 tries in 15 minutes per address and 5 per email. Every operator action writes one row to the Operator audit tab.
 
 ### Bedrock and the AI keys
 
@@ -215,7 +244,7 @@ GRANT ap_migrator TO ap_admin;
 
 Migration 0001 skips creating a role that exists. If a migration still fails on a permission error, send the error text to the developer.
 
-**Migrations 0001 to 0032.** `db/migrations` holds 0001 to 0032. Every deploy runs `scripts/migrate.ts`, which applies the ones not yet applied, in order; a second run applies nothing. The first deploy applied 0001 to 0016; the next deploy applies the rest, up to 0032 (Expo Mode captures and demo users, review actions, won and lost stages, outcomes, the fact model, erasure, MCP key revoke, invites, plans and billing, capture timing, AI usage and guardian requests). Two of them add roles without login: `ap_eraser` (0025, owns the erasure function) and `ap_ops` (0029, for the operator console); neither needs a login user or a parameter. Migrations are forward-only, so take a manual snapshot of the database in the RDS console before a deploy that applies new ones.
+**Migrations 0001 to 0035.** `db/migrations` holds 0001 to 0035. Every deploy runs `scripts/migrate.ts`, which applies the ones not yet applied, in order; a second run applies nothing. The first deploy applied 0001 to 0016; the next deploy applies the rest, up to 0035 (Expo Mode captures and demo users, review actions, won and lost stages, outcomes, the fact model, erasure, MCP key revoke, invites, plans and billing, capture timing, AI usage, guardian requests, badge QR and voice notes, the operator tables and heartbeats, and the operator functions). Three of them add roles without login: `ap_eraser` (0025, owns the erasure function), `ap_ops` (0029, for the operator console) and `ap_ops_definer` (0035, owns the operator functions). Only `ap_ops` needs a login user, and only when you turn the console on ([The operator console](#the-operator-console-ops)). Migrations are forward-only, so take a manual snapshot of the database in the RDS console before a deploy that applies new ones.
 
 ## 8. Domain and DNS
 

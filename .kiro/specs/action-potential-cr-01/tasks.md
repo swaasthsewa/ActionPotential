@@ -584,43 +584,43 @@ Task numbers are unique but not in reading order: tasks 52 to 66 were added for 
 
 ### Phase L. Operator console
 
-- [ ] 55. Operator platform tables and role
-  - [ ] 55.1 Migration 0029 (`operators`, `ops_sessions`, `ops_audit` append-only, `process_heartbeats`, role `ap_ops`);
+- [x] 55. Operator platform tables and role
+  - [x] 55.1 Migration 0029 (`operators`, `ops_sessions`, `ops_audit` append-only, `process_heartbeats`, role `ap_ops`);
     extend `check:migration-rls` to fail on any `ap_ops` grant on a workspace table
     - _Requirements: CR1-R53.5, CR1-R53.6, CR1-P12_
     - _Depends on: 1.1_
     - Done when the migration checks pass and a Postgres test shows `ap_ops` refused on `people`.
-- [ ] 56. Operator sign-in
-  - [ ] 56.1 `src/ops/totp.ts` (RFC 6238, replay guard) and AES-GCM secret storage
+- [x] 56. Operator sign-in
+  - [x] 56.1 `src/ops/totp.ts` (RFC 6238, replay guard) and AES-GCM secret storage
     - _Requirements: CR1-R53.1, CR1-R53.3_
     - _Depends on: —_
     - Done when the RFC test vectors and the replay test pass.
-  - [ ] 56.2 `npm run ops:add-operator`; `/ops/signin` with the allow-list, optional CIDR list, password, TOTP and
+  - [x] 56.2 `npm run ops:add-operator`; `/ops/signin` with the allow-list, optional CIDR list, password, TOTP and
     rate limits; the `ap_ops` cookie rules; zone separation in `middleware.ts`; `noindex`
     - _Requirements: CR1-R53.1 to CR1-R53.4, CR1-R53.7_
     - _Depends on: 55.1, 56.1_
     - Done when e2e tests cover sign-in, a wrong code, an address not on the list, idle timeout, and each zone refusing
       the other's session.
-- [ ] 57. Heartbeats and health
-  - [ ] 57.1 Heartbeat writer in each process; `/api/health` reporting Worker and Scheduler (CR-O02)
+- [x] 57. Heartbeats and health
+  - [x] 57.1 Heartbeat writer in each process; `/api/health` reporting Worker and Scheduler (CR-O02)
     - _Requirements: CR1-R54.1_
     - _Depends on: 55.1_
     - Done when a Postgres test with the Clock marks a process down after 90 seconds.
-- [ ] 58. Definer functions
-  - [ ] 58.1 Migration 0031 with the functions of `design.md`; result-column allow-list test
+- [x] 58. Definer functions
+  - [x] 58.1 Migration 0031 with the functions of `design.md`; result-column allow-list test
     - _Requirements: CR1-R53.6, CR1-P9_
     - _Depends on: 55.1_
     - Done when the CR1-P9 Postgres test passes for every function.
-- [ ] 59. Operator views
-  - [ ] 59.1 Health, Jobs, AI spend, Demo copies (with "Run demo purge now"), Flags (read-only)
+- [x] 59. Operator views
+  - [x] 59.1 Health, Jobs, AI spend, Demo copies (with "Run demo purge now"), Flags (read-only)
     - _Requirements: CR1-R54.1 to CR1-R54.5_
     - _Depends on: 56.2, 57.1, 58.1_
     - Done when an e2e opens each tab and queues a purge with one `ops_audit` row.
-  - [ ] 59.2 Workspaces and Operator audit tabs
+  - [x] 59.2 Workspaces and Operator audit tabs
     - _Requirements: CR1-R54.6, CR1-R54.7_
     - _Depends on: 59.1_
     - Done when an e2e filters the audit list; the Workspaces tab shows no person data (CR1-P9).
-- [ ] 60. Phase L gate
+- [x] 60. Phase L gate
   - Done when the full local suite passes, and the deploy docs cover `OPS_DATABASE_URL`, `OPS_ALLOWED_EMAILS`,
     `OPS_ALLOWED_CIDRS` and `OPS_TOTP_KEY` in SSM.
 
