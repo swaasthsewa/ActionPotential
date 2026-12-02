@@ -43,7 +43,8 @@ export interface SignedReceipt {
   signature: string;
 }
 
-export type EventKind = "granted" | "withdrawn";
+/** `erased`: the receipt's personal fields and salts were deleted by erase_person (AC-R40.6); it also ends the grant. */
+export type EventKind = "granted" | "withdrawn" | "erased";
 
 export interface ConsentEvent {
   id: string;
@@ -56,4 +57,15 @@ export interface ConsentEvent {
   payloadDigest: string;
   prevHash: string;
   hash: string;
+}
+
+/** A signed Ledger_Checkpoint of the chain head (AC-R12.8): the signature covers checkpointDigest(seq, headHash, at, keyId). */
+export interface LedgerCheckpoint {
+  id: string;
+  workspaceId: string;
+  seq: number;
+  headHash: string;
+  at: string;
+  keyId: string;
+  signature: string;
 }

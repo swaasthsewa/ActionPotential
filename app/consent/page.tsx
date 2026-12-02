@@ -1,10 +1,22 @@
-// /consent (task 24): the owner's Consent_Ledger, the stored-ledger check, the uploaded-export check, the Ledger_Export download
-// and the Workspace public signing key. Not legal advice (AC-R39.5). Logic in src/views/consent.ts.
+// /consent (task 24; CR-01 tasks 32.1 and 33.2): the owner's Consent_Ledger, the stored-ledger check, the Tamper_Lab on the
+// workspace's exported copy (CR1-R39), the latest signed checkpoint (CR1-R40.1), the open erasure requests with "Complete erasure"
+// and "Export this person" (CR1-R42.4), the uploaded-export check, the Ledger_Export download and the Workspace public signing
+// key. Not legal advice (AC-R39.5, in the legal strip). Logic in src/views/consent.ts, src/views/tamper-lab.ts and
+// src/views/erasure.ts.
+import "../../styles/pages/trust.css";
 import { logFailure } from "../../src/web-log.ts";
-import { consentDeps, sessionOrRedirect } from "../../src/web-data.ts";
-import { consentPageView, uploadResultView, WHAT_A_CHECK_FINDS, WHAT_IT_DOES, type CheckView, type ConsentPageView } from "../../src/views/consent.ts";
+import { consentDeps, openErasureRequests, sessionOrRedirect } from "../../src/web-data.ts";
+import { consentPageView, formatUtc, uploadResultView, WHAT_A_CHECK_FINDS, WHAT_IT_DOES, type CheckView, type ConsentPageView } from "../../src/views/consent.ts";
+import { erasureRequestViews, type ErasureRequestView } from "../../src/views/erasure.ts";
+import { PURPOSE_LABELS } from "../../src/views/approvals.ts";
 import { ownerOnlyView } from "../../src/views/error-pages.ts";
+import { systemNow } from "../../src/platform/clock/index.ts";
 import { OwnerOnly } from "../../components/owner-only.tsx";
+import { TamperLab } from "../../components/trust/tamper-lab.tsx";
+import { ErasureRequests } from "../../components/trust/erasure-requests.tsx";
+
+const LAB_INTRO = "Verify your exported ledger, or change this copy of it to see exactly where verification fails.";
+const LAB_NOTE = "The stored ledger is append-only and protected by a trigger. Changes here touch only the exported copy.";
 
 export const dynamic = "force-dynamic";
 
@@ -32,6 +44,12 @@ export default async function ConsentPage({ searchParams }: { searchParams?: Pro
     logFailure("/consent", e);
     view = { state: "error", sentence: "The consent ledger could not be loaded. Nothing was changed. Try again in a moment.", stored: null, events: [], total: 0, receipts: 0, key: null };
   }
+  let requests: ErasureRequestView[] | null = null;
+  try {
+    requests = erasureRequestViews(await openErasureRequests(session.workspaceId), systemNow());
+  } catch (e) {
+    logFailure("/consent erasure requests", e);
+  }
   if (view.state === "owner_only") {
     return (
       <main className="app-page">
@@ -57,6 +75,43 @@ export default async function ConsentPage({ searchParams }: { searchParams?: Pro
         </section>
       ) : null}
       {view.stored ? <Check check={view.stored} label="Check of the stored ledger" /> : null}
+
+      {view.lab ? (
+        <TamperLab copy={view.lab.copy} initial={view.lab.initial} labels={PURPOSE_LABELS} endpoint="/api/consent/verify" headingLevel={2} intro={LAB_INTRO} note={LAB_NOTE} idPrefix="consent-lab" />
+      ) : null}
+
+      {view.state === "ready" || view.state === "empty" ? (
+        <section aria-labelledby="checkpoint-heading" className="card pad consent-checkpoint">
+          <h2 id="checkpoint-heading">Latest signed checkpoint</h2>
+          {view.checkpoint ? (
+            <>
+              <p>{view.checkpoint.sentence}</p>
+              <dl>
+                <dt>Covers</dt>
+                <dd>Seq 1 to {view.checkpoint.seq}</dd>
+                <dt>Head hash</dt>
+                <dd>
+                  <code>{view.checkpoint.headHashShort}</code>
+                </dd>
+                <dt>Key id</dt>
+                <dd>
+                  <code>{view.checkpoint.keyId}</code>
+                </dd>
+                <dt>Signed</dt>
+                <dd>{formatUtc(view.checkpoint.at)}</dd>
+                <dt>Signature</dt>
+                <dd>
+                  <span className={`pill ${view.checkpoint.signatureValid ? "leaf" : "coral"}`}>{view.checkpoint.signatureValid ? "Signature valid" : "Signature not valid"}</span>
+                </dd>
+              </dl>
+            </>
+          ) : (
+            <p>No checkpoint has been written yet. One is signed every hour while new events arrive, and after each erasure.</p>
+          )}
+        </section>
+      ) : null}
+
+      <ErasureRequests requests={requests} headingLevel={2} />
 
       <section aria-labelledby="export-heading">
         <h2 id="export-heading">Download and check an export</h2>

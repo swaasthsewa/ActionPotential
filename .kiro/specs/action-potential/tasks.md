@@ -1570,25 +1570,23 @@ Conventions (AC-R15.2):
       submit. The deadline in the task text (2026-12-04 14:00 PT) has passed as of this audit (2026-12-20); the owner
       must confirm whether it still applies.
 
-- [ ] 33. [Post-GP] Add ledger checkpoints (backlog 1; only if time remains)
-  - Remaining: tick 33.1 and 33.2.
-  - [ ] 33.1 [Post-GP] Implement the checkpoint job and truncation detection
+- [x] 33. [Post-GP] Add ledger checkpoints (backlog 1; only if time remains)
+  - Verified 2026-12-02 (CR-01 phase E, local gate: unit 1519 of 1519 with Postgres, e2e 387 on three viewports, build, all checks): delivered by CR-01 task 31.1. Signed checkpoints hourly and after each erasure; verifier detects truncation and edits; Property 9 (AC-P8b) runs 100 iterations (`tests/unit/checkpoint-truncation-property-pg.test.ts`).
+  - [x] 33.1 [Post-GP] Implement the checkpoint job and truncation detection
     - Migration adding the no-update and no-delete trigger on `ledger_checkpoints`; hourly Scheduler job writing a
       signed checkpoint of head `seq` and hash; checkpoints in the Ledger_Export; the verifier reports a break when the
       chain is shorter than or differs from a checkpoint; latest checkpoint shown on `/consent`
     - _Requirements: AC-R12.8, AC-R26.1b, AC-R32.7, AC-R37.8_
     - _Depends on: 14.4, 23.6, 24_
     - Done when: tests pass
-    - Remaining: not started. `ledger_checkpoints` table, its no-update, no-delete and no-truncate triggers and RLS
-      exist (migration 0003), but there is no checkpoint job, signature, export entry, verifier check or `/consent`
-      display. Needs 24, which is not built.
+    - Done: see the verified note on task 33.
 
-  - [ ] 33.2 [Post-GP] Write the property test for truncation detection
+  - [x] 33.2 [Post-GP] Write the property test for truncation detection
     - **Property 9: Truncation detection via checkpoints (AC-P8b)**
     - **Validates: Requirements AC-R12.8**
     - _Depends on: 33.1_
     - Done when: the property runs at least 100 iterations; tests pass
-    - Remaining: not started. Needs 33.1; no Property 9 test.
+    - Done: see the verified note on task 33.
 
 - [ ] 34. [Post-GP] Revoke the MCP key (backlog 2; only if time remains)
   - Settings_Page action that revokes the MCP_Key; the MCP_Server then refuses calls with it and says why
@@ -1598,31 +1596,30 @@ Conventions (AC-R15.2):
   - Remaining: not started. The MCP_Key can be created (`src/modules/mcp-key`, task 26.1) but there is no revoke
     action, no Settings_Page button, and no MCP_Server (26.2 is not built) to refuse calls.
 
-- [ ] 35. [Post-GP] Add export and erasure (backlog 3; only if time remains)
-  - Remaining: tick 35.1 to 35.3.
-  - [ ] 35.1 [Post-GP] Implement erasure
+- [x] 35. [Post-GP] Add export and erasure (backlog 3; only if time remains)
+  - Verified 2026-12-02 (CR-01 phase E, local gate: unit 1519 of 1519 with Postgres, e2e 387 on three viewports, build, all checks): delivered by CR-01 task 33.1. `erase_person()` definer (migration 0025) keeps receipt signatures; owner export; Property 13 (AC-P12) runs 100 iterations (`tests/unit/erasure-property-pg.test.ts`).
+  - [x] 35.1 [Post-GP] Implement erasure
     - `erase_person()` `SECURITY DEFINER`: null only the receipts' personal payload columns and salts (field hashes,
       digest and signature kept), delete the Person's fields, identities, facts and interactions, append an `erased`
       event, then a new checkpoint; owner only
     - _Requirements: AC-R26.3, AC-R40.4, AC-R40.5, AC-R40.6_
     - _Depends on: 33.1, 14.1_
     - Done when: tests pass
-    - Remaining: not started. No `erase_person()` function or migration; only a test that the MCP tool list has no
-      `erase_person`.
+    - Done: see the verified note on task 35.
 
-  - [ ] 35.2 [Post-GP] Implement person export
+  - [x] 35.2 [Post-GP] Implement person export
     - Owner exports a Person's data and receipts as JSON and as a printable page
     - _Requirements: AC-R12.7, AC-R40.8_
     - _Depends on: 35.1_
     - Done when: tests pass
-    - Remaining: not started. No person export route or printable page. Needs 35.1.
+    - Done: see the verified note on task 35.
 
-  - [ ] 35.3 [Post-GP] Write the property test for erasure
+  - [x] 35.3 [Post-GP] Write the property test for erasure
     - **Property 13: Erasure leaves the ledger verifiable (AC-P12)**
     - **Validates: Requirements AC-R40.7**
     - _Depends on: 35.1_
     - Done when: the property runs at least 100 iterations; tests pass
-    - Remaining: not started. Needs 35.1; no Property 13 test.
+    - Done: see the verified note on task 35.
 
 - [ ] 36. [Post-GP] Add retention (backlog 4; only if time remains)
   - Remaining: tick 36.1 and 36.2.
@@ -1732,13 +1729,12 @@ Conventions (AC-R15.2):
   - Remaining: not started. No Demo_Action writing `clock_offset_days`. The Clock reads it in `src/platform/clock`,
     but nothing sets it. Needs 25.3.
 
-- [ ] 44. [Post-GP] Add the public `/verify` page (backlog 12; only if time remains)
+- [x] 44. [Post-GP] Add the public `/verify` page (backlog 12; only if time remains)
   - On the public demo, check an uploaded Ledger_Export and show only hashes and the result
   - _Requirements: AC-R12.11, AC-R35.3_
   - _Depends on: 14.4_
   - Done when: tests pass
-  - Remaining: not started. No public `/verify` page. The verifier exists in `src/modules/consent/verifier`, but no
-    route uploads an export.
+  - Verified 2026-12-02 (CR-01 phase E, local gate: unit 1519 of 1519 with Postgres, e2e 387 on three viewports, build, all checks): delivered by CR-01 task 31.2. Public `/trust` page with the verifier at `/trust#verify`; `/verify` redirects there; `POST /api/trust/verify` checks an uploaded export and shows only hashes and the result.
 
 - [ ] 45. [Post-GP] Add the receipt PDF (backlog 13; only if time remains)
   - _Requirements: AC-R12.10_

@@ -13,6 +13,10 @@ import {
 } from "./modules/scheduler-jobs/index.ts";
 import type { Schedule } from "./scheduler.ts";
 import { CARD_PHOTO_PURGE_QUEUE, cardPhotoPurgeHandler } from "./modules/capture/photo-purge.ts";
+import { LEDGER_CHECKPOINT_QUEUE, ledgerCheckpointHandler } from "./modules/consent/checkpoint/index.ts";
+import { createPgCheckpointStore } from "./modules/consent/checkpoint/pg-store.ts";
+import { loadWorkspaceContext } from "./modules/scheduler-jobs/pg-store.ts";
+import { createKeyService } from "./platform/keys/index.ts";
 
 export interface CompositionOptions {
   config: Config;
@@ -90,6 +94,18 @@ export function compose(o: CompositionOptions): Composition {
   register(REVIVAL_QUEUE, revivalDailyHandler(o.revival));
   register(DEMO_CLEANUP_QUEUE, demoCleanupHandler(o.demoCleanup));
   register(CARD_PHOTO_PURGE_QUEUE, cardPhotoPurgeHandler());
+  // Hourly signed checkpoint of the ledger head (AC-R12.8), signed with the workspace key derived from CONSENT_MASTER_KEY.
+  register(
+    LEDGER_CHECKPOINT_QUEUE,
+    ledgerCheckpointHandler({
+      keys: createKeyService(o.config.get("CONSENT_MASTER_KEY")),
+      storeFor: (tx) => createPgCheckpointStore(tx),
+      context: async (tx, workspaceId) => {
+        const { clockOffsetDays } = await loadWorkspaceContext(tx, workspaceId);
+        return { workspaceId, clockOffsetDays };
+      },
+    }),
+  );
   for (const [queue, h] of Object.entries(o.extraHandlers ?? {})) register(queue, h);
   return { ports, handlers, schedules: schedulerJobSchedules };
 }

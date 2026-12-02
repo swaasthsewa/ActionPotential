@@ -14,6 +14,7 @@ import type { Channel, ConsentEvent, ConsentPurpose, Method, SignedReceipt } fro
 import { normaliseEmail, normalisePhone } from "../modules/identity/index.ts";
 import { formatWhen, type WithdrawalService } from "../modules/drafts/index.ts";
 import type { EventRow } from "./events.ts";
+import { givenOnReceipts, linkReceipts, type GivenValues, type HolderCandidates, type HolderStore } from "./holder.ts";
 
 export type TokenKind = "visitor_form" | "receipt";
 
@@ -253,6 +254,27 @@ export interface ReceiptDeps {
   business(workspaceId: string): Promise<BusinessInfo | null>;
   loadEvent(workspaceId: string, eventId: string): Promise<EventContext | null>;
   withdrawal: WithdrawalService;
+  /** The holder's values for matching against the receipts' salted hashes (src/views/holder.ts). Without it no value is shown. */
+  holder?: Pick<HolderStore, "candidates">;
+  /** Verifies the workspace's stored ledger, for the "Live record and erasure check" card (CR1-R41.3). Without it: not checked. */
+  chainCheck?(workspaceId: string): Promise<ChainCheck>;
+  /** True for a live demo copy, where "Erase my personal details" erases at once (CR1-R42.3). Without it: not a demo copy. */
+  isDemoCopy?(workspaceId: string): Promise<boolean>;
+}
+
+/** The result of verifying the stored ledger: `brokenAt` is the first broken seq, or null when it verifies. */
+export interface ChainCheck {
+  ok: boolean;
+  brokenAt: number | null;
+}
+
+/** One ledger event of the link's receipts, for the live record card ("the new withdraw event", CR1-R41.4). */
+export interface LinkEvent {
+  seq: number;
+  kind: ConsentEvent["kind"];
+  purpose: ConsentPurpose | null;
+  at: string;
+  hash: string;
 }
 
 export interface ReceiptItem {
@@ -262,15 +284,21 @@ export interface ReceiptItem {
   when: string;
   where: string;
   how: string;
-  state: "active" | "withdrawn";
+  state: "active" | "withdrawn" | "erased";
   /** Label of this purpose's Withdraw button, or null once it is withdrawn. */
   withdrawLabel: string | null;
+  /** The receipt "Withdraw this purpose" posts as `receiptId` (OD-B = A): the newest active receipt of the purpose on this link. */
+  receiptId: string | null;
+  /** When the purpose was last withdrawn (ISO), for "Withdrawn just now"; null unless the purpose is withdrawn. */
+  withdrawnAt: string | null;
 }
 
 export interface ReceiptPageView {
   state: "ready" | "invalid";
   message: string;
   businessName: string;
+  /** True once erase_person ran for the holder (AC-R40.6): the receipts keep their public fields, the person's details are gone. */
+  erased: boolean;
   items: ReceiptItem[];
   retention: string;
   rights: string[];
@@ -278,6 +306,18 @@ export interface ReceiptPageView {
   canWithdrawAll: boolean;
   withdrawAllLabel: string;
   legal: string;
+  /** The receipt the link was issued for, its signed digest and key id ("" on an invalid link). */
+  receiptId: string;
+  payloadDigest: string;
+  keyId: string;
+  /** Values proven by the receipts' own salted hashes; empty after an erasure. */
+  holder: GivenValues;
+  /** Ledger events of the link's receipts, oldest first. */
+  events: LinkEvent[];
+  /** The stored ledger's check, or null when it was not run. */
+  chain: ChainCheck | null;
+  /** A live demo copy: the erase button erases at once instead of recording a request (OD-K = A). */
+  demo: boolean;
 }
 
 export const RETENTION_WORDS =
@@ -285,7 +325,7 @@ export const RETENTION_WORDS =
 export const RIGHTS_WORDS = [
   "Access: ask what we hold about you.",
   "Correction: ask us to fix anything that is wrong.",
-  "Erasure: ask us to delete your details. We handle these requests through the grievance contact below.",
+  "Erasure: ask us to delete your details with Erase my personal details on this page, or through the grievance contact.",
   "Grievance: tell us if you are unhappy about how your details are used.",
 ];
 
@@ -293,6 +333,7 @@ const INVALID_RECEIPT: ReceiptPageView = {
   state: "invalid",
   message: INVALID_LINK,
   businessName: "",
+  erased: false,
   items: [],
   retention: "",
   rights: [],
@@ -300,10 +341,21 @@ const INVALID_RECEIPT: ReceiptPageView = {
   canWithdrawAll: false,
   withdrawAllLabel: "Withdraw everything",
   legal: "Not legal advice.",
+  receiptId: "",
+  payloadDigest: "",
+  keyId: "",
+  holder: {},
+  events: [],
+  chain: null,
+  demo: false,
 };
 
-/** A purpose is withdrawn when a `withdrawn` event for the person's receipts of that purpose follows this receipt's grant. */
-export function receiptState(receipt: SignedReceipt, sameWho: SignedReceipt[], events: ConsentEvent[]): "active" | "withdrawn" {
+/**
+ * A purpose is withdrawn when a `withdrawn` event for the person's receipts of that purpose follows this receipt's grant. A receipt
+ * with an `erased` event is erased: its personal fields and salts are gone and it grants nothing (AC-R40.6).
+ */
+export function receiptState(receipt: SignedReceipt, sameWho: SignedReceipt[], events: ConsentEvent[]): "active" | "withdrawn" | "erased" {
+  if (events.some((e) => e.receiptId === receipt.id && e.kind === "erased")) return "erased";
   const grant = events.find((e) => e.receiptId === receipt.id && e.kind === "granted");
   if (!grant) return "withdrawn";
   const ids = new Set(sameWho.filter((r) => r.purpose === receipt.purpose).map((r) => r.id));
@@ -328,17 +380,52 @@ export async function receiptPageView(deps: ReceiptDeps, token: string): Promise
   if (!business) return INVALID_RECEIPT;
   // Only this person's receipts from this one form, never anyone else's (AC-R37.10).
   const mine = await deps.consent.receiptsForPerson(workspaceId, first.personId);
-  const shown = mine.filter((r) => r.evidenceRef === first.evidenceRef);
   const events = await deps.consent.eventsForReceipts(workspaceId, mine.map((r) => r.id));
   const evId = eventIdOf(first.evidenceRef);
   const ec = evId ? await deps.loadEvent(workspaceId, evId) : null;
   const where = ec ? `${ec.event.name}${ec.event.venue ? `, ${ec.event.venue}` : ""}` : "In person";
+  const [candidates, chain, demo] = await Promise.all([
+    deps.holder ? deps.holder.candidates(workspaceId, first.personId) : Promise.resolve(null),
+    deps.chainCheck ? deps.chainCheck(workspaceId) : Promise.resolve(null),
+    deps.isDemoCopy ? deps.isDemoCopy(workspaceId) : Promise.resolve(false),
+  ]);
+  return buildReceiptPage({ business, first, mine, events, where, candidates, chain, demo });
+}
 
+export interface ReceiptPageInput {
+  business: Pick<BusinessInfo, "name" | "grievanceContact">;
+  /** The receipt the link was issued for. */
+  first: SignedReceipt;
+  /** Every receipt of the person, so a withdrawal on another of their receipts for the same purpose counts. */
+  mine: SignedReceipt[];
+  /** Events of `mine`. */
+  events: ConsentEvent[];
+  where: string;
+  candidates: HolderCandidates | null;
+  chain: ChainCheck | null;
+  demo?: boolean;
+}
+
+/**
+ * The Receipt_Page model from what the link's receipts hold (pure; the sample passport on `/trust` uses it too). The holder's
+ * values are shown only when a receipt's salted hash proves they were given on this link (src/views/holder.ts, N-07).
+ */
+export function buildReceiptPage(i: ReceiptPageInput): ReceiptPageView {
+  const { first, mine, events, where } = i;
+  const shown = linkReceipts(mine, first);
+  const shownIds = new Set(shown.map((r) => r.id));
+  // erase_person erases the person, so an `erased` event on any of their receipts means their details are gone (AC-R40.6).
+  const erased = events.some((e) => e.kind === "erased");
   const items: ReceiptItem[] = [];
   for (const purpose of [...new Set(shown.map((r) => r.purpose))]) {
     const group = shown.filter((r) => r.purpose === purpose);
-    const active = group.some((r) => receiptState(r, mine, events) === "active");
+    const states = group.map((r) => receiptState(r, mine, events));
+    const activeOnes = group.filter((_, k) => states[k] === "active");
+    const state = activeOnes.length > 0 ? "active" : states.every((s) => s === "erased") ? "erased" : "withdrawn";
     const earliest = [...group].sort((a, b) => (a.capturedAt < b.capturedAt ? -1 : 1))[0];
+    const newestActive = [...activeOnes].sort((a, b) => (a.capturedAt < b.capturedAt ? 1 : -1))[0];
+    const samePurpose = new Set(mine.filter((r) => r.purpose === purpose).map((r) => r.id));
+    const lastWithdrawal = events.filter((e) => e.kind === "withdrawn" && samePurpose.has(e.receiptId)).sort((a, b) => b.seq - a.seq)[0];
     items.push({
       purpose,
       words: PURPOSE_WORDS[purpose] ?? purpose,
@@ -346,21 +433,36 @@ export async function receiptPageView(deps: ReceiptDeps, token: string): Promise
       when: formatWhen(new Date(earliest.capturedAt)),
       where,
       how: METHOD_WORDS[earliest.method] ?? "Recorded by the business",
-      state: active ? "active" : "withdrawn",
-      withdrawLabel: active ? "Withdraw" : null,
+      state,
+      withdrawLabel: state === "active" ? "Withdraw this purpose" : null,
+      receiptId: newestActive ? newestActive.id : null,
+      withdrawnAt: state === "withdrawn" && lastWithdrawal ? lastWithdrawal.at : null,
     });
   }
+  const given = erased ? {} : givenOnReceipts(shown, i.candidates);
+  const linkEvents = events.filter((e) => shownIds.has(e.receiptId)).sort((a, b) => a.seq - b.seq);
+  const purposeOf = new Map(shown.map((r) => [r.id, r.purpose]));
   return {
     state: "ready",
-    message: "This is what you agreed to. You can change your mind at any time.",
-    businessName: business.name,
+    message: erased
+      ? "Your personal details were erased. The signed record of what you agreed to stays, without them, as proof."
+      : "This is what you agreed to. You can change your mind at any time.",
+    businessName: i.business.name,
+    erased,
     items,
     retention: RETENTION_WORDS,
     rights: RIGHTS_WORDS,
-    grievanceContact: business.grievanceContact,
-    canWithdrawAll: items.some((i) => i.state === "active"),
+    grievanceContact: i.business.grievanceContact,
+    canWithdrawAll: items.some((x) => x.state === "active"),
     withdrawAllLabel: "Withdraw everything",
     legal: "Not legal advice.",
+    receiptId: first.id,
+    payloadDigest: first.payloadDigest,
+    keyId: first.keyId,
+    holder: given,
+    events: linkEvents.map((e) => ({ seq: e.seq, kind: e.kind, purpose: purposeOf.get(e.receiptId) ?? null, at: e.at, hash: e.hash })),
+    chain: i.chain,
+    demo: i.demo === true,
   };
 }
 
@@ -372,28 +474,38 @@ export interface WithdrawResult {
   message: string;
 }
 
-/** One request: record the withdrawal, block the drafts, then send the person back to a page that confirms it (AC-R12.4a, AC-R12.4c). */
-export async function withdrawAction(deps: ReceiptDeps, token: string, which: string): Promise<WithdrawResult> {
+/**
+ * One request: record the withdrawal, block the drafts, then send the person back to a page that confirms it (AC-R12.4a, AC-R12.4c).
+ * `receiptId` ("Withdraw this purpose", OD-B = A) limits the withdrawal to that receipt. It must be one of the receipts issued with
+ * this link; `which` may then be empty or must name that receipt's purpose. "all" keeps the per-person withdrawal.
+ */
+export async function withdrawAction(deps: ReceiptDeps, token: string, requested: string, receiptId?: string): Promise<WithdrawResult> {
   const found = await receiptFor(deps, token);
   if (!found) return { ok: false, location: "/", status: 404, message: INVALID_LINK };
   const { workspaceId, first } = found;
   const mine = await deps.consent.receiptsForPerson(workspaceId, first.personId);
-  const shownPurposes = new Set(mine.filter((r) => r.evidenceRef === first.evidenceRef).map((r) => r.purpose));
+  const shown = mine.filter((r) => r.evidenceRef === first.evidenceRef);
+  const shownPurposes = new Set(shown.map((r) => r.purpose));
   const here = `/c/r/${encodeURIComponent(token)}`;
-  if (which !== "all" && !shownPurposes.has(which as ConsentPurpose)) {
-    return { ok: false, location: `${here}?error=choice`, status: 400, message: "That choice is not on your receipt." };
-  }
+  const refuse: WithdrawResult = { ok: false, location: `${here}?error=choice`, status: 400, message: "That choice is not on your receipt." };
+  const target = receiptId ? shown.find((r) => r.id === receiptId) : undefined;
+  if (receiptId && (!target || requested === "all" || (requested !== "" && requested !== target.purpose))) return refuse;
+  const which: string = target ? target.purpose : requested;
+  if (which !== "all" && !shownPurposes.has(which as ConsentPurpose)) return refuse;
   const business = await deps.business(workspaceId);
   if (!business) return { ok: false, location: "/", status: 404, message: INVALID_LINK };
   const purpose = which === "all" ? "all" : (which as ConsentPurpose);
   // A purpose that is already withdrawn is not recorded again; the visitor still gets the confirmation.
   const events = await deps.consent.eventsForReceipts(workspaceId, mine.map((r) => r.id));
   const stillHeld = (p: string): boolean => mine.filter((r) => r.purpose === p).some((r) => receiptState(r, mine, events) === "active");
-  const anyHeld = which === "all" ? [...new Set(mine.map((r) => r.purpose))].some(stillHeld) : stillHeld(which);
+  const anyHeld = target ? receiptState(target, mine, events) === "active" : which === "all" ? [...new Set(mine.map((r) => r.purpose))].some(stillHeld) : stillHeld(which);
   if (!anyHeld) {
     return { ok: true, location: `${here}?withdrawn=${encodeURIComponent(which)}&at=${encodeURIComponent(now(business.ctx).toISOString())}`, status: 200, message: "Withdrawn." };
   }
-  const result = await deps.withdrawal.withdraw({ personId: first.personId, purpose, actor: `person:${first.personId}` }, business.ctx);
+  const result = await deps.withdrawal.withdraw(
+    { personId: first.personId, purpose, actor: `person:${first.personId}`, ...(target ? { receiptId: target.id } : {}) },
+    business.ctx,
+  );
   return { ok: true, location: `${here}?withdrawn=${encodeURIComponent(which)}&at=${encodeURIComponent(result.at)}`, status: 200, message: "Withdrawn." };
 }
 

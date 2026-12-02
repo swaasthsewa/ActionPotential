@@ -203,7 +203,7 @@ test("the receipt page shows the business, each purpose in words with when, wher
   assert.equal(f.where, "Expo 2026, Hall 3");
   assert.equal(f.how, "You ticked the box yourself on the sign-up form");
   assert.match(f.when, /^\d{1,2} Dec at \d\d:\d\d$/);
-  assert.equal(f.withdrawLabel, "Withdraw");
+  assert.equal(f.withdrawLabel, "Withdraw this purpose");
   assert.equal(v.grievanceContact, "help@asha.example");
   assert.ok(v.rights.length === 4 && v.retention.length > 0);
   assert.equal(v.canWithdrawAll, true);

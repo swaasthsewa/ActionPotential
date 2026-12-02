@@ -194,5 +194,7 @@ test("the copy passes the copy check and claims only what a check finds (AC-R39.
   assert.deepEqual(checkText("src/views/consent.ts", [WHAT_IT_DOES, WHAT_A_CHECK_FINDS, ...Object.values(BREAK_REASONS)].join("\n")), []);
   assert.match(WHAT_IT_DOES, /keeps signed records of what each person agreed to and lets them withdraw at any time/);
   assert.match(WHAT_IT_DOES, /not a registered consent manager/);
-  assert.match(WHAT_A_CHECK_FINDS, /cannot yet tell whether the newest events were removed/);
+  // Checkpoints (AC-R12.8) cover the newest events up to the latest one; the copy says so and claims no more.
+  assert.match(WHAT_A_CHECK_FINDS, /including the newest events up to the latest checkpoint/);
+  assert.match(WHAT_A_CHECK_FINDS, /Events recorded after the latest checkpoint are covered by the next one/);
 });

@@ -2,7 +2,7 @@
 // Combines securityHeaders (every response) with the per-IP and per-receipt limiters (public routes only).
 import { securityHeaders } from "./headers.ts";
 import { tokenFromCookieHeader } from "../auth/cookie.ts";
-import { checkPublicRoute, createRateLimiter, type RateLimiter } from "./rate-limit.ts";
+import { checkPublicRoute, createRateLimiter, ipKeyOf, type RateLimiter } from "./rate-limit.ts";
 
 /**
  * Public route prefixes: Visitor_Form, Receipt_Page, withdrawal. The segment after the prefix is the public token.
@@ -42,6 +42,8 @@ export interface GuardOptions {
   /** Requests per window per IP and per receipt. */
   ipLimit?: number;
   receiptLimit?: number;
+  /** Requests per window per IP for each open, token-less route that does work for anyone (OPEN_LIMITED_ROUTES by default). */
+  openLimits?: Readonly<Record<string, number>>;
   windowMs?: number;
   scriptHashes?: string[];
 }
@@ -61,7 +63,15 @@ export const devFallbackIp = (nodeEnv: string | undefined): string | undefined =
 
 // /demo is the public persona page; /sw.js and /manifest.webmanifest are the Expo Mode service worker and app manifest.
 // /docs and /docs/* are the published Docs_Pages (task 10.4, AC-R32.9).
-const OPEN_PAGES = ["/signin", "/signup", "/api/health", "/demo", "/sw.js", "/manifest.webmanifest", "/docs"];
+// /trust is the public trust page with the sample ledger, /verify redirects to /trust#verify, and /api/trust/verify checks a
+// posted copy against the sample key only (CR1-R39.5, CR1-R40.2). None of them reads the database.
+const OPEN_PAGES = ["/signin", "/signup", "/api/health", "/demo", "/sw.js", "/manifest.webmanifest", "/docs", "/trust", "/verify", "/api/trust/verify"];
+
+/**
+ * Open routes without a token that still do work for anyone, limited per IP in their own bucket (AC-R30.1). The public verifier
+ * parses and checks up to 256 KB per request, so it gets 20 a minute.
+ */
+export const OPEN_LIMITED_ROUTES: Readonly<Record<string, number>> = { "/api/trust/verify": 20 };
 
 /**
  * True for every route that needs a session: all but the sign-in and sign-up pages, /api/auth/*, /api/health and the public
@@ -83,9 +93,20 @@ export function createEdgeGuard(opts: GuardOptions): (req: GuardRequest) => Guar
   const windowMs = opts.windowMs ?? 60_000;
   const ipLimiter: RateLimiter = createRateLimiter(opts.ipLimit ?? 60, windowMs, opts.now);
   const receiptLimiter: RateLimiter = createRateLimiter(opts.receiptLimit ?? 20, windowMs, opts.now);
+  const openLimiters = new Map<string, RateLimiter>(
+    Object.entries(opts.openLimits ?? OPEN_LIMITED_ROUTES).map(([path, limit]) => [path, createRateLimiter(limit, windowMs, opts.now)]),
+  );
   return (req) => {
     const headers = securityHeaders({ path: req.path, scriptHashes: opts.scriptHashes, nonce: req.nonce });
     const token = publicRouteToken(req.path);
+    const open = openLimiters.get(req.path);
+    if (token === null && open) {
+      const ip = clientIp(req);
+      if (ip === null) return { allowed: false, status: 400, headers, retryAfterSeconds: 0 };
+      const r = open.hit(`ip:${ipKeyOf(ip)}`);
+      if (r.allowed) return { allowed: true, status: 200, headers, retryAfterSeconds: 0 };
+      return { allowed: false, status: 429, headers: { ...headers, "Retry-After": String(r.retryAfterSeconds) }, retryAfterSeconds: r.retryAfterSeconds };
+    }
     if (token === null) {
       if (needsSession(req.path) && tokenFromCookieHeader(req.cookie) === null) {
         return { allowed: false, status: 303, location: "/signin", headers, retryAfterSeconds: 0 };
