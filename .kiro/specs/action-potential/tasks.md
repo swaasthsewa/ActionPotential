@@ -427,6 +427,7 @@ Conventions (AC-R15.2):
     - Build notes: `src/platform/audit` and its unit tests (masking, one masked row, corrections as new rows) pass.
       `pg-integration` "settings update ..." writes `audit_log` rows through the real store and reads them back
       under RLS. verified on CI postgres:16, PR #18: 15 migrations applied, re-run idempotent, 712 tests pass with AP_TEST_DATABASE_URL.
+    - Verified 2026-12-02 (CR-01, local gate: unit with Postgres, e2e on three viewports, build, all checks): CR-S03 done in phase A (PR #35). Draft and person changes write one masked audit row in the same transaction; `tests/unit/audit-rows-pg.test.ts`.
 
   - [x] 8.5 [GP] Implement the job queue, Worker and Scheduler processes
     - `src/platform/jobs`: enqueue with an idempotency key, claim through `claim_job()`, run under the job's workspace
@@ -489,6 +490,7 @@ Conventions (AC-R15.2):
       rejections, `estimateBatchCost`), `tests/unit/ai-gateway.test.ts` and `budget-store.test.ts`. Uses structural
       schemas, not Zod. On Postgres only the RLS on the `ai_usage` table is checked (`pg-schema-rls`); the budget
       store SQL itself is covered by fake-client tests. Audited 2026-12-20.
+    - Verified 2026-12-02 (CR-01, local gate: unit with Postgres, e2e on three viewports, build, all checks): CR-S04 done in phase A. Card reads pass `findSecret` and `leaksPrompt`; `card_read` red-team set, redteam covers 9 of 9 purposes.
 
   - [x] 9.4 [GP] Write the prompts for the [GP] AI purposes
     - `prompts/<purpose>/` with a versioned original `prompt.md`, `schema.ts`, a token budget, `fixtures/` and
@@ -540,6 +542,7 @@ Conventions (AC-R15.2):
     - Build notes: `styles/tokens.json` with the four themes, `src/platform/theme` (theme choice and hashed inline
       script), `eslint-rules/no-raw-hex.js`; `npm run check:contrast` passes on the real tokens (re-run 2026-12-20);
       `tests/unit/tokens.test.ts` and `theme.test.ts` pass. Audited 2026-12-20.
+    - Verified 2026-12-02 (CR-01, local gate: unit with Postgres, e2e on three viewports, build, all checks): CR-U01 done in phase B (PR #36). Theme switch (Light, Dark, Kiroween, System) applied before first paint; AP Visual System v1 tokens.
 
   - [x] 10.2 [GP] Build the shared shell components
     - Status badges with a plain word, colour and icon: *Needs review*, *Confirmed*, *Merged*, *Consent valid*,
@@ -560,6 +563,7 @@ Conventions (AC-R15.2):
       React components and CSS have not been checked in a browser or with axe; existing pages still use their local
       markup, not the shared components; icons are CSS shapes, with no original icon artwork yet. Audited
       2026-12-20.
+    - Verified 2026-12-02 (CR-01, local gate: unit with Postgres, e2e on three viewports, build, all checks): CR-U02 and CR-U04 done in phase B. StatusBadge with original icons on every status; `simulated` flags (migration 0021) and *Simulated* labels.
 
   - [x] 10.3 [GP] Wire the accessibility, contrast and 320 px checks to the key pages
       - Verified 2026-12-01 on branch feat/gp-complete: the Done-when is met locally (Postgres 16.16, `next start` and the Worker, Chromium): 1029 unit tests with AP_TEST_DATABASE_URL and 189 Playwright tests across desktop-1440, mobile-360 and narrow-320 pass, with every CI check script. Not CI-verified.
@@ -612,6 +616,7 @@ Conventions (AC-R15.2):
     - Build notes: `src/platform/auth/roles.ts` (owner and staff, `requireOwnerAction`, `requireOwnerPage`, the two
       refusal messages) with `tests/unit/roles.test.ts` covering each guard (passes, 2026-12-20). Audited
       2026-12-20.
+    - Verified 2026-12-02 (CR-01, local gate: unit with Postgres, e2e on three viewports, build, all checks): CR-U03 done in phase B. Owner pages show the owner-only refusal on the page; `tests/e2e/owner-only.spec.ts`.
 
   - [x] 11.3 [GP] Build the Settings_Page fields the golden path needs
       - Verified 2026-12-01 on branch feat/gp-complete: the Done-when is met locally (Postgres 16.16, `next start` and the Worker, Chromium): 1029 unit tests with AP_TEST_DATABASE_URL and 189 Playwright tests across desktop-1440, mobile-360 and narrow-320 pass, with every CI check script. Not CI-verified.
@@ -622,6 +627,7 @@ Conventions (AC-R15.2):
     - _Requirements: AC-R14.1a, AC-R14.2, AC-R14.5, AC-R26.5_
     - _Depends on: 11.2, 8.4_
     - Done when: tests pass
+    - Verified 2026-12-02 (CR-01, local gate: unit with Postgres, e2e on three viewports, build, all checks): CR-S03 done in phase A (audit rows for person changes).
 
 - [x] 12. [GP] Deploy to AWS early
     - Verified 2026-12-01: 12.1 to 12.3 ticked (see their notes).
@@ -900,6 +906,7 @@ Conventions (AC-R15.2):
     - _Requirements: AC-R8.1, AC-R8.2, AC-R8.3, AC-R8.5, AC-R8.6_
     - _Depends on: 8.4_
     - Done when: tests pass
+    - Verified 2026-12-02 (CR-01, local gate: unit with Postgres, e2e on three viewports, build, all checks): CR-D05 done in phase D (PR #38). Undo merge ("Undo stitch / split source") on the Person page and in the Review history; `tests/e2e/stitch-board.spec.ts`.
 
   - [x] 17.2 [GP] Write the property test for order-independent resolution
     - **Property 4: Identity resolution is order-independent (AC-P4)**
@@ -1052,6 +1059,7 @@ Conventions (AC-R15.2):
     - Remaining: `src/modules/import-mailbox` and `tests/unit/mailbox-parser.test.ts` pass (2026-12-20), but the Done-
       when "H1 runs on save" is not met: the hook calls `npx vitest`, which is not a dependency, and has never fired
       in Kiro (see 19.1 and 4.1). Tick when H1 works on save.
+    - Verified 2026-12-02 (CR-01, local gate: unit with Postgres, e2e on three viewports, build, all checks): CR-D02 done in phase A (single `.eml`, Windows-1252). Still open: the H1 hook check inside Kiro (owner).
 
   - [x] 20.2 [GP] Build the mailbox import flow
       - Verified 2026-12-01 on branch feat/gp-complete: the Done-when is met locally (Postgres 16.16, `next start` and the Worker, Chromium): 1029 unit tests with AP_TEST_DATABASE_URL and 189 Playwright tests across desktop-1440, mobile-360 and narrow-320 pass, with every CI check script. Not CI-verified.
@@ -1084,7 +1092,7 @@ Conventions (AC-R15.2):
       people, identities, facts, interactions and source items need the import pipeline, a start-import path and
       Postgres.
 
-- [x] 21. [GP] Build Expo Mode and card extraction
+- [ ] 21. [GP] Build Expo Mode and card extraction
     - Verified 2026-12-01 on branch feat/gp-complete: the Done-when is met locally (Postgres 16.16, `next start` and the Worker, Chromium): 1029 unit tests with AP_TEST_DATABASE_URL and 189 Playwright tests across desktop-1440, mobile-360 and narrow-320 pass, with every CI check script. Not CI-verified.
     - Remaining: tick 21.1 to 21.6.
   - [x] 21.1 [GP] Implement the Card_Extractor and card review
@@ -1106,7 +1114,7 @@ Conventions (AC-R15.2):
       `card_extract`. The capture review list on `/events/[id]` is the review screen in use. Unit tests in
       `card-reader-revival.test.ts`. Not verified against live Bedrock.
 
-  - [x] 21.2 [GP] Build the Expo_Mode installable view
+  - [ ] 21.2 [GP] Build the Expo_Mode installable view
       - Verified 2026-12-01 on branch feat/gp-complete: the Done-when is met locally (Postgres 16.16, `next start` and the Worker, Chromium): 1029 unit tests with AP_TEST_DATABASE_URL and 189 Playwright tests across desktop-1440, mobile-360 and narrow-320 pass, with every CI check script. Not CI-verified.
     - `/capture/[eventId]`: web app manifest, service worker, IndexedDB Offline_Queue surviving a browser restart; photo
       stored locally at once; HEIC converted to JPEG in the browser or a request for JPEG or PNG; tag hot, warm or
@@ -1127,6 +1135,7 @@ Conventions (AC-R15.2):
       HEIC refused with a request for JPEG, photos over 10 MB scaled in the browser. `/sw.js` (service worker) and
       `/manifest.webmanifest`. e2e `tests/e2e/expo.spec.ts` passes locally at 1440, 360 and 320 px: Saved in under
       one second, a capture in under 10 seconds, axe in four themes. Not CI-verified.
+    - Reopened 2026-12-02 (PRD Addendum 01 section 9): AC-R29.6 HEIC conversion and AC-R3.7b note after sync are not met. Fixed by CR-01 tasks 40.1 and 40.2 (CR-U05, CR-U08, phase G).
 
   - [x] 21.3 [GP] Implement capture sync and after-sync processing
       - Verified 2026-12-01 on branch feat/gp-complete: the Done-when is met locally (Postgres 16.16, `next start` and the Worker, Chromium): 1029 unit tests with AP_TEST_DATABASE_URL and 189 Playwright tests across desktop-1440, mobile-360 and narrow-320 pass, with every CI check script. Not CI-verified.
@@ -1221,6 +1230,7 @@ Conventions (AC-R15.2):
       passes), and `today` and `people` views call it. The shared pipeline (task 18.2, built) has a `nextAction` step
       seam, but no composition code attaches this function to it. Depends on 21.5, which is not built. Tick when it is
       attached and tested.
+    - Verified 2026-12-02 (CR-01, local gate: unit with Postgres, e2e on three viewports, build, all checks): CR-D03 done in phase A (hot capture within 3 days, last revival in Today facts).
 
   - [x] 23.2 [GP] Implement the Today summary and people search queries
     - Today summary: reviews waiting, follow-ups due, revival candidates and Drafts waiting, used by each page's opening
@@ -1231,6 +1241,7 @@ Conventions (AC-R15.2):
     - _Depends on: 18.2_
     - Done when: tests pass
     - Audited 2026-12-20: `tests/unit/today.test.ts` and `people-search.test.ts` pass.
+    - Verified 2026-12-02 (CR-01, local gate: unit with Postgres, e2e on three viewports, build, all checks): CR-D01 done in phase A (Today review count uses the /review predicate).
 
   - [x] 23.3 [GP] Build the People, Person and Pipeline_Board pages
       - Verified 2026-12-01 on branch feat/gp-complete: the Done-when is met locally (Postgres 16.16, `next start` and the Worker, Chromium): 1029 unit tests with AP_TEST_DATABASE_URL and 189 Playwright tests across desktop-1440, mobile-360 and narrow-320 pass, with every CI check script. Not CI-verified.
@@ -1243,6 +1254,7 @@ Conventions (AC-R15.2):
     - Done when: tests pass
     - Remaining: `/`, `/people`, `/people/[id]` and `/pipeline` exist (`app/`, `tests/unit/views-people.test.ts`
       passes). No e2e or a11y entry, and nothing has run under Next.js. Tick when e2e and axe tests pass.
+    - Verified 2026-12-02 (CR-01, local gate: unit with Postgres, e2e on three viewports, build, all checks): CR-D04 done in phase A (organisations stored); People and Person pages restyled in phases B to D.
 
   - [x] 23.4 [GP] Implement the Revival_Engine
     - `detectStalled`: open Opportunities whose last interaction is older than the stall window (Clock) and whose last
@@ -1259,6 +1271,7 @@ Conventions (AC-R15.2):
     - _Depends on: 16.1, 9.4, 7.2_
     - Done when: tests pass
     - Audited 2026-12-20: `tests/unit/revival.test.ts` passes.
+    - Verified 2026-12-02 (CR-01, local gate: unit with Postgres, e2e on three viewports, build, all checks): CR-S02 done in phase A (`reviveChecks`); preflight strip on Revival in phase D.
 
   - [x] 23.5 [GP] Build the Revival page
       - Verified 2026-12-01 on branch feat/gp-complete: the Done-when is met locally (Postgres 16.16, `next start` and the Worker, Chromium): 1029 unit tests with AP_TEST_DATABASE_URL and 189 Playwright tests across desktop-1440, mobile-360 and narrow-320 pass, with every CI check script. Not CI-verified.
@@ -1305,7 +1318,7 @@ Conventions (AC-R15.2):
       themes and no horizontal scroll at 320 px. Not CI-verified. The staff refusal (AC-R35.2) is unit tested only:
       there is no way to create a staff member until invites (task 38).
 
-- [x] 25. [GP] Build the demo: seed, personas and actions
+- [ ] 25. [GP] Build the demo: seed, personas and actions
     - Verified 2026-12-01 on branch feat/gp-complete: the Done-when is met locally (Postgres 16.16, `next start` and the Worker, Chromium): 1029 unit tests with AP_TEST_DATABASE_URL and 189 Playwright tests across desktop-1440, mobile-360 and narrow-320 pass, with every CI check script. Not CI-verified.
     - Remaining: tick 25.2 and 25.3.
   - [x] 25.1 [GP] Write the synthetic Seed
@@ -1324,7 +1337,7 @@ Conventions (AC-R15.2):
     - Audited 2026-12-20: `tests/unit/seed.test.ts` passes, `npm run demo:refresh` (H9) exits 0, `scan:secrets` exits
       0.
 
-  - [x] 25.2 [GP] Implement the Demo_Service personas and Demo_Copies
+  - [ ] 25.2 [GP] Implement the Demo_Service personas and Demo_Copies
       - Verified 2026-12-01 on branch feat/gp-complete: the Done-when is met locally (Postgres 16.16, `next start` and the Worker, Chromium): 1029 unit tests with AP_TEST_DATABASE_URL and 189 Playwright tests across desktop-1440, mobile-360 and narrow-320 pass, with every CI check script. Not CI-verified.
     - One-click sign-in for owner, booth staff and admissions officer; each opens a private Demo_Copy in Sandbox_Mode
       with its own `signing_key_id`, `demo_expires_at` 24 hours ahead and dates set relative to the Clock; the
@@ -1349,6 +1362,7 @@ Conventions (AC-R15.2):
       locally. Not CI-verified.
     - Build notes (2026-12-01): the owner's copy now also holds the seed's stalled deal (organisation, person,
       conversation with the last reply assessed as not a no, Opportunity, `import_existing_conversation` receipt).
+    - Reopened 2026-12-02 (PRD Addendum 01 section 9): AC-R49.6 needs the demo on the deployed stack. CR-O01 sets `DEMO_ENABLED=true` in code (phase A); re-tick after the owner redeploys and `/demo` signs in on the Public_URL (CR-01 task 41).
 
   - [x] 25.3 [GP] Implement the [GP] Demo_Actions
       - Verified 2026-12-01 on branch feat/gp-complete: the Done-when is met locally (Postgres 16.16, `next start` and the Worker, Chromium): 1029 unit tests with AP_TEST_DATABASE_URL and 189 Playwright tests across desktop-1440, mobile-360 and narrow-320 pass, with every CI check script. Not CI-verified.
@@ -1515,7 +1529,7 @@ Conventions (AC-R15.2):
     - Remaining: not started. No README exists. Needs the screenshots of two Hooks firing (the hooks have not been
       fired in Kiro, see 4.1 to 4.3), the demo prompt answer (needs 27) and the AI tools list from the owner.
 
-  - [x] 32.2 [GP] Capture the gallery screenshots
+  - [ ] 32.2 [GP] Capture the gallery screenshots
       - Verified 2026-12-01 on branch feat/gp-complete: the Done-when is met locally (Postgres 16.16, `next start` and the Worker, Chromium): 1029 unit tests with AP_TEST_DATABASE_URL and 189 Playwright tests across desktop-1440, mobile-360 and narrow-320 pass, with every CI check script. Not CI-verified.
     - Playwright script, run with the browser automation server, capturing the key pages in the light, dark and
       Kiroween themes at desktop and phone widths
@@ -1524,6 +1538,7 @@ Conventions (AC-R15.2):
     - Done when: the screenshots are committed under `docs/gallery/`; tests pass
     - Remaining: not started. `docs/gallery/` does not exist and no screenshot script exists. Needs a running site
       with the key pages, and a browser (none in this sandbox).
+    - Reopened 2026-12-02 (PRD Addendum 01 section 9): AC-R48.3 needs the gallery in three themes. Fixed by CR-01 task 47.1 (CR-U06, phase I).
 
   - [ ] 32.3 [GP] Record and publish the demo video
     - Record the shots and voice-over of Appendix A unchanged, 3 minutes or less (VERIFY V1), on a public video site;
@@ -1731,13 +1746,13 @@ Conventions (AC-R15.2):
   - Done when: tests pass
   - Remaining: not started. No receipt PDF. The public receipt page `/c/r/[receiptToken]` is HTML only.
 
-- [ ] 46. [Post-GP] Add the three-level motion setting (backlog 14; only if time remains)
+- [x] 46. [Post-GP] Add the three-level motion setting (backlog 14; only if time remains)
   - Motion level full, calm or off, defaulting from `prefers-reduced-motion`
   - _Requirements: AC-R34.7_
   - _Depends on: 10.1_
   - Done when: tests pass
-  - Remaining: not started. Only the `prefers-reduced-motion: reduce` rule in `styles/tokens.css` (tested in
-    `tests/unit/theme.test.ts`). No full, calm or off setting and no Settings_Page control.
+  - Verified 2026-12-02 (CR-01, local gate: unit with Postgres, e2e on three viewports, build, all checks): delivered by CR-01 phase B (CR1-R21, CR1-R23). Full, calm and off in the top bar, applied before first paint;
+    `prefers-reduced-motion` starts at off; `tests/unit/motion-css.test.ts`, `tests/e2e/motion.spec.ts` (CR1-P4).
 
 - [ ] 47. [Post-GP] Add badge QR reading (backlog 15; only if time remains)
   - Read vCard or MECARD fields from a badge QR code instead of the image
@@ -1816,12 +1831,13 @@ Conventions (AC-R15.2):
   - Done when: tests pass
   - Remaining: not started. No staff leaderboard. Needs 21.5.
 
-- [ ] 55. [Post-GP] Add the "why now" revival factor (backlog 23; only if time remains)
+- [x] 55. [Post-GP] Add the "why now" revival factor (backlog 23; only if time remains)
   - From the user's own notes and dates: financial year start in April, a festival season, the same event again
   - _Requirements: AC-R10.7_
   - _Depends on: 23.4_
   - Done when: tests pass
-  - Remaining: not started. No "why now" factor in the Revival_Engine (`src/modules/revival`). Needs 23.4 changes.
+  - Verified 2026-12-02 (CR-01, local gate: unit with Postgres, e2e on three viewports, build, all checks): delivered by CR-01 phase D (CR1-R36.3). `src/modules/revival/why-now.ts`: fact chips from the person's own
+    facts first, generic chips never preselected; `tests/unit/why-now.test.ts`, `tests/e2e/deal-autopsy.spec.ts`.
 
 - [ ] 56. [Post-GP] List voice-note placeholders in the import result (backlog 24; only if time remains)
   - _Requirements: AC-R5.13_
