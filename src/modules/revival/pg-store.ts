@@ -25,7 +25,10 @@ export interface OpportunityRecord {
 }
 
 export interface OpportunityStore {
-  /** Open opportunities (stage new, contacted, quoted or negotiating), highest score first. */
+  /**
+   * Open opportunities (stage new, contacted, quoted or negotiating), highest score first. Closed deals (won, lost, migration
+   * 0022) are never listed, so the Revival_Engine never scores or revives them (CR1-R31.1).
+   */
   listOpen(workspaceId: string): Promise<OpportunityRecord[]>;
   saveAssessment(workspaceId: string, id: string, a: Assessment): Promise<void>;
 }

@@ -1,8 +1,12 @@
-// / is Today (task 39). UNVERIFIED: Next.js is not installed here. The logic is in src/views/today.ts.
+// / is Today (task 39; CR-01 task 21.2, CR1-R29.1 to CR1-R29.3, page spec D2 "Header" and "KPI row"). UNVERIFIED: Next.js is
+// not installed here. The logic is in src/views/today.ts; the reads are in src/views/today-store.ts.
+import "../styles/pages/today.css";
 import { logFailure } from "../src/web-log.ts";
 import { isDemoCopy, loadToday, sessionOrRedirect } from "../src/web-data.ts";
-import { todayPageView } from "../src/views/today.ts";
+import { todayDashboardView } from "../src/views/today.ts";
 import { demoActionsFor, demoErrorText } from "../src/views/demo.ts";
+import { Simulated } from "../components/shell.tsx";
+import { CopyBriefButton } from "../components/today/copy-brief.tsx";
 
 export const dynamic = "force-dynamic";
 
@@ -17,40 +21,114 @@ export default async function TodayPage({ searchParams }: { searchParams?: Promi
   }
   let view;
   try {
-    view = todayPageView({ ok: true, summary: await loadToday(session.workspaceId) });
+    view = todayDashboardView({ ok: true, dashboard: await loadToday(session.workspaceId), demo });
   } catch (e) {
     logFailure("/", e);
-    view = todayPageView({ ok: false });
+    view = todayDashboardView({ ok: false });
   }
+  const demoError = demoErrorText(q.demo_error);
   return (
-    <main className="app-page">
-      <h1>Today</h1>
-      <p className="app-lede">{view.sentence}</p>
+    <main className="ap-wrap today-page">
+      <header className="today-head">
+        {/* The kicker sits inside the h1, so the page heading names the page ("Today · {workspace}") before the status
+            sentence (AC-R34.9); the hidden colon keeps the two apart for screen readers. */}
+        <h1 className="today-title">
+          {view.kicker ? (
+            <>
+              <span className="kicker">{view.kicker}</span>
+              <span className="visually-hidden">: </span>
+            </>
+          ) : null}
+          <span className="today-sentence">{view.sentence}</span>
+        </h1>
+        {view.brief || view.revival ? (
+          <div className="today-buttons">
+            {view.brief ? <CopyBriefButton brief={view.brief} /> : null}
+            {view.revival ? (
+              <a className="btn primary" href={view.revival.href}>
+                {view.revival.label}
+              </a>
+            ) : null}
+          </div>
+        ) : null}
+      </header>
+
       {view.state === "error" ? (
         <p className="app-error" role="alert">
           Something went wrong on our side, and nothing was changed.
         </p>
       ) : null}
-      {view.action ? (
-        <a className="app-button" href={view.action.href}>
-          {view.action.label}
-        </a>
+
+      {view.kpis.length > 0 ? (
+        <section className="today-kpis" aria-labelledby="today-kpis-h">
+          <h2 id="today-kpis-h" className="visually-hidden">
+            Key numbers
+          </h2>
+          <ul className="grid4 today-kpi-list">
+            {view.kpis.map((k) => (
+              <li key={k.key} className={k.tint ? `card pad ${k.tint}` : "card pad"} data-kpi={k.key}>
+                <div className="kpi">
+                  <p className="kpi-label">{k.label}</p>
+                  <p className="kpi-value">{k.value}</p>
+                  {k.note || k.simulated ? (
+                    <p className="small muted today-kpi-note">
+                      {k.note}
+                      {k.simulated ? <Simulated /> : null}
+                    </p>
+                  ) : null}
+                  {k.link ? (
+                    <a className="small today-kpi-link" href={k.link.href}>
+                      {k.link.label}
+                    </a>
+                  ) : null}
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
       ) : null}
-      <ul className="app-list">
-        {view.lists.map((l) => (
-          <li key={l.key} className="app-card">
-            <h2>{l.label}</h2>
-            <a href={l.href}>{l.linkLabel}</a>
-          </li>
-        ))}
-      </ul>
+
+      {view.lists.length > 0 || view.action || view.reminders ? (
+        <section className="today-work" aria-labelledby="today-work-h">
+          <h2 id="today-work-h">What needs you</h2>
+          {view.reminders ? (
+            <section className="card pad today-card today-reminders" aria-labelledby="today-reminders-h" data-list="reminders">
+              <h3 id="today-reminders-h">{view.reminders.label}</h3>
+              <p className="small muted">{view.reminders.note}</p>
+              <ul className="today-reminder-list">
+                {view.reminders.items.map((r) => (
+                  <li key={r.personId}>
+                    <a href={r.href}>{r.name}</a> <span className={r.overdue ? "pill sun" : "pill glass"}>{r.due}</span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
+          {view.lists.length > 0 ? (
+            <ul className="today-cards">
+              {view.lists.map((l) => (
+                <li key={l.key} className="card pad today-card" data-list={l.key}>
+                  <h3>{l.label}</h3>
+                  <a href={l.href}>{l.linkLabel}</a>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          {view.action ? (
+            <a className="btn primary" href={view.action.href}>
+              {view.action.label}
+            </a>
+          ) : null}
+        </section>
+      ) : null}
+
       {demo ? (
-        <section id="demo-actions" aria-labelledby="demo-actions-h" className="app-card">
+        <section id="demo-actions" aria-labelledby="demo-actions-h" className="card pad today-demo">
           <h2 id="demo-actions-h">Demo actions</h2>
           <p>This is a demo copy with sample data. Each action runs the real feature on that data.</p>
-          {demoErrorText(q.demo_error) ? (
+          {demoError ? (
             <p role="alert" className="app-error">
-              {demoErrorText(q.demo_error)}
+              {demoError}
             </p>
           ) : null}
           <ul className="demo-actions">
@@ -58,7 +136,9 @@ export default async function TodayPage({ searchParams }: { searchParams?: Promi
               <li key={a.action}>
                 <form method="post" action="/api/demo/action">
                   <input type="hidden" name="action" value={a.action} />
-                  <button type="submit">{a.label}</button>
+                  <button type="submit" className="btn line">
+                    {a.label}
+                  </button>
                 </form>
               </li>
             ))}

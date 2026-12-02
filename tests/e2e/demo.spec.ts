@@ -91,10 +91,11 @@ test("two demo sign-ins get two private copies with different signing keys", asy
   const other = await otherBrowser(browser, "10.77.0.2");
   const p2 = await other.newPage();
   await persona(p2, "Owner");
-  // The second copy has only its own seed receipts (the stalled deal's earlier conversation, by mail and on WhatsApp), not the
-  // first copy's visitor.
+  // The second copy has only its own seed receipts, not the first copy's visitor: the stalled deal's earlier conversation (by
+  // mail and on WhatsApp), and the dashboard cases' (CR1-R49.1; tests/unit/demo-seed-cases-pg.test.ts counts them): one
+  // withdrawn, so 8 events for 7 receipts.
   await p2.goto("/consent");
-  await expect(p2.locator(".app-lede")).toHaveText("Your ledger holds 2 consent events for 2 receipts. The check on this page found no break.");
+  await expect(p2.locator(".app-lede")).toHaveText("Your ledger holds 8 consent events for 7 receipts. The check on this page found no break.");
   expect(await p2.getByLabel("Public signing key in PEM format").innerText()).not.toEqual(keyA);
   await other.close();
 });

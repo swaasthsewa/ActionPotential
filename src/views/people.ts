@@ -22,7 +22,8 @@ export interface PersonRecord {
 export const STAGE_LABELS: Record<Stage, string> = { new: "New", contacted: "Contacted", quoted: "Quoted", negotiating: "Negotiating" };
 export const NO_DEAL_LABEL = "No open deal";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const ACTION_LABELS: Record<NextAction["kind"], string> = { no_contact: "Do not contact", review: "Ask first", follow_up: "Follow up", revive: "Revive", nurture: "Nothing due" };
+/** The next action's short label, shared with the pipeline board's deal cards (src/views/pipeline-board.ts). */
+export const ACTION_LABELS: Record<NextAction["kind"], string> = { no_contact: "Do not contact", review: "Ask first", follow_up: "Follow up", revive: "Revive", nurture: "Nothing due" };
 
 export interface PersonCardView {
   personId: string;
@@ -165,7 +166,7 @@ export interface PersonDetailView {
 
 const CHANNEL_LABELS: Record<string, string> = { whatsapp: "WhatsApp", email: "Email", meeting: "Meeting", card: "Business card", event: "Event", call: "Call", capture: "Event capture" };
 // mail_thread and chat_window are the kinds the importers store (src/modules/imports/conversation.ts MAIL_KIND, CHAT_KIND).
-const SOURCE_LABELS: Record<string, string> = { mail_thread: "Mail thread", chat_window: "WhatsApp chat", whatsapp_message: "WhatsApp chat", whatsapp: "WhatsApp chat", email: "Mail thread", mbox: "Mail thread", card: "Business card", capture: "Event capture", image: "Photo" };
+const SOURCE_LABELS: Record<string, string> = { mail_thread: "Mail thread", chat_window: "WhatsApp chat", whatsapp_message: "WhatsApp chat", whatsapp: "WhatsApp chat", email: "Mail thread", mbox: "Mail thread", card: "Business card", capture: "Event capture", image: "Photo", outcome_reply: "Reply you pasted" };
 const MAX_TIMELINE = 200;
 const clip = (s: string, n: number): string => {
   const t = s.replace(/\s+/g, " ").trim();

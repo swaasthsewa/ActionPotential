@@ -7,18 +7,22 @@ import {
   simulatedLabel,
   skeletonView,
   statusBadge,
+  statusBadgeText,
   summarySlot,
   type BadgeKind,
   type StateView,
 } from "./shell-model.ts";
 
-/** A status as a pill: an icon and one plain word, tinted by its tone (CR1-R12.1, AC-R34.12). */
-export function StatusBadge({ kind }: { kind: BadgeKind }) {
+/**
+ * A status as a pill: an icon and one plain word, tinted by its tone (CR1-R12.1, AC-R34.12). An optional `detail` follows the
+ * word in the same pill ("Sent · reminder in 3 days").
+ */
+export function StatusBadge({ kind, detail }: { kind: BadgeKind; detail?: string | null }) {
   const b = statusBadge(kind);
   return (
     <span className={b.className} data-tone={b.tone}>
       <Icon name={b.icon} />
-      {b.word}
+      {statusBadgeText(kind, detail)}
     </span>
   );
 }

@@ -2,6 +2,7 @@
 // `buildSeed(at)` returns the whole demo data set as plain values, every date computed from the Clock reading `at`
 // (never from the system time), so a Demo_Copy made today and one made next month tell the same story.
 // Only reserved phone numbers (+91 99999 0xxxx) and reserved email domains (example.com, .test) appear here.
+// CR1-R49.1 (CR-01 task 18.1) adds the dashboard cases (`cases`) and their two Events, without changing anything above them.
 import { buildChat, PRIYA_PHONE, type SeedChat } from "./whatsapp.ts";
 import { buildMailbox, type SeedMailbox } from "./mailbox.ts";
 
@@ -26,8 +27,11 @@ export interface SeedCapture {
   savedAsPerson?: boolean;
 }
 
+/** `mumbai_expo` and `college_fair` hold only the owner copy's dashboard cases (SeedCase). */
+export type SeedEventKey = "expo" | "earlier_expo" | "open_house" | "mumbai_expo" | "college_fair";
+
 export interface SeedEvent {
-  key: "expo" | "earlier_expo" | "open_house";
+  key: SeedEventKey;
   name: string;
   kind: EventKind;
   venue: string;
@@ -66,6 +70,88 @@ export interface SeedStalledDeal {
   summary: string;
 }
 
+// ---- Dashboard cases (CR1-R49.1, OD-V = B) ----
+// People the new dashboards need and the seed above lacks. They are added next to the people above, never in place of them, and
+// only to the owner's copy. None of them is in the sample chat or mailbox, so the imports leave them as they are.
+
+export type SeedCaseKey = "withdrawn_quoted" | "minor_guardian" | "won_deal" | "owes_reply" | "hot_capture";
+
+export interface SeedCasePerson {
+  name: string;
+  organisation: string | null;
+  email: string;
+  phone: string;
+}
+
+/**
+ * How the person reached the business, which decides how the copy writes them (src/modules/demo/pg-store.ts):
+ * - booth_form: the Visitor_Form at the Event, as the visitor, with follow-up ticked (one follow_up receipt per contact given, as
+ *   the form records them), unless they are a minor;
+ * - card: a card given at the Event for a follow-up (card_given receipt on email, staff member named);
+ * - conversation: an earlier mail conversation (import_existing_conversation receipt on email, limited to its subject).
+ */
+export type SeedCaseSource =
+  | { kind: "booth_form"; event: SeedEventKey }
+  | { kind: "card"; event: SeedEventKey }
+  | { kind: "conversation"; subject: string };
+
+/** One dated line of the person's history, oldest first. */
+export interface SeedCaseLine {
+  channel: "email" | "whatsapp" | "meeting" | "event";
+  /** `met` for a meeting at an Event (no message either way). */
+  direction: "inbound" | "outbound" | "met";
+  at: string;
+  summary: string;
+  /** The line that states the quoted price: kept as a source item, which a confirmed price Fact quotes as its Evidence. */
+  quotesPrice?: boolean;
+}
+
+/** What a card says, printed top to bottom in this order (six lines, the layout of the card photo). */
+export interface SeedCardText {
+  name: string;
+  title: string;
+  organisation: string;
+  phone: string;
+  email: string;
+  website: string;
+}
+
+/** The person's card captured at the source Event (the Event of `source`). */
+export interface SeedCaseCapture {
+  tag: "hot" | "warm" | "cold";
+  agreement: "card_given" | "staff_verbal" | "not_asked";
+  capturedAt: string;
+  note: string;
+  /**
+   * When set, the card was read and waits for review: the read card (each field with its region) and the photo are kept until a
+   * member confirms it, as the capture job keeps them (CR1-R34.1). Without it the capture holds only the fields, like the
+   * captures of `events`.
+   */
+  card?: SeedCardText;
+}
+
+export interface SeedCaseDeal {
+  /** `won` is a closed stage (migration 0022); the copy writer stores the deal open first and moves it to won. */
+  stage: "new" | "quoted" | "won";
+  /** Rupees. Null when nothing was quoted yet. */
+  valueQuoted: number | null;
+  /** The stall reason the Simulator reads for this history (tests/unit/seed-cases.test.ts), or null when it is not stalled. */
+  stallReason: "went_quiet_after_price" | null;
+}
+
+export interface SeedCase {
+  key: SeedCaseKey;
+  person: SeedCasePerson;
+  source: SeedCaseSource;
+  /** people.minor_flag. A minor's booth form records no receipt: a guardian's consent is needed first (CR1-R46, later). */
+  minor?: boolean;
+  capture?: SeedCaseCapture;
+  history: SeedCaseLine[];
+  deal: SeedCaseDeal | null;
+  /** They withdrew everything after their receipt was recorded, through the withdrawal service. */
+  withdrawn?: boolean;
+}
+
 export interface Seed {
   workspaceName: string;
   /** The Clock reading the seed was built for. */
@@ -74,9 +160,97 @@ export interface Seed {
   chat: SeedChat;
   mailbox: SeedMailbox;
   stalledDeal: SeedStalledDeal;
+  /** Only the owner Demo_Persona's copy holds these (CR1-R49.1). */
+  cases: SeedCase[];
 }
 
 const ymd = (ms: number): string => new Date(ms).toISOString().slice(0, 10);
+/** Rupees as written in Indian English, with lakh grouping: 185000 is "Rs 1,85,000". */
+export const rupees = (n: number): string => `Rs ${n.toLocaleString("en-IN")}`;
+
+/** The cases of CR1-R49.1. Event keys refer to `events`; every date is relative to the Clock reading `t`. */
+function buildCases(t: number, events: SeedEvent[]): SeedCase[] {
+  const ago = (days: number): string => new Date(t - days * DAY_MS).toISOString();
+  const endOf = (key: SeedEventKey): string => `${events.find((e) => e.key === key)!.endsOn}T10:00:00Z`;
+  return [
+    {
+      // A withdrawn person with a quoted deal: their open deal is stalled, so the revival list can show it as protected.
+      key: "withdrawn_quoted",
+      person: { name: "Ananya Rao", organisation: "Lotus Public Trust", email: "ananya.rao@lotus-trust.example.com", phone: "+91 99999 01050" },
+      source: { kind: "conversation", subject: "Library sets for the trust schools" },
+      withdrawn: true,
+      history: [
+        { channel: "email", direction: "inbound", at: ago(110), summary: "Asked for library book sets for the trust's three schools" },
+        { channel: "email", direction: "outbound", at: ago(104), summary: "Sent the catalogue of library sets" },
+        { channel: "email", direction: "inbound", at: ago(98), summary: "Asked for a price for three sets" },
+        { channel: "email", direction: "outbound", at: ago(92), summary: `Quoted ${rupees(65_000)} for three library sets`, quotesPrice: true },
+        { channel: "email", direction: "inbound", at: ago(86), summary: "Said the trustees will look at the quote" },
+      ],
+      deal: { stage: "quoted", valueQuoted: 65_000, stallReason: "went_quiet_after_price" },
+    },
+    {
+      // A minor at a college fair: the booth form says 17, so nothing is recorded until a guardian agrees (CR1-R46, later).
+      key: "minor_guardian",
+      person: { name: "Aarav Patel", organisation: null, email: "aarav.patel@patel-family.example.com", phone: "+91 99999 01051" },
+      source: { kind: "booth_form", event: "college_fair" },
+      minor: true,
+      history: [{ channel: "event", direction: "met", at: endOf("college_fair"), summary: "Age 17 declared on the booth form" }],
+      deal: null,
+    },
+    {
+      // A won deal: the order was confirmed, then the deal was moved to won.
+      key: "won_deal",
+      person: { name: "Vikram Desai", organisation: "Narmada Publishers", email: "vikram@narmada-publishers.example.com", phone: "+91 99999 01052" },
+      source: { kind: "conversation", subject: "Answer booklets for the exam season" },
+      history: [
+        { channel: "email", direction: "inbound", at: ago(40), summary: "Asked for 5,000 exam answer booklets" },
+        { channel: "email", direction: "outbound", at: ago(34), summary: `Quoted ${rupees(185_000)} for 5,000 answer booklets`, quotesPrice: true },
+        { channel: "meeting", direction: "outbound", at: ago(28), summary: "Met at their office to agree the delivery dates" },
+        { channel: "email", direction: "inbound", at: ago(14), summary: "Confirmed the order at the quoted price" },
+        { channel: "email", direction: "outbound", at: ago(12), summary: "Sent the order confirmation and the invoice" },
+      ],
+      deal: { stage: "won", valueQuoted: 185_000, stallReason: null },
+    },
+    {
+      // "You owe a reply": their message is the last one, and the card they gave is a valid follow-up basis.
+      key: "owes_reply",
+      person: { name: "Suresh Kulkarni", organisation: "Deccan Vidya Mandir", email: "suresh.kulkarni@deccan-vidya.example.com", phone: "+91 99999 01053" },
+      source: { kind: "card", event: "earlier_expo" },
+      capture: { tag: "warm", agreement: "card_given", capturedAt: endOf("earlier_expo"), note: "Asked for science lab manuals for Classes 8 to 10" },
+      history: [
+        { channel: "email", direction: "outbound", at: ago(38), summary: "Sent the catalogue of science lab manuals" },
+        { channel: "email", direction: "inbound", at: ago(30), summary: "Asked for a price for 400 lab manuals" },
+        { channel: "email", direction: "outbound", at: ago(24), summary: `Quoted ${rupees(88_000)} for 400 lab manuals, delivery included`, quotesPrice: true },
+        { channel: "email", direction: "inbound", at: ago(2), summary: "Asked if the quote still holds when they order in two lots" },
+      ],
+      deal: { stage: "quoted", valueQuoted: 88_000, stallReason: null },
+    },
+    {
+      // A hot capture under 72 hours with a follow-up basis from the booth form. The card is read and kept for review, so the
+      // card X-ray has a photo and regions in the copy.
+      key: "hot_capture",
+      person: { name: "Rohan Mehta", organisation: "Apex Engineering", email: "rohan.mehta@apex-engineering.example.com", phone: "+91 99999 01054" },
+      source: { kind: "booth_form", event: "mumbai_expo" },
+      capture: {
+        tag: "hot",
+        // He had already agreed on the booth form, so the staff member did not ask again.
+        agreement: "not_asked",
+        capturedAt: endOf("mumbai_expo"),
+        note: "Needs drawing instrument boxes for 300 students, filled in the booth form",
+        card: {
+          name: "Rohan Mehta",
+          title: "Purchase Manager",
+          organisation: "Apex Engineering",
+          phone: "+91 99999 01054",
+          email: "rohan.mehta@apex-engineering.example.com",
+          website: "www.apex-engineering.example.com",
+        },
+      },
+      history: [],
+      deal: { stage: "new", valueQuoted: null, stallReason: null },
+    },
+  ];
+}
 
 export function buildSeed(at: Date): Seed {
   const t = at.getTime();
@@ -120,6 +294,26 @@ export function buildSeed(at: Date): Seed {
         { name: "Gaurav Bedi", organisation: null, title: "Parent", email: "gaurav@family.example.com", phone: null, hot: true, note: "Wants a campus visit" },
       ],
     },
+    // The two Events below hold only the owner copy's dashboard cases (buildCases), so their seed capture lists are empty.
+    {
+      // Ended the day after the Delhi expo opened: the Delhi expo stays the most recent trade show, the booth the demo visitor uses.
+      key: "mumbai_expo",
+      name: "Mumbai Stationery Expo",
+      kind: "trade_show",
+      venue: "Bombay Exhibition Centre, Goregaon, Mumbai (booth 4)",
+      startsOn: ymd(t - 3 * DAY_MS),
+      endsOn: ymd(t - 2 * DAY_MS),
+      captures: [],
+    },
+    {
+      key: "college_fair",
+      name: "BrightFuture College Fair",
+      kind: "institutional",
+      venue: "BrightFuture College, Pune",
+      startsOn: ymd(t - 6 * DAY_MS),
+      endsOn: ymd(t - 5 * DAY_MS),
+      captures: [],
+    },
   ];
   // 20 messages reach the depth cap of the score, so the four older mails of the sample mailbox (where the deal began) can join
   // this person without moving the score: 15 + 3.3 (one meeting) + 20 + 10 + 10 + 15 + 8.8 (Rs 2,00,000) = 82.
@@ -162,5 +356,5 @@ export function buildSeed(at: Date): Seed {
     expectedScore: 82,
     summary: "Went quiet after the price, 4 months ago, score 82.",
   };
-  return { workspaceName: WORKSPACE_NAME, builtAt: at.toISOString(), events, chat: buildChat(at), mailbox: buildMailbox(at), stalledDeal };
+  return { workspaceName: WORKSPACE_NAME, builtAt: at.toISOString(), events, chat: buildChat(at), mailbox: buildMailbox(at), stalledDeal, cases: buildCases(t, events) };
 }

@@ -191,60 +191,60 @@ Task numbers are unique but not in reading order: tasks 52 to 66 were added for 
 
 ### Phase C. Dashboards
 
-- [ ] 18. Sample data additions
-  - [ ] 18.1 Add to `seed/index.ts` the cases of CR1-R49.1, without changing existing people or the stalled deal
+- [x] 18. Sample data additions
+  - [x] 18.1 Add to `seed/index.ts` the cases of CR1-R49.1, without changing existing people or the stalled deal
     - _Requirements: CR1-R49.1, CR1-R49.2_
     - _Depends on: —_
     - Done when the seed unit tests and the unchanged demo-path e2e pass.
-- [ ] 19. Stages, history and moves
-  - [ ] 19.1 Migration 0022 (`won`, `lost`, closed value, lost reason, `opportunity_stage_history` with RLS and
+- [x] 19. Stages, history and moves
+  - [x] 19.1 Migration 0022 (`won`, `lost`, closed value, lost reason, `opportunity_stage_history` with RLS and
     append-only trigger)
     - _Requirements: CR1-R31.1_
     - _Depends on: 1.1_
     - Done when the migration and RLS checks pass.
-  - [ ] 19.2 `src/modules/pipeline/board.ts` (column mapping, stalled takes priority) and `moveStage` with the basis
+  - [x] 19.2 `src/modules/pipeline/board.ts` (column mapping, stalled takes priority) and `moveStage` with the basis
     check, history row and audit row
     - _Requirements: CR1-R31.2, CR1-R31.4, CR1-P3_
     - _Depends on: 19.1, 2.1, 3.1_
     - Done when the unit tests of the mapping and the Postgres tests of moves pass.
-  - [ ] 19.3 `POST /api/opportunities/[id]/move`
+  - [x] 19.3 `POST /api/opportunities/[id]/move`
     - _Requirements: CR1-R31.4_
     - _Depends on: 19.2_
     - Done when the route test covers allowed, refused (409 with reason) and cross-workspace cases.
-- [ ] 20. Outcome loop
-  - [ ] 20.1 Migration 0023 (`drafts.outcome`, `outcome_at`, `outcome_note`)
+- [x] 20. Outcome loop
+  - [x] 20.1 Migration 0023 (`drafts.outcome`, `outcome_at`, `outcome_note`)
     - _Requirements: CR1-R32.1_
     - _Depends on: 1.1_
     - Done when the migration check passes.
-  - [ ] 20.2 `recordOutcome` (sent creates a next action in 3 days; replied stores an inbound interaction with the
+  - [x] 20.2 `recordOutcome` (sent creates a next action in 3 days; replied stores an inbound interaction with the
     quote; clear no sets `clear_no`; won sets the stage and value; lost sets the stage and reason), with one audit row;
     `POST /api/drafts/[id]/outcome`
     - _Requirements: CR1-R32.3, CR1-R32.5, CR1-P2, CR1-P3, AC-R10.5_
     - _Depends on: 20.1, 19.2_
     - Done when Postgres tests cover each Outcome, and revival refuses after a clear no.
-  - [ ] 20.3 Outcome strip, modals (reply, won value, lost reason) and outcome log on the Approval Desk
+  - [x] 20.3 Outcome strip, modals (reply, won value, lost reason) and outcome log on the Approval Desk
     - _Requirements: CR1-R32.2, CR1-R32.4_
     - _Depends on: 20.2, 15.2_
     - Done when an e2e hands over, records each Outcome and sees the plain-words log.
-- [ ] 21. Today
-  - [ ] 21.1 `today-store.ts`: quoted value, hot captures 72 h, blocked count, erasure requests; the weekly brief
+- [x] 21. Today
+  - [x] 21.1 `today-store.ts`: quoted value, hot captures 72 h, blocked count, erasure requests; the weekly brief
     - _Requirements: CR1-R29.2, CR1-R29.3, AC-R9.4_
     - _Depends on: 5.1, 18.1_
     - Done when unit and Postgres tests cover each value and the brief.
-  - [ ] 21.2 Today page (D2 header, KPI cards, buttons, clipboard brief with toast)
+  - [x] 21.2 Today page (D2 header, KPI cards, buttons, clipboard brief with toast)
     - _Requirements: CR1-R29.1 to CR1-R29.3, AC-R34.9_
     - _Depends on: 21.1, 15.1_
     - Done when the Today e2e passes at three viewports.
-- [ ] 22. Pipeline funnel, filters and Kanban
-  - [ ] 22.1 Funnel ribbon, search, chips and URL filters (server-rendered; links)
+- [x] 22. Pipeline funnel, filters and Kanban
+  - [x] 22.1 Funnel ribbon, search, chips and URL filters (server-rendered; links)
     - _Requirements: CR1-R30.1 to CR1-R30.4_
     - _Depends on: 19.2, 18.1_
     - Done when an e2e combines stage, chip and search, and reloads with the same filters.
-  - [ ] 22.2 Kanban columns and deal cards (D2), "Move to" menu, drag and drop island, protected people per OD-P
+  - [x] 22.2 Kanban columns and deal cards (D2), "Move to" menu, drag and drop island, protected people per OD-P
     - _Requirements: CR1-R31.2, CR1-R31.3, CR1-R31.5, CR1-R37.2_
     - _Depends on: 22.1, 19.3, 16.1_
     - Done when an e2e moves a card both ways (menu and drag) at 1440 px, by menu at 360 px, and sees an audit row.
-- [ ] 23. Phase C gate
+- [x] 23. Phase C gate
   - Done when the full local suite passes.
 
 ### Phase D. Category story

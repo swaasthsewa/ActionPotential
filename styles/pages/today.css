@@ -1,0 +1,172 @@
+/* today.css: the Today page (CR-01 task 21.2, CR1-R29.1 to CR1-R29.3, Addendum 15.14 D2 "Header" and "KPI row").
+   Imported by app/page.tsx. Layout only on top of the design system: .ap-wrap, .grid4, .kicker, .visually-hidden
+   (styles/base.css) and .card.pad, the tints, .btn, .kpi and .sim-tag (styles/components.css). Tokens only, no raw colours,
+   no transitions or animations (styles/motion.css owns those, so the off motion level stops them). Nothing here may be wider
+   than the viewport at 320 px: every grid track is minmax(0, ...) or min(100%, ...), and long values wrap. */
+
+/* ─── Page flow ─── */
+.today-page > * {
+  margin-block: 0;
+}
+.today-page > * + * {
+  margin-block-start: var(--space-8);
+}
+.today-page > .today-head + * {
+  margin-block-start: var(--space-6);
+}
+
+/* ─── Header: the kicker and status sentence (one h1), then the two buttons ─── */
+.today-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-4) var(--space-6);
+}
+.today-title {
+  flex: 1 1 30rem;
+  min-width: 0;
+  max-width: 44ch;
+}
+.today-title .kicker {
+  display: block;
+  font-family: var(--font-body);
+  line-height: 1.3;
+}
+.today-sentence {
+  display: block;
+}
+.today-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  min-width: 0;
+  max-width: 100%;
+}
+@media (max-width: 480px) {
+  .today-buttons {
+    width: 100%;
+  }
+  .today-buttons > .btn {
+    flex: 1 1 100%;
+  }
+}
+
+/* ─── KPI row: four cards; .grid4 goes to 2 columns at 960 px and 1 at 720 px ─── */
+.today-kpi-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.today-kpi-list > li {
+  min-width: 0;
+}
+.today-kpi-list .kpi {
+  gap: var(--space-2);
+}
+.today-kpi-list .kpi > * {
+  margin: 0;
+}
+/* A large amount ("₹12,34,56,789") wraps inside its card instead of pushing the page sideways. */
+.today-kpi-list .kpi-value {
+  font-size: clamp(26px, 3.2vw, 40px);
+  overflow-wrap: anywhere;
+}
+.today-kpi-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-weight: 700;
+}
+.today-kpi-link {
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+  min-height: var(--layout-target);
+  color: var(--accent-deep);
+  font-weight: 800;
+}
+
+/* ─── What needs you: the existing Today lists as a responsive grid of cards ─── */
+.today-work > * {
+  margin-block: 0;
+}
+.today-work > * + * {
+  margin-block-start: var(--space-4);
+}
+.today-work > h2 {
+  font-size: var(--type-h2);
+}
+.today-cards {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr));
+  gap: 16px;
+  align-items: stretch;
+}
+.today-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: var(--space-3);
+  overflow-wrap: break-word;
+}
+.today-card > h3 {
+  font-size: var(--type-h3);
+}
+.today-card > a {
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+  min-height: var(--layout-target);
+  font-weight: 800;
+}
+
+/* ─── Demo actions (Demo_Copy only) ─── */
+.today-demo > * {
+  margin-block: 0;
+}
+.today-demo > * + * {
+  margin-block-start: var(--space-3);
+}
+.today-demo > h2 {
+  font-size: var(--type-h3);
+}
+
+/* ─── The brief in the copy-by-hand Modal ─── */
+.today-brief-field {
+  margin-block-start: var(--space-4);
+}
+.today-brief-field textarea {
+  min-height: 9rem;
+  overflow-wrap: anywhere;
+}
+
+/* ─── Reminders due: the reminders "sent" Outcomes set (CR1-R32.5), one person per line with the due date ─── */
+.today-reminders {
+  justify-content: flex-start;
+}
+.today-reminder-list {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.today-reminder-list > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  min-width: 0;
+}
+.today-reminder-list a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--layout-target);
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}

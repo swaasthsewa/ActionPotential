@@ -4,7 +4,7 @@
 // Sandbox_Mode with its own `signing_key_id`, `demo_expires_at` 24 hours ahead and every date relative to the Clock.
 // The plan holds no payment details. UNVERIFIED against Postgres: the Postgres DemoStore is not built yet (see docs/build-log.md).
 import { randomBytes, randomUUID } from "node:crypto";
-import { buildSeed, WORKSPACE_NAME, type Seed, type SeedCapture, type SeedStalledDeal } from "../../../seed/index.ts";
+import { buildSeed, WORKSPACE_NAME, type Seed, type SeedCapture, type SeedCase, type SeedStalledDeal } from "../../../seed/index.ts";
 import { now, type WorkspaceContext } from "../../platform/clock/index.ts";
 import { newSession, type NewSession } from "../../platform/auth/session.ts";
 import type { Role } from "../../platform/auth/roles.ts";
@@ -58,6 +58,8 @@ export interface DemoCopyPlan {
   events: DemoEventPlan[];
   /** Only the owner Demo_Persona's copy holds the stalled deal the Revival page shows. */
   stalledDeal: SeedStalledDeal | null;
+  /** The dashboard cases (CR1-R49.1): the owner's copy only, so the staff personas' copies are as before. */
+  cases: SeedCase[];
   createdAt: string;
 }
 
@@ -73,9 +75,12 @@ export interface PlanDeps {
 /** `demo-` and 96 random bits: unique per copy, so each copy derives its own Ed25519 key (AC-R27.6). */
 export const randomSigningKeyId = (): string => `demo-${randomBytes(12).toString("hex")}`;
 
-/** Events a persona sees in its copy. The admissions officer gets the `institutional` Event (AC-R13.2c). */
+/**
+ * Events a persona sees in its copy. The admissions officer gets the `institutional` Event (AC-R13.2c). The owner also gets the
+ * two Events of the dashboard cases (CR1-R49.1).
+ */
 export function eventKeysFor(persona: DemoPersona): string[] {
-  if (persona === "owner") return ["expo", "earlier_expo", "open_house"];
+  if (persona === "owner") return ["expo", "earlier_expo", "open_house", "mumbai_expo", "college_fair"];
   if (persona === "booth_staff") return ["expo", "earlier_expo"];
   return ["open_house"];
 }
@@ -109,12 +114,13 @@ export function planDemoCopy(persona: DemoPersona, ctx: Pick<WorkspaceContext, "
     member: { userId: newId(), email: `${persona.replace("_", "-")}-${workspaceId.slice(0, 8)}@demo.test`, role: PERSONA_ROLES[persona], displayName: PERSONA_LABELS[persona] },
     events,
     stalledDeal: persona === "owner" ? s.stalledDeal : null,
+    cases: persona === "owner" ? s.cases : [],
     createdAt: at.toISOString(),
   };
 }
 
 export interface DemoStore {
-  /** Writes the whole plan (workspace, owner or staff member, events with their visitor_form tokens, captures, deal) in one transaction. */
+  /** Writes the whole plan (workspace, owner or staff member, events with their visitor_form tokens, captures, deal, cases) in one transaction. */
   create(plan: DemoCopyPlan): Promise<void>;
   /** Starts a session for the plan's member. */
   createSession(userId: string, tokenHash: string, expiresAt: Date): Promise<void>;

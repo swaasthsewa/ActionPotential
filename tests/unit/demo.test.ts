@@ -1,4 +1,4 @@
-// Demo_Service personas and Demo_Copies (task 25.2) and Demo_Actions (task 25.3), over in-memory ports.
+// Demo_Service personas and Demo_Copies (task 25.2) and Demo_Actions (task 25.3), over in-memory ports. CR1-R49.1 (CR-01 18.1).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DEMO_PERSONAS, PERSONA_ROLES, eventKeysFor, planDemoCopy, signInAsPersona, type DemoCopyPlan, type DemoStore } from "../../src/modules/demo/index.ts";
@@ -63,6 +63,24 @@ test("the admissions officer gets the institutional Event and the owner also hol
   const owner = planDemoCopy("owner", { clockOffsetDays: 0 }, planDeps());
   assert.equal(owner.stalledDeal!.summary, "Went quiet after the price, 4 months ago, score 82.");
   assert.ok(owner.events.some((e) => e.captures.some((c) => c.name === "Priya Nair")));
+});
+
+test("only the owner's copy holds the dashboard cases and their two Events; the staff copies are as before (CR1-R49.1)", () => {
+  const owner = planDemoCopy("owner", { clockOffsetDays: 0 }, planDeps());
+  assert.deepEqual(owner.cases.map((c) => c.key), ["withdrawn_quoted", "minor_guardian", "won_deal", "owes_reply", "hot_capture"]);
+  assert.deepEqual(owner.events.map((e) => e.key), ["expo", "earlier_expo", "open_house", "mumbai_expo", "college_fair"]);
+  // Every Event a case names is in the owner's copy, so the copy writer can place each capture and booth form.
+  for (const c of owner.cases) {
+    if (c.source.kind === "conversation") continue;
+    const key = c.source.event;
+    assert.ok(owner.events.some((e) => e.key === key), c.key);
+  }
+  for (const persona of ["booth_staff", "admissions_officer"] as const) {
+    const plan = planDemoCopy(persona, { clockOffsetDays: 0 }, planDeps());
+    assert.deepEqual(plan.cases, []);
+    assert.deepEqual(plan.events.map((e) => e.key), eventKeysFor(persona));
+  }
+  assert.deepEqual(eventKeysFor("admissions_officer"), ["open_house"]);
 });
 
 test("the plan carries no payment details (AC-R49.6)", () => {

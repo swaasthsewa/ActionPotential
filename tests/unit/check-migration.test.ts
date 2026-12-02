@@ -50,6 +50,9 @@ test("append-only tables need no-update and no-delete triggers", () => {
 test("consent_* and ledger_checkpoints are covered, other tables are not", () => {
   assert.equal(appendOnly("CREATE TABLE consent_events (id int);").length, 2);
   assert.equal(appendOnly("ALTER TABLE ledger_checkpoints ADD COLUMN x int;").length, 2);
+  // CR1-R31.1: the stage history is append-only too.
+  assert.equal(appendOnly("CREATE TABLE opportunity_stage_history (id int);").length, 2);
+  assert.deepEqual(appendOnly("CREATE TABLE opportunity_stage_history (id int);\n" + trig("opportunity_stage_history", "UPDATE OR DELETE")), []);
   assert.deepEqual(appendOnly("CREATE TABLE people (id int);"), []);
   assert.deepEqual(appendOnly("-- audit_log mentioned in a comment only\nSELECT 1;"), []);
 });

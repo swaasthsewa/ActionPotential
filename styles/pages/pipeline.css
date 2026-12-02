@@ -1,0 +1,453 @@
+/* pipeline.css: the /pipeline page (CR-01 tasks 22.1 and 22.2, CR1-R30, CR1-R31.3, CR1-R31.5; Addendum 15.14 D2 "Value flow
+   funnel", "Search and filter chips" and "Kanban board"). Imported by app/pipeline/page.tsx.
+   Layout only on top of the design system: .ap-wrap, .kicker, .visually-hidden (styles/base.css); .card.pad, the tints,
+   .pill, .btn, .chip, .sim-tag and .field-label (styles/components.css); .lift (styles/motion.css). Tokens only, no raw
+   colours, no transitions or animations (styles/motion.css owns those, so the off motion level stops them).
+   The page itself never scrolls sideways: the board scrolls inside its own container (220 px columns), and below 360 px the
+   columns stack. Every grid track is minmax(0, ...) and long words wrap. */
+
+/* ─── Page flow ─── */
+.pipeline-page > * {
+  margin-block: 0;
+}
+.pipeline-page > * + * {
+  margin-block-start: var(--space-6);
+}
+
+/* ─── Header: the kicker and status sentence (one h1), then the page's quoted-value sum ─── */
+.pipeline-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-4) var(--space-6);
+}
+.pipeline-title {
+  flex: 1 1 30rem;
+  min-width: 0;
+  max-width: 44ch;
+}
+.pipeline-title .kicker {
+  display: block;
+  font-family: var(--font-body);
+  line-height: 1.3;
+}
+.pipeline-sentence {
+  display: block;
+}
+.pipeline-total {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  max-width: 100%;
+}
+.pipeline-total-value {
+  font-family: var(--font-display);
+  font-size: var(--type-h3);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.pipeline-notice {
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+
+/* ─── Value flow funnel: six buttons, 3 per row below 860 px and 2 below 480 px ─── */
+.pipeline-funnel > * + * {
+  margin-block-start: var(--space-4);
+}
+.pipeline-funnel-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+.pipeline-funnel-head h2 {
+  font-size: var(--type-h3);
+}
+.pipeline-funnel-head p {
+  margin-block-start: 2px;
+}
+.funnel-ribbon {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 10px;
+}
+@media (max-width: 860px) {
+  .funnel-ribbon {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (max-width: 480px) {
+  .funnel-ribbon {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.funnel-step {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  min-width: 0;
+  min-height: var(--layout-target);
+  padding: 12px 14px;
+  border: 1.5px solid var(--line-2);
+  border-radius: var(--r);
+  background: var(--surface);
+  color: var(--ink);
+  text-align: start;
+  cursor: pointer;
+}
+.funnel-step:hover {
+  border-color: var(--accent);
+}
+.funnel-step[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent-bg);
+  color: var(--accent-deep);
+}
+.funnel-label {
+  font-size: 12.5px;
+  font-weight: 800;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+.funnel-count {
+  font-family: var(--font-display);
+  font-size: clamp(20px, 2.4vw, 28px);
+  font-weight: 800;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+/* The 6 px bar: its share of everyone, in 4% steps and at least 12% (barPercent in src/views/pipeline-board.ts). */
+.funnel-bar {
+  display: block;
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background: var(--bg-2);
+  overflow: hidden;
+}
+.funnel-fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+  /* The fill holds no text; the colour keeps the rule that anything on an --accent fill uses --accent-ink. */
+  color: var(--accent-ink);
+}
+.funnel-fill.w-12 {
+  width: 12%;
+}
+.funnel-fill.w-16 {
+  width: 16%;
+}
+.funnel-fill.w-20 {
+  width: 20%;
+}
+.funnel-fill.w-24 {
+  width: 24%;
+}
+.funnel-fill.w-28 {
+  width: 28%;
+}
+.funnel-fill.w-32 {
+  width: 32%;
+}
+.funnel-fill.w-36 {
+  width: 36%;
+}
+.funnel-fill.w-40 {
+  width: 40%;
+}
+.funnel-fill.w-44 {
+  width: 44%;
+}
+.funnel-fill.w-48 {
+  width: 48%;
+}
+.funnel-fill.w-52 {
+  width: 52%;
+}
+.funnel-fill.w-56 {
+  width: 56%;
+}
+.funnel-fill.w-60 {
+  width: 60%;
+}
+.funnel-fill.w-64 {
+  width: 64%;
+}
+.funnel-fill.w-68 {
+  width: 68%;
+}
+.funnel-fill.w-72 {
+  width: 72%;
+}
+.funnel-fill.w-76 {
+  width: 76%;
+}
+.funnel-fill.w-80 {
+  width: 80%;
+}
+.funnel-fill.w-84 {
+  width: 84%;
+}
+.funnel-fill.w-88 {
+  width: 88%;
+}
+.funnel-fill.w-92 {
+  width: 92%;
+}
+.funnel-fill.w-96 {
+  width: 96%;
+}
+.funnel-fill.w-100 {
+  width: 100%;
+}
+
+/* ─── Search and chips ─── */
+.pipeline-tools {
+  display: grid;
+  gap: var(--space-4);
+}
+.pipeline-search {
+  display: grid;
+  gap: 6px;
+  max-width: 40rem;
+}
+.pipeline-search-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.pipeline-search-row > input {
+  flex: 1 1 14rem;
+  min-width: 0;
+}
+.pipeline-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.pipeline-nomatch {
+  font-weight: 700;
+}
+.pipeline-nomatch a {
+  color: var(--accent-deep);
+  font-weight: 800;
+}
+
+/* ─── Kanban board: columns of at least 220 x 360 px, scrolling sideways inside the board ─── */
+.pipeline-board {
+  /* Positioned, so the visually hidden text inside a scrolled-away column stays inside the board, not the page. */
+  position: relative;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(220px, 1fr);
+  gap: 14px;
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  padding: 4px 2px 12px;
+}
+.pipeline-column {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+  min-height: 360px;
+  padding: 12px;
+  border: 1.5px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--bg-2);
+}
+.pipeline-column.is-drop-target {
+  border-color: var(--accent);
+  border-style: dashed;
+  background: var(--accent-bg);
+}
+.pipeline-column-head {
+  display: grid;
+  gap: 2px;
+}
+.pipeline-column-head h2 {
+  font-size: 15px;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+.pipeline-count {
+  color: var(--ink-2);
+  font-family: var(--font-body);
+  font-weight: 800;
+}
+.pipeline-column-sum {
+  color: var(--ink-2);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.pipeline-cards {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+.pipeline-empty {
+  margin: 0;
+  padding: 12px;
+  border: 1.5px dashed var(--line-2);
+  border-radius: var(--r);
+}
+/* At 320 px the columns stack, and the board no longer scrolls sideways. */
+@media (max-width: 359px) {
+  .pipeline-board {
+    grid-auto-flow: row;
+    grid-auto-columns: auto;
+    grid-template-columns: minmax(0, 1fr);
+    overflow-x: visible;
+  }
+  .pipeline-column {
+    min-height: 0;
+  }
+}
+
+/* ─── Deal card ─── */
+.deal-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 14px 14px 12px;
+  border-radius: var(--r);
+  overflow-wrap: anywhere;
+}
+.deal-card > * {
+  margin: 0;
+}
+.deal-card-moved {
+  border-color: var(--leaf);
+  box-shadow: 0 0 0 3px var(--leaf-bg);
+}
+.deal-card-protected {
+  border-style: dashed;
+  border-color: var(--line-2);
+}
+.deal-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.deal-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 16px;
+  line-height: 1.25;
+}
+.deal-name a {
+  color: var(--ink);
+  text-underline-offset: 3px;
+}
+.deal-tag {
+  flex: none;
+  padding: 4px 9px;
+  font-size: 11px;
+}
+.deal-reason {
+  font-weight: 700;
+}
+.deal-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 8px;
+}
+.deal-amount {
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+/* The evidence peek: the quote on bg-2 with a glass left border. */
+.deal-evidence {
+  padding: 8px 10px;
+  border-inline-start: 4px solid var(--glass-deep);
+  border-radius: 0 var(--r-sm) var(--r-sm) 0;
+  background: var(--bg-2);
+  color: var(--ink);
+  font-style: italic;
+}
+.deal-evidence .sim-tag {
+  font-style: normal;
+}
+.deal-next {
+  color: var(--ink-2);
+}
+.deal-next strong {
+  color: var(--ink);
+}
+.deal-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px;
+}
+.deal-actions .btn.sm {
+  padding: 0 12px;
+}
+.deal-move {
+  min-width: 0;
+}
+.deal-move > summary {
+  list-style: none;
+  cursor: pointer;
+}
+.deal-move > summary::-webkit-details-marker {
+  display: none;
+}
+.deal-move-menu {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 8px;
+  display: grid;
+  gap: 6px;
+  border: 1.5px solid var(--line-2);
+  border-radius: var(--r);
+  background: var(--surface);
+}
+.deal-move-menu .btn {
+  width: 100%;
+  justify-content: flex-start;
+  text-align: start;
+}
+
+/* ─── Drag and drop (components/pipeline/board-dnd.tsx; the card follows the pointer through the CSSOM) ─── */
+.deal-grip[hidden] {
+  display: none;
+}
+.deal-grip {
+  flex: none;
+  width: 24px;
+  height: var(--layout-target);
+  margin: -8px -6px -8px 0;
+  border-radius: var(--r-sm);
+  background-image: radial-gradient(circle, var(--ink-3) 1.5px, transparent 2px);
+  background-size: 8px 8px;
+  background-position: center;
+  cursor: grab;
+  /* A touch on the grip drags the card instead of scrolling the page. */
+  touch-action: none;
+}
+.dnd-ready .deal-card[data-draggable] {
+  cursor: grab;
+}
+.pipeline-board.is-dragging-board {
+  user-select: none;
+}
+.deal-card.is-dragging {
+  z-index: 5;
+  cursor: grabbing;
+  box-shadow: var(--shadow-lg);
+  opacity: 0.92;
+}

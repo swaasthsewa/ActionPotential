@@ -1,48 +1,185 @@
-// /pipeline (task 23.3). UNVERIFIED: Next.js is not installed here. The logic is in src/views/people.ts.
+// /pipeline: the value flow funnel, search and chips, and the Kanban board (CR-01 tasks 22.1 and 22.2: CR1-R30, CR1-R31.2,
+// CR1-R31.3, CR1-R31.5, CR1-R37.2; page spec D2). UNVERIFIED: Next.js is not installed here. The logic is in
+// src/views/pipeline-board.ts; the reads are in src/views/pipeline-board-store.ts.
+// Every filter is a GET form, so the page filters without script and the URL keeps `?stage=&chip=&q=`. Moves post to
+// /api/opportunities/[id]/move, which answers 303 back here with `?moved=&deal=` or `?error=`.
+import "../../styles/pages/pipeline.css";
 import { logFailure } from "../../src/web-log.ts";
-import { workspaceClient, sessionOrRedirect } from "../../src/web-data.ts";
-import { loadPeople } from "../../src/views/people-store.ts";
-import { pipelinePageView, type PeopleLoad } from "../../src/views/people.ts";
-import { PersonCard } from "../people/person-card.tsx";
+import { isDemoCopy, sessionOrRedirect, workspaceClient } from "../../src/web-data.ts";
+import { loadBoard } from "../../src/views/pipeline-board-store.ts";
+import { parseBoardFilters, pipelineBoardView, type BoardLoad } from "../../src/views/pipeline-board.ts";
+import { DealCard } from "../../components/pipeline/deal-card.tsx";
+import { BoardDnd } from "../../components/pipeline/board-dnd.tsx";
 
 export const dynamic = "force-dynamic";
 
-export default async function PipelinePage() {
+type Query = Record<string, string | string[] | undefined>;
+const one = (v: string | string[] | undefined): string | undefined => (Array.isArray(v) ? v[0] : v);
+
+export default async function PipelinePage({ searchParams }: { searchParams?: Promise<Query> }) {
   const session = await sessionOrRedirect();
-  let load: PeopleLoad;
+  const sp = (await searchParams) ?? {};
+  const filters = parseBoardFilters(sp);
+  let demo = false;
   try {
-    load = await loadPeople(await workspaceClient(), session.workspaceId);
+    demo = await isDemoCopy(session.workspaceId);
+  } catch (e) {
+    logFailure("/pipeline demo check", e);
+  }
+  let load: BoardLoad;
+  try {
+    load = await loadBoard(await workspaceClient(), session.workspaceId);
   } catch (e) {
     logFailure("/pipeline", e);
     load = { ok: false };
   }
-  const view = pipelinePageView(load);
+  const movedDeal = one(sp.deal);
+  const view = pipelineBoardView(load, filters, { role: session.role, demo }, { moved: one(sp.moved), deal: movedDeal, error: one(sp.error) });
+
   return (
-    <main className="app-page">
-      <h1>Pipeline</h1>
-      <p className="app-lede">{view.sentence}</p>
+    <main className="ap-wrap pipeline-page">
+      <header className="pipeline-head">
+        {/* The kicker sits inside the h1, so the page heading names the page ("Pipeline") before the status sentence
+            (AC-R34.9); the hidden colon keeps the two apart for screen readers. */}
+        <h1 className="pipeline-title">
+          <span className="kicker">{view.kicker}</span>
+          <span className="visually-hidden">: </span>
+          <span className="pipeline-sentence">{view.sentence}</span>
+        </h1>
+        {view.state === "ready" ? (
+          <p className="pipeline-total">
+            <span className="pipeline-total-value">{view.total.label}</span>
+            <span className="small muted">Deals with a valid basis and a quote on record, in the columns shown.</span>
+          </p>
+        ) : null}
+      </header>
+
+      {view.notice ? (
+        <p className="card pad tint-leaf pipeline-notice" role="status">
+          {view.notice}
+        </p>
+      ) : null}
+      {view.error ? (
+        <p className="card pad tint-coral pipeline-notice" role="alert">
+          {view.error}
+        </p>
+      ) : null}
       {view.state === "error" ? (
-        <p className="app-error" role="alert">
+        <p className="card pad tint-coral pipeline-notice" role="alert">
           Something went wrong on our side, and nothing was changed.
         </p>
       ) : null}
       {view.action ? (
-        <a className="app-button" href={view.action.href}>
+        <a className="btn primary" href={view.action.href}>
           {view.action.label}
         </a>
       ) : null}
-      {view.columns.map((c) => (
-        <section key={c.stage} aria-labelledby={`stage-${c.stage}`}>
-          <h2 id={`stage-${c.stage}`}>
-            {c.label} ({c.cards.length})
-          </h2>
-          <ul className="app-list">
-            {c.cards.map((card) => (
-              <PersonCard key={card.personId} card={card} />
+
+      {view.state === "ready" ? (
+        <>
+          <section className="card pad pipeline-funnel" aria-labelledby="pipeline-funnel-h">
+            <div className="pipeline-funnel-head">
+              <div>
+                <h2 id="pipeline-funnel-h">{view.funnel.title}</h2>
+                <p className="small muted">{view.funnel.hint}</p>
+              </div>
+              <a className="btn line sm" href={view.funnel.showAll.href}>
+                {view.funnel.showAll.label}
+              </a>
+            </div>
+            <form method="get" action="/pipeline" className="funnel-ribbon">
+              {view.funnel.hidden.map((h) => (
+                <input key={h.name} type="hidden" name={h.name} value={h.value} />
+              ))}
+              {view.funnel.items.map((i) => (
+                <button
+                  key={i.id}
+                  type="submit"
+                  className="funnel-step"
+                  data-stage={i.id}
+                  // "All people" sends no stage, so it clears the stage and keeps the chip and the search.
+                  name={i.id === "all" ? undefined : "stage"}
+                  value={i.id === "all" ? undefined : i.id}
+                  aria-pressed={i.pressed}
+                >
+                  {/* The space keeps the accessible name "Quoted 1" rather than "Quoted1". */}
+                  <span className="funnel-label">{i.label}</span>{" "}
+                  <span className="funnel-count">{i.count}</span>
+                  <span className="funnel-bar" aria-hidden="true">
+                    <span className={`funnel-fill w-${i.barPercent}`} />
+                  </span>
+                </button>
+              ))}
+            </form>
+          </section>
+
+          <section className="pipeline-tools" aria-labelledby="pipeline-tools-h">
+            <h2 id="pipeline-tools-h" className="visually-hidden">
+              Search and filters
+            </h2>
+            <form method="get" action="/pipeline" role="search" className="pipeline-search">
+              {view.search.hidden.map((h) => (
+                <input key={h.name} type="hidden" name={h.name} value={h.value} />
+              ))}
+              <label htmlFor="pipeline-q" className="field-label">
+                {view.search.label}
+              </label>
+              <div className="pipeline-search-row">
+                <input id="pipeline-q" type="search" name="q" defaultValue={view.search.value} maxLength={200} autoComplete="off" />
+                <button type="submit" className="btn primary sm">
+                  Search
+                </button>
+              </div>
+            </form>
+            <form method="get" action="/pipeline" className="pipeline-chips" aria-label="Filter the contacts">
+              {view.chips.hidden.map((h) => (
+                <input key={h.name} type="hidden" name={h.name} value={h.value} />
+              ))}
+              {view.chips.items.map((c) => (
+                <button key={c.id} type="submit" className="chip" name={c.id === "all" ? undefined : "chip"} value={c.id === "all" ? undefined : c.id} aria-pressed={c.pressed}>
+                  {c.label}
+                </button>
+              ))}
+            </form>
+          </section>
+
+          {view.noMatch ? (
+            <p className="pipeline-nomatch">
+              {view.noMatch.text} <a href={view.noMatch.href}>{view.noMatch.label}</a>
+            </p>
+          ) : null}
+
+          <div className="pipeline-board" data-board="" role="region" aria-label="Deal board" tabIndex={0}>
+            {view.columns.map((col) => (
+              <section
+                key={col.id}
+                className="pipeline-column"
+                aria-labelledby={`pipeline-col-${col.id}`}
+                data-column={col.id}
+                data-drop-stage={col.dropStage ?? ""}
+                data-drop-refusal={col.dropRefusal ?? undefined}
+              >
+                <header className="pipeline-column-head">
+                  <h2 id={`pipeline-col-${col.id}`}>
+                    {col.label} <span className="pipeline-count">({col.count})</span>
+                  </h2>
+                  <p className="small mono pipeline-column-sum">{col.sumLabel}</p>
+                </header>
+                {col.cards.length > 0 ? (
+                  <ul className="pipeline-cards">
+                    {col.cards.map((card) => (
+                      <DealCard key={card.id} card={card} back={view.back} moved={view.notice !== null && card.id === movedDeal} />
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="small muted pipeline-empty">{col.empty}</p>
+                )}
+              </section>
             ))}
-          </ul>
-        </section>
-      ))}
+          </div>
+          <BoardDnd />
+        </>
+      ) : null}
     </main>
   );
 }
