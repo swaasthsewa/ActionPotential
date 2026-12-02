@@ -1,11 +1,13 @@
 // /events/[id] (task 15.1, AC-R2.2a, AC-R2.2b): the event, its booth address and a printable A5 poster. UNVERIFIED under Next.js.
-// The poster draws the Booth_QR as an inline SVG (attributes and classes only, no style attribute) above the booth address.
+// The poster draws the Booth_QR as an inline SVG (attributes and classes only, no style attribute) above the booth address;
+// components/booth-qr-image.tsx draws it, as a client module, so no part of the SVG is streamed in later (no-inline-style.test.ts).
 import { notFound } from "next/navigation";
 import { sessionOrRedirect, eventStore, settingsStore, masterKey, appBaseUrl, listCaptures } from "../../../src/web-data.ts";
 import { eventDetailView } from "../../../src/views/events.ts";
 import { eventCapturesView } from "../../../src/views/event-captures.ts";
 import { logFailure } from "../../../src/web-log.ts";
 import { PageSummary, Simulated } from "../../../components/shell.tsx";
+import { BoothQrImage } from "../../../components/booth-qr-image.tsx";
 
 export const dynamic = "force-dynamic";
 
@@ -89,19 +91,7 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
         <h2 className="poster-title">{p.heading}</h2>
         {p.venue ? <p>{p.venue}</p> : null}
         <p>{p.callToAction}</p>
-        {p.qrImage ? (
-          <svg
-            className="poster-qr"
-            viewBox={`0 0 ${p.qrImage.size} ${p.qrImage.size}`}
-            role="img"
-            aria-label={p.qrLabel}
-            shapeRendering="crispEdges"
-            xmlns="http://www.w3.org/2000/svg"
-          >
-            <rect className="poster-qr-light" x="0" y="0" width={p.qrImage.size} height={p.qrImage.size} />
-            <path className="poster-qr-dark" d={p.qrImage.path} />
-          </svg>
-        ) : null}
+        {p.qrImage ? <BoothQrImage size={p.qrImage.size} path={p.qrImage.path} label={p.qrLabel} /> : null}
         <p className="poster-url">{p.url}</p>
         <h3>{p.noticeHeading}</h3>
         <p>{p.noticeText}</p>

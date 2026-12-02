@@ -13,8 +13,8 @@ Source: `.kiro/specs/action-potential-cr-01/tasks.md`.
 
 | Checkboxes | Ticked | Open | Total |
 |---|---|---|---|
-| Parent tasks | 37 | 29 | 66 |
-| Sub-tasks | 59 | 41 | 100 |
+| Parent tasks | 42 | 24 | 66 |
+| Sub-tasks | 71 | 29 | 100 |
 
 | Task | Title | Status | Note |
 |---|---|---|---|
@@ -55,11 +55,11 @@ Source: `.kiro/specs/action-potential-cr-01/tasks.md`.
 | 35 | Phase E gate | Done | Verified 2026-12-02: phase E gate on branch cr1/e-trust (PR #39): unit 1519 of 1519, e2e 387 (one trust spec timeout fixed and rerun), build, lint, typecheck and every check script. |
 | 52 | `/admin` for owners | Done | Verified 2026-12-02: phase E2 gate on branch cr1/e2-admin: unit 1599 of 1599 with Postgres, e2e 416 on three viewports (admin locators fixed and rerun 66 of 66), build, lint, typecheck and every check script. |
 | 53 | Phase E2 gate | Done | Verified 2026-12-02: phase E2 gate on branch cr1/e2-admin: unit 1599 of 1599 with Postgres, e2e 416 on three viewports (admin locators fixed and rerun 66 of 66), build, lint, typecheck and every check script. |
-| 36 | Sample_Data build | Open |  |
-| 37 | Public routes and showcase | Open |  |
-| 38 | Judge_Tour | Open |  |
-| 54 | Marketing pages | Open |  |
-| 39 | Phase F gate | Open |  |
+| 36 | Sample_Data build | Done | Verified 2026-12-02: phase F gate on branch cr1/f-showcase: unit 1730 of 1730 with Postgres, e2e 534 on three viewports (528 passed, 6 skipped by design), build, lint, typecheck and every check script. |
+| 37 | Public routes and showcase | Done | Verified 2026-12-02: phase F gate on branch cr1/f-showcase: unit 1730 of 1730 with Postgres, e2e 534 on three viewports (528 passed, 6 skipped by design), build, lint, typecheck and every check script. |
+| 38 | Judge_Tour | Done | Verified 2026-12-02: phase F gate on branch cr1/f-showcase: unit 1730 of 1730 with Postgres, e2e 534 on three viewports (528 passed, 6 skipped by design), build, lint, typecheck and every check script. |
+| 54 | Marketing pages | Done | Verified 2026-12-02: phase F gate on branch cr1/f-showcase: unit 1730 of 1730 with Postgres, e2e 534 on three viewports (528 passed, 6 skipped by design), build, lint, typecheck and every check script. |
+| 39 | Phase F gate | Done | Verified 2026-12-02: phase F gate on branch cr1/f-showcase: unit 1730 of 1730 with Postgres, e2e 534 on three viewports (528 passed, 6 skipped by design), build, lint, typecheck and every check script. |
 | 40 | Expo Mode, recap and standee | Open |  |
 | 41 | Redeploy and owner checks | Open |  |
 | 42 | Kiro Lab | Open |  |

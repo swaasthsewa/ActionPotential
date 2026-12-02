@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { check as rls, fix } from "../../scripts/check-migration-rls.ts";
+import { check as rls, fix, PLATFORM_TABLES } from "../../scripts/check-migration-rls.ts";
 import { check as appendOnly } from "../../scripts/check-append-only.ts";
 
 const good = `
@@ -23,6 +23,16 @@ test("missing workspace_id, RLS and policy fail", () => {
   assert.deepEqual(rls("CREATE TABLE notes (id uuid primary key);").map((p) => p.missing), ["workspace_id", "enable_rls", "force_rls", "policy"]);
   assert.deepEqual(rls(good.replace(/ALTER TABLE people FORCE[^\n]*\n/, "")).map((p) => p.missing), ["force_rls"]);
   assert.deepEqual(rls(good.replace(/CREATE POLICY[^\n]*\n/, "")).map((p) => p.missing), ["policy"]);
+});
+
+// CR1-R55.1, CR1-R58.1, Addendum 16.9: the platform tables of 0029 are a named exception list; every other table stays strict.
+test("platform tables are skipped by name only; a look-alike or a new table still needs RLS", () => {
+  assert.deepEqual([...PLATFORM_TABLES].sort(), ["plan_limits", "plans", "service_charges", "unit_costs"]);
+  for (const t of PLATFORM_TABLES) assert.deepEqual(rls(`CREATE TABLE ${t} (id uuid primary key, code text);`), [], t);
+  for (const t of ["plans_archive", "my_plans", "workspace_plans", "usage_counters"]) {
+    assert.deepEqual(rls(`CREATE TABLE ${t} (id uuid primary key);`).map((p) => p.missing), ["workspace_id", "enable_rls", "force_rls", "policy"], t);
+  }
+  assert.equal(PLATFORM_TABLES.has("workspaces"), false);
 });
 
 test("--fix appends the missing statements and the result passes", () => {

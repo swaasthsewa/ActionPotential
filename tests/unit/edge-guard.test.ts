@@ -77,7 +77,8 @@ test("a public route with no client address is refused with 400 and does not sha
 });
 
 test("pages need a session cookie; sign-in, sign-up, auth and health routes and public token routes do not", () => {
-  for (const p of ["/", "/people", "/capture/e1", "/api/other", "/signinx"]) assert.equal(needsSession(p), true, p);
+  // `/` is open since CR1-R25.1 (the page shows Today or the showcase); tests/unit/edge-guard-showcase.test.ts covers it.
+  for (const p of ["/people", "/capture/e1", "/api/other", "/signinx"]) assert.equal(needsSession(p), true, p);
   for (const p of ["/signin", "/signup", "/api/auth/signin", "/api/health", "/r/tok", "/v/tok", "/w/tok"]) assert.equal(needsSession(p), false, p);
   const g = createEdgeGuard({ now: () => 0 });
   const d = g({ path: "/people", forwardedFor: "1.1.1.1" });

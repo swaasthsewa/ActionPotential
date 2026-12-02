@@ -1,0 +1,242 @@
+/* The public showcase home (CR-01 task 37.2; Addendum 15.14 D1 and 16.8). components/showcase/home.tsx.
+   Tokens only. Sections sit 42 px apart; the hero is two columns (1.05 fr and 0.95 fr) down to 920 px, then one. Every
+   column and grid track can shrink to zero, and long words wrap, so nothing scrolls sideways at 320 px. The only motion here
+   is the card lift (.lift in styles/motion.css, stopped at off and under reduced motion) and the bounded spark dot. */
+
+.showcase-page {
+  display: grid;
+  gap: 42px;
+  min-width: 0;
+}
+.showcase-page > * {
+  min-width: 0;
+}
+.showcase-page h2 {
+  margin: 0;
+}
+
+/* ─── Hero ─── */
+.hero-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+  gap: 28px;
+  align-items: center;
+}
+@media (max-width: 919.98px) {
+  .hero-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.hero-copy {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+.hero-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+/* The pills wrap their own words on the narrowest phones instead of pushing the page sideways. */
+.hero-pills .pill {
+  white-space: normal;
+  line-height: 1.25;
+}
+.hero-title {
+  margin: 0;
+  max-width: 20ch;
+}
+.hero-lead {
+  margin: 0;
+  max-width: 62ch;
+  color: var(--ink-2);
+  font-size: 16.5px;
+  font-weight: 600;
+  line-height: 1.55;
+}
+
+/* ─── Launch card ─── */
+.launch-card {
+  display: grid;
+  gap: 14px;
+  margin-top: 6px;
+}
+.launch-head {
+  row-gap: 8px;
+}
+.launch-title {
+  margin: 0;
+  font-family: var(--font-body);
+  font-size: 13.5px;
+  font-weight: 800;
+  letter-spacing: 0;
+  line-height: 1.4;
+}
+.launch-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.launch-buttons .btn {
+  max-width: 100%;
+  white-space: normal;
+  text-align: center;
+}
+.launch-note {
+  margin: 0;
+}
+.showcase-start {
+  margin: 0;
+}
+
+.hero-venn {
+  min-width: 0;
+}
+
+/* A short rise for the launch card and the Venn as the page opens (full and calm; the two off rules in styles/motion.css stop
+   it at off and under reduced motion). Transform only: the content is readable from the first frame. */
+.launch-card,
+.hero-venn {
+  animation: showcase-rise 0.45s var(--ease-out) both;
+}
+.hero-venn {
+  animation-delay: 0.08s;
+}
+@keyframes showcase-rise {
+  from {
+    transform: translateY(10px);
+  }
+  to {
+    transform: none;
+  }
+}
+
+/* ─── Product cycle ─── */
+.cycle-section {
+  display: grid;
+  gap: 4px;
+}
+.cycle-section > h2 {
+  margin-bottom: 14px;
+}
+.cycle-grid {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.cycle-item,
+.cycle-item > .showcase-start {
+  display: flex;
+  min-width: 0;
+}
+/* A card is a link, or a form button that starts a demo copy; both look and lift the same. */
+.cycle-card {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  width: 100%;
+  min-height: 100%;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+.cycle-card:hover {
+  border-color: var(--accent);
+  color: var(--ink);
+}
+.cycle-card:focus-visible {
+  outline: 3px solid var(--accent-deep);
+  outline-offset: 2px;
+}
+.cycle-n {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 900;
+  line-height: 1;
+}
+.cycle-title {
+  font-family: var(--font-display);
+  font-size: var(--type-h3);
+  font-weight: 800;
+  line-height: 1.15;
+  overflow-wrap: break-word;
+}
+.cycle-text {
+  display: block;
+}
+
+/* ─── Teasers: how it works in three steps, and pricing ─── */
+.showcase-teasers {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: 18px;
+  align-items: stretch;
+}
+@media (max-width: 919.98px) {
+  .showcase-teasers {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.steps-teaser,
+.pricing-teaser {
+  display: grid;
+  align-content: start;
+  justify-items: start;
+  gap: 10px;
+  min-width: 0;
+}
+.steps-teaser > .kicker,
+.pricing-teaser > .kicker {
+  margin-bottom: 0;
+}
+.pricing-teaser p {
+  margin: 0;
+}
+.steps-list {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  width: 100%;
+  margin: 6px 0 4px;
+  padding: 14px 0 0;
+  border-top: 2px dashed var(--line-2);
+  list-style: none;
+}
+:root[data-theme="kiroween"] .steps-list {
+  border-top-color: var(--seam);
+}
+@media (max-width: 720px) {
+  .steps-list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.steps-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+}
+.steps-body {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.steps-title {
+  font-size: 14.5px;
+}

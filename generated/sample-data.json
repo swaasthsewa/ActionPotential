@@ -1,0 +1,1542 @@
+{
+  "version": 1,
+  "builtAt": "2026-12-01T09:00:00.000Z",
+  "workspaceName": "Sharma Educational Supplies",
+  "people": [
+    {
+      "id": "aarav-khanna",
+      "name": "Aarav Khanna",
+      "organisation": "Khanna Book Depot",
+      "consent": "none",
+      "basis": "No basis yet: a card says nothing about consent to messages.",
+      "activeReceipts": 0,
+      "sourceIds": [
+        "card-expo-1"
+      ],
+      "sourceKinds": [
+        "card"
+      ],
+      "factCount": 5
+    },
+    {
+      "id": "aarav-patel",
+      "name": "Aarav Patel",
+      "organisation": null,
+      "consent": "minor",
+      "basis": "Under 18. A guardian's consent is pending, so nothing is recorded.",
+      "activeReceipts": 0,
+      "sourceIds": [
+        "record-aarav-patel"
+      ],
+      "sourceKinds": [
+        "record"
+      ],
+      "factCount": 0
+    },
+    {
+      "id": "ananya-rao",
+      "name": "Ananya Rao",
+      "organisation": "Lotus Public Trust",
+      "consent": "withdrawn",
+      "basis": "Withdrew everything. Nothing may be drafted.",
+      "activeReceipts": 0,
+      "sourceIds": [
+        "record-ananya-rao"
+      ],
+      "sourceKinds": [
+        "record"
+      ],
+      "factCount": 1
+    },
+    {
+      "id": "bhavna-pillai",
+      "name": "Bhavna Pillai",
+      "organisation": "Pillai International School",
+      "consent": "none",
+      "basis": "No basis yet: a card says nothing about consent to messages.",
+      "activeReceipts": 0,
+      "sourceIds": [
+        "card-expo-2"
+      ],
+      "sourceKinds": [
+        "card"
+      ],
+      "factCount": 4
+    },
+    {
+      "id": "chirag-oberoi",
+      "name": "Chirag Oberoi",
+      "organisation": "Oberoi Traders",
+      "consent": "none",
+      "basis": "No basis yet: a card says nothing about consent to messages.",
+      "activeReceipts": 0,
+      "sourceIds": [
+        "card-expo-3"
+      ],
+      "sourceKinds": [
+        "card"
+      ],
+      "factCount": 4
+    },
+    {
+      "id": "deepa-nambiar",
+      "name": "Deepa Nambiar",
+      "organisation": "Nambiar Stores",
+      "consent": "none",
+      "basis": "No basis yet: a card says nothing about consent to messages.",
+      "activeReceipts": 0,
+      "sourceIds": [
+        "card-expo-4"
+      ],
+      "sourceKinds": [
+        "card"
+      ],
+      "factCount": 2
+    },
+    {
+      "id": "divya-rao",
+      "name": "Divya Rao",
+      "organisation": null,
+      "consent": "active",
+      "basis": "Earlier conversation on email, from the imported mailbox",
+      "activeReceipts": 1,
+      "sourceIds": [
+        "mail-6"
+      ],
+      "sourceKinds": [
+        "mail_thread"
+      ],
+      "factCount": 3
+    },
+    {
+      "id": "eshaan-gill",
+      "name": "Eshaan Gill",
+      "organisation": "Gill Academy",
+      "consent": "none",
+      "basis": "No basis yet: a card says nothing about consent to messages.",
+      "activeReceipts": 0,
+      "sourceIds": [
+        "card-expo-5"
+      ],
+      "sourceKinds": [
+        "card"
+      ],
+      "factCount": 4
+    },
+    {
+      "id": "farah-siddiqui",
+      "name": "Farah Siddiqui",
+      "organisation": null,
+      "consent": "none",
+      "basis": "No basis yet: a card says nothing about consent to messages.",
+      "activeReceipts": 0,
+      "sourceIds": [
+        "card-open-house-1"
+      ],
+      "sourceKinds": [
+        "card"
+      ],
+      "factCount": 3
+    },
+    {
+      "id": "gaurav-bedi",
+      "name": "Gaurav Bedi",
+      "organisation": null,
+      "consent": "none",
+      "basis": "No basis yet: a card says nothing about consent to messages.",
+      "activeReceipts": 0,
+      "sourceIds": [
+        "card-open-house-2"
+      ],
+      "sourceKinds": [
+        "card"
+      ],
+      "factCount": 2
+    },
+    {
+      "id": "imran-sheikh",
+      "name": "Imran Sheikh",
+      "organisation": null,
+      "consent": "active",
+      "basis": "Earlier conversation on email, from the imported mailbox",
+      "activeReceipts": 1,
+      "sourceIds": [
+        "mail-7"
+      ],
+      "sourceKinds": [
+        "mail_thread"
+      ],
+      "factCount": 3
+    },
+    {
+      "id": "kabir-mehta",
+      "name": "Kabir Mehta",
+      "organisation": "Mehta Stationers",
+      "consent": "active",
+      "basis": "Earlier conversation on email: catalogue for the new term. Earlier conversation on WhatsApp with Kabir Mehta. Earlier conversation on email, from the imported mailbox",
+      "activeReceipts": 3,
+      "sourceIds": [
+        "mail-5",
+        "record-kabir-mehta"
+      ],
+      "sourceKinds": [
+        "mail_thread",
+        "record"
+      ],
+      "factCount": 4
+    },
+    {
+      "id": "meera-kapoor",
+      "name": "Meera Kapoor",
+      "organisation": "Kapoor Public School",
+      "consent": "active",
+      "basis": "Earlier conversation on email, from the imported mailbox",
+      "activeReceipts": 1,
+      "sourceIds": [
+        "chat-1",
+        "chat-2",
+        "chat-3",
+        "chat-4",
+        "chat-5",
+        "mail-1"
+      ],
+      "sourceKinds": [
+        "chat_window",
+        "mail_thread"
+      ],
+      "factCount": 17
+    },
+    {
+      "id": "neha-iyer",
+      "name": "Neha Iyer",
+      "organisation": null,
+      "consent": "active",
+      "basis": "Earlier conversation on email, from the imported mailbox",
+      "activeReceipts": 1,
+      "sourceIds": [
+        "mail-8"
+      ],
+      "sourceKinds": [
+        "mail_thread"
+      ],
+      "factCount": 3
+    },
+    {
+      "id": "priya-nair",
+      "name": "Priya Nair",
+      "organisation": "Nair Books",
+      "consent": "active",
+      "basis": "Earlier conversation on email, from the imported mailbox",
+      "activeReceipts": 1,
+      "sourceIds": [
+        "card-priya-nair",
+        "chat-4",
+        "mail-9"
+      ],
+      "sourceKinds": [
+        "card",
+        "chat_window",
+        "mail_thread"
+      ],
+      "factCount": 8
+    },
+    {
+      "id": "rajiv-menon",
+      "name": "Rajiv Menon",
+      "organisation": null,
+      "consent": "active",
+      "basis": "Earlier conversation on email, from the imported mailbox",
+      "activeReceipts": 1,
+      "sourceIds": [
+        "mail-4"
+      ],
+      "sourceKinds": [
+        "mail_thread"
+      ],
+      "factCount": 3
+    },
+    {
+      "id": "rohan-mehta",
+      "name": "Rohan Mehta",
+      "organisation": "Apex Engineering",
+      "consent": "active",
+      "basis": "Booth form with follow-up ticked, on email. Booth form with follow-up ticked, on WhatsApp",
+      "activeReceipts": 2,
+      "sourceIds": [
+        "card-rohan-mehta",
+        "record-rohan-mehta"
+      ],
+      "sourceKinds": [
+        "card",
+        "record"
+      ],
+      "factCount": 5
+    },
+    {
+      "id": "sunita-verma",
+      "name": "Sunita Verma",
+      "organisation": null,
+      "consent": "active",
+      "basis": "Earlier conversation on email, from the imported mailbox",
+      "activeReceipts": 1,
+      "sourceIds": [
+        "mail-2"
+      ],
+      "sourceKinds": [
+        "mail_thread"
+      ],
+      "factCount": 3
+    },
+    {
+      "id": "suresh-kulkarni",
+      "name": "Suresh Kulkarni",
+      "organisation": "Deccan Vidya Mandir",
+      "consent": "active",
+      "basis": "Card given at the booth for a follow-up, on email",
+      "activeReceipts": 1,
+      "sourceIds": [
+        "record-suresh-kulkarni"
+      ],
+      "sourceKinds": [
+        "record"
+      ],
+      "factCount": 1
+    },
+    {
+      "id": "tanvir-ali",
+      "name": "Tanvir Ali",
+      "organisation": null,
+      "consent": "active",
+      "basis": "Earlier conversation on email, from the imported mailbox",
+      "activeReceipts": 1,
+      "sourceIds": [
+        "mail-3"
+      ],
+      "sourceKinds": [
+        "mail_thread"
+      ],
+      "factCount": 3
+    },
+    {
+      "id": "vikram-desai",
+      "name": "Vikram Desai",
+      "organisation": "Narmada Publishers",
+      "consent": "active",
+      "basis": "Earlier conversation on email: answer booklets for the exam season",
+      "activeReceipts": 1,
+      "sourceIds": [
+        "record-vikram-desai"
+      ],
+      "sourceKinds": [
+        "record"
+      ],
+      "factCount": 1
+    }
+  ],
+  "facts": [
+    {
+      "id": "f1",
+      "personId": "priya-nair",
+      "kind": "name",
+      "value": "Priya Nair",
+      "quote": "Priya Nair",
+      "sourceId": "card-priya-nair",
+      "region": "card-priya-nair#r1",
+      "confidence": "high"
+    },
+    {
+      "id": "f2",
+      "personId": "priya-nair",
+      "kind": "title",
+      "value": "Founder",
+      "quote": "Founder",
+      "sourceId": "card-priya-nair",
+      "region": "card-priya-nair#r2",
+      "confidence": "medium"
+    },
+    {
+      "id": "f3",
+      "personId": "priya-nair",
+      "kind": "phone",
+      "value": "+91 99999 01010",
+      "quote": "+91 99999 01010",
+      "sourceId": "card-priya-nair",
+      "region": "card-priya-nair#r4",
+      "confidence": "high"
+    },
+    {
+      "id": "f4",
+      "personId": "priya-nair",
+      "kind": "email",
+      "value": "priya.nair@nair-books.example.com",
+      "quote": "priya.nair@nair-books.example.com",
+      "sourceId": "card-priya-nair",
+      "region": "card-priya-nair#r5",
+      "confidence": "high"
+    },
+    {
+      "id": "f5",
+      "personId": "kabir-mehta",
+      "kind": "price",
+      "value": "Rs 2,00,000",
+      "quote": "Quoted Rs 2,00,000 for the full order",
+      "sourceId": "record-kabir-mehta",
+      "region": null,
+      "confidence": "high"
+    },
+    {
+      "id": "f6",
+      "personId": "ananya-rao",
+      "kind": "price",
+      "value": "Rs 65,000",
+      "quote": "Quoted Rs 65,000 for three library sets",
+      "sourceId": "record-ananya-rao",
+      "region": null,
+      "confidence": "high"
+    },
+    {
+      "id": "f7",
+      "personId": "vikram-desai",
+      "kind": "price",
+      "value": "Rs 1,85,000",
+      "quote": "Quoted Rs 1,85,000 for 5,000 answer booklets",
+      "sourceId": "record-vikram-desai",
+      "region": null,
+      "confidence": "high"
+    },
+    {
+      "id": "f8",
+      "personId": "suresh-kulkarni",
+      "kind": "price",
+      "value": "Rs 88,000",
+      "quote": "Quoted Rs 88,000 for 400 lab manuals, delivery included",
+      "sourceId": "record-suresh-kulkarni",
+      "region": null,
+      "confidence": "high"
+    },
+    {
+      "id": "f9",
+      "personId": "rohan-mehta",
+      "kind": "name",
+      "value": "Rohan Mehta",
+      "quote": "Rohan Mehta",
+      "sourceId": "card-rohan-mehta",
+      "region": "card-rohan-mehta#r1",
+      "confidence": "high"
+    },
+    {
+      "id": "f10",
+      "personId": "rohan-mehta",
+      "kind": "title",
+      "value": "Purchase Manager",
+      "quote": "Purchase Manager",
+      "sourceId": "card-rohan-mehta",
+      "region": "card-rohan-mehta#r2",
+      "confidence": "medium"
+    },
+    {
+      "id": "f11",
+      "personId": "rohan-mehta",
+      "kind": "phone",
+      "value": "+91 99999 01054",
+      "quote": "+91 99999 01054",
+      "sourceId": "card-rohan-mehta",
+      "region": "card-rohan-mehta#r4",
+      "confidence": "high"
+    },
+    {
+      "id": "f12",
+      "personId": "rohan-mehta",
+      "kind": "email",
+      "value": "rohan.mehta@apex-engineering.example.com",
+      "quote": "rohan.mehta@apex-engineering.example.com",
+      "sourceId": "card-rohan-mehta",
+      "region": "card-rohan-mehta#r5",
+      "confidence": "high"
+    },
+    {
+      "id": "f13",
+      "personId": "rohan-mehta",
+      "kind": "website",
+      "value": "www.apex-engineering.example.com",
+      "quote": "www.apex-engineering.example.com",
+      "sourceId": "card-rohan-mehta",
+      "region": "card-rohan-mehta#r6",
+      "confidence": "high"
+    },
+    {
+      "id": "f14",
+      "personId": "aarav-khanna",
+      "kind": "name",
+      "value": "Aarav Khanna",
+      "quote": "Aarav Khanna",
+      "sourceId": "card-expo-1",
+      "region": "card-expo-1#r1",
+      "confidence": "high"
+    },
+    {
+      "id": "f15",
+      "personId": "aarav-khanna",
+      "kind": "title",
+      "value": "Owner",
+      "quote": "Owner",
+      "sourceId": "card-expo-1",
+      "region": "card-expo-1#r2",
+      "confidence": "medium"
+    },
+    {
+      "id": "f16",
+      "personId": "aarav-khanna",
+      "kind": "organisation",
+      "value": "Khanna Book Depot",
+      "quote": "Khanna Book Depot",
+      "sourceId": "card-expo-1",
+      "region": "card-expo-1#r3",
+      "confidence": "high"
+    },
+    {
+      "id": "f17",
+      "personId": "aarav-khanna",
+      "kind": "phone",
+      "value": "+91 99999 01001",
+      "quote": "+91 99999 01001",
+      "sourceId": "card-expo-1",
+      "region": "card-expo-1#r4",
+      "confidence": "high"
+    },
+    {
+      "id": "f18",
+      "personId": "aarav-khanna",
+      "kind": "email",
+      "value": "aarav@khanna-books.example.com",
+      "quote": "aarav@khanna-books.example.com",
+      "sourceId": "card-expo-1",
+      "region": "card-expo-1#r5",
+      "confidence": "high"
+    },
+    {
+      "id": "f19",
+      "personId": "bhavna-pillai",
+      "kind": "name",
+      "value": "Bhavna Pillai",
+      "quote": "Bhavna Pillai",
+      "sourceId": "card-expo-2",
+      "region": "card-expo-2#r1",
+      "confidence": "high"
+    },
+    {
+      "id": "f20",
+      "personId": "bhavna-pillai",
+      "kind": "organisation",
+      "value": "Pillai International School",
+      "quote": "Pillai International School",
+      "sourceId": "card-expo-2",
+      "region": "card-expo-2#r3",
+      "confidence": "high"
+    },
+    {
+      "id": "f21",
+      "personId": "bhavna-pillai",
+      "kind": "phone",
+      "value": "+91 99999 01002",
+      "quote": "+91 99999 01002",
+      "sourceId": "card-expo-2",
+      "region": "card-expo-2#r4",
+      "confidence": "high"
+    },
+    {
+      "id": "f22",
+      "personId": "bhavna-pillai",
+      "kind": "email",
+      "value": "bhavna@pillai-school.example.com",
+      "quote": "bhavna@pillai-school.example.com",
+      "sourceId": "card-expo-2",
+      "region": "card-expo-2#r5",
+      "confidence": "high"
+    },
+    {
+      "id": "f23",
+      "personId": "chirag-oberoi",
+      "kind": "name",
+      "value": "Chirag Oberoi",
+      "quote": "Chirag Oberoi",
+      "sourceId": "card-expo-3",
+      "region": "card-expo-3#r1",
+      "confidence": "high"
+    },
+    {
+      "id": "f24",
+      "personId": "chirag-oberoi",
+      "kind": "organisation",
+      "value": "Oberoi Traders",
+      "quote": "Oberoi Traders",
+      "sourceId": "card-expo-3",
+      "region": "card-expo-3#r3",
+      "confidence": "high"
+    },
+    {
+      "id": "f25",
+      "personId": "chirag-oberoi",
+      "kind": "phone",
+      "value": "+91 99999 01003",
+      "quote": "+91 99999 01003",
+      "sourceId": "card-expo-3",
+      "region": "card-expo-3#r4",
+      "confidence": "high"
+    },
+    {
+      "id": "f26",
+      "personId": "chirag-oberoi",
+      "kind": "email",
+      "value": "chirag@oberoi-traders.example.com",
+      "quote": "chirag@oberoi-traders.example.com",
+      "sourceId": "card-expo-3",
+      "region": "card-expo-3#r5",
+      "confidence": "high"
+    },
+    {
+      "id": "f27",
+      "personId": "deepa-nambiar",
+      "kind": "name",
+      "value": "Deepa Nambiar",
+      "quote": "Deepa Nambiar",
+      "sourceId": "card-expo-4",
+      "region": "card-expo-4#r1",
+      "confidence": "high"
+    },
+    {
+      "id": "f28",
+      "personId": "deepa-nambiar",
+      "kind": "phone",
+      "value": "+91 99999 01004",
+      "quote": "+91 99999 01004",
+      "sourceId": "card-expo-4",
+      "region": "card-expo-4#r3",
+      "confidence": "high"
+    },
+    {
+      "id": "f29",
+      "personId": "eshaan-gill",
+      "kind": "name",
+      "value": "Eshaan Gill",
+      "quote": "Eshaan Gill",
+      "sourceId": "card-expo-5",
+      "region": "card-expo-5#r1",
+      "confidence": "high"
+    },
+    {
+      "id": "f30",
+      "personId": "eshaan-gill",
+      "kind": "title",
+      "value": "Administrator",
+      "quote": "Administrator",
+      "sourceId": "card-expo-5",
+      "region": "card-expo-5#r2",
+      "confidence": "medium"
+    },
+    {
+      "id": "f31",
+      "personId": "eshaan-gill",
+      "kind": "organisation",
+      "value": "Gill Academy",
+      "quote": "Gill Academy",
+      "sourceId": "card-expo-5",
+      "region": "card-expo-5#r3",
+      "confidence": "high"
+    },
+    {
+      "id": "f32",
+      "personId": "eshaan-gill",
+      "kind": "email",
+      "value": "eshaan@gill-academy.example.com",
+      "quote": "eshaan@gill-academy.example.com",
+      "sourceId": "card-expo-5",
+      "region": "card-expo-5#r4",
+      "confidence": "high"
+    },
+    {
+      "id": "f33",
+      "personId": "farah-siddiqui",
+      "kind": "name",
+      "value": "Farah Siddiqui",
+      "quote": "Farah Siddiqui",
+      "sourceId": "card-open-house-1",
+      "region": "card-open-house-1#r1",
+      "confidence": "high"
+    },
+    {
+      "id": "f34",
+      "personId": "farah-siddiqui",
+      "kind": "phone",
+      "value": "+91 99999 01020",
+      "quote": "+91 99999 01020",
+      "sourceId": "card-open-house-1",
+      "region": "card-open-house-1#r3",
+      "confidence": "high"
+    },
+    {
+      "id": "f35",
+      "personId": "farah-siddiqui",
+      "kind": "email",
+      "value": "farah@family.example.com",
+      "quote": "farah@family.example.com",
+      "sourceId": "card-open-house-1",
+      "region": "card-open-house-1#r4",
+      "confidence": "high"
+    },
+    {
+      "id": "f36",
+      "personId": "gaurav-bedi",
+      "kind": "name",
+      "value": "Gaurav Bedi",
+      "quote": "Gaurav Bedi",
+      "sourceId": "card-open-house-2",
+      "region": "card-open-house-2#r1",
+      "confidence": "high"
+    },
+    {
+      "id": "f37",
+      "personId": "gaurav-bedi",
+      "kind": "email",
+      "value": "gaurav@family.example.com",
+      "quote": "gaurav@family.example.com",
+      "sourceId": "card-open-house-2",
+      "region": "card-open-house-2#r3",
+      "confidence": "high"
+    },
+    {
+      "id": "f38",
+      "personId": "meera-kapoor",
+      "kind": "person",
+      "value": "Meera Kapoor",
+      "quote": "[2026-09-20 09:29] Meera Kapoor: Delivery kab tak hogi?",
+      "sourceId": "chat-1",
+      "region": null,
+      "confidence": "high"
+    },
+    {
+      "id": "f39",
+      "personId": "meera-kapoor",
+      "kind": "organisation",
+      "value": "Kapoor Public School",
+      "quote": "[2026-09-21 14:44] Meera Kapoor: Namaste Anil ji, Kapoor Public School ke liye notebooks aur art kits ka rate chahiye.",
+      "sourceId": "chat-1",
+      "region": null,
+      "confidence": "medium"
+    },
+    {
+      "id": "f40",
+      "personId": "meera-kapoor",
+      "kind": "price",
+      "value": "Rs 48,500",
+      "quote": "[2026-09-26 04:44] You: Notebook bundle ka rate Rs 48,500 hai, delivery free.",
+      "sourceId": "chat-1",
+      "region": null,
+      "confidence": "medium"
+    },
+    {
+      "id": "f41",
+      "personId": "meera-kapoor",
+      "kind": "organisation",
+      "value": "Verma Schools",
+      "quote": "[2026-10-04 14:41] Meera Kapoor: Meri colleague Sunita Verma ko bhi catalogue bhej dijiye, wo Verma Schools mein hain.",
+      "sourceId": "chat-1",
+      "region": null,
+      "confidence": "medium"
+    },
+    {
+      "id": "f42",
+      "personId": null,
+      "kind": "person",
+      "value": "Sunita Verma",
+      "quote": "[2026-10-04 14:41] Meera Kapoor: Meri colleague Sunita Verma ko bhi catalogue bhej dijiye, wo Verma Schools mein hain.",
+      "sourceId": "chat-1",
+      "region": null,
+      "confidence": "medium"
+    },
+    {
+      "id": "f43",
+      "personId": "meera-kapoor",
+      "kind": "email",
+      "value": "meera.kapoor@kapoor-school.example.com",
+      "quote": "[2026-09-24 12:38] Meera Kapoor: Mera email meera.kapoor@kapoor-school.example.com hai, quotes wahan bhi bhej dijiye.",
+      "sourceId": "chat-1",
+      "region": null,
+      "confidence": "medium"
+    },
+    {
+      "id": "f44",
+      "personId": "meera-kapoor",
+      "kind": "person",
+      "value": "Meera Kapoor",
+      "quote": "[2026-10-03 06:54] Meera Kapoor: Thoda time lagega, school mein meeting hai.",
+      "sourceId": "chat-2",
+      "region": null,
+      "confidence": "high"
+    },
+    {
+      "id": "f45",
+      "personId": "meera-kapoor",
+      "kind": "price",
+      "value": "Rs 12,750",
+      "quote": "[2026-10-12 08:58] You: Art kit ka quote Rs 12,750 hai, 50 kits ke liye.",
+      "sourceId": "chat-2",
+      "region": null,
+      "confidence": "medium"
+    },
+    {
+      "id": "f46",
+      "personId": "meera-kapoor",
+      "kind": "person",
+      "value": "Meera Kapoor",
+      "quote": "[2026-10-16 14:35] Meera Kapoor: Quality achhi lagi, bachchon ko pasand aayi.",
+      "sourceId": "chat-3",
+      "region": null,
+      "confidence": "high"
+    },
+    {
+      "id": "f47",
+      "personId": null,
+      "kind": "person",
+      "value": "Rajiv Menon",
+      "quote": "[2026-10-20 12:31] Meera Kapoor: Hamare accounts dekhte hain Rajiv Menon, unko invoice mein copy kar dena.",
+      "sourceId": "chat-3",
+      "region": null,
+      "confidence": "medium"
+    },
+    {
+      "id": "f48",
+      "personId": "meera-kapoor",
+      "kind": "promise",
+      "value": "Main kal tak sample set bhej dunga",
+      "quote": "[2026-10-23 14:49] You: Main kal tak sample set bhej dunga, pakka.",
+      "sourceId": "chat-3",
+      "region": null,
+      "confidence": "medium"
+    },
+    {
+      "id": "f49",
+      "personId": "meera-kapoor",
+      "kind": "person",
+      "value": "Meera Kapoor",
+      "quote": "[2026-10-29 14:01] Meera Kapoor: Thoda time lagega, school mein meeting hai.",
+      "sourceId": "chat-4",
+      "region": null,
+      "confidence": "high"
+    },
+    {
+      "id": "f50",
+      "personId": "meera-kapoor",
+      "kind": "price",
+      "value": "Rs 9,200 per carton",
+      "quote": "[2026-11-01 10:55] You: Chart paper ka rate Rs 9,200 per carton hai.",
+      "sourceId": "chat-4",
+      "region": null,
+      "confidence": "medium"
+    },
+    {
+      "id": "f51",
+      "personId": "priya-nair",
+      "kind": "person",
+      "value": "Priya Nair",
+      "quote": "[2026-11-09 09:37] Meera Kapoor: Priya Nair ka number +91 99999 01010 hai, Pune mein unki bookshop hai, chart paper ke liye unse baat kar lijiye.",
+      "sourceId": "chat-4",
+      "region": null,
+      "confidence": "medium"
+    },
+    {
+      "id": "f52",
+      "personId": "meera-kapoor",
+      "kind": "phone",
+      "value": "+91 99999 01010",
+      "quote": "[2026-11-09 09:37] Meera Kapoor: Priya Nair ka number +91 99999 01010 hai, Pune mein unki bookshop hai, chart paper ke liye unse baat kar lijiye.",
+      "sourceId": "chat-4",
+      "region": null,
+      "confidence": "medium"
+    },
+    {
+      "id": "f53",
+      "personId": "meera-kapoor",
+      "kind": "person",
+      "value": "Meera Kapoor",
+      "quote": "[2026-11-11 13:33] Meera Kapoor: Okay, thanks.",
+      "sourceId": "chat-5",
+      "region": null,
+      "confidence": "high"
+    },
+    {
+      "id": "f54",
+      "personId": "meera-kapoor",
+      "kind": "promise",
+      "value": "04/12 tak revised quote bhej dunga",
+      "quote": "[2026-11-15 09:57] You: 04/12 tak revised quote bhej dunga, aap tab tak Principal se pooch lijiye.",
+      "sourceId": "chat-5",
+      "region": null,
+      "confidence": "medium"
+    },
+    {
+      "id": "f55",
+      "personId": "meera-kapoor",
+      "kind": "person",
+      "value": "Meera Kapoor",
+      "quote": "From: Meera Kapoor <meera.kapoor@kapoor-school.example.com>",
+      "sourceId": "mail-1",
+      "region": null,
+      "confidence": "high"
+    },
+    {
+      "id": "f56",
+      "personId": "meera-kapoor",
+      "kind": "promise",
+      "value": "Kal tak confirm kar dunga",
+      "quote": "Ji, details bhej raha hoon. Kal tak confirm kar dunga.",
+      "sourceId": "mail-1",
+      "region": null,
+      "confidence": "medium"
+    },
+    {
+      "id": "f57",
+      "personId": "meera-kapoor",
+      "kind": "email",
+      "value": "meera.kapoor@kapoor-school.example.com",
+      "quote": "From: Meera Kapoor <meera.kapoor@kapoor-school.example.com>",
+      "sourceId": "mail-1",
+      "region": null,
+      "confidence": "high"
+    },
+    {
+      "id": "f58",
+      "personId": "sunita-verma",
+      "kind": "person",
+      "value": "Sunita Verma",
+      "quote": "From: Sunita Verma <sunita@verma-schools.example.com>",
+      "sourceId": "mail-2",
+      "region": null,
+      "confidence": "high"
+    },
+    {
+      "id": "f59",
+      "personId": "sunita-verma",
+      "kind": "promise",
+      "value": "Kal tak confirm kar dunga",
+      "quote": "Ji, details bhej raha hoon. Kal tak confirm kar dunga.",
+      "sourceId": "mail-2",
+      "region": null,
+      "confidence": "medium"
+    },
+    {
+      "id": "f60",
+      "personId": "sunita-verma",
+      "kind": "email",
+      "value": "sunita@verma-schools.example.com",
+      "quote": "From: Sunita Verma <sunita@verma-schools.example.com>",
+      "sourceId": "mail-2",
+      "region": null,
+      "confidence": "high"
+    },
+    {
+      "id": "f61",
+      "personId": "tanvir-ali",
+      "kind": "person",
+      "value": "Tanvir Ali",
+      "quote": "From: Tanvir Ali <tanvir@kapoor-school.example.com>",
+      "sourceId": "mail-3",
+      "region": null,
+      "confidence": "high"
+    },
+    {
+      "id": "f62",
+      "personId": "tanvir-ali",
+      "kind": "promise",
+      "value": "Kal tak confirm kar dunga",
+      "quote": "Ji, details bhej raha hoon. Kal tak confirm kar dunga.",
+      "sourceId": "mail-3",
+      "region": null,
+      "confidence": "medium"
+    },
+    {
+      "id": "f63",
+      "personId": "tanvir-ali",
+      "kind": "email",
+      "value": "tanvir@kapoor-school.example.com",
+      "quote": "From: Tanvir Ali <tanvir@kapoor-school.example.com>",
+      "sourceId": "mail-3",
+      "region": null,
+      "confidence": "high"
+    },
+    {
+      "id": "f64",
+      "personId": "rajiv-menon",
+      "kind": "promise",
+      "value": "Kal tak confirm kar dunga",
+      "quote": "Ji, details bhej raha hoon. Kal tak confirm kar dunga.",
+      "sourceId": "mail-4",
+      "region": null,
+      "confidence": "medium"
+    },
+    {
+      "id": "f65",
+      "personId": "rajiv-menon",
+      "kind": "person",
+      "value": "Rajiv Menon",
+      "quote": "From: Rajiv Menon <rajiv@kapoor-school.example.com>",
+      "sourceId": "mail-4",
+      "region": null,
+      "confidence": "high"
+    },
+    {
+      "id": "f66",
+      "personId": "rajiv-menon",
+      "kind": "email",
+      "value": "rajiv@kapoor-school.example.com",
+      "quote": "From: Rajiv Menon <rajiv@kapoor-school.example.com>",
+      "sourceId": "mail-4",
+      "region": null,
+      "confidence": "high"
+    },
+    {
+      "id": "f67",
+      "personId": "kabir-mehta",
+      "kind": "person",
+      "value": "Kabir Mehta",
+      "quote": "From: Kabir Mehta <kabir@mehta-stationers.example.com>",
+      "sourceId": "mail-5",
+      "region": null,
+      "confidence": "high"
+    },
+    {
+      "id": "f68",
+      "personId": "kabir-mehta",
+      "kind": "promise",
+      "value": "Kal tak confirm kar dunga",
+      "quote": "Ji, details bhej raha hoon. Kal tak confirm kar dunga.",
+      "sourceId": "mail-5",
+      "region": null,
+      "confidence": "medium"
+    },
+    {
+      "id": "f69",
+      "personId": "kabir-mehta",
+      "kind": "email",
+      "value": "kabir@mehta-stationers.example.com",
+      "quote": "From: Kabir Mehta <kabir@mehta-stationers.example.com>",
+      "sourceId": "mail-5",
+      "region": null,
+      "confidence": "high"
+    },
+    {
+      "id": "f70",
+      "personId": "divya-rao",
+      "kind": "promise",
+      "value": "Kal tak confirm kar dunga",
+      "quote": "Ji, details bhej raha hoon. Kal tak confirm kar dunga.",
+      "sourceId": "mail-6",
+      "region": null,
+      "confidence": "medium"
+    },
+    {
+      "id": "f71",
+      "personId": "divya-rao",
+      "kind": "person",
+      "value": "Divya Rao",
+      "quote": "From: Divya Rao <divya@rao-traders.example.com>",
+      "sourceId": "mail-6",
+      "region": null,
+      "confidence": "high"
+    },
+    {
+      "id": "f72",
+      "personId": "divya-rao",
+      "kind": "email",
+      "value": "divya@rao-traders.example.com",
+      "quote": "From: Divya Rao <divya@rao-traders.example.com>",
+      "sourceId": "mail-6",
+      "region": null,
+      "confidence": "high"
+    },
+    {
+      "id": "f73",
+      "personId": "imran-sheikh",
+      "kind": "promise",
+      "value": "Kal tak confirm kar dunga",
+      "quote": "Ji, details bhej raha hoon. Kal tak confirm kar dunga.",
+      "sourceId": "mail-7",
+      "region": null,
+      "confidence": "medium"
+    },
+    {
+      "id": "f74",
+      "personId": "imran-sheikh",
+      "kind": "person",
+      "value": "Imran Sheikh",
+      "quote": "From: Imran Sheikh <imran@sheikh-books.example.com>",
+      "sourceId": "mail-7",
+      "region": null,
+      "confidence": "high"
+    },
+    {
+      "id": "f75",
+      "personId": "imran-sheikh",
+      "kind": "email",
+      "value": "imran@sheikh-books.example.com",
+      "quote": "From: Imran Sheikh <imran@sheikh-books.example.com>",
+      "sourceId": "mail-7",
+      "region": null,
+      "confidence": "high"
+    },
+    {
+      "id": "f76",
+      "personId": "neha-iyer",
+      "kind": "promise",
+      "value": "Kal tak confirm kar dunga",
+      "quote": "Ji, details bhej raha hoon. Kal tak confirm kar dunga.",
+      "sourceId": "mail-8",
+      "region": null,
+      "confidence": "medium"
+    },
+    {
+      "id": "f77",
+      "personId": "neha-iyer",
+      "kind": "person",
+      "value": "Neha Iyer",
+      "quote": "From: Neha Iyer <neha@iyer-stores.example.com>",
+      "sourceId": "mail-8",
+      "region": null,
+      "confidence": "high"
+    },
+    {
+      "id": "f78",
+      "personId": "neha-iyer",
+      "kind": "email",
+      "value": "neha@iyer-stores.example.com",
+      "quote": "From: Neha Iyer <neha@iyer-stores.example.com>",
+      "sourceId": "mail-8",
+      "region": null,
+      "confidence": "high"
+    },
+    {
+      "id": "f79",
+      "personId": "priya-nair",
+      "kind": "promise",
+      "value": "Kal tak confirm kar dunga",
+      "quote": "Ji, details bhej raha hoon. Kal tak confirm kar dunga.",
+      "sourceId": "mail-9",
+      "region": null,
+      "confidence": "medium"
+    },
+    {
+      "id": "f80",
+      "personId": "priya-nair",
+      "kind": "person",
+      "value": "Priya Nair",
+      "quote": "From: Priya Nair <priya.nair@nair-books.example.com>",
+      "sourceId": "mail-9",
+      "region": null,
+      "confidence": "high"
+    },
+    {
+      "id": "f81",
+      "personId": "priya-nair",
+      "kind": "email",
+      "value": "priya.nair@nair-books.example.com",
+      "quote": "From: Priya Nair <priya.nair@nair-books.example.com>",
+      "sourceId": "mail-9",
+      "region": null,
+      "confidence": "high"
+    }
+  ],
+  "sources": [
+    {
+      "id": "card-expo-1",
+      "kind": "card",
+      "label": "Card of Aarav Khanna, Delhi Stationery Expo",
+      "occurredAt": "2026-11-30T10:00:00.000Z"
+    },
+    {
+      "id": "card-expo-2",
+      "kind": "card",
+      "label": "Card of Bhavna Pillai, Delhi Stationery Expo",
+      "occurredAt": "2026-11-30T10:00:00.000Z"
+    },
+    {
+      "id": "card-expo-3",
+      "kind": "card",
+      "label": "Card of Chirag Oberoi, Delhi Stationery Expo",
+      "occurredAt": "2026-11-30T10:00:00.000Z"
+    },
+    {
+      "id": "card-expo-4",
+      "kind": "card",
+      "label": "Card of Deepa Nambiar, Delhi Stationery Expo",
+      "occurredAt": "2026-11-30T10:00:00.000Z"
+    },
+    {
+      "id": "card-expo-5",
+      "kind": "card",
+      "label": "Card of Eshaan Gill, Delhi Stationery Expo",
+      "occurredAt": "2026-11-30T10:00:00.000Z"
+    },
+    {
+      "id": "card-open-house-1",
+      "kind": "card",
+      "label": "Card of Farah Siddiqui, Greenfield School Open House",
+      "occurredAt": "2026-11-30T10:00:00.000Z"
+    },
+    {
+      "id": "card-open-house-2",
+      "kind": "card",
+      "label": "Card of Gaurav Bedi, Greenfield School Open House",
+      "occurredAt": "2026-11-30T10:00:00.000Z"
+    },
+    {
+      "id": "card-priya-nair",
+      "kind": "card",
+      "label": "Card of Priya Nair, Pune Book Fair",
+      "occurredAt": "2026-10-22T10:00:00.000Z"
+    },
+    {
+      "id": "card-rohan-mehta",
+      "kind": "card",
+      "label": "Card of Rohan Mehta, read for review",
+      "occurredAt": "2026-11-29T10:00:00Z"
+    },
+    {
+      "id": "chat-1",
+      "kind": "chat_window",
+      "label": "WhatsApp chat with Meera Kapoor, part 1 of 5",
+      "occurredAt": "2026-09-20T09:29:00Z"
+    },
+    {
+      "id": "chat-2",
+      "kind": "chat_window",
+      "label": "WhatsApp chat with Meera Kapoor, part 2 of 5",
+      "occurredAt": "2026-10-03T09:45:00Z"
+    },
+    {
+      "id": "chat-3",
+      "kind": "chat_window",
+      "label": "WhatsApp chat with Meera Kapoor, part 3 of 5",
+      "occurredAt": "2026-10-16T12:45:00Z"
+    },
+    {
+      "id": "chat-4",
+      "kind": "chat_window",
+      "label": "WhatsApp chat with Meera Kapoor, part 4 of 5",
+      "occurredAt": "2026-10-29T14:01:00Z"
+    },
+    {
+      "id": "chat-5",
+      "kind": "chat_window",
+      "label": "WhatsApp chat with Meera Kapoor, part 5 of 5",
+      "occurredAt": "2026-11-11T13:33:00Z"
+    },
+    {
+      "id": "mail-1",
+      "kind": "mail_thread",
+      "label": "Mail thread: Revised quote for lab notebooks",
+      "occurredAt": "2026-11-21T09:00:00.000Z"
+    },
+    {
+      "id": "mail-2",
+      "kind": "mail_thread",
+      "label": "Mail thread: Art kits for the annual day",
+      "occurredAt": "2026-11-18T09:00:00.000Z"
+    },
+    {
+      "id": "mail-3",
+      "kind": "mail_thread",
+      "label": "Mail thread: Delivery slot for chart paper",
+      "occurredAt": "2026-11-21T09:00:00.000Z"
+    },
+    {
+      "id": "mail-4",
+      "kind": "mail_thread",
+      "label": "Mail thread: Invoice copy request",
+      "occurredAt": "2026-11-18T09:00:00.000Z"
+    },
+    {
+      "id": "mail-5",
+      "kind": "mail_thread",
+      "label": "Mail thread: Catalogue for the new term",
+      "occurredAt": "2026-03-20T09:00:00.000Z"
+    },
+    {
+      "id": "mail-6",
+      "kind": "mail_thread",
+      "label": "Mail thread: Sample pens feedback",
+      "occurredAt": "2026-11-16T09:00:00.000Z"
+    },
+    {
+      "id": "mail-7",
+      "kind": "mail_thread",
+      "label": "Mail thread: Bulk order of geometry boxes",
+      "occurredAt": "2026-11-15T09:00:00.000Z"
+    },
+    {
+      "id": "mail-8",
+      "kind": "mail_thread",
+      "label": "Mail thread: Return of damaged cartons",
+      "occurredAt": "2026-11-14T09:00:00.000Z"
+    },
+    {
+      "id": "mail-9",
+      "kind": "mail_thread",
+      "label": "Mail thread: Bulk chart paper order",
+      "occurredAt": "2026-11-13T09:00:00.000Z"
+    },
+    {
+      "id": "record-aarav-patel",
+      "kind": "record",
+      "label": "Aarav Patel at BrightFuture College Fair",
+      "occurredAt": "2026-11-26T10:00:00Z"
+    },
+    {
+      "id": "record-ananya-rao",
+      "kind": "record",
+      "label": "Earlier mail with Ananya Rao: library sets for the trust schools",
+      "occurredAt": "2026-08-13T09:00:00.000Z"
+    },
+    {
+      "id": "record-kabir-mehta",
+      "kind": "record",
+      "label": "Conversation with Kabir Mehta on email, WhatsApp and one meeting",
+      "occurredAt": "2026-04-05T09:00:00.000Z"
+    },
+    {
+      "id": "record-rohan-mehta",
+      "kind": "record",
+      "label": "Rohan Mehta at Mumbai Stationery Expo",
+      "occurredAt": "2026-11-29T10:00:00Z"
+    },
+    {
+      "id": "record-suresh-kulkarni",
+      "kind": "record",
+      "label": "Suresh Kulkarni at Pune Book Fair",
+      "occurredAt": "2026-10-24T09:00:00.000Z"
+    },
+    {
+      "id": "record-vikram-desai",
+      "kind": "record",
+      "label": "Earlier mail with Vikram Desai: answer booklets for the exam season",
+      "occurredAt": "2026-10-22T09:00:00.000Z"
+    }
+  ],
+  "stalledDeal": {
+    "personId": "kabir-mehta",
+    "person": "Kabir Mehta",
+    "organisation": "Mehta Stationers",
+    "stage": "negotiating",
+    "stallReason": "went_quiet_after_price",
+    "valueQuoted": 200000,
+    "valueText": "Rs 2,00,000",
+    "lastInteractionAt": "2026-08-03T09:00:00.000Z",
+    "daysQuiet": 120,
+    "score": 82,
+    "factors": [
+      {
+        "name": "depth",
+        "points": 18.333333333333332,
+        "max": 25
+      },
+      {
+        "name": "stage",
+        "points": 20,
+        "max": 20
+      },
+      {
+        "name": "who_went_quiet",
+        "points": 10,
+        "max": 10
+      },
+      {
+        "name": "stall_reason",
+        "points": 10,
+        "max": 20
+      },
+      {
+        "name": "time_since_last",
+        "points": 15,
+        "max": 15
+      },
+      {
+        "name": "value_quoted",
+        "points": 8.835053611884936,
+        "max": 10
+      }
+    ],
+    "summary": "Went quiet after the price, 4 months ago, score 82."
+  },
+  "venn": {
+    "memory": 21,
+    "evidence": 79,
+    "consent": 15,
+    "withdrawn": 1,
+    "minors": 1,
+    "gate": 7,
+    "core": 12,
+    "sample": true
+  },
+  "funnel": [
+    {
+      "stage": "all",
+      "label": "All people",
+      "count": 5
+    },
+    {
+      "stage": "captured",
+      "label": "Captured",
+      "count": 1
+    },
+    {
+      "stage": "talked",
+      "label": "Talked",
+      "count": 0
+    },
+    {
+      "stage": "quoted",
+      "label": "Quoted",
+      "count": 1
+    },
+    {
+      "stage": "quiet",
+      "label": "Quiet or Revival",
+      "count": 2
+    },
+    {
+      "stage": "won",
+      "label": "Handed over or Won",
+      "count": 1
+    }
+  ],
+  "mailbox": {
+    "mails": 140,
+    "kept": 44,
+    "skipped": 96,
+    "threads": 9,
+    "skippedSenders": [
+      {
+        "sender": "Deals Weekly <news0@promo-list.example.com>",
+        "reason": "Newsletters and mailing lists",
+        "count": 12
+      },
+      {
+        "sender": "Deals Weekly <news1@promo-list.example.com>",
+        "reason": "Newsletters and mailing lists",
+        "count": 12
+      },
+      {
+        "sender": "Deals Weekly <news2@promo-list.example.com>",
+        "reason": "Newsletters and mailing lists",
+        "count": 12
+      },
+      {
+        "sender": "Deals Weekly <news3@promo-list.example.com>",
+        "reason": "Newsletters and mailing lists",
+        "count": 12
+      },
+      {
+        "sender": "Deals Weekly <news4@promo-list.example.com>",
+        "reason": "Newsletters and mailing lists",
+        "count": 12
+      },
+      {
+        "sender": "Deals Weekly <news5@promo-list.example.com>",
+        "reason": "Newsletters and mailing lists",
+        "count": 12
+      },
+      {
+        "sender": "Deals Weekly <news6@promo-list.example.com>",
+        "reason": "Newsletters and mailing lists",
+        "count": 12
+      },
+      {
+        "sender": "Deals Weekly <news7@promo-list.example.com>",
+        "reason": "Newsletters and mailing lists",
+        "count": 12
+      }
+    ]
+  },
+  "curtain": {
+    "rawChat": [
+      {
+        "at": "09/11/2026, 04:32",
+        "author": "Meera Kapoor",
+        "text": "Delivery kab tak hogi?"
+      },
+      {
+        "at": "09/11/2026, 06:26",
+        "author": "Anil Sharma",
+        "text": "Ji bilkul, delivery Monday tak ho jayegi."
+      },
+      {
+        "at": "09/11/2026, 07:40",
+        "author": "Meera Kapoor",
+        "text": "Accha, main dekhti hoon."
+      },
+      {
+        "at": "09/11/2026, 04:13",
+        "author": "Anil Sharma",
+        "text": "Aap batayiye, kaunsa size chahiye?"
+      },
+      {
+        "at": "09/11/2026, 09:37",
+        "author": "Meera Kapoor",
+        "text": "Priya Nair ka number +91 99999 01010 hai, Pune mein unki bookshop hai, chart paper ke liye unse baat kar lijiye."
+      }
+    ],
+    "rawCard": [
+      "Priya Nair",
+      "Founder",
+      "Nair Books",
+      "+91 99999 01010",
+      "priya.nair@nair-books.example.com"
+    ],
+    "skippedNoise": [
+      {
+        "sender": "Deals Weekly <news0@promo-list.example.com>",
+        "reason": "Newsletters and mailing lists"
+      },
+      {
+        "sender": "Deals Weekly <news1@promo-list.example.com>",
+        "reason": "Newsletters and mailing lists"
+      },
+      {
+        "sender": "Deals Weekly <news2@promo-list.example.com>",
+        "reason": "Newsletters and mailing lists"
+      }
+    ],
+    "skippedCount": 96,
+    "person": {
+      "name": "Priya Nair",
+      "organisation": "Nair Books",
+      "stalledDays": null,
+      "score": null
+    },
+    "quotedPrice": null,
+    "promise": {
+      "text": "Kal tak confirm kar dunga",
+      "quote": "Ji, details bhej raha hoon. Kal tak confirm kar dunga."
+    },
+    "basis": "Earlier conversation on email, from the imported mailbox",
+    "stitchHref": "/demo?next=stitch",
+    "reviveHref": "/demo?next=%2Frevival",
+    "simulated": true
+  },
+  "presets": [
+    {
+      "id": "hinglish",
+      "label": "Hinglish WhatsApp + ₹ price",
+      "text": "14/11/2026, 10:42 - Ritu Malhotra: Namaste ji, Malhotra Public School ke liye 300 drawing kits ka rate chahiye.\n14/11/2026, 10:45 - You: Ji, 300 kits ka rate ₹18,500 hai, delivery free.\n14/11/2026, 10:47 - Ritu Malhotra: Theek hai, Principal se baat karke batati hoon.\n14/11/2026, 10:48 - You: Main Friday tak sample kit bhej dunga."
+    },
+    {
+      "id": "email",
+      "label": "Industrial machinery .eml thread",
+      "text": "From: Harish Gupta <harish.gupta@gupta-engineering.example.com>\nTo: sales@sharma-supplies.test\nSubject: Re: Quotation for two CNC lathes\n\nThank you for the visit. The quote of Rs 4.5 lakh per lathe works for us if installation is included.\nWe will share the purchase order by Monday after our board meeting.\n\nRegards,\nHarish Gupta, Gupta Engineering Works"
+    },
+    {
+      "id": "minor",
+      "label": "College fair minor (under 18, guardian gate)",
+      "text": "BrightFuture College Fair, booth form\nName: Ishita Verma\nAge: 17\nClass: 12 (Science)\nInterested in: B.Sc. Computer Science\nGuardian consent: pending\nPhone: +91 99999 01090"
+    }
+  ]
+}

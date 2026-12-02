@@ -19,11 +19,11 @@ const SHOWCASE_LINKS: { href: string; label: string; primary: boolean }[] = [
 ];
 
 /**
- * The public showcase paths that show the showcase nav, the *Simulated demo* tag and the sample-data sentence. `/demo` exists
- * today; the others are built in later phases and are listed now so their pages get the chrome as soon as they exist. The
- * signed-out `/` joins this list when it becomes the showcase (Addendum 15.7).
+ * The public showcase paths that show the showcase nav, the *Simulated demo* tag and the sample-data sentence (CR1-R25.1,
+ * CR1-R52.1). `/` is the showcase for a signed-out visitor only: a signed-in member gets Today there, so the chrome
+ * (components/shell/chrome-model.ts) decides `/` by who is looking. Every other path here is a showcase page for everyone.
  */
-export const SHOWCASE_PATHS: readonly string[] = ["/demo", "/features", "/how-it-works", "/pricing", "/trust", "/lab"];
+export const SHOWCASE_PATHS: readonly string[] = ["/", "/demo", "/features", "/how-it-works", "/pricing", "/trust", "/lab"];
 
 /** Exact match after dropping one trailing slash, so `/trust/` counts and `/trusted` or `/demo/x` do not. */
 export function isShowcasePath(path: string | null): boolean {

@@ -1,9 +1,18 @@
-// / is Today (task 39; CR-01 task 21.2, CR1-R29.1 to CR1-R29.3, page spec D2 "Header" and "KPI row"). UNVERIFIED: Next.js is
-// not installed here. The logic is in src/views/today.ts; the reads are in src/views/today-store.ts.
+// / is Today for a signed-in member (task 39; CR-01 task 21.2, CR1-R29.1 to CR1-R29.3, page spec D2 "Header" and "KPI row")
+// and the public showcase for everyone else (CR-01 task 37.1, CR1-R25.1, Addendum 15.7). UNVERIFIED: Next.js is not installed
+// here. The Today logic is in src/views/today.ts and its reads in src/views/today-store.ts; the showcase reads only Sample_Data
+// (src/views/showcase.ts, CR1-P5). Without a session cookie no database is touched, so the showcase works with Postgres stopped.
+// A demo-copy member sees the showcase at /?view=showcase, where the Judge_Tour's first two steps live.
 import "../styles/pages/today.css";
 import "../styles/pages/trust.css";
+import { headers } from "next/headers";
 import { logFailure } from "../src/web-log.ts";
-import { isDemoCopy, loadToday, openErasureRequests, sessionOrRedirect } from "../src/web-data.ts";
+import { demoEnabled, isDemoCopy, loadToday, openErasureRequests } from "../src/web-data.ts";
+import { requireSession } from "../src/auth-server.ts";
+import { tokenFromCookieHeader } from "../src/platform/auth/cookie.ts";
+import type { SessionInfo } from "../src/platform/auth/session.ts";
+import { loadShowcaseHome, wantsShowcase, type ShowcaseMode } from "../src/views/showcase.ts";
+import { ShowcaseHome } from "../components/showcase/home.tsx";
 import { erasureRequestViews, erasureResultText, type ErasureRequestView } from "../src/views/erasure.ts";
 import { systemNow } from "../src/platform/clock/index.ts";
 import { ErasureRequests } from "../components/trust/erasure-requests.tsx";
@@ -15,15 +24,45 @@ import { CopyBriefButton } from "../components/today/copy-brief.tsx";
 
 export const dynamic = "force-dynamic";
 
-export default async function TodayPage({ searchParams }: { searchParams?: Promise<{ demo_error?: string; erasure?: string; error?: string }> }) {
-  const session = await sessionOrRedirect();
+type HomeQuery = { demo_error?: string; erasure?: string; error?: string; view?: string };
+
+/** The signed-in member, or null for a visitor. No cookie means no lookup; a lookup that fails shows the public page. */
+async function memberOrNull(): Promise<SessionInfo | null> {
+  if (tokenFromCookieHeader((await headers()).get("cookie")) === null) return null;
+  try {
+    const gate = await requireSession();
+    return gate.ok ? gate.session : null;
+  } catch (e) {
+    logFailure("/ session", e);
+    return null;
+  }
+}
+
+function Showcase({ mode }: { mode: ShowcaseMode }) {
+  let enabled = false;
+  try {
+    enabled = demoEnabled();
+  } catch (e) {
+    logFailure("/ demo flag", e);
+  }
+  return <ShowcaseHome view={loadShowcaseHome({ mode, demoEnabled: enabled })} />;
+}
+
+export default async function HomePage({ searchParams }: { searchParams?: Promise<HomeQuery> }) {
   const q = (await searchParams) ?? {};
+  const session = await memberOrNull();
+  if (!session) return <Showcase mode="visitor" />;
   let demo = false;
   try {
     demo = await isDemoCopy(session.workspaceId);
   } catch (e) {
     logFailure("/ demo check", e);
   }
+  if (demo && wantsShowcase(q.view)) return <Showcase mode="copy" />;
+  return <TodayPage session={session} q={q} demo={demo} />;
+}
+
+async function TodayPage({ session, q, demo }: { session: SessionInfo; q: HomeQuery; demo: boolean }) {
   let view;
   try {
     view = todayDashboardView({ ok: true, dashboard: await loadToday(session.workspaceId), demo });

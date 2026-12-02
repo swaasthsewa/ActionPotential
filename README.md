@@ -168,6 +168,7 @@ You need Node 22 and PostgreSQL 16.
    | `SANDBOX_MODE` | `true` (the default) |
    | `AI_MODE` | `simulator` (the default) |
    | `DEMO_ENABLED` | `true` to offer the demo at `/demo` (off by default) |
+   | `PUBLIC_CONTACT_EMAIL` | optional: the sales contact `/pricing` shows, for example `sales@example.com` |
 
    Leave `AWS_REGION` and `S3_BUCKET` empty locally. `AI_DAILY_TOKEN_BUDGET` defaults to 100000.
 

@@ -1,10 +1,17 @@
 // Tenant-table RLS guard for migrations (AC-R17.3, AC-R25.1, AC-R26.1a), used by hook H2.
 // Usage: check-migration-rls.ts [--fix] [files...]   (no files: every db/migrations/*.sql)
-// A table is a tenant table unless it is listed in NON_TENANT or its CREATE TABLE line carries "-- non-tenant".
+// A table is a tenant table unless it is listed in NON_TENANT or PLATFORM_TABLES, or its CREATE TABLE line carries "-- non-tenant".
 import { readFileSync, writeFileSync } from "node:fs";
 import { isMain, walk } from "./lib/files.ts";
 
 export const NON_TENANT = new Set(["users", "sessions", "accounts", "verifications", "workspaces", "__drizzle_migrations"]);
+
+/**
+ * Platform tables (Addendum 16.9): they describe the service itself, not a workspace, so they have no workspace_id and no
+ * row-level security. They hold no personal data, only `ap_ops` may write them, and the Web reads them only through the
+ * published_* views (0029). A new platform table must be added here by name, so the default for any other table stays strict.
+ */
+export const PLATFORM_TABLES: ReadonlySet<string> = new Set(["plans", "plan_limits", "service_charges", "unit_costs"]);
 
 export interface Problem {
   table: string;
@@ -24,7 +31,7 @@ export function tenantTables(sql: string): { name: string; body: string }[] {
     const end = m.index! + m[0].length;
     const eol = clean.indexOf("\n", end);
     const head = clean.slice(m.index!, eol < 0 ? clean.length : eol);
-    if (NON_TENANT.has(m[1]) || /--\s*non-tenant/.test(head)) continue;
+    if (NON_TENANT.has(m[1]) || PLATFORM_TABLES.has(m[1]) || /--\s*non-tenant/.test(head)) continue;
     out.push({ name: m[1], body: m[2] });
   }
   return out;

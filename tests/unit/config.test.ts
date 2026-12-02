@@ -43,8 +43,18 @@ test("the Web process refuses to start without AUTH_DATABASE_URL", () => {
 
 test(".env.example lists every variable the schema reads", () => {
   const example = readFileSync(".env.example", "utf8");
-  const keys = ["NODE_ENV", "APP_BASE_URL", "SANDBOX_MODE", "DATABASE_URL", "DATABASE_MIGRATION_URL", "AUTH_DATABASE_URL", "AUTH_SECRET", "CONSENT_MASTER_KEY", "AWS_REGION", "S3_BUCKET", "AI_MODE", "AI_TEXT_API_KEY", "AI_VISION_API_KEY", "AI_SPEECH_API_KEY", "AI_DAILY_TOKEN_BUDGET", "DEMO_ENABLED", "MCP_KEY_PEPPER"];
+  const keys = ["NODE_ENV", "APP_BASE_URL", "SANDBOX_MODE", "DATABASE_URL", "DATABASE_MIGRATION_URL", "AUTH_DATABASE_URL", "AUTH_SECRET", "CONSENT_MASTER_KEY", "AWS_REGION", "S3_BUCKET", "AI_MODE", "AI_TEXT_API_KEY", "AI_VISION_API_KEY", "AI_SPEECH_API_KEY", "AI_DAILY_TOKEN_BUDGET", "DEMO_ENABLED", "MCP_KEY_PEPPER", "PUBLIC_CONTACT_EMAIL"];
   for (const k of keys) assert.match(example, new RegExp(`^${k}=`, "m"));
+});
+
+// CR1-R52.5: /pricing shows the contact from config. It is optional, and only a plain address is accepted, because it goes
+// into a public page and a mailto: link.
+test("PUBLIC_CONTACT_EMAIL is optional and must be a plain email address", () => {
+  assert.equal(parseEnv(good).get("PUBLIC_CONTACT_EMAIL"), undefined);
+  assert.equal(parseEnv({ ...good, PUBLIC_CONTACT_EMAIL: " sales@example.com " }).get("PUBLIC_CONTACT_EMAIL"), "sales@example.com");
+  for (const bad of ["sales", "sales@example", "a b@example.com", "sales@example.com?cc=x@example.com", "<sales@example.com>", `${"a".repeat(250)}@example.com`]) {
+    assert.throws(() => parseEnv({ ...good, PUBLIC_CONTACT_EMAIL: bad }), (e: unknown) => e instanceof ConfigError && e.problems.includes("PUBLIC_CONTACT_EMAIL must be an email address"), bad);
+  }
 });
 
 // Minimal rule harness: build the visitor with a fake context and feed it hand-made AST nodes.

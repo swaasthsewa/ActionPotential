@@ -156,6 +156,7 @@ aws ssm put-parameter --region ap-south-1 --name /actionpotential/APP_BASE_URL -
 | `AI_MODE` | String | `simulator` (`live` uses Bedrock through the host role, see the next section) |
 | `AI_DAILY_TOKEN_BUDGET` | String, optional | `100000` |
 | `DEMO_ENABLED` | String | `true` on the public demo stack (see below); `false` on any other stack |
+| `PUBLIC_CONTACT_EMAIL` | String, optional | the sales and pricing contact shown on `/pricing`, for example `sales@<your domain>` |
 | `AUTH_SECRET` | SecureString | random, 32+ characters |
 | `CONSENT_MASTER_KEY` | SecureString | random, 32+ characters |
 | `MCP_KEY_PEPPER` | SecureString | random |

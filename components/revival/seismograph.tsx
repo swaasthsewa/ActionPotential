@@ -1,8 +1,11 @@
+"use client";
 // The silence seismograph (CR-01 task 28.1; CR1-R36.2, page spec D4). Server-rendered SVG from the pure model in
 // src/views/seismograph.ts: a dashed baseline, the activity line, the resurrection arc as an active vein with its pulse, the sun
 // quote marker, "n days quiet" and the spark dot "A respectful way back in". The SVG is role="img" with the model's text label,
 // so the drawing's words are not read twice. Motion is in styles/motion.css: at off the pulse is hidden and the arc ends in the
-// page's arrow marker (ArrowMarkerDefs), and every animation stops.
+// page's arrow marker (ArrowMarkerDefs), and every animation stops. A client module (no hooks, still in the server HTML) so the
+// SVG's children are made during the HTML render: React streams a late child of an <svg> drawn by a server component inside an
+// inline-styled `<svg style="display:none">`, which the CSP refuses (tests/unit/no-inline-style.test.ts).
 import type { SeismographModel } from "../../src/views/seismograph.ts";
 import { ARROW_MARKER_ID } from "../../src/platform/theme/motion.ts";
 

@@ -187,6 +187,8 @@ import { createPgEventStore } from "./views/events-store.ts";
 export const eventStore = async () => createPgEventStore(await workspaceClient());
 export const masterKey = (): string => loadConfig().get("CONSENT_MASTER_KEY");
 export const appBaseUrl = (): string => loadConfig().get("APP_BASE_URL");
+/** The sales and pricing contact for /pricing (CR1-R52.5), or null when PUBLIC_CONTACT_EMAIL is not set. */
+export const publicContact = (): string | null => loadConfig().get("PUBLIC_CONTACT_EMAIL") ?? null;
 
 import { createPgTx } from "./platform/tenancy/pg-tx.ts";
 import { createKeyService } from "./platform/keys/index.ts";
@@ -284,7 +286,8 @@ export async function publicDeps(): Promise<{ visitor: VisitorDeps; receipt: Rec
 // ---------- demo (tasks 25.2, 25.3) ----------
 
 import { demoAuthDeps } from "./auth-server.ts";
-import { createPgDemoStore, demoBoothEvent, isDemoCopy as readIsDemoCopy } from "./modules/demo/pg-store.ts";
+import { createPgDemoStore, demoBoothEvent, demoPersonByName, isDemoCopy as readIsDemoCopy } from "./modules/demo/pg-store.ts";
+import type { DemoNextLookups } from "./views/demo-next.ts";
 import type { DemoStore } from "./modules/demo/index.ts";
 import type { DemoActionDeps } from "./modules/demo/actions.ts";
 import { buildSeed } from "../seed/index.ts";
@@ -300,6 +303,12 @@ export const isDemoCopy = async (workspaceId: string): Promise<boolean> => readI
 
 export async function demoStore(): Promise<DemoStore> {
   return createPgDemoStore((await workspaceTx()).client, (await demoAuthDeps()).auth, { masterKey: masterKey() });
+}
+
+/** The copy-only pages a demo sign-in or a Judge_Tour step opens (src/views/demo-next.ts): Expo Mode and a sample person. */
+export async function demoNextLookups(workspaceId: string): Promise<DemoNextLookups> {
+  const client = await workspaceClient();
+  return { boothEvent: () => demoBoothEvent(client, workspaceId), personByName: (name) => demoPersonByName(client, workspaceId, name) };
 }
 
 /**

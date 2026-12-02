@@ -191,6 +191,9 @@ test("parallax layers move 0.35, 0.65 and 1 times the offset, and stop at calm, 
   for (const layer of [".plx-back", ".plx-mid", ".plx-front"]) {
     assert.equal(one(narrowRules, layer).decls.get("transform"), "none !important", `${layer} below 640 px`);
     assert.equal(one(topRules, `:root[data-motion="calm"] ${layer}`).decls.get("transform"), "none !important", `${layer} at calm`);
+    // No easing back from the last offset when the window narrows or the level changes: still at once (computed `none`).
+    assert.equal(one(narrowRules, layer).decls.get("transition"), "none !important", `${layer} has no transition below 640 px`);
+    assert.equal(one(topRules, `:root[data-motion="calm"] ${layer}`).decls.get("transition"), "none !important", `${layer} has no transition at calm`);
     assert.equal(one(topRules, `:root[data-motion="off"] ${layer}`).decls.get("transform"), "none !important", `${layer} at off`);
   }
 });

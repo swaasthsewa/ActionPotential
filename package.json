@@ -28,6 +28,7 @@
   },
   "scripts": {
     "dev": "next dev",
+    "prebuild": "node --experimental-strip-types scripts/build-sample.ts",
     "build": "next build",
     "start": "next start",
     "start:worker": "node --experimental-strip-types src/main-worker.ts",

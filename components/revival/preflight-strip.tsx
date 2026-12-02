@@ -1,7 +1,10 @@
+"use client";
 // The revive preflight strip (CR-01 task 28.3; CR1-R36.5, CR1-R2.4, page spec D4 "Preflight strip"). One pill per check of
 // reviveChecks, in the gate's order: a tick on leaf for a pass, a cross on coral for a failure, a ring on plum for the two
 // checks that run once a draft is written. Each pill is described by its reason, which is also shown under it, so colour and
-// shape are never the only signal. No hooks: the revive form island renders it for the channel chosen.
+// shape are never the only signal. No hooks: the revive form island renders it for the channel chosen. A client module because
+// autopsy-card.tsx (a server component) also draws CheckMark: an <svg> drawn by a server component can have its children
+// streamed in later inside an inline-styled `<svg style="display:none">`, which the CSP refuses (no-inline-style.test.ts).
 import type { CheckState, PreflightView } from "../../src/views/deal-autopsy.ts";
 
 const TINT: Record<CheckState, string> = { pass: "leaf", fail: "coral", pending: "plum" };

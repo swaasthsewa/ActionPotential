@@ -15,6 +15,7 @@ import { enqueue } from "../../src/platform/jobs/index.ts";
 import { newToken } from "../../src/platform/security/tokens.ts";
 import { asRole, claimMineEventually, hasCode, openPool, skip, type Pool } from "./pg-helpers.ts";
 import { mulberry32 } from "./consent-fakes.ts";
+import { PLATFORM_TABLES } from "../../scripts/check-migration-rls.ts";
 
 const ITERATIONS = 100;
 const seed = Number(process.env.FAST_CHECK_SEED ?? 20261211) >>> 0;
@@ -177,8 +178,9 @@ test("every table with a workspace_id column, and workspaces, has row level secu
       assert.equal(t.forced, true, `${t.name}: row level security forced`);
       assert.ok(Number(t.policies) >= 1, `${t.name}: has a policy`);
     }
-    // Anything that is not a tenant table must be a known exception, so a new table cannot skip RLS unnoticed.
-    const exceptions = new Set(["users", "sessions", "schema_migrations"]);
+    // Anything that is not a tenant table must be a known exception, so a new table cannot skip RLS unnoticed. The platform
+    // tables (plans and prices, 0029) are the documented list in scripts/check-migration-rls.ts.
+    const exceptions = new Set(["users", "sessions", "schema_migrations", ...PLATFORM_TABLES]);
     const others = rows.filter((r) => !tenant.includes(r)).map((r) => String(r.name));
     assert.deepEqual(others.filter((n) => !exceptions.has(n)), [], "tables without workspace_id that are not a known exception");
   } finally {

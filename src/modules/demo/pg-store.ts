@@ -95,6 +95,17 @@ export async function isDemoCopy(client: TxClient, workspaceId: string): Promise
   });
 }
 
+/**
+ * The id of the copy's person with this display name, for the showcase and Judge_Tour links that open a sample person's page
+ * (src/views/demo-next.ts). The oldest row wins, so a person a visitor adds later under the same name never takes the link.
+ */
+export async function demoPersonByName(client: TxClient, workspaceId: string, name: string): Promise<string | null> {
+  return withWorkspace(client, workspaceId, async (tx) => {
+    const r = rowsOf(await tx.query("SELECT id FROM people WHERE workspace_id = $1::uuid AND display_name = $2 ORDER BY created_at, id LIMIT 1", [workspaceId, name]))[0];
+    return r ? String(r.id) : null;
+  });
+}
+
 /** The Event a booth visitor signs up at in the demo: the most recent trade show. */
 export async function demoBoothEvent(client: TxClient, workspaceId: string): Promise<string | null> {
   return withWorkspace(client, workspaceId, async (tx) => {

@@ -160,6 +160,8 @@
 :root[data-motion="calm"] .plx-mid,
 :root[data-motion="calm"] .plx-front {
   transform: none !important;
+  /* Still at once: without this the layers ease back from the last full-motion offset when the level changes. */
+  transition: none !important;
 }
 :root[data-motion="calm"] .vein-pulse.firing {
   animation-duration: 2.8s;
@@ -169,11 +171,13 @@
 }
 
 /* ─── No parallax below 640 px ─── */
+/* The transition goes too, so a window narrowed past 640 px leaves the layers untransformed at once instead of easing back. */
 @media (max-width: 639.98px) {
   .plx-back,
   .plx-mid,
   .plx-front {
     transform: none !important;
+    transition: none !important;
   }
 }
 
