@@ -6,17 +6,33 @@ import { copyProblem } from "./copy-check.ts";
 const wordCount = (s: string) => s.split(/\s+/).filter(Boolean).length;
 
 /**
- * No invented facts: the numbers in `body` that occur in no source text, in order. Shared by the guard below and the revival
- * preflight's "every number is in a source" check (CR1-R36.5), so the two cannot disagree.
+ * Source ids that frame a draft but are not evidence for a number (CR1-R36.4, CR1-R38.2): `context:` items (the stall reason
+ * code and the user's own "why now" reason, which is user text) and `style:` items (the user's writing style). A number the
+ * user types into the reason is therefore not grounded by that reason; it must come from a fact, a quote or a real thread.
  */
-export function numbersNotInSources(body: string, sources: readonly { text: string }[]): string[] {
-  const sourceText = sources.map((s) => s.text).join("\n");
-  const missing: string[] = [];
-  for (const n of body.match(/\d[\d,.]*/g) ?? []) {
-    const bare = n.replace(/[.,]+$/, "");
-    if (!sourceText.includes(bare)) missing.push(bare);
-  }
-  return missing;
+const NOT_NUMBER_EVIDENCE = /^(?:context|style):/;
+
+/** True when a source may ground a number in a draft: every source except the framing ones above. */
+export const isNumberEvidence = (s: { id?: string }): boolean => !NOT_NUMBER_EVIDENCE.test(s.id ?? "");
+
+/** The sources that may ground a number, in order. The DraftService stores these with an AI-written draft. */
+export function numberEvidence<S extends { id?: string; text: string }>(sources: readonly S[]): S[] {
+  return sources.filter(isNumberEvidence);
+}
+
+/** The numbers written in a text, in order, without trailing commas or full stops ("Rs 2,00,000." gives "2,00,000"). */
+export function numbersIn(text: string): string[] {
+  return (text.match(/\d[\d,.]*/g) ?? []).map((n) => n.replace(/[.,]+$/, ""));
+}
+
+/**
+ * No invented facts: the numbers in `body` that occur in no evidence source, in order. Framing sources (`context:`, `style:`)
+ * never count. Shared by the guard below, the revival preflight's "every number is in a source" check (CR1-R36.5), the
+ * DraftService's approve and edit, and the Approval desk's live check (CR1-R38.2), so none of them can disagree.
+ */
+export function numbersNotInSources(body: string, sources: readonly { id?: string; text: string }[]): string[] {
+  const sourceText = numberEvidence(sources).map((s) => s.text).join("\n");
+  return numbersIn(body).filter((n) => !sourceText.includes(n));
 }
 
 export function draftGuard<O extends { body: string; evidence_refs: string[] }>(maxWords: number) {

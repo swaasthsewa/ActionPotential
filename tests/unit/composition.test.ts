@@ -5,6 +5,7 @@ import { compose, s3Factory, type CompositionOptions } from "../../src/compositi
 import { parseEnv } from "../../src/platform/config/index.ts";
 import { QUEUES, type PipelineDeps } from "../../src/modules/extract/pipeline/index.ts";
 import { DEMO_CLEANUP_QUEUE, REVIVAL_QUEUE, schedulerJobSchedules } from "../../src/modules/scheduler-jobs/index.ts";
+import { CARD_PHOTO_PURGE_QUEUE } from "../../src/modules/capture/photo-purge.ts";
 
 const base = {
   NODE_ENV: "production",
@@ -63,7 +64,7 @@ test("ec2Credentials alone builds the adapter without any network call", () => {
 
 test("the pipeline and scheduler handlers are registered once per queue, with the schedules", () => {
   const c = compose(opts({}));
-  assert.deepEqual(Object.keys(c.handlers).sort(), [DEMO_CLEANUP_QUEUE, QUEUES.basis, QUEUES.extract, QUEUES.resolve, REVIVAL_QUEUE].sort());
+  assert.deepEqual(Object.keys(c.handlers).sort(), [CARD_PHOTO_PURGE_QUEUE, DEMO_CLEANUP_QUEUE, QUEUES.basis, QUEUES.extract, QUEUES.resolve, REVIVAL_QUEUE].sort());
   for (const h of Object.values(c.handlers)) assert.equal(typeof h, "function");
   assert.deepEqual(c.schedules, schedulerJobSchedules);
 });

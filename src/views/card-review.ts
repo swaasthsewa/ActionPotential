@@ -145,7 +145,8 @@ export type CaptureReviewPage =
   | { state: "error"; sentence: string; backHref: string | null }
   | { state: "waiting" | "problem"; sentence: string; backHref: string }
   | { state: "confirmed"; sentence: string; backHref: string; lines: { label: string; value: string }[] }
-  | { state: "ready"; sentence: string; backHref: string; card: ExtractedCard; imageSrc: string; simulated: boolean };
+  /** imageSrc is null once the photo is gone (the seven-day purge, CR1-R34.4): the X-ray then draws the card from the reading. */
+  | { state: "ready"; sentence: string; backHref: string; card: ExtractedCard; imageSrc: string | null; simulated: boolean };
 
 const STATUS_SENTENCES: Record<string, string> = {
   synced: "This card is still being read. Check back in a minute.",
@@ -179,6 +180,17 @@ export function captureReviewPage(load: { ok: true; capture: CaptureReviewInput 
       backHref,
       card: c.card,
       imageSrc: `/api/captures/${encodeURIComponent(c.id)}/image`,
+      simulated: c.simulated,
+    };
+  }
+  // The reading and its regions outlive the photo (CR1-R34.1, CR1-R34.4), so the card can still be checked and confirmed.
+  if (c.status === "done" && c.card) {
+    return {
+      state: "ready",
+      sentence: "The photo was deleted after 7 days. Check each detail against the card drawn from what was read, then confirm.",
+      backHref,
+      card: c.card,
+      imageSrc: null,
       simulated: c.simulated,
     };
   }

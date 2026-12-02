@@ -44,17 +44,8 @@
   height: 100%;
   pointer-events: none;
 }
-.cr-highlight {
-  fill: none;
-  stroke: var(--accent-deep);
-  stroke-width: 4px;
-  vector-effect: non-scaling-stroke;
-}
-/* The off motion level and reduced motion (with no level chosen) remove this transition in styles/motion.css. */
-.cr-highlight {
-  transition: x var(--motion-fast) var(--ease-out), y var(--motion-fast) var(--ease-out), width var(--motion-fast) var(--ease-out),
-    height var(--motion-fast) var(--ease-out);
-}
+/* The outline is the X-ray reticle (.xray .reticle below); its 0.28 s move is the .reticle transition in styles/motion.css,
+   which the off motion level and reduced motion remove. .cr-highlight marks it while it points at a field. */
 .cr-fields {
   min-width: 0;
   padding: 20px 22px;
@@ -170,4 +161,119 @@
 .review-pair ul {
   margin: var(--space-2) 0 0;
   padding-left: 1.25em;
+}
+
+/* ─── Card X-ray (CR-01 task 26.1, CR1-R34.1 to CR1-R34.3; Addendum 15.14 D3): the shared card review on the Person page and
+   /captures/[id]. The photo, or the card drawn on a 400 x 230 viewBox from what was read; one reticle rect moves between the
+   regions. Colours are tokens on classes, so every theme applies; no transitions here (styles/motion.css owns them). ─── */
+.xray > * + * {
+  margin-block-start: var(--space-5);
+}
+.xray-head {
+  display: grid;
+  gap: var(--space-1);
+}
+.xray .xray-head h2 {
+  font-size: var(--type-h3);
+}
+.xray-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.xray-card {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.xray-card-face {
+  fill: var(--surface);
+  stroke: var(--line-2);
+  stroke-width: 1.5px;
+  vector-effect: non-scaling-stroke;
+}
+.xray-logo {
+  fill: var(--accent-bg);
+  stroke: var(--accent);
+  stroke-width: 2px;
+}
+.xray-initials {
+  fill: var(--accent-deep);
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 900;
+}
+.xray-name {
+  fill: var(--ink);
+  font-family: var(--font-display);
+  font-size: 18px;
+  font-weight: 900;
+}
+.xray-role {
+  fill: var(--ink-2);
+  font-size: 13px;
+  font-weight: 700;
+}
+.xray-org {
+  fill: var(--ink);
+  font-size: 14px;
+  font-weight: 800;
+}
+.xray-contact {
+  fill: var(--glass-ink);
+  font-size: 13px;
+  font-weight: 700;
+}
+.xray-web {
+  fill: var(--ink-2);
+  font-size: 12px;
+  font-weight: 700;
+}
+/* Two classes, so the look wins over the plain .reticle rule whatever order the stylesheets load in. */
+.xray .reticle {
+  fill: var(--sun-bg);
+  fill-opacity: 0.32;
+  stroke: var(--spark);
+  stroke-width: 3px;
+  stroke-dasharray: 6 3;
+  vector-effect: non-scaling-stroke;
+}
+.xray .reticle.is-idle {
+  opacity: 0;
+}
+.xray-rows {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.xray-row {
+  display: grid;
+  grid-template-columns: minmax(0, max-content) minmax(0, 1fr);
+  gap: 2px var(--space-3);
+  width: 100%;
+  min-height: var(--layout-target);
+  padding: var(--space-2) var(--space-3);
+  border: 2px solid transparent;
+  border-radius: var(--r);
+  background: var(--bg-2);
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.xray-row:hover {
+  border-color: var(--spark);
+}
+.xray-row .small {
+  grid-column: 1 / -1;
+}
+.xray-row-label {
+  font-weight: 800;
+}
+.xray-row.cr-focused {
+  border-color: var(--accent-deep);
+  background: var(--accent-bg);
 }

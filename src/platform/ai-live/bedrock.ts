@@ -82,6 +82,7 @@ export function createBedrockText(opts: BedrockOptions): AiTextPort {
   const call = converse(opts, DEFAULT_TEXT_MODEL_ID);
   return {
     kind: "live",
+    model: opts.modelId ?? DEFAULT_TEXT_MODEL_ID,
     generate: (req: AiTextRequest) => call(req.system, [{ text: req.data }]),
   };
 }

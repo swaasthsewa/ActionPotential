@@ -1,6 +1,7 @@
 // /captures/[id] (task 21.1, AC-R4.4, AC-R4.5, AC-R34.13): card review for one Expo_Mode capture. Members of the workspace
 // only. The photo is on the left and the fields on the right; focusing a field outlines where it was read. Confirm saves the
-// corrected fields and deletes the photo. UNVERIFIED under Next.js; the logic is captureReviewPage in src/views/card-review.ts.
+// corrected fields and deletes the photo. Since CR-01 task 26.1 the card is the shared X-ray (components/cards/card-xray.tsx):
+// once the seven-day purge took the photo (CR1-R34.4) the card is drawn from what was read and can still be confirmed. UNVERIFIED under Next.js; the logic is captureReviewPage in src/views/card-review.ts.
 import "../../../components/review-screens.css";
 import { Fragment } from "react";
 import { notFound } from "next/navigation";
@@ -10,7 +11,8 @@ import { loadCaptureForReview } from "../../../src/modules/capture/pg-store.ts";
 import { captureReviewPage, cardReviewErrorMessage, type CaptureReviewPage } from "../../../src/views/card-review.ts";
 import { logFailure } from "../../../src/web-log.ts";
 import { Simulated } from "../../../components/shell.tsx";
-import { CardReviewScreen } from "../../../components/card-review-screen.tsx";
+import { CardXray } from "../../../components/cards/card-xray.tsx";
+import { PHOTO_PURGE_NOTE } from "../../../src/views/card-xray.ts";
 
 export const dynamic = "force-dynamic";
 
@@ -51,7 +53,12 @@ export default async function CaptureReviewPage({
           Try again
         </a>
       ) : null}
-      {view.state === "ready" ? <CardReviewScreen captureId={id} card={view.card} imageSrc={view.imageSrc} /> : null}
+      {view.state === "ready" ? (
+        <>
+          <p className="app-muted">{PHOTO_PURGE_NOTE}</p>
+          <CardXray captureId={id} card={view.card} fields={{}} imageSrc={view.imageSrc} simulated={view.simulated} mode="review" />
+        </>
+      ) : null}
       {view.state === "confirmed" ? (
         view.lines.length > 0 ? (
           <dl className="cr-saved">

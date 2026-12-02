@@ -16,6 +16,8 @@ export interface AiTextResponse {
 }
 export interface AiTextPort {
   readonly kind: "simulator" | "live";
+  /** The model that answers, for provenance (facts.ai_model, CR1-R35.3): a Bedrock model id, or "simulator". Absent reads as unknown. */
+  readonly model?: string;
   generate(req: AiTextRequest): Promise<AiTextResponse>;
 }
 

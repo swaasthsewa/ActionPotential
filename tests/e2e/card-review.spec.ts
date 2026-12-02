@@ -66,7 +66,8 @@ test("confirm saves the corrected fields and deletes the photo", async ({ page }
   expect((await page.request.get(imageUrl)).status()).toBe(200);
 
   await page.locator("input[name='title:0']").fill("Head of Purchase and Stores");
-  await page.getByRole("button", { name: "Confirm and delete the photo" }).click();
+  // CR1-R34.3 (CR-01 task 26.1): the button reads "Confirm card and delete raw photo".
+  await page.getByRole("button", { name: "Confirm card and delete raw photo" }).click();
   await page.waitForURL((u) => u.pathname === reviewPath);
   await settled(page);
   await expect(page.locator(".app-lede")).toHaveText("This card is confirmed. Its photo has been deleted.");

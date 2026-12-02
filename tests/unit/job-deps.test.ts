@@ -50,7 +50,8 @@ const job = (queue: string, payload: Record<string, unknown> = {}): ClaimedJob =
 test("start-up composes every queue without a live gateway", () => {
   const c = composed(fakeClient().client);
   for (const q of [QUEUES.extract, QUEUES.resolve, QUEUES.basis, REVIVAL_QUEUE, DEMO_CLEANUP_QUEUE]) assert.equal(typeof c.handlers[q], "function", q);
-  assert.equal(c.schedules.length, 2);
+  // Daily revival, hourly demo cleanup and the daily card photo purge (CR1-R34.4).
+  assert.equal(c.schedules.length, 3);
 });
 
 test("the stand-in gateway fails each run with a retryable error that is not a GatewayError", async () => {
@@ -163,5 +164,5 @@ test("both loops start with the composed handlers and the listed workspace ids",
   });
   assert.ok(seen.length >= 1);
   const enq = f.sql.filter((s) => s.includes("INSERT INTO jobs")).length;
-  assert.equal(enq, 2, "one enqueue per schedule for the listed workspace");
+  assert.equal(enq, 3, "one enqueue per schedule for the listed workspace (revival, demo cleanup, card photo purge)");
 });

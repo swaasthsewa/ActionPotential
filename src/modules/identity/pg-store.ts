@@ -11,7 +11,7 @@ import { withWorkspace, type TxClient } from "../../platform/tenancy/index.ts";
 import { recordAudit } from "../../platform/audit/index.ts";
 import { organisationKey, upsertOrganisation } from "../people/organisations.ts";
 import type { PersonContact, PersonDirectory } from "../drafts/index.ts";
-import type { IdentityPerson, IdentityState, IdentityStore, Merge, Proposal, SourceItem } from "./index.ts";
+import { isAnchor, type IdentityPerson, type IdentityState, type IdentityStore, type Merge, type Proposal, type SourceItem } from "./index.ts";
 
 type Row = Record<string, unknown>;
 const rowsOf = (r: unknown): Row[] => ((r as { rows?: Row[] })?.rows ?? []) as Row[];
@@ -157,7 +157,9 @@ export function createPgIdentityStore(client: TxClient): IdentityStore {
         for (const r of before) managed.add(String(r.person_id));
         const managedIds = [...managed].sort();
         await tx.query("DELETE FROM identities WHERE workspace_id = $1::uuid AND person_id = ANY($2::uuid[])", [ws, managedIds]);
-        for (const p of state.people) {
+        // Two people can hold the same address after an undone merge (both snapshots keep it). The last writer takes the row, so
+        // anchors are written last: the person made outside resolution keeps their own address (CR1-R34a.1).
+        for (const p of [...state.people].sort((a, b) => Number(isAnchor(a)) - Number(isAnchor(b)))) {
           const rows: [string, string][] = [...p.emails.map((v) => ["email", v] as [string, string]), ...p.phones.map((v) => ["phone", v] as [string, string])];
           for (const [kind, value] of rows) {
             await tx.query(

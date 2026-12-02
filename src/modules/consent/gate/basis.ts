@@ -21,6 +21,12 @@ export interface BasisRecorder {
   recordCardGiven(input: Common & { channel: Channel; capturedBy: string }, ctx: WorkspaceContext): Promise<SignedReceipt>;
   /** AC-R36.4: consent, event_updates only, with the staff member and the time. */
   recordStaffVerbal(input: Common & { channel: Channel; capturedBy: string }, ctx: WorkspaceContext): Promise<SignedReceipt>;
+  /**
+   * CR1-R33.5, demo copies only: the "Record new consent (demo)" button on the Stitch_Board. consent, follow_up, staff_verbal,
+   * with the staff member, the time and the note as evidence. Kept apart from recordStaffVerbal, whose purpose stays
+   * event_updates (AC-R36.4); the caller (src/views/gate-test.ts) refuses outside a demo copy.
+   */
+  recordDemoReconsent(input: Common & { channel: Channel; capturedBy: string; note: string }, ctx: WorkspaceContext): Promise<SignedReceipt>;
   /** AC-R36.5: "not asked" records nothing. */
   recordNotAsked(): null;
   /** AC-R36.7: voluntary_provision, follow_up, limited to the conversation's channel and subject. */
@@ -84,6 +90,10 @@ export function createBasisRecorder(deps: { signer: ReceiptSigner; ledger: Conse
       record({ ...input, purpose: "follow_up", basis: "voluntary_provision", method: "card_given" }, staff(input.capturedBy), ctx),
     recordStaffVerbal: async (input, ctx) =>
       record({ ...input, purpose: "event_updates", basis: "consent", method: "staff_verbal" }, staff(input.capturedBy), ctx),
+    recordDemoReconsent: async ({ note, ...input }, ctx) => {
+      if (!note.trim()) throw new Error("a note is required");
+      return record({ ...input, purpose: "follow_up", basis: "consent", method: "staff_verbal", evidenceRef: note.trim() }, staff(input.capturedBy), ctx);
+    },
     recordNotAsked: () => null,
     recordImportedConversation: async (input, ctx) =>
       record(

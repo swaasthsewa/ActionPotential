@@ -134,6 +134,9 @@ const estimateTokens = (s: string): number => Math.ceil(s.length / 4);
 export interface TaggedOutput<O> {
   output: O;
   simulated: boolean;
+  /** The purpose that ran, and the model the text port reported (null when unknown). Stored as facts.ai_purpose and ai_model (CR1-R35.3). */
+  purpose: string;
+  model: string | null;
 }
 
 export interface Gateway {
@@ -159,7 +162,7 @@ export async function runWithOrigin<O>(
   ctx: WorkspaceContext,
 ): Promise<TaggedOutput<O>> {
   if (gateway.runTagged) return gateway.runTagged<O>(purpose, input, ctx);
-  return { output: await gateway.run<O>(purpose, input, ctx), simulated: false };
+  return { output: await gateway.run<O>(purpose, input, ctx), simulated: false, purpose, model: null };
 }
 
 export function createGateway(deps: GatewayDeps): Gateway {
@@ -199,6 +202,7 @@ export function createGateway(deps: GatewayDeps): Gateway {
     let response;
     // Read in the same turn as generate(): a late-bound port (src/live-gateway.ts) resolves both to the port that answers.
     const simulated = deps.text.kind === "simulator";
+    const model = deps.text.model ?? null;
     try {
       response = await deps.text.generate({ purpose: purposeName, system: purpose.systemPrompt, data: wrapData(input.sources) });
     } catch (e) {
@@ -226,7 +230,7 @@ export function createGateway(deps: GatewayDeps): Gateway {
     if (guardReason) return reject("guard", guardReason);
 
     await deps.record({ workspaceId: ctx.workspaceId, purpose: purposeName, outcome: "ok", tokens, costMicros: cost(tokens), latencyMs: deps.clockMs() - started });
-    return { output, simulated };
+    return { output, simulated, purpose: purposeName, model };
   }
 
   return {

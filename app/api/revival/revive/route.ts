@@ -1,4 +1,4 @@
-// POST /api/revival/revive (task 23.5). UNVERIFIED: Next.js is not installed here; the logic is in src/views/revival.ts.
+// POST /api/revival/revive (task 23.5; CR-01 task 28.3, CR1-R36.4: the why-now reason and the channel go to the engine). UNVERIFIED: Next.js is not installed here; the logic is in src/views/revival.ts.
 import { logFailure } from "../../../../src/web-log.ts";
 import { crossSite, requireSession } from "../../../../src/auth-server.ts";
 import { reviveDeps } from "../../../../src/web-data.ts";
@@ -22,6 +22,9 @@ export async function POST(req: Request): Promise<Response> {
       opportunityId: field("opportunityId"),
       channel: field("channel"),
       reasonNow: field("reasonNow"),
+      // CR1-R36.3: the why-now chip chosen, and the reason text the page was drawn with (so a chip works without script).
+      chip: field("chip"),
+      reasonDefault: field("reasonDefault"),
     });
     return see(result.location);
   } catch (e) {

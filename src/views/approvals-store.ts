@@ -4,6 +4,7 @@ import type { Draft, DraftStatus } from "../modules/drafts/index.ts";
 import type { ApprovalRecord } from "./approvals.ts";
 import type { ClosedDraftRecord } from "./approval-outcomes.ts";
 import { isOutcome } from "../modules/outcomes/index.ts";
+import { sourcesOf } from "../modules/drafts/pg-store.ts";
 
 type Row = Record<string, unknown>;
 const rowsOf = (r: unknown): Row[] => ((r as { rows?: Row[] })?.rows ?? []) as Row[];
@@ -11,7 +12,7 @@ const iso = (v: unknown): string => (v instanceof Date ? v.toISOString() : Strin
 const parseJson = (v: unknown): unknown => (typeof v === "string" ? JSON.parse(v) : v);
 export const APPROVALS_LIMIT = 100;
 
-/** Same evidence_refs shape as the DraftStore: a bare array, or {"refs": [...], "subject": "..."}. */
+/** Same evidence_refs shape as the DraftStore: a bare array, or {"refs": [...], "subject": "...", "sources"?: [...]}. */
 export function toApproval(r: Row): ApprovalRecord {
   const ev = parseJson(r.evidence_refs);
   const refs = Array.isArray(ev) ? ev : ((ev as { refs?: unknown[] } | null)?.refs ?? []);
@@ -32,6 +33,8 @@ export function toApproval(r: Row): ApprovalRecord {
     createdAt: iso(r.created_at),
     simulated: r.simulated === true,
   };
+  const sources = sourcesOf(ev);
+  if (sources) draft.sources = sources;
   return { draft, personName: r.display_name == null ? null : String(r.display_name), personStatus: r.person_status as ApprovalRecord["personStatus"] };
 }
 

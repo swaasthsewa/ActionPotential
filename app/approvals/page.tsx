@@ -1,4 +1,5 @@
-// /approvals (task 16.5; CR-01 task 20.3, CR1-R32.2, CR1-R32.4: the outcome strip and log after hand-over). UNVERIFIED:
+// /approvals (task 16.5; CR-01 task 20.3, CR1-R32.2, CR1-R32.4: the outcome strip and log after hand-over; task 29.1,
+// CR1-R38.2: the live number check on the edit box, and Approve disabled while a number is not in any source). UNVERIFIED:
 // Next.js is not installed here. The logic is in src/views/approvals.ts and src/views/approval-outcomes.ts.
 import "../../styles/pages/approvals.css";
 import { logFailure } from "../../src/web-log.ts";
@@ -7,7 +8,8 @@ import { loadApprovals, loadClosedDrafts, workspaceSandbox } from "../../src/vie
 import { loadOutcomeStates } from "../../src/modules/outcomes/pg-store.ts";
 import { Simulated, StatusBadge } from "../../components/shell.tsx";
 import { ClosedDrafts } from "../../components/approvals/closed-drafts.tsx";
-import { approvalErrorMessage, approvalsPageView } from "../../src/views/approvals.ts";
+import { approvalErrorMessage, approvalsPageView, MAX_BODY_CHARS } from "../../src/views/approvals.ts";
+import { ApproveButton, NumberCheckedBody } from "../../components/approvals/number-check.tsx";
 import { closedDeskView, type ClosedDeskView } from "../../src/views/approval-outcomes.ts";
 import { outcomeErrorMessage } from "../../src/views/outcome.ts";
 
@@ -96,9 +98,13 @@ export default async function ApprovalsPage({ searchParams }: { searchParams?: P
             {r.canApprove ? (
               <form method="post" action="/api/approvals" className="auth-form">
                 <input type="hidden" name="draftId" value={r.id} />
-                <button type="submit" name="action" value="approve">
-                  Approve
-                </button>
+                {r.numbers ? (
+                  <ApproveButton draftId={r.id} stored={{ ok: r.numbers.ok, tone: r.numbers.tone, message: r.numbers.message }} />
+                ) : (
+                  <button type="submit" name="action" value="approve">
+                    Approve
+                  </button>
+                )}
               </form>
             ) : null}
             {r.handOver ? (
@@ -126,13 +132,13 @@ export default async function ApprovalsPage({ searchParams }: { searchParams?: P
                       <input name="subject" defaultValue={r.subject} maxLength={200} />
                     </label>
                   ) : null}
-                  <label>
-                    Message
-                    <textarea name="body" defaultValue={r.text} required maxLength={5000} rows={8} />
-                  </label>
-                  <button type="submit" name="action" value="edit">
-                    Save changes
-                  </button>
+                  {/* CR1-R38.2: the live number check runs on this box, debounced, against the draft's own sources. */}
+                  <NumberCheckedBody
+                    draftId={r.id}
+                    defaultValue={r.text}
+                    maxLength={MAX_BODY_CHARS}
+                    initial={r.numbers ? { ok: r.numbers.ok, tone: r.numbers.tone, message: r.numbers.message } : { ok: true, tone: "leaf", message: "" }}
+                  />
                 </form>
               </details>
             ) : null}

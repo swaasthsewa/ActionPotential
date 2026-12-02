@@ -1,11 +1,13 @@
 // Postgres DraftStore (AC-R11.2a, AC-R12.4a). UNVERIFIED: written without a database. Column names follow db/migrations/0003.
-// The drafts table has no subject column, so the subject rides in evidence_refs as {"refs": [...], "subject": "..."};
+// The drafts table has no subject column, so the subject rides in evidence_refs as {"refs": [...], "subject": "..."} (with
+// "sources": [{id, text}] for a draft an AI_Gateway wrote, CR1-R38.2);
 // reads also accept a bare array. person ids such as p_<item> map to uuids with identityUuid, so Draft.personId reads back as the uuid. saveIf is one conditional UPDATE and rowCount decides, so a concurrent withdrawal's
 // `blocked` cannot be overwritten. Build the client with createPgTx so saveIf joins the withdrawal transaction.
 // Every write records its masked audit row in the same transaction (CR1-R3.1, AC-R26.5).
 import { withWorkspace, type TxClient } from "../../platform/tenancy/index.ts";
 import { recordAudit } from "../../platform/audit/index.ts";
 import { identityUuid } from "../identity/pg-store.ts";
+import type { SourceItem } from "../../platform/ai-gateway/index.ts";
 import type { Draft, DraftAudit, DraftStatus, DraftStore } from "./index.ts";
 
 type Row = Record<string, unknown>;
@@ -16,12 +18,26 @@ const parseJson = (v: unknown): unknown => (typeof v === "string" ? JSON.parse(v
 
 const COLS = "id, workspace_id, person_id, channel, purpose, body, evidence_refs, status, blocked_reason, approved_by, handed_over_at, created_at, simulated";
 
-const packEvidence = (d: Draft): string => JSON.stringify({ refs: d.evidenceRefs, subject: d.subject });
+/** The evidence sources ride in evidence_refs too ({"refs", "subject", "sources"}), only when the draft has them (CR1-R38.2). */
+const packEvidence = (d: Draft): string => JSON.stringify(d.sources ? { refs: d.evidenceRefs, subject: d.subject, sources: d.sources } : { refs: d.evidenceRefs, subject: d.subject });
+
+/** The stored sources of a draft: a list of {id, text} strings, or undefined when none were stored or the value is not that shape. */
+export function sourcesOf(ev: unknown): SourceItem[] | undefined {
+  const list = Array.isArray(ev) ? undefined : (ev as { sources?: unknown } | null)?.sources;
+  if (!Array.isArray(list)) return undefined;
+  const out: SourceItem[] = [];
+  for (const x of list) {
+    const o = (x ?? {}) as Record<string, unknown>;
+    if (typeof o.id === "string" && typeof o.text === "string") out.push({ id: o.id, text: o.text });
+  }
+  return out;
+}
 
 function toDraft(r: Row): Draft {
   const ev = parseJson(r.evidence_refs);
   const refs = Array.isArray(ev) ? ev : ((ev as { refs?: unknown[] } | null)?.refs ?? []);
   const subject = Array.isArray(ev) ? null : ((ev as { subject?: string | null } | null)?.subject ?? null);
+  const sources = sourcesOf(ev);
   return {
     id: String(r.id),
     workspaceId: String(r.workspace_id),
@@ -37,6 +53,7 @@ function toDraft(r: Row): Draft {
     handedOverAt: r.handed_over_at == null ? null : iso(r.handed_over_at),
     createdAt: iso(r.created_at),
     simulated: r.simulated === true,
+    ...(sources ? { sources } : {}),
   };
 }
 

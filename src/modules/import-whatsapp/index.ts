@@ -16,6 +16,8 @@ export interface ParsedMessage {
   time: { hour: number; minute: number; second: number };
   /** Local date-time "YYYY-MM-DDTHH:MM:SS" (no zone: exports carry none), or null while the date order is ambiguous. */
   at: string | null;
+  /** 1-based line number of the message's first line in the decoded text (kept as source_items.raw_ref, CR1-R33.2). */
+  line: number;
 }
 
 export interface UnparsedLine {
@@ -295,6 +297,7 @@ function parseText(text: string, options: ParseOptions): Omit<ParseResult, "issu
       dateParts: { first: e.first, second: e.second, year: e.year },
       time: { hour: e.hour, minute: e.minute, second: e.sec },
       at,
+      line: e.line,
     });
   }
   unparsed.sort((a, b) => a.line - b.line);

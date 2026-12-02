@@ -30,10 +30,10 @@ test("Approvals, Imports, Review, People, Pipeline and Revival show their status
 
   await test.step("Revival: the stalled deal is badged Stalled, and Revive puts a badged draft on the desk", async () => {
     await expectBadges(page, "/revival");
-    const deal = page.locator("main li.app-card").filter({ hasText: "Kabir Mehta" });
+    const deal = page.locator("main li.autopsy-card").filter({ hasText: "Kabir Mehta" });
     await expect(deal.locator(".status-badge")).toHaveText("Stalled");
     await deal.locator("input[name=reasonNow]").fill("Our new term prices start next month.");
-    await deal.getByRole("button", { name: "Revive" }).click();
+    await deal.getByRole("button", { name: "Update draft on the Approval Desk" }).click();
     await page.waitForURL((u) => u.pathname === "/approvals");
   });
 
