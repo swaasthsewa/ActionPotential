@@ -1365,7 +1365,7 @@ Full options, pros, cons and impact are in `PRD/ActionPotential-prd-addendum-01.
 - The root layout renders a bare page for the zone (no top bar, Judge Mode or palette).
 
 **Tabs (tasks 59.1, 59.2):**
-- Uptime counts the newest heartbeat span of a running process up to now, and rounds down, so only a full window reads 100%.
+- Uptime counts the newest heartbeat span of a running process up to now, and rounds down, so only a window with no gap reads as the whole window.
 - AI spend shows the daily ceiling per workspace per UTC day, as the Gateway applies it; every cost is headed "Cost (estimate)".
 - Flags: the sign-up mode and the model ids have no SSM parameter (they are fixed in code), and the tab says so.
 - Workspaces shows "Not assigned", "Not priced" and "No plan" until phase M adds plans; "Assign plan" and "Add service charge" come with tasks 62.1 and 65.1.
