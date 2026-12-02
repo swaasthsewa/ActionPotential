@@ -6,7 +6,9 @@ import {
   auditLensView,
   basisPill,
   gateState,
+  GUARDIAN_FOLLOW_UP,
   lensLinks,
+  MINOR_NO_REVIVAL,
   mailSubject,
   parseLens,
   provenanceText,
@@ -203,6 +205,36 @@ test("no receipt, a minor, or a failed check each block with their own reason", 
   assert.match(minor.reason ?? "", /minor/);
   const err = gateState({ receipts: [receipt()], gate: { decisions: [{ channel: "whatsapp", allowed: false, reason: "consent could not be checked" }], minor: false } });
   assert.equal(err.reason, "The consent check could not run, so drafting is stopped");
+});
+
+test("a minor with a guardian's live receipt may get follow-ups, never a revival (parked item H 44.2; AC-R38.4, AC-R38.5, CR1-R46.2)", () => {
+  const guardian = receipt({ id: "g1", method: "guardian_link", channel: "email", eventName: null, grantedSeq: 12, seqs: [12], capturedAt: "2026-11-25T05:00:00.000Z" });
+  const allowedEmail = { decisions: [{ channel: "whatsapp" as const, allowed: false, reason: "no consent receipt for this channel" }, { channel: "email" as const, allowed: true, reason: null }], minor: true };
+  const rec = record({ receipts: [guardian], gate: allowedEmail });
+  const g = gateState(rec);
+  assert.deepEqual([g.open, g.guardian, g.reason, g.pill], [true, true, null, "Gate open · draft permitted"]);
+  assert.deepEqual(basisPill(rec), { label: "Basis: consent + guardian link", tone: "leaf" });
+  const v = stitchView(rec, OWNER);
+  assert.equal(v.recommended, `${GUARDIAN_FOLLOW_UP}.`);
+  assert.equal(v.recommended, "Follow-up allowed under the guardian's consent; no revival or marketing.");
+  assert.equal(v.revive.disabledReason, MINOR_NO_REVIVAL);
+  assert.ok(!JSON.stringify(v).includes("no follow-up may be drafted"));
+  assert.equal(v.facts.find((f) => f.label === "Lawful basis")?.value, "consent, guardian link");
+
+  // The student's own receipt never opens the board, even if the gate's answer were wrong; nor does a withdrawn guardian receipt.
+  for (const [receipts, basis] of [
+    [[receipt()], "Basis: none for a minor"],
+    [[receipt({ ...guardian, purposeWithdrawnSeq: 14, seqs: [12, 14] })], "Consent withdrawn"],
+  ] as const) {
+    const blocked = stitchView(record({ receipts: [...receipts], gate: allowedEmail }), OWNER);
+    assert.equal(blocked.gate.open, false);
+    assert.equal(blocked.gate.reason, "They are marked as a minor, so no follow-up may be drafted");
+    assert.equal(blocked.revive.disabledReason, "They are marked as a minor, so no follow-up may be drafted");
+    assert.equal(blocked.basis.label, basis);
+  }
+  // With the guardian's receipt but no channel the gate allows (for example a check that could not run), it stays blocked.
+  const noChannel = gateState({ receipts: [guardian], gate: { decisions: [{ channel: "email", allowed: false, reason: "consent could not be checked" }], minor: true } });
+  assert.deepEqual([noChannel.open, noChannel.guardian], [false, false]);
 });
 
 test("the gate test button is offered in a demo copy only, and blocks first (CR1-R33.5)", () => {

@@ -46,6 +46,8 @@ export interface SeedDealLine {
   channel: "email" | "whatsapp" | "meeting";
   direction: "inbound" | "outbound";
   summary: string;
+  /** The line that states the quoted price: kept as a source item, which a confirmed price Fact quotes as its Evidence. */
+  quotesPrice?: boolean;
 }
 
 export interface SeedStalledDeal {
@@ -340,7 +342,7 @@ export function buildSeed(at: Date): Seed {
     { channel: "email", direction: "inbound", summary: "Liked the samples and asked for a final quote" },
     { channel: "email", direction: "outbound", summary: "Asked how many units each branch needs" },
     { channel: "email", direction: "inbound", summary: "Sent the quantities for each branch" },
-    { channel: "email", direction: "outbound", summary: "Quoted Rs 2,00,000 for the full order" },
+    { channel: "email", direction: "outbound", summary: "Quoted Rs 2,00,000 for the full order", quotesPrice: true },
     { channel: "whatsapp", direction: "inbound", summary: "Asked if delivery is included in the quote" },
     { channel: "whatsapp", direction: "outbound", summary: "Confirmed delivery is included" },
     { channel: "email", direction: "inbound", summary: "Asked about the credit period" },

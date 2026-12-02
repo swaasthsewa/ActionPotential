@@ -127,17 +127,19 @@
 .venn-core[aria-pressed="true"] .venn-node-body {
   stroke-width: 5;
 }
+/* Sized to fit inside the 26-unit core circle with a two-digit count ("12 ready" over "Act now"); at 12 px and 9.5 px the
+   two lines ran over the circle's edge (CR-01 task 47.1 gallery review). */
 .venn-core-count {
   fill: var(--ink);
-  font-size: 12px;
+  font-size: 10.5px;
   font-weight: 900;
   pointer-events: none;
 }
 .venn-core-note {
   fill: var(--leaf-deep);
-  font-size: 9.5px;
+  font-size: 8.5px;
   font-weight: 800;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.02em;
   text-transform: uppercase;
   pointer-events: none;
 }

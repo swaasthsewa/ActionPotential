@@ -100,7 +100,9 @@
 @media (min-width: 980px) {
   .stitch-grid {
     grid-template-columns: minmax(0, 280px) minmax(0, 1fr) minmax(0, 270px);
-    align-items: center;
+    /* Top, not centre: the veins enter the SVG at the top of the centre column, so the sources sit beside them. Centred,
+       the sources dropped below the veins and the column above them was empty (CR-01 task 47.1 gallery review). */
+    align-items: start;
   }
 }
 

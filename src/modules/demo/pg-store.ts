@@ -43,7 +43,7 @@ const DAY_MS = 86_400_000;
  * The conversation behind the stalled deal (seed history), oldest first, six days apart and ending at the last interaction.
  * The last line is theirs and is not a no (clear_no = false).
  */
-export function dealHistory(d: SeedStalledDeal): { channel: "email" | "whatsapp" | "meeting"; direction: "inbound" | "outbound"; at: string; summary: string }[] {
+export function dealHistory(d: SeedStalledDeal): { channel: "email" | "whatsapp" | "meeting"; direction: "inbound" | "outbound"; at: string; summary: string; quotesPrice?: boolean }[] {
   const last = new Date(d.lastInteractionAt).getTime();
   const n = d.history.length;
   return d.history.map((h, i) => ({ ...h, at: new Date(last - (n - 1 - i) * 6 * DAY_MS).toISOString() }));
@@ -146,9 +146,18 @@ async function cardOnTimeline(tx: TxClient, ws: string, eventName: string, at: s
 }
 
 /**
+ * The mail thread the stalled deal was talked over in: the sample mailbox's thread with Kabir Mehta (seed/mailbox.ts), whose
+ * older mails join him on import. Its subject labels the source item of the quote line, so an email revival replies on it
+ * (CR1-R36.4) before and after that import.
+ */
+export const STALLED_DEAL_THREAD = "Catalogue for the new term";
+
+/**
  * The owner copy's stalled deal (seed: "Went quiet after the price, 4 months ago, score 82"): the organisation, the person with
  * their email, the conversation with the last reply assessed as not a no, the open Opportunity with its stall reason, and an
- * import_existing_conversation receipt, so the Consent_Gate allows a revival on email.
+ * import_existing_conversation receipt, so the Consent_Gate allows a revival on email. The line that quotes the price is kept
+ * as a source item with a confirmed price Fact quoting it, as for the dashboard cases' priced deals, so the Today quoted value
+ * and the board's sums count the deal (they count only values a price Fact with a quote backs).
  */
 async function loadStalledDeal(tx: TxClient, app: TxClient, plan: DemoCopyPlan, member: string, d: SeedStalledDeal, masterKey: string): Promise<void> {
   const ws = plan.workspace.id;
@@ -157,10 +166,18 @@ async function loadStalledDeal(tx: TxClient, app: TxClient, plan: DemoCopyPlan, 
   const person = String(rowsOf(await tx.query("INSERT INTO people (workspace_id, display_name, organisation_id) VALUES ($1::uuid, $2, $3::uuid) RETURNING id", [ws, d.person, org]))[0].id);
   await tx.query("INSERT INTO identities (workspace_id, person_id, kind, value_normalised) VALUES ($1::uuid, $2::uuid, 'email', $3)", [ws, person, normaliseEmail(d.email)]);
   await tx.query("INSERT INTO identities (workspace_id, person_id, kind, value_normalised) VALUES ($1::uuid, $2::uuid, 'phone', $3)", [ws, person, normalisePhone(d.phone)]);
+  let priceLine: { itemId: string; quote: string } | null = null;
   for (const h of dealHistory(d)) {
-    await tx.query("INSERT INTO interactions (workspace_id, person_id, channel, direction, occurred_at, summary, clear_no) VALUES ($1::uuid, $2::uuid, $3, $4, $5::timestamptz, $6, $7)", [
+    let item: string | null = null;
+    if (h.quotesPrice) {
+      const kind = h.channel === "whatsapp" ? "chat_window" : "mail_thread";
+      item = String(rowsOf(await tx.query("INSERT INTO source_items (workspace_id, kind, occurred_at, author_label, text) VALUES ($1::uuid, $2, $3::timestamptz, $4, $5) RETURNING id", [ws, kind, h.at, STALLED_DEAL_THREAD, h.summary]))[0].id);
+      priceLine = { itemId: item, quote: h.summary };
+    }
+    await tx.query("INSERT INTO interactions (workspace_id, person_id, source_item_id, channel, direction, occurred_at, summary, clear_no) VALUES ($1::uuid, $2::uuid, $3::uuid, $4, $5, $6::timestamptz, $7, $8)", [
       ws,
       person,
+      item,
       h.channel,
       h.direction,
       h.at,
@@ -174,6 +191,13 @@ async function loadStalledDeal(tx: TxClient, app: TxClient, plan: DemoCopyPlan, 
     "INSERT INTO opportunities (workspace_id, person_id, organisation_id, stage, value_minor, currency, last_activity_at, stall_reason, stall_reason_simulated) VALUES ($1::uuid, $2::uuid, $3::uuid, $4, $5, 'INR', $6::timestamptz, $7, true)",
     [ws, person, org, d.stage, d.valueQuoted * 100, d.lastInteractionAt, d.stallReason],
   );
+  if (priceLine) {
+    // Confirmed in Review earlier, so it is not waiting there (the same row the dashboard cases' priced deals get).
+    await tx.query(
+      "INSERT INTO facts (workspace_id, person_id, kind, value, quote, source_ref, confidence_label, status, simulated) VALUES ($1::uuid, $2::uuid, 'price', $3::jsonb, $4, $5, 'high', 'confirmed', false)",
+      [ws, person, JSON.stringify(rupees(d.valueQuoted)), priceLine.quote, priceLine.itemId.replace(/-/g, "")],
+    );
+  }
   const consent = createPgConsentStore(app);
   const recorder = createBasisRecorder({ signer: createReceiptSigner({ keys: createKeyService(masterKey), signingKeyId: plan.workspace.signingKeyId }), ledger: createLedger({ store: consent }), store: consent });
   // The deal was talked over by mail and on WhatsApp, so the earlier conversation is a Basis on both channels (AC-R36.7), each

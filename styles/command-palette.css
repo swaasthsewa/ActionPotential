@@ -1,0 +1,205 @@
+/* command-palette.css: the command palette and its top bar button (CR-01 task 46.1, CR1-R47.1). Imported by
+   components/shell/command-palette.tsx. Tokens only. The dialog reuses .ap-modal (styles/chrome.css) for the panel, the veil
+   and the radius; this file places it near the top of the screen, keeps the input fixed and lets the results scroll. Every
+   control is at least 44 px high. */
+
+/* ─── The top bar button ─── */
+.ap-palette-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--layout-target);
+  min-width: var(--layout-target);
+  padding: 0 8px 0 14px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-pill);
+  background: var(--bg-2);
+  color: var(--ink-2);
+  font-family: var(--font-body);
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.16s var(--ease-out), color 0.16s var(--ease-out);
+}
+.ap-palette-button:hover {
+  background: var(--plum-bg);
+  color: var(--ink);
+}
+.ap-palette-icon {
+  flex: none;
+  display: block;
+}
+.ap-palette-kbd {
+  padding: 4px 8px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  color: var(--ink-2);
+  font-family: var(--font-body);
+  font-size: 11.5px;
+  font-weight: 800;
+  line-height: 1.2;
+}
+/* On a phone the button is the icon alone; its accessible name still says "Search or jump, Ctrl K". */
+@media (max-width: 639.98px) {
+  .ap-palette-button {
+    justify-content: center;
+    padding: 0;
+  }
+  .ap-palette-button-text,
+  .ap-palette-kbd {
+    display: none;
+  }
+}
+
+/* ─── The dialog ─── */
+.ap-palette {
+  width: min(640px, 95vw);
+  margin-top: min(12vh, 96px);
+}
+.ap-palette-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: calc(85vh - 3px);
+  padding: 20px 22px 16px;
+}
+.ap-palette-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.ap-palette-title {
+  min-width: 0;
+  margin: 0;
+  font-size: var(--type-h3);
+}
+.ap-palette-label {
+  color: var(--ink-2);
+  font-size: 13px;
+  font-weight: 800;
+}
+.ap-palette-field {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 52px;
+  padding: 0 14px;
+  border: 1.5px solid var(--field-line);
+  border-radius: var(--r);
+  background: var(--surface);
+  color: var(--ink-2);
+}
+.ap-palette-field:focus-within {
+  border-color: var(--accent-deep);
+  box-shadow: 0 0 0 3px var(--accent-bg);
+}
+.ap-palette-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 48px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: 16px;
+  font-weight: 700;
+}
+/* The field draws the focus ring around the whole box, icon included. */
+.ap-palette-input:focus,
+.ap-palette-input:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
+.ap-palette-list {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  margin: 0 -6px;
+  padding: 0 6px;
+}
+.ap-palette-list[hidden] {
+  display: none;
+}
+.ap-palette-group + .ap-palette-group {
+  margin-top: 8px;
+}
+.ap-palette-group-label {
+  padding: 6px 12px 4px;
+  color: var(--ink-2);
+  font-size: 11.5px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.ap-palette-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: var(--layout-target);
+  padding: 8px 12px;
+  border: 1.5px solid transparent;
+  border-radius: var(--r-sm);
+  color: var(--ink);
+  font-weight: 800;
+  cursor: pointer;
+}
+.ap-palette-option[aria-selected="true"] {
+  border-color: var(--accent);
+  background: var(--accent-bg);
+  color: var(--accent-deep);
+}
+.ap-palette-option-label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.ap-palette-option-hint {
+  flex: none;
+  max-width: 45%;
+  overflow: hidden;
+  color: var(--ink-2);
+  font-size: 12.5px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ap-palette-option[aria-selected="true"] .ap-palette-option-hint {
+  color: var(--ink);
+}
+
+.ap-palette-empty,
+.ap-palette-note {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: var(--r-sm);
+  background: var(--bg-2);
+  color: var(--ink);
+  font-weight: 700;
+}
+.ap-palette-note {
+  font-size: 13px;
+}
+.ap-palette-keys {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: 12px;
+  font-weight: 700;
+}
+@media (max-width: 480px) {
+  .ap-palette {
+    margin-top: 12px;
+  }
+  .ap-palette-panel {
+    padding: 16px;
+  }
+  /* On a touch screen there are no arrow keys to explain. */
+  .ap-palette-keys {
+    display: none;
+  }
+}

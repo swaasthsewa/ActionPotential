@@ -572,7 +572,7 @@ Defaults below are **provisional, pending owner confirmation**. Each owner decis
 - **Provisional default, pending owner confirmation: Scheduler workspace listing.** Option 1 above is implemented as migration `0013_list_workspace_ids.sql` (the earlier text said 0011; 0011 and 0012 became auth). `list_workspace_ids(p_after uuid, p_limit integer)` is SECURITY DEFINER, owned by `ap_definer`, returns ids only, pages by id (limit capped at 1000) and skips Demo_Copies past their expiry. Granted to `ap_app` only. `createPgWorkspaceLister` in `src/modules/scheduler-jobs/pg-store.ts` pages until a short page. If the owner prefers option 2 or 3, replace the migration with a forward one; nothing else depends on it.
 - **Entry shape.** `src/processes.ts` (`runProcesses`) runs `runWorker`, `runScheduler` and an hourly `purge_expired_sessions()` call (0012) together and is tested with fakes. `src/main-worker.ts` (`npm run start:worker`) loads config, opens the pool, composes, and starts them with `abortOnSignals`. The Worker's client reads through the autocommitting pool and scopes each job and tick through `createPgTx(pool)`, because `claim()` runs outside any workspace and `withWorkspace` needs one connection per transaction. Lease renewal uses the pool client, a separate connection from the job's transaction.
 - **Entry now starts (job wiring).** `src/job-deps.ts` builds the pipeline and revival dependencies from the existing Postgres adapters (fact store, review queue, identity store, person directory, consent store, opportunity store) plus two new ones: `createPgImportSources` (reads `source_items.text`, or the object at `raw_ref` through the storage port that `compose` selects) and `createPgRevivalStore` (opportunities joined to interactions). `main-worker.ts` no longer throws; it starts the Worker, the Scheduler (workspace ids from `list_workspace_ids()`) and the session purge.
-- **Resolved 2026-12-16: the Worker now builds a real Gateway** (`src/live-gateway.ts`: all `prompts/` purposes, Postgres daily budget, text port from compose). In production without `SANDBOX_MODE` a Simulator text port is refused, which keeps option 3's trust problem out. The stand-in remains the default of `buildJobDeps` for other callers. Original entry follows.
+- **Resolved 2026-12-01: the Worker now builds a real Gateway** (`src/live-gateway.ts`: all `prompts/` purposes, Postgres daily budget, text port from compose). In production without `SANDBOX_MODE` a Simulator text port is refused, which keeps option 3's trust problem out. The stand-in remains the default of `buildJobDeps` for other callers. Original entry follows.
 - **Open gap: no live AI Gateway.** No Bedrock text adapter exists, and the Gateway needs AWS. Options: (1) stand-in Gateway that fails each run with a retryable `GatewayUnavailableError` (chosen, provisional); (2) leave the pipeline and revival queues unregistered; (3) build the Gateway on the Simulator text port. Option 1 pros: the Scheduler, demo cleanup and the pipeline's non-AI steps start, jobs are kept and retry with backoff until the adapter lands, the error is clear in logs. Cons: extract and revival jobs burn attempts and end `failed` after the ceiling if the adapter is late. Option 2 pros: no wasted attempts. Cons: jobs enqueued by importers sit unclaimed or fail with "no handler", and the gap is quieter. Option 3 pros: runs end to end. Cons: simulator output would be stored as real Facts, which breaks AC-R28.2b trust. Impact: no AI-derived data is produced until the live adapter is written. Recommendation: keep option 1, then write the Bedrock `AiTextPort` and a pg `BudgetStore` assembly and pass `gateway` to `buildJobDeps`. The error is deliberately not a `GatewayError`, because `stallReason` turns a `GatewayError` into "unclear" and would score silently.
 - **Revival store assumptions to confirm.** `interactions.direction = 'outbound'` means we wrote last; "clear no" is not stored, so it reads false (the AC-R10.1 exclusion is not applied until a column or classifier exists); opportunities in the four open stages count as open; ones with no interaction and no `last_activity_at` are skipped. `imports.source` values mapped to purposes: whatsapp, mbox/mailbox/email, image/card; others fail the job.
 - **Unverified.** Migration 0013 against Postgres, the lister against a real database, `main-worker.ts` against `pg` and real signals, the purge call, `tsc`, ESLint, CI.
@@ -638,7 +638,7 @@ All items are **provisional, pending owner confirmation**, and **unverified**: t
 - **Fixed on the way:** `middleware.ts` casts `req` through `unknown` to read `ip`, so the assertion cannot fail the type check.
 - **Checked offline:** every other CI step exits 0 locally: `npm test`, `check:contrast`, `check:licences` (no lockfile, so nothing checked), `scan:secrets`, `check:copy`, `check:kiro`, `check:migrations`, `check:append-only`, `spec:sync`, `redteam`.
 
-### Review follow-up for task-tasks-audit-ci-deps (2026-12-10 review)
+### Review follow-up for task-tasks-audit-ci-deps (2026-12-01 review)
 - **Fixed: task 3.3 unticked.** Its Done-when needs the real tree, which needs a lockfile. Now open with a "Remaining" note.
 - **Fixed: `redteam.ts` argument.** The purpose-or-root rule moved into `parseArg` with a unit test over both branches.
 - **Not fixed: lockfile and `npm ci`.** A lockfile cannot be generated without a registry, and `npm ci` without one fails CI outright. Needs a networked machine: run `npm install`, commit `package-lock.json`, then change both CI install steps to `npm ci`. Owner action.
@@ -693,7 +693,7 @@ Provisional, pending owner confirmation.
 **Decision: "You owe a reply" rule.** A thread is listed when none of the user's addresses wrote in it. Options: (a) last sender is not the user; (b) the user never wrote in the thread. Pros of (b): matches "the user never replied" in AC-R6.7 exactly. Cons: a thread where the user wrote early and the other side answered last is not listed. Impact: fewer false alarms in an old mailbox. Recommendation: (b), provisional.
 
 
-### 2026-12-10 | Review follow-up: settings shell and public pages
+### 2026-12-01 | Review follow-up: settings shell and public pages
 
 **Decision: booth routes are limited per IP only.** `/c/e/` and `/api/c/e/` skip the per-token bucket, because the token is shared by every visitor and a small bucket lets one script lock the form. Option A (taken, recommended): per-IP limit only (60/min). Option B: a high per-token limit (for example 600/min). Cons of B: still lockable by a determined script, and needs a number chosen without traffic data. Receipt routes keep the 20/min per-token limit. Recommendation: A.
 
@@ -723,7 +723,7 @@ Provisional, pending owner confirmation.
 - **Not fixed, issue 5:** tests for `claim_job`, lease renewal, `purge_expired_sessions` and the session cap stay parked, as listed in the build-log.
 
 
-## 2026-12-11 | First CI run on Postgres 16 and Next build (PR #18)
+## 2026-12-01 | First CI run on Postgres 16 and Next build (PR #18)
 
 - **Status:** accepted; supersedes the "unrun against Postgres" notes in the 2026-11-30 platform core entry (migrations, Migration 0002 grants, 0006 renewal SQL), the 14.3 "left open" note, and the Postgres adapter and withdrawal-atomicity notes that `pg-integration` now covers.
 - **Result:** `next build` passes in CI. Migrations 0001 to 0015 applied on postgres:16, a re-run applied 0, and 712 tests pass with `AP_TEST_DATABASE_URL`, 0 skipped. The `createPgTx` rollback, settings `FOR UPDATE` and `resolve_public_token` SQL ran for the first time and passed.
@@ -731,7 +731,7 @@ Provisional, pending owner confirmation.
 - **Typecheck:** the one remaining `checks` error was a test passing `"withdrawal"` where `TokenKind` is `"visitor_form" | "receipt"`; fixed to `"visitor_form"`, keeping the assertion that a mismatched kind returns null.
 
 
-## 2026-12-12 | Card_Extractor outcomes and input (task 21.1)
+## 2026-12-01 | Card_Extractor outcomes and input (task 21.1)
 
 - **Decision: the extractor takes region text and boxes, makes one gateway call per card, and reports four outcomes (`extracted`, `unreadable`, `not_a_card`, `failed`).** A card counts as a business card when it has a name, organisation, phone or email.
 - Option A (taken, recommended): per-card calls over pre-read regions. Pros: one bad card cannot fail the batch, matches the `card_extract` prompt (one source per region), testable without images. Cons: more calls than one batched call. Impact: `src/modules/cards`.
@@ -740,7 +740,7 @@ Provisional, pending owner confirmation.
 - Recommendation: A. Owner may change the "is a card" rule; it is the `looksLikeCard` function.
 
 
-## 2026-12-13 | Where the MCP_Key hash lives (task 26.1, OI-6)
+## 2026-12-01 | Where the MCP_Key hash lives (task 26.1, OI-6)
 
 - **Decision: store the hash in `public_tokens` with a new kind `mcp_key` (migration 0016), `target_id` = the workspace id, one row per workspace.**
 - Option A (taken, recommended): widen the `kind` CHECK on `public_tokens` and add a partial unique index on `(workspace_id) WHERE kind = 'mcp_key'`. Pros: no new table, so no new RLS policy or grants; forced RLS, the SHA-256 hash column and `resolve_public_token(hash, 'mcp_key')` already exist, so the MCP_Server finds the Workspace from a key without a workspace scope. Replacement is a DELETE and an INSERT in one transaction. Cons: a key shares a table with visitor links; `target_id` repeats the workspace id. Impact: `db/migrations/0016_mcp_key.sql`, `src/modules/mcp-key`.
@@ -750,7 +750,7 @@ Provisional, pending owner confirmation.
 - Recommendation: A.
 
 
-## 2026-12-14 | Parallel Postgres test files and the global job queue (review fixes)
+## 2026-12-01 | Parallel Postgres test files and the global job queue (review fixes)
 
 - **Decision: Postgres tests that claim jobs use `claimMine` in `tests/unit/pg-helpers.ts`, which holds jobs it did not enqueue while it searches and then puts them back (status `queued`, `locked_until` null, `attempts` minus 1).**
 - Option A (taken, recommended): hold-then-restore, with a retry and short sleep when another file holds the job under test. Pros: files stay parallel and `claim_job` is tested as shipped. Cons: a foreign job is briefly `running`, so the other file retries; a foreign job that was a lease-expired re-claim comes back as `queued`.
@@ -761,7 +761,7 @@ Provisional, pending owner confirmation.
 - Recommendation: A.
 
 
-## 2026-12-15 | Browser tests with Playwright (batch 5)
+## 2026-12-01 | Browser tests with Playwright (batch 5)
 
 - **Decision: Playwright (`@playwright/test`) with `@axe-core/playwright`, three Chromium projects (`desktop-1440`, `mobile-360`, `narrow-320`), the app served by `next start` from the config's `webServer`, and each spec creating its own data through the real UI.**
 - Option A (taken, recommended): drive the real flows. A spec signs up, signs in, sets the grievance contact, adds an event, reads the booth address from the poster, submits the Visitor_Form and lands on the Receipt_Page. Pros: no SQL that must track the schema, and the signed receipt, token hash and consent ledger are the product's own; each test has its own account, so tests run in parallel. Cons: slower than SQL seeding; a regression in sign-up fails every spec after it.
@@ -775,7 +775,7 @@ Provisional, pending owner confirmation.
 - Recommendation: A.
 
 
-## 2026-12-15 | MCP_Server shape (task 26.2, AC-R19)
+## 2026-12-01 | MCP_Server shape (task 26.2, AC-R19)
 
 - **Decision: `mcp/server.ts` is a transport-free `createMcpServer(deps).call(key, tool, args)` over ports bound to one Workspace by `deps.scope`; `mcp/rpc.ts` adds a small JSON-RPC 2.0 adapter (initialize, tools/list, tools/call). The MCP_Key is read by the process that starts the adapter, never from tool arguments.**
 - Option A (taken, recommended): own pure core plus a thin adapter. Pros: every tool and refusal is unit tested with fakes; no SDK needed (none is installable here); the same ports the UI uses (`todaySummary`, `searchPeople`, `DraftService`, `LedgerVerifier`, `ConsentStore`). Cons: the adapter covers only the three methods Kiro needs; a stdio loop and the Postgres wiring still have to be added.
@@ -787,7 +787,7 @@ Provisional, pending owner confirmation.
 - Recommendation: A.
 
 
-## 2026-12-15 | Seed and Demo_Service shape (tasks 25.1 to 25.3)
+## 2026-12-01 | Seed and Demo_Service shape (tasks 25.1 to 25.3)
 
 - **Decision: the Seed is generated code (`seed/`, `buildSeed(at)`) with the sample chat and mbox built as text at run time from the Clock reading, not stored data files. A Demo_Copy is a pure `DemoCopyPlan` handed to a `DemoStore` port.**
 - Option A (taken, recommended): generate. Pros: every date follows the Clock (AC-R13.8) with no fixture to rewrite; 600 messages and 140 mails stay small in the repository; the secret scan covers the generator and the tests scan its output; counts are asserted by parsing the output with the real parsers. Cons: the sample is less readable than a text file; H9 needs `demo:refresh` to re-check it.
@@ -799,7 +799,7 @@ Provisional, pending owner confirmation.
 - Recommendation: A.
 
 
-## 2026-12-16 | CI trigger (batch 6)
+## 2026-12-01 | CI trigger (batch 6)
 
 - **Decision: `.github/workflows/ci.yml` runs on `workflow_dispatch` only. The `concurrency` block stays; it still cancels an older manual run on the same ref.**
 - Option A (taken, recommended): `workflow_dispatch` only. Pros: no GitHub Actions minutes spent unless the owner starts a run; nothing else changes. Cons: nobody is told when a push breaks the build; a merge can land unchecked.
@@ -810,7 +810,7 @@ Provisional, pending owner confirmation.
 - Recommendation: A.
 
 
-## 2026-12-16 | Deploy path to AWS (batch 6)
+## 2026-12-01 | Deploy path to AWS (batch 6)
 
 - **Decision (provisional): build the container image on a developer machine, push it to ECR, and have the EC2 host pull it through SSM. No GitHub-hosted build.**
 - Option A (taken, recommended): build locally, push to ECR, deploy through SSM. Pros: spends no Actions minutes; the image is the same bytes that ran in the checks; no build tools or source on the server. Cons: needs Docker and AWS credentials on the developer machine; the push is a manual step.
@@ -820,7 +820,7 @@ Provisional, pending owner confirmation.
 - Recommendation: A.
 
 
-## 2026-12-17 | AWS sign-in for the owner (no Identity Center)
+## 2026-12-01 | AWS sign-in for the owner (no Identity Center)
 
 - **Decision (provisional): the owner signs in to AWS CLI with an IAM user `ap-admin` that has AdministratorAccess and a CLI access key. IAM Identity Center is not enabled.**
 - Reason: enabling Identity Center creates an AWS Organization, which the owner was warned deactivates their free credits.
@@ -832,7 +832,7 @@ Provisional, pending owner confirmation.
 - Recommendation: A with the mitigations.
 
 
-## 2026-12-18 | Hosting on the AWS Free plan
+## 2026-12-01 | Hosting on the AWS Free plan
 
 - **Decision (provisional): stay on the AWS Free plan for now. Deploy with `-c instanceType=t4g.small -c dbBackupDays=1` (option A).**
 - Reason: `cdk deploy` failed because RDS rejected `BackupRetentionPeriod` 7 ("exceeds the maximum available to free tier customers"). Free plan accounts also limit EC2 to free-tier-eligible types (t3.micro, t3.small, t4g.micro, t4g.small, c7i-flex.large, m7i-flex.large), so `t4g.medium` would fail next.
@@ -843,7 +843,7 @@ Provisional, pending owner confirmation.
 - Recommendation: A to get running now, B before the public demo.
 
 
-## 2026-12-19 | Database TLS: trust the RDS CA
+## 2026-12-01 | Database TLS: trust the RDS CA
 
 - **Decision: keep full certificate verification and trust the Amazon RDS CA bundle (option A).**
 - Reason: node-postgres 8 treats `sslmode=require` as `verify-full`, and Node does not trust the RDS CA, so every connection failed with "self-signed certificate in certificate chain" and the migrations never ran.
@@ -852,7 +852,7 @@ Provisional, pending owner confirmation.
 - Option C (rejected): `sslmode=no-verify`. Same weakness.
 - **Impact:** connection strings use `sslmode=verify-full` (`docs/aws-setup.md` section 7). Rebuild the images to pick up the Dockerfile change.
 
-## 2026-12-20 | Interim public address: sslip.io instead of an owned domain
+## 2026-12-01 | Interim public address: sslip.io instead of an owned domain
 
 - **Decision (provisional): use the `sslip.io` hostname `13-234-126-183.sslip.io` as the Public_URL for now (option B). OWNER DECISION 8 (the domain) stays open.**
 - Reason: the first deploy needed a hostname so that Caddy could get a Let's Encrypt certificate, and no domain had been chosen. `sslip.io` turns an IP address into a hostname with no DNS work.
@@ -966,7 +966,7 @@ Full options, pros, cons and impact are in `PRD/ActionPotential-prd-addendum-01.
 - **OD-M Outcome model after hand-over:** A outcomes on drafts plus won and lost stages, with interactions and audit rows (recommended) / B interactions only.
 - **OD-N HTML prototype:** A none, build in the app (recommended) / B Stitch Board spike in the app / C full standalone prototype (not before the deadline).
 - **OD-O Default motion level:** A calm by default, off with prefers-reduced-motion (recommended) / B full by default.
-- **Note:** dated notes from 2026-12-10 to 2026-12-20 in tasks.md, build-log.md, decisions.md and task-status.md are later than today (2026-12-01), and the statement that the deadline "has passed" is wrong; to be corrected under CR-Q02.
+- **Note:** the dated notes in tasks.md, build-log.md, decisions.md and task-status.md that carried dates later than the work now carry 2026-12-01, the day of the audit that wrote them, and the statement that the deadline had passed is removed: the deadline of 2026-12-04 14:00 PT applies (CR-Q02, CR-01 task 48.3).
 
 ## 2026-12-01 | Owner direction on Addendum 01 section 15 (approved visual design) and new pending decisions
 
@@ -1287,3 +1287,29 @@ Full options, pros, cons and impact are in `PRD/ActionPotential-prd-addendum-01.
 - **Parked:**
   - hand-over of a guardian-approved follow-up needs the guardian's contact as the target;
   - the Stitch Board still says no follow-up for every minor, which is stricter than the gate.
+
+## 2026-12-02 | CR-01 phase I (finish), branch cr1/i-finish
+
+**Command palette:**
+- Opens with Ctrl K or Cmd K, or from a "Search or jump" button in the top bar. The button's name is "Search or jump, Ctrl K", so it contains its visible words.
+- A native `<dialog>` with an ARIA combobox and listbox, offering pages, people and actions.
+- `GET /api/palette` returns only id, name and organisation, at most 8, for active listed people. It refuses cross-site fetches by `Sec-Fetch-Site` and allows 60 per minute per user.
+
+**Gallery:**
+- 19 key pages in light, dark and Kiroween at 1440 px, plus a 360 px set, taken at motion off with the Judge Mode panel hidden.
+- Compressed with sharp, which ships with Next. `tests/unit/gallery.test.ts` keeps the README and the folder in step.
+
+**CI (OD-D = A):**
+- Runs on PRs to `main`, pushes to `main` and manual runs: checks, Postgres unit tests, infra tests and the build.
+- e2e runs only on pushes to `main` and manual runs.
+- `js-yaml` is a direct devDependency for the workflow test.
+
+**Docs:**
+- Future-dated audit notes (2026-12-10 to 2026-12-20) are corrected to 2026-12-01.
+- The "deadline has passed" statement is removed; the deadline 2026-12-04 14:00 PT applies.
+- Stale `Remaining:` notes under ticked boxes became `Done:` lines.
+
+**Parked fixes:**
+- Kabir Mehta's quote now has a price fact, so Quoted value counts it.
+- The daily revival job reads only active adults.
+- The Stitch Board shows a guardian-confirmed minor as follow-up allowed, with no revival or marketing.

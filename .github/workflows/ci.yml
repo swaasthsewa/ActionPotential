@@ -1,11 +1,18 @@
 name: ci
-# Manual only: no minutes are spent on push or pull request. Run from the Actions tab.
+# CI trigger (OD-D = A, CR1-R16.1, AC-R23): the checks, the unit tests with Postgres, the infra tests and `next build` run on
+# every pull request to main, on push to main and by hand. The browser suite (e2e) costs about 25 minutes, so it runs only by
+# hand (Actions tab) and on push to main.
 on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
   workflow_dispatch:
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.head_ref || github.ref_name }}
-  cancel-in-progress: true
+  # A new commit on a pull request replaces the older run; runs on main always finish.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -13,20 +20,16 @@ permissions:
 jobs:
   checks:
     runs-on: ubuntu-latest
-    env:
-      # the seeded property test reads this; set a fixed value to replay a failure
-      FAST_CHECK_SEED: ${{ github.run_id }}
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
         with:
           node-version: 22
-      # Use a clean install and the npm cache again once package-lock.json exists.
-      - run: npm install --no-audit --no-fund
+          cache: npm
+      - run: npm ci --no-audit --no-fund
       - run: npm run lint
       - run: npm run typecheck
-      - name: Unit and property tests (node:test)
-        run: npm test || { echo "Tests failed. Replay with FAST_CHECK_SEED=$FAST_CHECK_SEED"; exit 1; }
       - run: npm run check:contrast
       - run: npm run check:licences
       - run: npm run scan:secrets
@@ -36,23 +39,16 @@ jobs:
       - run: npm run check:append-only
       - run: npm run spec:sync
       - run: npm run redteam
+      - name: styles/tokens.css matches styles/tokens.json
+        run: node --experimental-strip-types scripts/build-tokens.ts --check
+      - name: docs/task-status.md matches the task lists
+        run: node --experimental-strip-types scripts/task-status.ts --check
+      - name: generated/sample-data.json is up to date
+        run: node --experimental-strip-types scripts/build-sample.ts --check
 
-  build:
+  unit:
     runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 22
-      # Use a clean install and the npm cache again once package-lock.json exists.
-      - run: npm install --no-audit --no-fund
-      - name: next build
-        run: npm run build
-        env:
-          NEXT_TELEMETRY_DISABLED: "1"
-
-  postgres:
-    runs-on: ubuntu-latest
+    timeout-minutes: 20
     services:
       postgres:
         image: postgres:16
@@ -68,27 +64,60 @@ jobs:
           --health-retries 10
     env:
       DATABASE_URL: postgres://postgres:ci_only_postgres@localhost:5432/postgres
+      # the seeded property test reads this; set a fixed value to replay a failure
+      FAST_CHECK_SEED: ${{ github.run_id }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
         with:
           node-version: 22
-      # Use a clean install and the npm cache again once package-lock.json exists.
-      - run: npm install --no-audit --no-fund
-      - name: Apply migrations 0001 to 0015
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Apply every migration in db/migrations
         run: npm run db:migrate -- "$DATABASE_URL"
       - name: Second run applies nothing (idempotent)
         run: |
           set -o pipefail
-          npm run db:migrate -- "$DATABASE_URL" | tee /tmp/second-run.txt
-          grep -q "^0 applied" /tmp/second-run.txt
-      - name: Tests with the Postgres-guarded files enabled
-        run: npm test
+          npm run db:migrate -- "$DATABASE_URL" | tee "$RUNNER_TEMP/second-run.txt"
+          grep -q "^0 applied" "$RUNNER_TEMP/second-run.txt"
+      - name: Unit and property tests with the Postgres-guarded files enabled (node:test)
+        run: npm test || { echo "Tests failed. Replay with FAST_CHECK_SEED=$FAST_CHECK_SEED"; exit 1; }
         env:
           AP_TEST_DATABASE_URL: ${{ env.DATABASE_URL }}
 
-  e2e:
+  infra:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: infra/package-lock.json
+      - name: CDK stack tests
+        run: cd infra && npm ci --no-audit --no-fund && npm test
+
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: next build
+        run: npm run build
+        env:
+          NEXT_TELEMETRY_DISABLED: "1"
+
+  e2e:
+    # Manual runs and pushes to main only (OD-D = A); never on a pull request.
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -121,38 +150,27 @@ jobs:
       DEMO_ENABLED: "true"
     steps:
       - uses: actions/checkout@v5
-      # Steps are skipped until a Playwright config exists (hashFiles is not available in a job-level if).
-      - id: pw
-        run: |
-          if ls playwright.config.* >/dev/null 2>&1; then echo "present=true" >> "$GITHUB_OUTPUT"; else echo "present=false" >> "$GITHUB_OUTPUT"; fi
-      - if: steps.pw.outputs.present == 'true'
-        uses: actions/setup-node@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
-      - if: steps.pw.outputs.present == 'true'
-        # Use a clean install and the npm cache again once package-lock.json exists.
-        run: npm install --no-audit --no-fund
-      - if: steps.pw.outputs.present == 'true'
-        name: Apply migrations
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Apply migrations
         run: npm run db:migrate -- "$ADMIN_DATABASE_URL"
-      - if: steps.pw.outputs.present == 'true'
-        # The migrations create ap_app and ap_web_login as NOLOGIN roles. The app needs login users that inherit them.
-        name: Create the app login users
+      # The migrations create ap_app and ap_web_login as NOLOGIN roles. The app needs login users that inherit them.
+      - name: Create the app login users
         run: |
           psql "$ADMIN_DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
           CREATE ROLE ap_e2e_app LOGIN PASSWORD 'ci_only_e2e_app' NOSUPERUSER NOBYPASSRLS IN ROLE ap_app;
           CREATE ROLE ap_e2e_web LOGIN PASSWORD 'ci_only_e2e_web' NOSUPERUSER NOBYPASSRLS IN ROLE ap_web_login;
           SQL
-      - if: steps.pw.outputs.present == 'true'
-        name: next build
+      - name: next build
         run: npm run build
-      - if: steps.pw.outputs.present == 'true'
-        run: npx playwright install --with-deps chromium
+      - run: npx playwright install --with-deps chromium
       # axe runs in light, dark, kiroween and system (the specs set data-theme); every project checks horizontal scroll.
-      # Playwright starts `next start` itself (webServer in playwright.config.ts).
-      - if: steps.pw.outputs.present == 'true'
-        run: npx playwright test --project=${{ matrix.project }}
-      - if: always() && steps.pw.outputs.present == 'true'
+      # Playwright starts `next start` and the Worker itself (webServer in playwright.config.ts).
+      - run: npx playwright test --project=${{ matrix.project }}
+      - if: always()
         uses: actions/upload-artifact@v4
         with:
           name: playwright-report-${{ matrix.project }}

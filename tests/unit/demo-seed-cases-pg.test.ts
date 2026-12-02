@@ -12,7 +12,7 @@ import { createKeyService } from "../../src/platform/keys/index.ts";
 import { createPgConsentStore } from "../../src/modules/consent/ledger/pg-store.ts";
 import { createLedgerExporter, createLedgerVerifier } from "../../src/modules/consent/verifier/index.ts";
 import { consentPageView } from "../../src/views/consent.ts";
-import { hotCaptureTimes, loadPersonFacts } from "../../src/views/today-store.ts";
+import { hotCaptureTimes, loadPersonFacts, loadTodayDashboard } from "../../src/views/today-store.ts";
 import { nextAction } from "../../src/modules/next-action/index.ts";
 import { loadPeople } from "../../src/views/people-store.ts";
 import { peoplePageView, pipelinePageView } from "../../src/views/people.ts";
@@ -181,6 +181,18 @@ test("the owner copy holds every dashboard case of CR1-R49.1, written through th
       const opp = (await createPgRevivalStore(client).listOpen(ws)).find((o) => o.personId === kabir);
       assert.ok(opp);
       assert.equal(score(opp, "went_quiet_after_price", at).score, 82);
+      // His quote line is a mail thread source item with a confirmed price Fact quoting it (parked item C 21.1), so the Today
+      // quoted value counts his ₹2,00,000 with Suresh Kulkarni's ₹88,000 (won and withdrawn deals are not counted).
+      const price = await q(
+        "SELECT f.value #>> '{}' AS v, f.quote, f.status, s.kind, s.author_label, s.text FROM facts f JOIN source_items s ON replace(s.id::text, '-', '') = f.source_ref " +
+          "WHERE f.workspace_id = $1::uuid AND f.person_id = $2::uuid AND f.kind = 'price'",
+        [ws, kabir],
+      );
+      assert.deepEqual(price, [{ v: "Rs 2,00,000", quote: "Quoted Rs 2,00,000 for the full order", status: "confirmed", kind: "mail_thread", author_label: "Catalogue for the new term", text: "Quoted Rs 2,00,000 for the full order" }]);
+      const linked = await q("SELECT count(*)::int AS n FROM interactions WHERE workspace_id = $1::uuid AND person_id = $2::uuid AND source_item_id IS NOT NULL", [ws, kabir]);
+      assert.deepEqual(linked, [{ n: 1 }], "only the quote line has a source item");
+      const today = await loadTodayDashboard(client, ws);
+      assert.deepEqual([today.kpis.quotedValueMinor, today.kpis.quotedDeals], [(200_000 + 88_000) * 100, 2]);
       // Pipeline (AC-R46.6): Kabir is the only card in Negotiating.
       const load = await loadPeople(client, ws);
       const negotiating = pipelinePageView(load).columns.find((c) => c.stage === "negotiating");

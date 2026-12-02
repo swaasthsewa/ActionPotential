@@ -1,33 +1,47 @@
 # Gallery
 
-Screenshots of the key pages (task 32.2), taken by `scripts/gallery.ts` in a Demo_Copy of the synthetic seed ("Sharma
-Educational Supplies"), light theme, full page. Every name, number and address is synthetic. AI output in the Demo_Copy comes
-from the Simulator and is labelled *Simulated*.
+Screenshots of every key page (CR-01 task 47.1, CR1-R48.1, AC-R48.3), taken by `scripts/gallery.ts` in the light, dark and
+Kiroween themes. The showcase pages are taken signed out. The product pages are taken in a Demo_Copy of the synthetic seed
+("Sharma Educational Supplies") after the demo actions: the sample WhatsApp chat and mailbox, a revived deal, a visitor at
+the booth and a student under 18 at the college fair. Every name, number and address is synthetic, and AI output in the
+Demo_Copy comes from the Simulator and is labelled *Simulated*. Full page, device scale factor 1, motion off. The Judge Mode
+panel is left out: it is fixed to the bottom right of the screen, and a full-page shot would draw it over the page.
 
 To take them again: build, start the site and the Worker with `DEMO_ENABLED=true`, then run
-`node --experimental-strip-types scripts/gallery.ts http://localhost:3000 docs/gallery`.
+`node --experimental-strip-types scripts/gallery.ts http://localhost:3000 docs/gallery`. The script also deletes screenshots
+it no longer takes and writes this file.
 
-| Page | Desktop (1440 px) | Phone (360 px) |
-| --- | --- | --- |
-| Demo sign-in (`/demo`) | [demo-1440.png](demo-1440.png) | [demo-360.png](demo-360.png) |
-| Today, with the demo actions (`/`) | [today-1440.png](today-1440.png) | [today-360.png](today-360.png) |
-| Import result: the sample WhatsApp chat | [import-chat-1440.png](import-chat-1440.png) | [import-chat-360.png](import-chat-360.png) |
-| Import result: the sample mailbox | [import-mailbox-1440.png](import-mailbox-1440.png) | [import-mailbox-360.png](import-mailbox-360.png) |
-| Imports list (`/imports`) | [imports-1440.png](imports-1440.png) | [imports-360.png](imports-360.png) |
-| Review queue (`/review`) | [review-1440.png](review-1440.png) | [review-360.png](review-360.png) |
-| People (`/people`) | [people-1440.png](people-1440.png) | [people-360.png](people-360.png) |
-| A person's Timeline (`/people/[id]`) | [person-1440.png](person-1440.png) | [person-360.png](person-360.png) |
-| Pipeline board (`/pipeline`) | [pipeline-1440.png](pipeline-1440.png) | [pipeline-360.png](pipeline-360.png) |
-| Revival (`/revival`) | [revival-1440.png](revival-1440.png) | [revival-360.png](revival-360.png) |
-| A visitor's receipt (`/c/r/[token]`) | [receipt-1440.png](receipt-1440.png) | [receipt-360.png](receipt-360.png) |
-| Approval desk (`/approvals`) | [approvals-1440.png](approvals-1440.png) | [approvals-360.png](approvals-360.png) |
-| Consent ledger (`/consent`) | [consent-1440.png](consent-1440.png) | [consent-360.png](consent-360.png) |
-| Events (`/events`) | [events-1440.png](events-1440.png) | [events-360.png](events-360.png) |
-| Event page with the booth poster and QR (`/events/[id]`) | [event-1440.png](event-1440.png) | [event-360.png](event-360.png) |
-| Expo Mode (`/capture/[eventId]`) | [expo-mode-1440.png](expo-mode-1440.png) | [expo-mode-360.png](expo-mode-360.png) |
-| Card review, Name field focused (`/captures/[id]`) | [card-review-1440.png](card-review-1440.png) | [card-review-360.png](card-review-360.png) |
-| Settings (`/settings`) | [settings-1440.png](settings-1440.png) | [settings-360.png](settings-360.png) |
-| Docs index (`/docs`) | [docs-1440.png](docs-1440.png) | [docs-360.png](docs-360.png) |
-| A docs page (`/docs/consent`) | [doc-page-1440.png](doc-page-1440.png) | [doc-page-360.png](doc-page-360.png) |
+## Desktop (1440 px)
 
-Not yet taken: the dark and Kiroween themes (task 32.2 lists them; this run covers the light theme only).
+| Page | Light | Dark | Kiroween |
+| --- | --- | --- | --- |
+| Showcase, signed out (`/`) | [showcase-light-1440.png](showcase-light-1440.png) | [showcase-dark-1440.png](showcase-dark-1440.png) | [showcase-kiroween-1440.png](showcase-kiroween-1440.png) |
+| How it works (`/how-it-works`) | [how-it-works-light-1440.png](how-it-works-light-1440.png) | [how-it-works-dark-1440.png](how-it-works-dark-1440.png) | [how-it-works-kiroween-1440.png](how-it-works-kiroween-1440.png) |
+| Features (`/features`) | [features-light-1440.png](features-light-1440.png) | [features-dark-1440.png](features-dark-1440.png) | [features-kiroween-1440.png](features-kiroween-1440.png) |
+| Pricing (`/pricing`) | [pricing-light-1440.png](pricing-light-1440.png) | [pricing-dark-1440.png](pricing-dark-1440.png) | [pricing-kiroween-1440.png](pricing-kiroween-1440.png) |
+| Trust, with the sample ledger (`/trust`) | [trust-light-1440.png](trust-light-1440.png) | [trust-dark-1440.png](trust-dark-1440.png) | [trust-kiroween-1440.png](trust-kiroween-1440.png) |
+| Kiro Lab (`/lab`) | [lab-light-1440.png](lab-light-1440.png) | [lab-dark-1440.png](lab-dark-1440.png) | [lab-kiroween-1440.png](lab-kiroween-1440.png) |
+| Today, signed in (`/`) | [today-light-1440.png](today-light-1440.png) | [today-dark-1440.png](today-dark-1440.png) | [today-kiroween-1440.png](today-kiroween-1440.png) |
+| Pipeline board (`/pipeline`) | [pipeline-light-1440.png](pipeline-light-1440.png) | [pipeline-dark-1440.png](pipeline-dark-1440.png) | [pipeline-kiroween-1440.png](pipeline-kiroween-1440.png) |
+| A person with the Stitch Board: Priya Nair (`/people/[id]`) | [person-light-1440.png](person-light-1440.png) | [person-dark-1440.png](person-dark-1440.png) | [person-kiroween-1440.png](person-kiroween-1440.png) |
+| Revival, with the deal autopsy (`/revival`) | [revival-light-1440.png](revival-light-1440.png) | [revival-dark-1440.png](revival-dark-1440.png) | [revival-kiroween-1440.png](revival-kiroween-1440.png) |
+| Approval desk (`/approvals`) | [approvals-light-1440.png](approvals-light-1440.png) | [approvals-dark-1440.png](approvals-dark-1440.png) | [approvals-kiroween-1440.png](approvals-kiroween-1440.png) |
+| Consent ledger (`/consent`) | [consent-light-1440.png](consent-light-1440.png) | [consent-dark-1440.png](consent-dark-1440.png) | [consent-kiroween-1440.png](consent-kiroween-1440.png) |
+| Review queue (`/review`) | [review-light-1440.png](review-light-1440.png) | [review-dark-1440.png](review-dark-1440.png) | [review-kiroween-1440.png](review-kiroween-1440.png) |
+| Imports (`/imports`) | [imports-light-1440.png](imports-light-1440.png) | [imports-dark-1440.png](imports-dark-1440.png) | [imports-kiroween-1440.png](imports-kiroween-1440.png) |
+| Event page with the post-event recap (`/events/[id]`) | [event-light-1440.png](event-light-1440.png) | [event-dark-1440.png](event-dark-1440.png) | [event-kiroween-1440.png](event-kiroween-1440.png) |
+| Admin (`/admin`) | [admin-light-1440.png](admin-light-1440.png) | [admin-dark-1440.png](admin-dark-1440.png) | [admin-kiroween-1440.png](admin-kiroween-1440.png) |
+| A visitor's passport receipt (`/c/r/[token]`) | [receipt-light-1440.png](receipt-light-1440.png) | [receipt-dark-1440.png](receipt-dark-1440.png) | [receipt-kiroween-1440.png](receipt-kiroween-1440.png) |
+| The guardian page (`/c/g/[token]`) | [guardian-light-1440.png](guardian-light-1440.png) | [guardian-dark-1440.png](guardian-dark-1440.png) | [guardian-kiroween-1440.png](guardian-kiroween-1440.png) |
+
+## Phone (360 px)
+
+| Page | Light | Dark | Kiroween |
+| --- | --- | --- | --- |
+| Showcase, signed out (`/`) | [showcase-light-360.png](showcase-light-360.png) | Light only | Light only |
+| Today, signed in (`/`) | [today-light-360.png](today-light-360.png) | Light only | Light only |
+| A person with the Stitch Board: Priya Nair (`/people/[id]`) | [person-light-360.png](person-light-360.png) | Light only | Light only |
+| Approval desk (`/approvals`) | [approvals-light-360.png](approvals-light-360.png) | Light only | Light only |
+| Expo Mode (`/capture/[eventId]`) | [expo-mode-light-360.png](expo-mode-light-360.png) | [expo-mode-dark-360.png](expo-mode-dark-360.png) | [expo-mode-kiroween-360.png](expo-mode-kiroween-360.png) |
+| A visitor's passport receipt (`/c/r/[token]`) | [receipt-light-360.png](receipt-light-360.png) | Light only | Light only |
+| The guardian page (`/c/g/[token]`) | [guardian-light-360.png](guardian-light-360.png) | Light only | Light only |

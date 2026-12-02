@@ -100,8 +100,18 @@ export const clearNoOf = (v: unknown): boolean => v !== false;
  * Only the open STAGES are read: a won or lost deal (migration 0022) is never scored, listed or revived (CR1-R31.1).
  */
 export const MAX_OPEN_OPPORTUNITIES = 500;
-export function createPgRevivalStore(client: TxClient): RevivalJobStore {
+
+/**
+ * Limits the open deals to those of active adults: the daily revival job never reads a stall reason for, or scores, the deal of
+ * a person who withdrew, was erased or is marked as under 18 (CR1-R37.3, AC-R12.4a, AC-R38). The Revival page and Today read
+ * every open deal, because they show the protected ones by status.
+ */
+const REVIVABLE_PERSON_SQL =
+  "AND EXISTS (SELECT 1 FROM people p WHERE p.id = o.person_id AND p.workspace_id = o.workspace_id AND p.status = 'active' AND p.minor_flag = false) ";
+
+export function createPgRevivalStore(client: TxClient, opts: { revivableOnly?: boolean } = {}): RevivalJobStore {
   const opps = createPgOpportunityStore(client);
+  const people = opts.revivableOnly ? REVIVABLE_PERSON_SQL : "";
   return {
     context: (ws) => loadWorkspaceContext(client, ws),
     saveAssessment: (ws, id, a) => opps.saveAssessment(ws, id, a),
@@ -115,7 +125,7 @@ export function createPgRevivalStore(client: TxClient): RevivalJobStore {
               "(SELECT max(i.occurred_at) FROM interactions i WHERE i.person_id = o.person_id AND i.workspace_id = o.workspace_id AND i.direction <> 'mention') AS last_at, " +
               "(SELECT i.direction FROM interactions i WHERE i.person_id = o.person_id AND i.workspace_id = o.workspace_id AND i.direction <> 'mention' ORDER BY i.occurred_at DESC, i.id DESC LIMIT 1) AS last_dir, " +
               "(SELECT i.clear_no FROM interactions i WHERE i.person_id = o.person_id AND i.workspace_id = o.workspace_id AND i.direction = 'inbound' ORDER BY i.occurred_at DESC, i.id DESC LIMIT 1) AS last_clear_no " +
-              "FROM opportunities o WHERE o.workspace_id = $1::uuid AND o.stage = ANY($2::text[]) ORDER BY o.id LIMIT $3::int",
+              `FROM opportunities o WHERE o.workspace_id = $1::uuid AND o.stage = ANY($2::text[]) ${people}ORDER BY o.id LIMIT $3::int`,
             [ws, [...STAGES], MAX_OPEN_OPPORTUNITIES],
           ),
         );
@@ -213,6 +223,6 @@ export function buildJobDeps(i: JobDepsInput): { pipeline: PipelineDeps; revival
       },
       onImportDone: (ws, importId) => markImportDone(i.client, ws, importId),
     },
-    revival: { store: createPgRevivalStore(i.client), gateway },
+    revival: { store: createPgRevivalStore(i.client, { revivableOnly: true }), gateway },
   };
 }

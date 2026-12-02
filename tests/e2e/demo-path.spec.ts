@@ -1,13 +1,18 @@
 // The golden demo path (task 28.1): AC-R23.3, AC-R46.1 to AC-R46.10, in order, as a judge runs it, with axe on the main
 // pages. One Demo_Copy per run (owner persona). Needs DEMO_ENABLED=true and the Worker (playwright.config.ts).
 // The path test runs the steps in order; the separate tests below assert the exact words of AC-R46.4, AC-R46.5 and AC-R46.7
-// each in a fresh copy.
+// each in a fresh copy. CR-01 task 48.2 (CR1-R16.2) adds the clicks the path lacked: Edit on the revival draft (saved and shown,
+// then handed over) and on a Review_Queue proposal, Evidence on each of Priya Nair's three sources, and "Open in WhatsApp"
+// (a wa.me link; the wa.me page is stubbed, as nothing may leave the test).
 import { expect, expectNoAxeViolationsInAllThemes, expectNoHorizontalScroll, test } from "./fixtures.ts";
 import { captureCard, demoAction, demoImport, handOverLink, open, persona, settled } from "./demo-helpers.ts";
 import { SIMULATED_CARDS } from "../../src/platform/simulators/cards.ts";
 import type { Page } from "@playwright/test";
 
 test.describe.configure({ timeout: 300_000 });
+
+/** The revival draft after Edit (AC-R46.4 edit, CR1-R16.2). No digits, so the number check has nothing to ground. */
+const EDITED_DRAFT = "Hello Kabir. Our new term prices start next month. Shall I send you the new price list?";
 
 async function a11y(page: Page): Promise<void> {
   await expectNoHorizontalScroll(page);
@@ -86,7 +91,7 @@ test("the golden demo path, AC-R46.1 to AC-R46.10 in order", async ({ page, cont
     await a11y(page);
   });
 
-  await test.step("AC-R46.7 Revival lists the stalled deal at score 82; Revive, approve and hand over (by email; WhatsApp is tested below)", async () => {
+  await test.step("AC-R46.7 Revival lists the stalled deal at score 82; Revive, edit, approve and hand over (by email; WhatsApp is tested below)", async () => {
     await open(page, "/revival");
     // CR-01 task 28.3: the Deal_Autopsy card (h2 name and organisation, score and days quiet in a pill, the finding).
     const deal = page.locator("li.autopsy-card").filter({ hasText: "Kabir Mehta" });
@@ -100,13 +105,24 @@ test("the golden demo path, AC-R46.1 to AC-R46.10 in order", async ({ page, cont
     await page.waitForURL((u) => u.pathname === "/approvals");
     await settled(page);
     const draft = page.locator("main li.app-card").filter({ hasText: "Our new term prices start next month." });
+    // CR1-R16.2 (AC-R46.4 edit): Edit opens the draft's text; the saved words are what the desk then shows and approves.
+    await draft.getByText("Edit", { exact: true }).click();
+    await draft.locator("textarea[name=body]").fill(EDITED_DRAFT);
+    await draft.getByRole("button", { name: "Save changes" }).click();
+    await page.waitForURL((u) => u.pathname === "/approvals" && !u.searchParams.has("error"));
+    await settled(page);
+    await expect(draft.locator("pre.app-draft")).toHaveText(EDITED_DRAFT);
+    await expect(draft.locator(".app-status")).toHaveText("Waiting for you");
     await draft.getByRole("button", { name: "Approve" }).click();
     await page.waitForURL((u) => u.pathname === "/approvals");
     await settled(page);
     const approved = page.locator("main li.app-card").filter({ hasText: "Our new term prices start next month." });
     await expect(approved).toContainText("Nothing is sent by ActionPotential.");
     await a11y(page);
-    expect(await handOverLink(page, approved.getByRole("button", { name: "Open in email" }))).toMatch(/^mailto:kabir@mehta-stationers\.example\.com\?/);
+    const mailto = await handOverLink(page, approved.getByRole("button", { name: "Open in email" }));
+    expect(mailto).toMatch(/^mailto:kabir@mehta-stationers\.example\.com\?/);
+    // The hand-over carries the edited words.
+    expect(decodeURIComponent(mailto)).toContain(EDITED_DRAFT);
   });
 
   await test.step("AC-R46.8 Expo_Mode with the network off: two cards wait, then each syncs once and shows its fields", async () => {
@@ -173,7 +189,7 @@ test("the golden demo path, AC-R46.1 to AC-R46.10 in order", async ({ page, cont
 
 // ---- The words of AC-R46.4, AC-R46.5 and AC-R46.7 ----
 
-test("AC-R46.4 words: after the imports the Review_Queue shows proposals with Evidence and confirm, edit, reject and merge", async ({ page }) => {
+test("AC-R46.4 words: after the imports the Review_Queue shows proposals with Evidence and confirm, edit, reject and merge; Edit saves", async ({ page }) => {
   await persona(page, "Owner");
   await demoImport(page, "chat");
   await demoImport(page, "mailbox");
@@ -183,9 +199,24 @@ test("AC-R46.4 words: after the imports the Review_Queue shows proposals with Ev
   await expect(rows.first().locator("blockquote")).not.toBeEmpty();
   for (const name of ["Confirm", "Reject"]) await expect(rows.first().getByRole("button", { name })).toBeVisible();
   await expect(page.getByRole("region", { name: "Possible duplicates" }).getByRole("button", { name: "Merge into one person" }).first()).toBeVisible();
+
+  // Edit (CR1-R16.2): a proposal's value is corrected, saved and confirmed, and it leaves the queue.
+  const editable = rows.filter({ has: page.locator("details > summary", { hasText: /^Edit$/ }) });
+  const before = await rows.count();
+  const row = editable.first();
+  await row.getByText("Edit", { exact: true }).click();
+  const value = row.locator("input[name=value]");
+  await expect(value).not.toHaveValue("");
+  const edited = `${(await value.inputValue()).trim()} (checked)`;
+  await value.fill(edited);
+  await row.getByRole("button", { name: "Save and confirm" }).click();
+  await page.waitForURL(/\/review\?done=edited$/);
+  await settled(page);
+  await expect(page.locator("main").getByRole("status").filter({ hasText: "Saved and confirmed." })).toBeVisible();
+  await expect(rows).toHaveCount(before - 1);
 });
 
-test("AC-R46.5 words: the merged Person Priya Nair has the expo capture, the WhatsApp chat and the mail thread on one Timeline", async ({ page }) => {
+test("AC-R46.5 words: the merged Person Priya Nair has the expo capture, the WhatsApp chat and the mail thread, each with its Evidence", async ({ page }) => {
   await persona(page, "Owner");
   await demoImport(page, "chat");
   await demoImport(page, "mailbox");
@@ -196,14 +227,40 @@ test("AC-R46.5 words: the merged Person Priya Nair has the expo capture, the Wha
   await settled(page);
   const items = page.locator("main ol.app-list > li");
   for (const kind of [/Event capture|Business card/, /WhatsApp/, /Email/]) await expect(items.filter({ hasText: kind }).first()).toBeVisible({ timeout: 5_000 });
+
+  // Evidence on each of her three sources (CR1-R16.2). The Stitch_Board has one source node per source, each with its raw line.
+  const board = page.getByRole("region", { name: "Click or hover any fact to trace it back to its source" });
+  const nodes = board.locator(".source-node");
+  for (const [kind, line] of [
+    ["Card read", /Priya Nair/],
+    ["WhatsApp export", /Priya Nair/],
+    ["Mailbox thread", /\S/],
+  ] as const) {
+    const node = nodes.filter({ has: page.locator(".source-kind", { hasText: kind }) });
+    await expect(node, `${kind} node`).toHaveCount(1);
+    await expect(node.locator(".source-raw")).toHaveText(line);
+    await node.click();
+    await expect(node).toHaveAttribute("aria-pressed", "true");
+  }
+  // On the Timeline, the item from each source opens its Evidence: where it came from and the words.
+  for (const [title, source] of [
+    [/: (Event capture|Business card)/, /^(Event capture|Business card)/],
+    [/: WhatsApp/, /^WhatsApp chat/],
+    [/: Email/, /^Mail thread/],
+  ] as const) {
+    const item = items.filter({ has: page.locator("h2", { hasText: title }) }).first();
+    await item.locator("details > summary", { hasText: "Evidence" }).click();
+    await expect(item.locator("details > p").first()).toHaveText(source);
+    await expect(item.locator("details blockquote")).not.toBeEmpty();
+  }
 });
 
-test("AC-R46.7 words: the Revival sentence, a WhatsApp revive and a hand-over shown as simulated", async ({ page }) => {
-  await page.route("https://wa.me/**", (r) => r.fulfill({ status: 200, contentType: "text/html", body: "<title>stub</title>" }));
+test("AC-R46.7 words: the Revival sentence, a WhatsApp revive, a hand-over shown as simulated, and Open in WhatsApp", async ({ page }) => {
   await persona(page, "Owner");
   await open(page, "/revival");
   await expect(page.locator("main")).toContainText("Went quiet after the price, 4 months ago, score 82.", { timeout: 5_000 });
   const deal = page.locator("li.autopsy-card").filter({ hasText: "Kabir Mehta" });
+  await deal.locator("select[name=channel]").selectOption("whatsapp");
   await deal.locator("input[name=reasonNow]").fill("Our new term prices start next month.");
   await deal.getByRole("button", { name: "Update draft on the Approval Desk" }).click();
   await page.waitForURL((u) => u.pathname === "/approvals", { timeout: 5_000 });
@@ -211,4 +268,14 @@ test("AC-R46.7 words: the Revival sentence, a WhatsApp revive and a hand-over sh
   await page.locator("main li.app-card").getByRole("button", { name: "Approve" }).click();
   await settled(page);
   await expect(page.locator("main li.app-card .sim-tag").first()).toBeVisible({ timeout: 5_000 });
+
+  // "Open in WhatsApp" (CR1-R16.2): the hand-over is a wa.me link to Kabir's number with the approved words, for the user's
+  // own WhatsApp; nothing is sent by the App. The browser then follows the link out of the App (as approvals.spec.ts checks).
+  const approved = page.locator("main li.app-card").filter({ hasText: "Kabir Mehta" });
+  await expect(approved.getByRole("heading", { level: 2 })).toHaveText("Kabir Mehta: Follow-up by WhatsApp");
+  await expect(approved).toContainText("This opens your own WhatsApp with the message filled in, for you to send. Nothing is sent by ActionPotential.");
+  const link = await handOverLink(page, approved.getByRole("button", { name: "Open in WhatsApp" }));
+  expect(link).toMatch(/^https:\/\/wa\.me\/919999901040\?text=/);
+  expect(decodeURIComponent(link)).toContain("Our new term prices start next month.");
+  await page.waitForURL((u) => u.hostname !== "localhost", { timeout: 15_000 });
 });

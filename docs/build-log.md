@@ -397,25 +397,25 @@ Append-only. Add new entries at the end. Never edit or remove an earlier entry (
 - **Unverified:** Next.js, Postgres SQL (including the new window query), tsc, ESLint.
 - **Decisions:** see "Review follow-up for auth hardening and entry pages" in `docs/decisions.md`.
 
-### 2026-12-10 | Audit of tasks.md ticks (task-tasks-audit-ci-deps FEAT-001)
+### 2026-12-01 | Audit of tasks.md ticks (task-tasks-audit-ci-deps FEAT-001)
 
 - **What it produced:** Every task was compared with the code and tests. Ticked: 1.2, 2.1, 2.2 (and parent 2), 3.1 to 3.8, 7.1 to 7.3 (and parent 7), 9.2, 9.3, 9.4, 9.6, 18.1. Each carries a build-notes line. Open tasks that are partly built (1.1, 1.3, 3.9, 4.x, 5.x, 6, 8.1 to 8.6, 9.1, 10.2 to 10.4, 11.1, 11.3, 12.x, 14.3, 16.5, 17.4, 18.3, 23.1, 23.3, 23.5) carry a "Remaining" line. Tasks 15, 19.3 onward and 24 to 39 have no code and were left as they were.
 - **Defect found and fixed:** hook H4 passes a purpose name, but `scripts/redteam.ts` read argument 2 as a directory, so H4 always reported "no purposes yet". The script now accepts a purpose name (new test in `tests/unit/redteam.test.ts`).
 - **Tests run:** `npm test` 625 passing, 7 skipped, 0 failed; check:copy, scan:secrets, check:migrations, check:append-only, spec:sync, check:kiro, check:contrast, check:licences, redteam exit 0.
 - **Not verified:** everything that needs Postgres, Next.js, ESLint, `tsc`, Kiro or GitHub CI. Ticks mean the unit-level Done-when is met and passes offline; the unverified parts are named in each build-notes line.
 
-### 2026-12-10 | CI dependencies and lint fixes (task-tasks-audit-ci-deps FEAT-002)
+### 2026-12-01 | CI dependencies and lint fixes (task-tasks-audit-ci-deps FEAT-002)
 
 - **What it produced:** `package.json` gains `next`, `react`, `react-dom`, `pg`, `@types/react`, `@types/react-dom`, `@types/pg`; `tsconfig.json` gains `jsx: preserve` and includes `app`, `components`, `middleware.ts`, `instrumentation.ts`, `next-env.d.ts`; `eslint.config.js` gains ignores and a `tests/**` override; `src/platform/storage/s3.ts` reads time through the clock module; `scripts/check-licences.ts` exempts `@img/sharp-libvips-*` (new test). Decisions in `docs/decisions.md`.
 - **Requirement ids served:** AC-R23.1, AC-R23.7, AC-R27.7, AC-R27.8, AC-R33.1
 - **Tests run:** `npm test` and every CI check script (see commit); all exit 0 offline.
 - **Not verified:** `npm install`, `npm run lint`, `npm run typecheck`, `next build`, and the GitHub `checks` job. Its logs are not readable (403), so the cause is inferred. If the job still fails, the first thing to read is the failing step in the Actions run.
 
-### 2026-12-10 | Review follow-up (task-tasks-audit-ci-deps)
+### 2026-12-01 | Review follow-up (task-tasks-audit-ci-deps)
 - **What it produced:** task 3.3 unticked; `parseArg` in `scripts/redteam.ts` with a test. Decisions in `docs/decisions.md`.
 - **Not verified:** lockfile, `npm ci`, `tsc`, ESLint and CI remain unrun (no registry).
 
-### 2026-12-10 | Tasks 10.2 and 11.3: shared shell components and /settings (task-settings-shell-public-pages FEAT-001)
+### 2026-12-01 | Tasks 10.2 and 11.3: shared shell components and /settings (task-settings-shell-public-pages FEAT-001)
 
 - **What it produced:** `components/shell-model.ts`, `components/shell.tsx`, `components/shell.css` (status badges, summary slot, skeleton, empty/error/offline/partial states, Simulated label, Evidence popover, Not legal advice banner, touch targets, live region); `src/views/settings.ts`, `src/views/settings-store.ts`, `app/settings/page.tsx`, `app/api/settings/route.ts`, `settingsStore` in `src/web-data.ts`; migration `0014_workspace_consent_notice.sql`.
 - **Requirement ids served:** AC-R34.6, AC-R34.9, AC-R34.11 to AC-R34.16 (model level), AC-R14.1a, AC-R14.2, AC-R14.5, AC-R26.5
@@ -423,7 +423,7 @@ Append-only. Add new entries at the end. Never edit or remove an earlier entry (
 - **Unverified:** React components, CSS, page and route under Next.js; the new SQL against Postgres; tsc; ESLint; axe; e2e.
 - **Parked for review:** (1) The guard `requireGrievanceContact` is built and tested but not wired to Event or Import creation, which do not exist yet. (2) The stored default Consent_Notice text is not yet read by the consent flow. (3) Column is named `default_notice_text` because `check-append-only` matches any `consent_*` identifier in a migration. (4) Existing pages are not migrated onto the shared components.
 
-### 2026-12-10 | Tasks 15.1 to 15.3: Events, Visitor_Form, Receipt_Page (task-settings-shell-public-pages FEAT-002)
+### 2026-12-01 | Tasks 15.1 to 15.3: Events, Visitor_Form, Receipt_Page (task-settings-shell-public-pages FEAT-002)
 
 - **What it produced:** `src/views/events.ts`, `events-store.ts`, `public-consent.ts`, `public-store.ts`; `src/platform/security/pow.ts`; pages `app/events/*`, `app/c/e/[eventToken]`, `app/c/r/[receiptToken]`; routes `app/api/events`, `app/api/c/e/[eventToken]`, `app/api/c/r/[receiptToken]`; `components/public.css`; `publicDeps`, `eventStore`, `dataPool` in `src/web-data.ts`; public prefixes in `edge-guard.ts`; migration `0015_event_notice_text.sql`; `recordSelfQr` takes an optional `evidenceRef`; `RECEIPT_COLS`, `EVENT_COLS`, `toReceipt` exported from the consent pg-store. `requireGrievanceContact` is now called by Event creation.
 - **Requirement ids served:** AC-R2.1a, AC-R2.1b, AC-R2.2b, AC-R2.6, AC-R14.2, AC-R14.5, AC-R12.3, AC-R12.4a to AC-R12.4c, AC-R12.5, AC-R12.5b, AC-R36.1, AC-R36.2, AC-R37.10, AC-R37.11, AC-R30.1, AC-R25.4, AC-R41.3 (model level)
@@ -432,7 +432,7 @@ Append-only. Add new entries at the end. Never edit or remove an earlier entry (
 - **Parked for review:** (1) Booth_QR image not drawn: no QR library, so 15.1 stays unticked (decision in `docs/decisions.md`). (2) e2e tests and a11y suite entries for 15.1 to 15.3 are not written, so none of 15.1 to 15.3 is ticked. (3) The Visitor_Form needs JavaScript for the proof of work. (4) The form does not verify that a phone or email belongs to the visitor. (5) Event token is derived from the master key, not random (AC-R25.6 wording). (6) Import creation still does not call `requireGrievanceContact`. (7) The retention sentence on the receipt describes periods that the retention job (Post-GP) does not yet enforce (OI-1). (8) Navigation to `/events` is not added to the existing home page.
 
 
-### 2026-12-10 | Tasks 18.3, 19.3, 20.2, 20.3: import flow view-models (task-settings-shell-public-pages FEAT-003)
+### 2026-12-01 | Tasks 18.3, 19.3, 20.2, 20.3: import flow view-models (task-settings-shell-public-pages FEAT-003)
 
 - **What it produced:** `src/views/import-flows.ts` (WhatsApp flow: export help, date order question, "Which of these is you?" with count and range, group chat refusal; mailbox flow: filter report with reasons, threads, "You owe a reply"); `/imports/new` now takes settings, shows the export help and refuses with the grievance message when no contact is set (`requireGrievanceContact` wired to import start); tests `views-import-flows`, `import-idempotency-property`.
 - **Requirement ids served:** AC-R5.3b, AC-R5.4, AC-R6.4b, AC-R6.7, AC-R14.5 (model level)
@@ -440,7 +440,7 @@ Append-only. Add new entries at the end. Never edit or remove an earlier entry (
 - **Unverified:** the `/imports/new` page under Next.js, tsc, ESLint, axe, e2e.
 - **Parked for review:** (1) Browser upload on `/imports/new`: the Web process has no storage adapter or import-start path, so the page still says nothing is uploaded. (2) `chat_extract` and `email_extract` windows, promise list with overdue marks, and recording `import_existing_conversation`: need the AI gateway and the import pipeline from 18.2 wired to storage. (3) Date order and sender answers have no form or route yet. (4) e2e and a11y entries not written. (5) Idempotency property covers parse and view stages only; stored people, identities, facts and source items need the pipeline and Postgres. (6) Tasks 18.3, 19.3, 20.2, 20.3 stay unticked, each with a Remaining note. (7) "You owe a reply" needs the user's own addresses, which are not stored in settings yet; the view takes them as an argument.
 
-### 2026-12-10 | Review follow-up on settings shell and public pages
+### 2026-12-01 | Review follow-up on settings shell and public pages
 
 - **What it produced:** per-IP-only limit for `/c/e/` and `/api/c/e/` (`BOOTH_PREFIXES` in `edge-guard.ts`); `?error=` codes mapped to fixed text on the Visitor_Form (`FORM_ERRORS`) and `/settings` (`SETTINGS_ERRORS`); `withdrawAction` skips purposes already withdrawn; the settings store reads the audit `before` inside the update transaction with `FOR UPDATE`; task 11.3 unticked with a corrected Remaining note. Tests added in `edge-guard`, `public-consent`.
 - **Verification:** `npm test` 694 pass, 0 fail, 7 skipped; check scripts pass. Next.js, tsc, ESLint and Postgres are not available, so pages, routes and the new SQL (including `FOR UPDATE`) are unrun.
@@ -542,14 +542,14 @@ Append-only. Add new entries at the end. Never edit or remove an earlier entry (
 - **Changed:** `ci.yml` now has `workflow_dispatch` only. Decisions for the trigger and the deploy path are in `docs/decisions.md`.
 - **Note:** CI has never run for the PR #20 code (Batch 5: e2e specs, seed, demo, MCP). `tsc`, eslint, `next build` and the e2e job are all unverified until someone runs the workflow by hand.
 
-### 2026-12-16 | Tasks 12.1 to 12.3: AWS stack, containers, deploy scripts, setup guide (task-batch6-aws-hosting-manual-ci FEAT-002)
+### 2026-12-01 | Tasks 12.1 to 12.3: AWS stack, containers, deploy scripts, setup guide (task-batch6-aws-hosting-manual-ci FEAT-002)
 
 - **What it produced:** `infra/` CDK app (stack, assertion tests, `parameters.json`), `Dockerfile`, `.dockerignore`, `docker-compose.yml`, `Caddyfile`, `scripts/deploy/` (`push-and-deploy.sh`, `deploy.sh`, `load-env.sh`), `tests/unit/deploy-assets.test.ts`, `docs/aws-setup.md`; `infra/**` added to the ESLint ignores (the root tsconfig never included it).
 - **Requirement ids served:** AC-R47.1 to AC-R47.13, AC-R47.15 (code only), AC-R32.3
 - **Tests run:** `npm test` (new static checks pass); check:copy and scan:secrets. **Not run:** `cdk synth`, the infra tests, `docker build`, `docker compose up`, the shell scripts against AWS (only `bash -n`). Tasks 12.1 to 12.3 stay unticked.
 - **Parked for review:** (1) S3 credentials: production start needs them and the app only reads an ECS task role URI, so containers on EC2 will not start; add an instance-metadata provider in `src/platform/storage/s3.ts` and `src/main-worker.ts` before the first deploy. (2) Login users `ap_app_login` and `ap_web_login_user` and the `ap_migrator` membership for `ap_admin` are manual SQL steps (`docs/aws-setup.md` section 7); PostgreSQL 16 `SET ROLE` behaviour on RDS is unverified. (3) Bucket lifecycle expires every object after 7 days because uploads have no raw prefix. (4) The `scheduler` service runs the same process as `worker`. (5) No live AI adapter or Bedrock permissions yet. (6) Public IPv4 and cost figures in the guide are estimates. (7) The OIDC deploy role in the task text was replaced by the option A role.
 
-### 2026-12-16 | Task 9.1: Bedrock text and vision adapters (task-batch6-aws-hosting-manual-ci FEAT-003)
+### 2026-12-01 | Task 9.1: Bedrock text and vision adapters (task-batch6-aws-hosting-manual-ci FEAT-003)
 
 - **What it produced:** `src/platform/ai-live/bedrock.ts` (`createBedrockText`, `createBedrockVision`), `signJsonRequest` in `src/platform/storage/s3.ts`, `bedrockFactories` in `src/composition.ts`, `tests/unit/bedrock.test.ts` (6 tests: signed headers, body, async credentials, error redaction, image format, factory gating). `selectPorts` now gates live AI on the factory instead of an API key, and `parseEnv` no longer demands `AI_TEXT_API_KEY` for `AI_MODE=live`. `docs/aws-setup.md` Bedrock section updated.
 - **Requirement ids served:** AC-R28.1a, AC-R28.2a, AC-R28.2b
@@ -558,30 +558,30 @@ Append-only. Add new entries at the end. Never edit or remove an earlier entry (
 - **Not attempted (size):** 21.2 Expo Mode view, 26.2 `mcp/main.ts` and Postgres adapters, 25.2, 27 Kiro power. Their earlier Remaining notes stand.
 - **Parked for review:** (1) the live adapter is not wired into `main-worker.ts` yet: the stand-in Gateway there still fails jobs retryably (see decisions, "Open gap: no live AI Gateway"); passing `ports.text` into the Gateway needs a pg `BudgetStore` assembly. (2) Default model `anthropic.claude-3-haiku-20240307-v1:0` is a guess; model access and region (`ap-south-1`) must be confirmed. (3) The host role needs `bedrock:InvokeModel`; the CDK stack does not grant it yet. (4) Replies must be bare JSON (a code fence is tolerated), otherwise the call throws.
 
-### 2026-12-16 | EC2 instance-role credentials, Bedrock IAM (task-batch6-aws-hosting-manual-ci FEAT-004)
+### 2026-12-01 | EC2 instance-role credentials, Bedrock IAM (task-batch6-aws-hosting-manual-ci FEAT-004)
 
 - **What it produced:** `ec2InstanceRoleCredentials` (IMDSv2) in `src/platform/storage/s3.ts` sharing a cached refresh helper with the ECS provider; `ec2Credentials` option in `src/composition.ts`; `ec2CredentialsFromEnv` in config; worker sets `AP_CREDENTIALS_SOURCE=ec2` in `docker-compose.yml`; CDK host role gets `bedrock:InvokeModel` and the instance hop limit 2. Closes parked item (1) of the 12.1 to 12.3 entry and the CDK part of the Bedrock gap.
 - **Tests run:** `npm test` (784 pass, 0 fail, 31 skipped). New tests: IMDSv2 flow and failure cases, composition with `ec2Credentials`, env flag, infra assertion for hop limit and Bedrock (infra tests not run, no registry).
 - **Not verified:** real IMDS, real S3, `cdk synth`, `tsc`, eslint.
 - **Still open:** Bedrock is not yet wired into `main-worker.ts` Gateway; 21.2, 25.2, 26.2, 27 not attempted.
 
-### 2026-12-16 | Worker AI Gateway wiring (task-batch6-aws-hosting-manual-ci FEAT-005)
+### 2026-12-01 | Worker AI Gateway wiring (task-batch6-aws-hosting-manual-ci FEAT-005)
 
 - **What it produced:** `src/live-gateway.ts` (`loadAllPurposes`, `buildLiveGateway`), wired in `src/main-worker.ts` through `buildJobDeps({ gateway })`; `tests/unit/live-gateway.test.ts` (5 tests). The Gateway uses the Postgres `BudgetStore`, a late-bound text port (Simulator or Bedrock from compose), and logs each call. A Simulator text port is refused when `NODE_ENV=production` and `SANDBOX_MODE` is off.
 - **Tests run:** `npm test` (789 pass, 0 fail), check:copy, scan:secrets. **Not run:** real Postgres or Bedrock, `tsc`, eslint.
 - **Parked for review:** (1) the Web process still has no Gateway (card extraction on upload, `web-data.ts`). (2) `ai call` log lines mask the `tokens` field (the logger masks keys containing "token"). (3) No `ai_calls` table: calls are logged, not stored. (4) Cost rate is unset, so `costMicros` is 0.
 - **Still open:** 21.2, 25.2, 26.2 (`mcp/main.ts`), 27. No GitHub Actions minutes or AWS compute were used.
 
-### 2026-12-20 | First real AWS deploy (owner, 2026-12-01)
+### 2026-12-01 | First real AWS deploy (owner, 2026-12-01)
 
-Written on 2026-12-20 during the task status audit. The deploy itself happened on 2026-12-01; the dates of the steps below are the owner's report, not something the audit re-ran.
+Written on 2026-12-01 during the task status audit. The deploy itself happened on 2026-12-01; the dates of the steps below are the owner's report, not something the audit re-ran.
 
 - **What it produced:** The owner deployed Action Potential to a real AWS account (Free plan, region `ap-south-1`). `cdk bootstrap` and `cdk deploy` succeeded with `-c dbBackupDays=1 -c instanceType=t4g.small` (stack `ActionPotential`, 47 resources: VPC, EC2 `t4g.small` with an Elastic IP, RDS PostgreSQL 16 `db.t4g.micro`, S3, 3 ECR repositories, alarms, a budget and a deploy role). The infra tests ran on the owner's PC after fixes (PR #24 fixed 2 assertion tests; the re-run result after that fix was not reported). The images were built on the owner's PC (ARM64 through emulation; the `next build` passed inside the Docker build) and pushed to ECR. On RDS, migrations 0001 to 0016 applied, and a re-run printed `0 applied, 16 already applied`. `scripts/deploy/push-and-deploy.sh` finished with `deploy: healthy on 32bde8a885d9`: web, worker, scheduler and caddy started, and `/api/health` returned 200 on the host. The Public_URL is `https://13-234-126-183.sslip.io` (provisional; see `docs/decisions.md`, "Interim public address: sslip.io instead of an owned domain").
 - **Bugs found and fixed during the deploy** (from `git log`; each fix is a merged PR): the `requireImdsv2` and hop limit conflict and `cdk bootstrap` needing no stack context (PR #23); stack assertion tests that depended on resource order (PR #24); the Free plan backup limit and instance type, which added the `dbBackupDays` and `instanceType` context values (PR #25); the RDS CA not trusted, fixed with `NODE_EXTRA_CA_CERTS`, plus quiet deploy output with `deploy.log` after truncated SSM output (PR #26); missing `ca-certificates` in the runtime image (PR #27). PR #22 changed the guide to an IAM user instead of Identity Center.
 - **Requirement ids served:** AC-R47.1 to AC-R47.13, AC-R47.15
-- **Tests run:** none by the audit (the sandbox cannot reach AWS or the site). Reported by the owner: the infra tests, the migrations and the host health check above. **Not confirmed:** `https://13-234-126-183.sslip.io` answering `/api/health` from outside the host; browser pages; sign-up and sign-in on the real site; Bedrock live AI (the stack runs with `AI_MODE=simulator`); 7-day backups and `t4g.medium` (a deviation for the Free plan, recorded in `docs/decisions.md`, 2026-12-18 "Hosting on the AWS Free plan").
+- **Tests run:** none by the audit (the sandbox cannot reach AWS or the site). Reported by the owner: the infra tests, the migrations and the host health check above. **Not confirmed:** `https://13-234-126-183.sslip.io` answering `/api/health` from outside the host; browser pages; sign-up and sign-in on the real site; Bedrock live AI (the stack runs with `AI_MODE=simulator`); 7-day backups and `t4g.medium` (a deviation for the Free plan, recorded in `docs/decisions.md`, 2026-12-01 "Hosting on the AWS Free plan").
 - **CI state:** CI is manual-only. The last full green run is PR #19 (checks, build and postgres: 16 migrations, 751 tests pass, 0 skipped). PRs #20 to #27 were not CI-verified, and the e2e job has never run to green.
-- **Supersedes:** the 2026-12-16 entries that list "Not run: `cdk synth`, `docker build`" are superseded for those items. `cdk synth` and the image build both ran on the owner's PC during this deploy. The rest of those entries stand.
+- **Supersedes:** the 2026-12-01 entries that list "Not run: `cdk synth`, `docker build`" are superseded for those items. `cdk synth` and the image build both ran on the owner's PC during this deploy. The rest of those entries stand.
 
 ### 2026-12-01 | Local Postgres and browser runs; /consent; upload and import flow
 

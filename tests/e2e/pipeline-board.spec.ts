@@ -46,6 +46,9 @@ test("the funnel shows six stages with counts, and the board its five columns wi
   await expect(headings).toHaveText([/^New or Expo capture \(1\)$/, /^Talked \(0\)$/, /^Quoted \(1\)$/, /^Quiet or Revival \(2\)$/, /^Handed over or Won \(1\)$/]);
   for (const label of COLUMNS) await expect(column(page, label).locator(".pipeline-column-sum")).toHaveText(/^Quoted value ₹[\d,]+$/);
   await expect(column(page, /^Quoted/).locator(".pipeline-column-sum")).toHaveText("Quoted value ₹88,000");
+  // Kabir's seeded price Fact backs his ₹2,00,000; Ananya's withdrawn ₹65,000 is not summed.
+  await expect(column(page, /^Quiet or Revival/).locator(".pipeline-column-sum")).toHaveText("Quoted value ₹2,00,000");
+  await expect(page.locator(".pipeline-total-value")).toHaveText("Quoted value ₹4,73,000");
   await expect(column(page, /^Talked/)).toContainText("No matching contacts in this column.");
   await expect(page.locator(".pipeline-total-value")).toHaveText(/^Quoted value ₹[\d,]+$/);
 
