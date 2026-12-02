@@ -1,8 +1,8 @@
 // Shared shell components (task 10.2). UNVERIFIED under Next.js. Logic lives in shell-model.ts; styles use tokens only (components/shell.css).
 import type { ReactNode } from "react";
+import { Icon } from "./icons/icon.tsx";
 import {
   evidencePopover,
-  legalBanner,
   liveRegion,
   simulatedLabel,
   skeletonView,
@@ -12,11 +12,12 @@ import {
   type StateView,
 } from "./shell-model.ts";
 
+/** A status as a pill: an icon and one plain word, tinted by its tone (CR1-R12.1, AC-R34.12). */
 export function StatusBadge({ kind }: { kind: BadgeKind }) {
   const b = statusBadge(kind);
   return (
-    <span className={`shell-badge shell-tone-${b.tone}`}>
-      <span aria-hidden="true" className={`shell-icon shell-icon-${b.icon}`} />
+    <span className={b.className} data-tone={b.tone}>
+      <Icon name={b.icon} />
       {b.word}
     </span>
   );
@@ -56,10 +57,12 @@ export function StateBlock({ state }: { state: StateView }) {
   );
 }
 
+/** The *Simulated* tag on every value a Simulator made (CR1-R14.2, AC-R34.15). */
 export function Simulated() {
   const s = simulatedLabel();
   return (
-    <span className="shell-badge shell-tone-neutral" title={s.description}>
+    <span className={s.className} title={s.description}>
+      <Icon name={s.icon} />
       {s.label}
     </span>
   );
@@ -80,15 +83,6 @@ export function Evidence({ items }: { items: readonly string[] }) {
         </ul>
       )}
     </details>
-  );
-}
-
-export function LegalBanner() {
-  const b = legalBanner();
-  return (
-    <p role={b.role} className="shell-banner">
-      {b.text}
-    </p>
   );
 }
 

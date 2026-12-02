@@ -10,8 +10,7 @@ import { now } from "../../../src/platform/clock/index.ts";
 import { importDetailView } from "../../../src/views/imports.ts";
 import { importResultView, type ImportResultView } from "../../../src/views/import-result.ts";
 import { questionView, type QuestionView } from "../../../src/modules/imports/index.ts";
-import { loadConfig } from "../../../src/platform/config/index.ts";
-import { Evidence, Simulated } from "../../../components/shell.tsx";
+import { Evidence, Simulated, StatusBadge } from "../../../components/shell.tsx";
 
 export const dynamic = "force-dynamic";
 
@@ -91,7 +90,8 @@ function Question({ id, q, error, dateOrder }: { id: string; q: QuestionView; er
   );
 }
 
-function Result({ r, simulated }: { r: ImportResultView; simulated: boolean }) {
+// Each fact and promise a Simulator wrote carries the Simulated tag (facts.simulated, CR1-R14.2).
+function Result({ r }: { r: ImportResultView }) {
   return (
     <>
       {r.chat ? (
@@ -143,22 +143,15 @@ function Result({ r, simulated }: { r: ImportResultView; simulated: boolean }) {
       ) : null}
       {r.promises.length > 0 ? (
         <section aria-labelledby="promises-h">
-          <h2 id="promises-h">
-            Promises {simulated ? <Simulated /> : null}
-          </h2>
+          <h2 id="promises-h">Promises</h2>
           <p>What was promised, by whom and by when. A promise past its date is marked Overdue.</p>
           <ul className="app-list">
             {r.promises.map((p, i) => (
               <li key={i} className="app-card">
                 <p>
-                  {p.overdue ? (
-                    <span className="shell-badge shell-tone-bad">
-                      <span aria-hidden="true" className="shell-icon shell-icon-alert" />
-                      Overdue
-                    </span>
-                  ) : null}{" "}
-                  {p.who}: {p.what}
+                  {p.overdue ? <StatusBadge kind="overdue" /> : null} {p.who}: {p.what}
                 </p>
+                {p.simulated ? <Simulated /> : null}
                 <p>By: {p.due}</p>
                 <Evidence items={[p.quote]} />
               </li>
@@ -168,9 +161,7 @@ function Result({ r, simulated }: { r: ImportResultView; simulated: boolean }) {
       ) : null}
       {r.groups.filter((g) => !(g.label === "Promises" && r.promises.length > 0)).map((g) => (
         <section key={g.label} aria-label={g.label}>
-          <h2>
-            {g.label} {simulated ? <Simulated /> : null}
-          </h2>
+          <h2>{g.label}</h2>
           <ul className="app-list">
             {g.facts.map((f, i) => (
               <li key={i} className="app-card">
@@ -178,6 +169,7 @@ function Result({ r, simulated }: { r: ImportResultView; simulated: boolean }) {
                   {f.value}
                   {f.low ? " (low confidence: waiting in the review queue)" : ""}
                 </p>
+                {f.simulated ? <Simulated /> : null}
                 <Evidence items={f.quotes} />
               </li>
             ))}
@@ -226,7 +218,6 @@ export default async function ImportPage({ params, searchParams }: { params: Pro
     );
   }
   const r = view.row;
-  const simulated = loadConfig().get("AI_MODE") !== "live";
   return (
     <main className="app-page">
       <h1>{r.sourceLabel}</h1>
@@ -237,14 +228,16 @@ export default async function ImportPage({ params, searchParams }: { params: Pro
           The answer could not be saved right now. Nothing was changed. Try again in a moment.
         </p>
       ) : null}
-      <p className="app-status">{r.statusWord}</p>
+      <p className="app-status">
+        <StatusBadge kind={r.badge} />
+      </p>
       <p>{r.reason}</p>
       <p role="status" aria-live="polite">
         {r.progressText}
       </p>
       {r.percent !== null ? <progress max={100} value={r.percent} aria-label="Progress" /> : null}
       {question ? <Question id={id} q={question} error={q.error === "question"} dateOrder={q.dateOrder} /> : null}
-      {result ? <Result r={result} simulated={simulated} /> : null}
+      {result ? <Result r={result} /> : null}
       {r.statusWord === "In progress" ? (
         <form method="get">
           <button type="submit" className="app-button">

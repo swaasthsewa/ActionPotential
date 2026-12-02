@@ -3,6 +3,7 @@
 import { WHATSAPP_REMINDER, type Draft, type DraftService } from "../modules/drafts/index.ts";
 import type { WorkspaceContext } from "../platform/clock/index.ts";
 import type { PageState } from "./imports.ts";
+import type { BadgeKind } from "../../components/shell-model.ts";
 
 export interface ApprovalRecord {
   draft: Draft;
@@ -20,11 +21,15 @@ export interface ApprovalRowView {
   gateResult: string;
   tone: "waiting" | "good" | "bad";
   statusWord: string;
+  /** The StatusBadge for the status; its word is `statusWord` (CR1-R12.1). */
+  badge: BadgeKind;
   /** The reason a Draft is blocked, in plain words (AC-R11.6). Null otherwise. */
   blockedReason: string | null;
   subject: string | null;
   /** The part the user can edit. Null for a Person who withdrew or was erased. */
   text: string | null;
+  /** The text was written by a Simulator port, so it shows the *Simulated* tag (CR1-R14.2, AC-R34.15). */
+  simulated: boolean;
   /** The footer the service added (sender, stop line, receipt link). */
   footer: string | null;
   evidence: string[];
@@ -87,9 +92,11 @@ export function approvalRow(r: ApprovalRecord, sandbox = false): ApprovalRowView
     gateResult: blocked ? "Blocked: this message cannot go out" : "Allowed: they agreed to this kind of message on this channel",
     tone: blocked ? "bad" : approved ? "good" : "waiting",
     statusWord: blocked ? "Blocked" : approved ? "Approved" : "Waiting for you",
+    badge: blocked ? "blocked" : approved ? "approved" : "approval_waiting",
     blockedReason: blocked ? (d.blockedReason ?? "The consent check could not confirm they agreed") : null,
     subject: gone ? null : d.subject,
     text: gone ? null : text,
+    simulated: !gone && d.simulated,
     footer: gone || footer === "" ? null : footer,
     evidence: gone ? [] : d.evidenceRefs.slice(0, 10),
     canApprove: d.status === "waiting",

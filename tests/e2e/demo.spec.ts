@@ -109,7 +109,8 @@ test("booth staff and the admissions officer are staff: no owner pages, visitor 
   await expect(actions.getByRole("button", { name: "Simulate a visitor consenting at the booth" })).toBeVisible();
   await expect(actions.getByRole("button", { name: "Tamper with the ledger" })).toHaveCount(0);
   await page.goto("/consent");
-  await expect(page.locator("main [role=alert]")).toContainText("This page is for the owner");
+  // CR1-R13.1: the refusal is on the page itself (tests/e2e/owner-only.spec.ts covers every owner page).
+  await expect(page.locator("main [role=alert]")).toHaveText("Only the owner can open this page. Ask the owner if you need it.");
 
   const other = await otherBrowser(browser, "10.77.0.3");
   const p2 = await other.newPage();

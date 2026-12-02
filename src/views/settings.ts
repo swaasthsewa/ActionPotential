@@ -133,7 +133,8 @@ export async function saveSettings(
   try {
     requireOwnerPage(session.role, "/settings");
   } catch (e) {
-    if (e instanceof RoleError) return { ok: false, location: "/", message: e.message };
+    // The page shows the owner-only refusal to a staff member (CR1-R13.1).
+    if (e instanceof RoleError) return { ok: false, location: "/settings", message: e.message };
     throw e;
   }
   const parsed = parseSettings(input);

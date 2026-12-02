@@ -4,6 +4,7 @@
 import type { WorkspaceContext } from "../platform/clock/index.ts";
 import type { IdentityPerson, IdentityState } from "../modules/identity/index.ts";
 import { sourceLabel, type PageState } from "./imports.ts";
+import type { BadgeKind } from "../../components/shell-model.ts";
 
 export type ReviewReasonCode = "low_confidence" | "flagged_source" | "extraction_refused";
 
@@ -15,18 +16,21 @@ export interface ReviewRecord {
   reason: string;
   detail: string;
   /** The Fact behind a low-confidence item. */
-  fact: { kind: string; value: string; quote: string | null; confidence: string | null; status: string | null } | null;
+  /** `simulated`: facts.simulated, a Simulator port wrote the Fact (CR1-R14.1). Absent reads as false. */
+  fact: { kind: string; value: string; quote: string | null; confidence: string | null; status: string | null; simulated?: boolean } | null;
 }
 
 export interface ReviewRowView {
   id: string;
   reasonLabel: string;
+  /** The item's status (CR1-R12.1): treated as true, needs review, held back or could not be read. */
+  badge: BadgeKind;
   /** Why the item is here, in plain words. */
   detail: string;
   importLabel: string;
   importHref: string | null;
   /** A Fact shows as true only once confirmed or high confidence (AC-R7.4). */
-  fact: { label: string; value: string; trusted: boolean } | null;
+  fact: { label: string; value: string; trusted: boolean; simulated: boolean } | null;
   /** The words from the source behind the proposal (AC-R46.4). */
   evidence: string | null;
   /** Which buttons the row offers (AC-R7.2). An item with no Fact can only be dismissed. */
@@ -42,6 +46,7 @@ export interface DuplicatePersonView {
 export interface DuplicateRowView {
   proposalId: string;
   reasonLabel: string;
+  badge: BadgeKind;
   detail: string;
   /** The shared value behind the proposal (AC-R7.2 Evidence). */
   evidence: string;
@@ -89,15 +94,23 @@ const clip = (s: string): string => {
   return t.length > MAX_TEXT ? `${t.slice(0, MAX_TEXT)}...` : t;
 };
 
+/** A Fact reads as treated as true or needing review; an item without one was held back or could not be read. */
+export function reviewBadge(r: ReviewRecord, trusted: boolean): BadgeKind {
+  if (r.fact) return trusted ? "fact_trusted" : "needs_review";
+  if (r.reason === "flagged_source") return "held_back";
+  return r.reason === "extraction_refused" ? "unreadable" : "needs_review";
+}
+
 export function reviewRow(r: ReviewRecord): ReviewRowView {
   const trusted = r.fact !== null && (r.fact.status === "confirmed" || r.fact.confidence === "high");
   return {
     id: r.id,
     reasonLabel: REASON_LABELS[r.reason as ReviewReasonCode] ?? "Needs a look",
+    badge: reviewBadge(r, trusted),
     detail: clip(r.detail),
     importLabel: r.importSource ? sourceLabel(r.importSource) : "An import",
     importHref: r.importSource && UUID.test(r.importId) ? `/imports/${encodeURIComponent(r.importId)}` : null,
-    fact: r.fact ? { label: FACT_LABELS[r.fact.kind] ?? "Detail", value: clip(r.fact.value), trusted } : null,
+    fact: r.fact ? { label: FACT_LABELS[r.fact.kind] ?? "Detail", value: clip(r.fact.value), trusted, simulated: r.fact.simulated === true } : null,
     evidence: r.fact?.quote ? clip(r.fact.quote) : null,
     actions: r.fact
       ? { confirm: true, edit: true, reject: true, rejectLabel: "Reject" }
@@ -154,6 +167,7 @@ export function duplicateRow(d: DuplicateRecord): DuplicateRowView {
   return {
     proposalId: d.proposalId,
     reasonLabel: "These may be the same person",
+    badge: "possible_duplicate",
     detail: DUPLICATE_DETAIL[d.rule] ?? "These two may be the same person.",
     evidence: clip(evidence),
     people: [personView(d.people[0]), personView(d.people[1])],

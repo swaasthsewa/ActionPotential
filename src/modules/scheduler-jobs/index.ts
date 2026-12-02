@@ -24,7 +24,8 @@ export interface RevivalJobStore {
   /** The workspace's clock offset and stall window. */
   context(workspaceId: string): Promise<WorkspaceContext & { stallWindowDays: number }>;
   listOpen(workspaceId: string): Promise<Opportunity[]>;
-  saveAssessment(workspaceId: string, id: string, a: { stallReason: string; revivalScore: number }): Promise<void>;
+  /** `stallReasonSimulated`: a Simulator port read the stall reason (CR1-R14.1). */
+  saveAssessment(workspaceId: string, id: string, a: { stallReason: string; revivalScore: number; stallReasonSimulated?: boolean }): Promise<void>;
 }
 
 export interface RevivalJobDeps {
@@ -57,7 +58,7 @@ export function revivalDailyHandler(deps: RevivalJobDeps): Handler {
       try {
         const reading = await stallReason(deps.gateway, opp, ctx);
         const result = score(opp, reading.reason, at);
-        await deps.store.saveAssessment(ws, opp.id, { stallReason: reading.reason, revivalScore: result.score });
+        await deps.store.saveAssessment(ws, opp.id, { stallReason: reading.reason, revivalScore: result.score, stallReasonSimulated: reading.simulated });
       } catch (e) {
         failures.push(`${opp.id}: ${e instanceof Error ? e.message : String(e)}`);
       }

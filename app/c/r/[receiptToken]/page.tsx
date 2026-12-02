@@ -91,7 +91,6 @@ export default async function ReceiptPage({
         </ul>
         <p>{view.grievanceContact ? `Grievance contact: ${view.grievanceContact}` : "Ask the business for its grievance contact."}</p>
       </section>
-      <p role="note" className="shell-banner">{view.legal}</p>
     </main>
   );
 }

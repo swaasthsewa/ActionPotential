@@ -98,17 +98,20 @@ export interface ImportFact {
   value: string;
   quote: string;
   confidence: string;
+  /** facts.simulated: a Simulator port wrote it (CR1-R14.1). */
+  simulated: boolean;
 }
 
 /** Facts taken from one import, for the Import result page. */
 export async function importFacts(client: TxClient, ws: string, importId: string, limit = 300): Promise<ImportFact[]> {
   if (!UUID.test(importId)) return [];
   return withWorkspace(client, ws, async (tx) =>
-    rowsOf(await tx.query("SELECT kind, value, quote, confidence_label FROM facts WHERE workspace_id = $1::uuid AND import_ref = $2 ORDER BY ord LIMIT $3", [ws, importId, limit])).map((r) => ({
+    rowsOf(await tx.query("SELECT kind, value, quote, confidence_label, simulated FROM facts WHERE workspace_id = $1::uuid AND import_ref = $2 ORDER BY ord LIMIT $3", [ws, importId, limit])).map((r) => ({
       kind: String(r.kind),
       value: typeof r.value === "string" ? r.value : JSON.stringify(r.value),
       quote: String(r.quote ?? ""),
       confidence: String(r.confidence_label ?? "low"),
+      simulated: r.simulated === true,
     })),
   );
 }

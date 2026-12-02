@@ -39,6 +39,8 @@ export interface RevivalRowView {
   summary: string;
   /** Plain-words reason; when the score is 0, the reason it was set to 0. */
   stallReason: string;
+  /** A Simulator port read the stall reason, so it and the summary built on it show *Simulated* (CR1-R14.2). */
+  simulated: boolean;
   zeroReason: string | null;
   factors: { label: string; points: number; max: number }[];
   /** Summary lines of the latest interactions: the Evidence behind the reading. */
@@ -58,6 +60,8 @@ export interface RevivalData {
   opportunities: Opportunity[];
   /** Stored stall reason by Opportunity id (written by the daily job). */
   stallReasons: Record<string, string | null>;
+  /** Opportunity ids whose stored stall reason a Simulator port read (opportunities.stall_reason_simulated, CR1-R14.1). */
+  stallSimulated?: ReadonlySet<string>;
   names: Record<string, string>;
   ctx: WorkspaceContext & { stallWindowDays: number };
 }
@@ -110,6 +114,7 @@ export function revivalRows(d: RevivalData, system?: () => Date): RevivalRowView
       score: s.score,
       summary: revivalSummary(reason, daysQuiet, s.score),
       stallReason: STALL_LABELS[reason],
+      simulated: d.stallSimulated?.has(o.id) === true,
       zeroReason: s.zeroReason,
       factors: s.factors.map((f) => ({ label: FACTOR_LABELS[f.name], points: round1(f.points), max: f.max })),
       evidence: o.recent.slice(0, 3).map((r) => r.text),

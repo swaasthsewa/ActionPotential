@@ -13,7 +13,11 @@ export async function loadRevivalData(client: TxClient, workspaceId: string): Pr
   const opportunities = await createPgRevivalStore(client).listOpen(workspaceId);
   const stored = await createPgOpportunityStore(client).listOpen(workspaceId);
   const stallReasons: Record<string, string | null> = {};
-  for (const s of stored) stallReasons[s.id] = s.stallReason;
+  const stallSimulated = new Set<string>();
+  for (const s of stored) {
+    stallReasons[s.id] = s.stallReason;
+    if (s.stallReasonSimulated) stallSimulated.add(s.id);
+  }
   const ids = [...new Set(opportunities.map((o) => o.personId))];
   const names: Record<string, string> = {};
   if (ids.length > 0) {
@@ -23,7 +27,7 @@ export async function loadRevivalData(client: TxClient, workspaceId: string): Pr
       }
     });
   }
-  return { opportunities, stallReasons, names, ctx };
+  return { opportunities, stallReasons, stallSimulated, names, ctx };
 }
 
 /** Drafts that count as an attempt to reach the person: every Draft except skipped and blocked ones. */

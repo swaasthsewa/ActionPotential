@@ -1,0 +1,66 @@
+// What the shell chrome shows on a page (tasks 15.1; CR1-R19.1, CR1-R19.2, CR1-R22.1, CR1-R22.2). Pure, so each case is unit
+// tested; top-bar.tsx and legal-strip.tsx render the result.
+import type { Role } from "../../src/platform/auth/roles.ts";
+import { navLinks, showsNav, type NavLink } from "../nav-model.ts";
+import { isShowcasePath, showcaseLinks, type ShowcaseLink } from "../showcase-nav.ts";
+
+/** Who is looking at the page, as far as the chrome needs to know. */
+export interface ShellInput {
+  path: string | null;
+  /** The signed-in member's role, or null for a visitor. */
+  role: Role | null;
+  /** The session's workspace is a live demo copy (Sandbox_Mode with sample data). */
+  demo: boolean;
+}
+
+export type TopBarNav =
+  | { kind: "member"; links: NavLink[] }
+  | { kind: "showcase"; links: ShowcaseLink[] }
+  | { kind: "none" };
+
+export interface TopBarView {
+  nav: TopBarNav;
+  /** Show the *Simulated demo* tag. */
+  simulated: boolean;
+}
+
+/** True where everything on the page is sample data: a public showcase page, or any page of a demo copy. */
+export function isSampleContext(input: ShellInput): boolean {
+  return input.demo || isShowcasePath(input.path);
+}
+
+/**
+ * Showcase pages get the showcase nav, whoever is looking. Other pages get the member nav when a member is signed in and the
+ * page is one with member navigation (`showsNav`). Everyone else (sign-in, the visitor form, the receipt, Expo Mode, the
+ * docs, a visitor on a 404) gets the brand and the switches only.
+ */
+export function topBarView(input: ShellInput): TopBarView {
+  const simulated = isSampleContext(input);
+  if (input.path && isShowcasePath(input.path)) return { nav: { kind: "showcase", links: showcaseLinks(input.path) }, simulated };
+  if (input.path && input.role && showsNav(input.path)) return { nav: { kind: "member", links: navLinks(input.role, input.path) }, simulated };
+  return { nav: { kind: "none" }, simulated };
+}
+
+export const SIMULATED_DEMO_LABEL = "Simulated demo";
+export const SIMULATED_DEMO_TITLE = "About this demo";
+export const SIMULATED_DEMO_TEXT: readonly string[] = [
+  "Everything here is sample data. The people, companies, quotes and phone numbers are made up.",
+  "The AI is simulated, and its output is labelled Simulated. Nothing is sent to anyone.",
+];
+
+export const LEGAL_LEAD = "Not legal advice.";
+export const LEGAL_TEXT = "Keeps signed records of what each person agreed to and lets them withdraw at any time.";
+export const SAMPLE_DATA_TEXT = "All contact names, quotes and phones here are sample data.";
+export const HANDOVER_PILL = "Click-to-send hand-over. Nothing is sent automatically.";
+
+export interface LegalStripView {
+  lead: string;
+  text: string;
+  /** The sample-data sentence on showcase pages and in a demo copy, otherwise null. */
+  sample: string | null;
+  pill: string;
+}
+
+export function legalStripView(input: ShellInput): LegalStripView {
+  return { lead: LEGAL_LEAD, text: LEGAL_TEXT, sample: isSampleContext(input) ? SAMPLE_DATA_TEXT : null, pill: HANDOVER_PILL };
+}

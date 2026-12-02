@@ -105,6 +105,8 @@ export async function expectNoHorizontalScroll(page: Page): Promise<void> {
 export async function expectNoAxeViolationsInAllThemes(page: Page): Promise<void> {
   for (const theme of THEMES) {
     await page.evaluate((t) => document.documentElement.setAttribute("data-theme", t), theme);
+    // Colours ease between themes (about 0.2 s at the full motion level); axe must read the settled colours, not a mid-way one.
+    await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running"), undefined, { timeout: 5_000 });
     const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
     const summary = results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`);
     expect(summary, `axe violations in the ${theme} theme`).toEqual([]);

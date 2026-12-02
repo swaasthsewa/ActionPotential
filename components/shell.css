@@ -1,156 +1,196 @@
-/* Shared shell components (task 10.2). Tokens only, no raw colour values. */
+/* Shared shell components (task 10.2), the consent ledger, Today's demo actions and Expo Mode;
+   restyled onto AP Visual System v1 in CR-01 task 13.1 (CR1-R18.1, CR1-R18.2). Tokens only, no raw colour values. */
+
+/* ─── StatusBadge: a pill in the tint of its tone, with a word and an icon, so colour is never the only signal ─── */
 .shell-badge {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-1);
-  padding: var(--space-1) var(--space-2);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
-  font-size: var(--type-size-sm);
-  font-weight: 600;
-}
-.shell-tone-bad {
-  border-color: var(--color-danger);
-  color: var(--color-danger);
+  gap: 6px;
+  max-width: 100%;
+  padding: 5px 11px;
+  border-radius: var(--radius-pill);
+  background: var(--plum-bg);
+  color: var(--ink-2);
+  font-family: var(--font-body);
+  font-size: var(--type-size-xs);
+  font-weight: 800;
+  letter-spacing: 0;
+  line-height: 1.25;
+  vertical-align: middle;
 }
 .shell-tone-good {
-  border-color: var(--color-accent);
-  color: var(--color-accent);
+  background: var(--leaf-bg);
+  color: var(--leaf-deep);
 }
+.shell-tone-warn {
+  background: var(--sun-bg);
+  color: var(--sun-deep);
+}
+.shell-tone-bad {
+  background: var(--accent-bg);
+  color: var(--accent-deep);
+}
+.shell-tone-neutral {
+  background: var(--plum-bg);
+  color: var(--ink-2);
+}
+/* Small shapes drawn in the text colour. Each status also has its word. */
 .shell-icon {
   display: inline-block;
-  width: 0.75rem;
-  height: 0.75rem;
+  flex: none;
+  width: 10px;
+  height: 10px;
   border: 2px solid currentColor;
-  border-radius: var(--radius-sm);
+  border-radius: 50%;
+  vertical-align: middle;
 }
+.shell-icon-alert {
+  background: currentColor;
+}
+.shell-icon-check {
+  width: 6px;
+  height: 10px;
+  margin: 0 2px;
+  border-width: 0 2px 2px 0;
+  border-radius: 0;
+  transform: rotate(45deg) translate(-1px, -1px);
+}
+.shell-icon-pause {
+  width: 9px;
+  border-width: 0 3px;
+  border-radius: 0;
+}
+.shell-icon-link {
+  width: 13px;
+  height: 8px;
+  border-radius: var(--radius-pill);
+}
+.shell-icon-send {
+  width: 0;
+  height: 0;
+  border-width: 5px 0 5px 9px;
+  border-color: transparent;
+  border-left-color: currentColor;
+  border-radius: 0;
+}
+
+/* ─── Loading placeholder ─── */
 .shell-skeleton {
   min-height: 3rem;
   margin-bottom: var(--space-2);
-  border-radius: var(--radius-md);
-  background: var(--color-surface);
-  border: 1px solid var(--color-border);
+  border: 1.5px solid var(--line);
+  border-radius: var(--r);
+  background: var(--bg-2);
 }
+
+/* ─── Evidence popover ─── */
 .shell-evidence summary {
   display: inline-flex;
   align-items: center;
-  min-height: 44px;
-  min-width: 44px;
+  min-height: var(--layout-target);
+  min-width: var(--layout-target);
+  color: var(--accent-deep);
+  font-weight: 800;
   cursor: pointer;
 }
-.shell-evidence summary:focus-visible {
-  outline: 3px solid var(--color-focus);
-  outline-offset: 2px;
-}
-.shell-banner {
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  padding: var(--space-2) var(--space-3);
-  font-size: var(--type-size-sm);
+.shell-evidence ul {
+  padding-left: 1.25em;
 }
 
-/* /consent (task 24). Long hashes and the PEM key wrap so the page never scrolls sideways at 320 px. */
-.consent-ok {
-  border-color: var(--color-accent);
+/* ─── Legal and notice banner: the legal-strip look ─── */
+.shell-banner {
+  max-width: none;
+  padding: 14px 18px;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--bg-2);
+  color: var(--ink-2);
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 1.5;
 }
-.consent-break {
-  border-color: var(--color-danger);
+
+/* ─── /consent (task 24). Long hashes and the PEM key wrap so the page never scrolls sideways at 320 px ─── */
+.app-card.consent-ok {
+  background: var(--leaf-bg);
+  border-color: var(--leaf);
+}
+.app-card.consent-break {
+  background: var(--surface);
+  border-color: var(--danger);
+  border-left-width: 6px;
+}
+.consent-break h2 {
+  color: var(--danger);
 }
 .consent-key,
 .consent-wrap {
-  font-family: var(--font-mono, monospace);
+  font-family: var(--font-mono);
   font-size: var(--type-size-sm);
   overflow-wrap: anywhere;
   word-break: break-all;
   white-space: pre-wrap;
 }
 .consent-key {
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  background: var(--color-surface);
-  padding: var(--space-3);
   margin: 0;
+  padding: 14px 16px;
+  border: 1.5px solid var(--line);
+  border-radius: var(--r);
+  background: var(--bg-2);
+  color: var(--ink);
 }
 .consent-dl {
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr);
-  gap: var(--space-1) var(--space-3);
+  gap: var(--space-1) var(--space-4);
   margin: 0;
 }
 .consent-dl dt {
-  font-weight: 600;
+  color: var(--ink-2);
+  font-weight: 800;
 }
 .consent-dl dd {
   margin: 0;
   min-width: 0;
 }
-.app-page h3 {
-  font-size: var(--type-size-base);
-  margin: 0 0 var(--space-2);
-}
 .app-card input[type="file"] {
-  min-height: 44px;
+  min-height: var(--layout-target);
 }
-.consent-check {
-  margin: var(--space-4) 0;
-}
-/* Demo actions on Today (task 25.3). */
+
+/* ─── Demo actions on Today (task 25.3): a column of secondary, left-aligned buttons ─── */
 .demo-actions {
   list-style: none;
   padding: 0;
   display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr));
   gap: var(--space-2);
 }
-
-/* Signed-in navigation (AC-R35.1). Wraps at narrow widths; every link is a 44 px target. */
-.app-nav {
-  border-bottom: 1px solid var(--color-border);
-  background: var(--color-surface);
+.demo-actions li + li {
+  margin-top: 0;
 }
-.app-nav ul {
-  list-style: none;
-  margin: 0 auto;
-  padding: var(--space-1) var(--space-4);
-  max-width: 64rem;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 var(--space-1);
+.demo-actions form {
+  height: 100%;
 }
-.app-nav a,
-.app-nav button {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  padding: 0 var(--space-2);
-  color: var(--color-text);
-  text-decoration: none;
-  font: inherit;
-  font-size: var(--type-size-sm);
-  background: none;
-  border: 0;
-  cursor: pointer;
+.demo-actions button {
+  width: 100%;
+  height: 100%;
+  justify-content: flex-start;
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--r);
+  border-color: var(--line-2);
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: none;
+  text-align: left;
 }
-.app-nav a[aria-current="page"] {
-  font-weight: 700;
-  text-decoration: underline;
-  text-underline-offset: 4px;
-}
-.app-nav a:focus-visible,
-.app-nav button:focus-visible {
-  outline: 3px solid var(--color-focus);
-  outline-offset: 2px;
-}
-.app-nav-skip {
-  position: absolute;
-  left: -10000px;
-}
-.app-nav-skip:focus {
-  position: static;
+.demo-actions button:hover {
+  border-color: var(--accent);
+  color: var(--accent-deep);
 }
 
-/* Expo Mode (task 21.2): one hand at 360 px. Big targets at the bottom half: shutter, then three tags. */
-.expo-page {
-  max-width: 28rem;
+/* ─── Expo Mode (task 21.2): one hand at 360 px. Big targets in the bottom half: the shutter, then three tags ─── */
+.app-page.expo-page {
+  width: min(28rem, 94vw);
 }
 .expo {
   display: grid;
@@ -158,32 +198,59 @@
 }
 .expo-status {
   margin: 0;
-  padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  font-weight: 600;
+  padding: 10px 14px;
+  border: 1.5px solid var(--leaf);
+  border-radius: var(--r);
+  background: var(--leaf-bg);
+  color: var(--leaf-deep);
+  font-weight: 800;
 }
 .expo-offline {
-  border-color: var(--color-danger);
+  border-color: var(--sun);
+  background: var(--sun-bg);
+  color: var(--sun-deep);
 }
 .expo-agree {
+  display: grid;
+  gap: 10px;
   min-width: 0;
   margin: 0;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
+  padding: 14px 16px 16px;
+  border: 1.5px solid var(--line-2);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+}
+.expo-agree legend {
+  padding: 0 6px;
+  font-weight: 800;
 }
 .expo-shutter {
   position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
+  gap: 14px;
   min-height: 96px;
-  border-radius: var(--radius-md);
-  background: var(--color-accent);
-  color: var(--color-accent-text);
-  font-weight: 700;
-  font-size: var(--type-size-lg, 1.25rem);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--r-xl);
+  background: var(--accent);
+  color: var(--accent-ink);
+  box-shadow: var(--shadow);
+  box-shadow: 0 10px 26px color-mix(in srgb, var(--accent) 36%, transparent);
+  font-family: var(--font-display);
+  font-size: var(--type-size-lg);
+  font-weight: 800;
+  text-align: center;
   cursor: pointer;
+}
+/* A lens ring, drawn in the text colour. Decorative. */
+.expo-shutter::before {
+  content: "";
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border: 4px solid currentColor;
+  border-radius: 50%;
 }
 .expo-shutter input {
   position: absolute;
@@ -194,14 +261,14 @@
   cursor: pointer;
 }
 .expo-shutter:focus-within {
-  outline: 3px solid var(--color-focus);
+  outline: 3px solid var(--accent-deep);
   outline-offset: 2px;
 }
 .expo-preview {
   max-width: 100%;
   max-height: 12rem;
-  border-radius: var(--radius-md);
-  border: 1px solid var(--color-border);
+  border: 1.5px solid var(--line);
+  border-radius: var(--r);
 }
 .expo-tags {
   display: grid;
@@ -210,44 +277,45 @@
 }
 .expo-tag {
   min-height: 72px;
-  border: 2px solid var(--color-accent);
-  border-radius: var(--radius-md);
-  background: var(--color-surface);
-  color: var(--color-text);
-  font: inherit;
-  font-weight: 700;
+  min-width: 0;
+  padding: 0 var(--space-2);
+  border: 2px solid var(--accent);
+  border-radius: var(--r-lg);
+  background: var(--accent-bg);
+  color: var(--accent-deep);
+  font-family: var(--font-display);
+  font-size: var(--type-size-lg);
+  font-weight: 800;
   cursor: pointer;
 }
-.expo-tag:disabled {
-  border-color: var(--color-border);
-  color: var(--color-text-muted);
-  cursor: not-allowed;
+.expo-tag-warm {
+  border-color: var(--sun);
+  background: var(--sun-bg);
+  color: var(--sun-deep);
 }
-.expo-tag:focus-visible {
-  outline: 3px solid var(--color-focus);
-  outline-offset: 2px;
+.expo-tag-cold {
+  border-color: var(--glass-deep);
+  background: var(--glass-bg);
+  color: var(--glass-ink);
+}
+.expo-tag:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 .expo-note {
   display: grid;
-  gap: var(--space-1);
-}
-.expo-note textarea,
-.expo-note input {
-  min-height: 44px;
-  font: inherit;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  background: var(--color-surface);
-  color: var(--color-text);
-  padding: var(--space-2);
+  gap: 6px;
+  font-weight: 800;
+  font-size: 14px;
 }
 .expo-saved {
   min-height: 1.5em;
   margin: 0;
-  font-weight: 600;
+  font-weight: 800;
 }
-.demo-actions button {
-  padding-top: var(--space-2);
-  padding-bottom: var(--space-2);
-  text-align: left;
+.expo .app-card button {
+  background: var(--surface);
+  border-color: var(--line-2);
+  color: var(--ink);
+  box-shadow: none;
 }

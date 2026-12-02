@@ -1,0 +1,351 @@
+/* components.css: AP Visual System v1, components (PRD Addendum 01 section 15.3; CR1-R18.1, CR1-R18.2, CR1-R18.5).
+   Card and tints, seam card and seam line (base look), pill, button, chip, field and inputs, Simulated tag, KPI, and the stack
+   and cluster layouts. Tokens only. Every button, chip and input is at least 44 by 44 px (AC-R34.6). Text colours come only
+   from pairs that styles/tokens.json declares and `npm run check:contrast` checks. No transitions or animations here: hover
+   lifts, presses and the Kiroween seam and spark rules are in styles/motion.css, so the off motion level stops all of them.
+   color-mix() always follows a plain fallback declaration, for browsers without it. */
+
+/* ─── Card ─── */
+/* .seam-card is a card whose border Kiroween stitches with --seam dashes (styles/motion.css); elsewhere it is a plain card. */
+.card,
+.seam-card {
+  min-width: 0;
+  background: var(--surface);
+  border: 1.5px solid var(--line);
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow-sm);
+}
+.card.pad {
+  padding: 20px 22px;
+}
+.card.pad-lg {
+  padding: 26px 28px;
+}
+@media (max-width: 480px) {
+  .card.pad,
+  .card.pad-lg {
+    padding: 16px;
+  }
+}
+.card.tint-bg2 {
+  background: var(--bg-2);
+}
+.card.tint-glass {
+  background: var(--glass-bg);
+  border-color: var(--glass-deep);
+}
+.card.tint-leaf {
+  background: var(--leaf-bg);
+  border-color: var(--leaf);
+}
+.card.tint-sun {
+  background: var(--sun-bg);
+  border-color: var(--sun);
+}
+.card.tint-coral {
+  background: var(--accent-bg);
+  border-color: var(--accent);
+}
+.card.tint-plum {
+  background: var(--plum-bg);
+  border-color: var(--line-2);
+}
+/* The seam line (a 2 px dashed divider) and the seam rail are in styles/motion.css with their Kiroween stitching. */
+
+/* ─── Pill ─── */
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 6px 12px;
+  border-radius: var(--radius-pill);
+  background: var(--plum-bg);
+  color: var(--ink-2);
+  font-size: var(--type-size-xs);
+  font-weight: 800;
+  line-height: 1.15;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+.pill.coral {
+  background: var(--accent-bg);
+  color: var(--accent-deep);
+}
+.pill.leaf {
+  background: var(--leaf-bg);
+  color: var(--leaf-deep);
+}
+.pill.sun {
+  background: var(--sun-bg);
+  color: var(--sun-deep);
+}
+.pill.glass {
+  background: var(--glass-bg);
+  color: var(--glass-ink);
+}
+.pill.plum {
+  background: var(--plum-bg);
+  color: var(--ink-2);
+}
+.pill.solid {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+/* ─── Button ─── */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: var(--layout-target);
+  min-width: var(--layout-target);
+  max-width: 100%;
+  padding: 0 20px;
+  border: 2px solid transparent;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: 14px;
+  font-weight: 800;
+  line-height: 1.2;
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.btn.primary {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+.btn.primary {
+  box-shadow: var(--shadow-sm);
+  box-shadow: 0 6px 18px color-mix(in srgb, var(--accent) 32%, transparent);
+}
+/* The plum bar is close to --bg in the dark themes, so the plum button keeps a --line-2 edge there. */
+.btn.plum {
+  background: var(--plum-bar);
+  border-color: var(--plum-bar);
+  color: var(--on-plum);
+}
+:root[data-theme="dark"] .btn.plum,
+:root[data-theme="kiroween"] .btn.plum {
+  border-color: var(--line-2);
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme="system"] .btn.plum {
+    border-color: var(--line-2);
+  }
+}
+.btn.leaf {
+  background: var(--leaf-bg);
+  border-color: var(--leaf);
+  color: var(--leaf-deep);
+}
+.btn.line {
+  background: var(--surface);
+  border-color: var(--line-2);
+  color: var(--ink);
+}
+.btn.line:hover {
+  border-color: var(--accent);
+  color: var(--accent-deep);
+}
+.btn.sm {
+  padding: 0 14px;
+  font-size: 13px;
+}
+.btn:disabled,
+.btn[aria-disabled="true"] {
+  opacity: 0.45;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
+/* ─── Chip: a 44 px toggle; the pressed state uses the coral tint ─── */
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: var(--layout-target);
+  min-width: var(--layout-target);
+  padding: 0 15px;
+  border: 1.5px solid var(--line-2);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: var(--ink-2);
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1.2;
+  text-decoration: none;
+  cursor: pointer;
+}
+.chip:hover {
+  border-color: var(--accent);
+  color: var(--ink);
+}
+.chip[aria-pressed="true"],
+.chip.on {
+  background: var(--accent-bg);
+  border-color: var(--accent);
+  color: var(--accent-deep);
+}
+.chip:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* ─── Field and inputs ───
+   Zero specificity (:where), so a component class can still restyle an input (the Expo shutter hides its file input). The
+   border is --field-line, the 3:1 field edge of WCAG 1.4.11. Focus swaps the border to --accent-deep and adds the 4 px coral
+   ring; the transparent outline keeps a ring in forced-colours mode. */
+.field {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.field > label,
+.field-label {
+  font-size: 13px;
+  font-weight: 800;
+}
+:where(
+    .input,
+    input:not([type="checkbox"], [type="radio"], [type="file"], [type="hidden"], [type="range"], [type="color"], [type="submit"], [type="button"], [type="reset"], [type="image"]),
+    select,
+    textarea
+  ) {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  min-height: var(--layout-target);
+  padding: 10px 14px;
+  border: 2px solid var(--field-line);
+  border-radius: var(--r);
+  background: var(--surface);
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: var(--type-size-base);
+  font-weight: 600;
+  line-height: 1.35;
+}
+:where(textarea) {
+  resize: vertical;
+}
+:where(input, textarea)::placeholder {
+  color: var(--ink-3);
+  opacity: 1;
+}
+:where(
+    .input,
+    input:not([type="checkbox"], [type="radio"], [type="file"], [type="hidden"], [type="range"], [type="color"], [type="submit"], [type="button"], [type="reset"], [type="image"]),
+    select,
+    textarea
+  ):focus-visible {
+  outline: 2px solid transparent;
+  outline-offset: 0;
+  border-color: var(--accent-deep);
+  box-shadow: 0 0 0 4px var(--accent-bg);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 18%, transparent);
+}
+:where(input[type="checkbox"], input[type="radio"]) {
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  flex: none;
+  accent-color: var(--accent-deep);
+}
+:where(input[type="file"]) {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  min-height: var(--layout-target);
+  padding: 6px;
+  border: 2px dashed var(--field-line);
+  border-radius: var(--r);
+  background: var(--surface);
+  color: var(--ink-2);
+  font-size: var(--type-size-sm);
+}
+:where(input[type="file"])::file-selector-button {
+  min-height: 32px;
+  margin-right: 10px;
+  padding: 0 14px;
+  border: 1.5px solid var(--line-2);
+  border-radius: var(--radius-pill);
+  background: var(--bg-2);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 800;
+  cursor: pointer;
+}
+:where(progress) {
+  width: 100%;
+  height: 10px;
+  accent-color: var(--accent-deep);
+}
+
+/* ─── Simulated tag (AC-R34.15) ─── */
+.sim-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-pill);
+  background: var(--plum-bg);
+  color: var(--ink-2);
+  font-family: var(--font-body);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0;
+  line-height: 1.3;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+
+/* ─── KPI: a big display number with a label ─── */
+.kpi {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.kpi-value {
+  font-family: var(--font-display);
+  font-size: clamp(28px, 4vw, 44px);
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+.kpi-label {
+  font-size: var(--type-size-sm);
+  font-weight: 800;
+  color: var(--ink-2);
+}
+
+/* ─── Stack and cluster ─── */
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+.stack.tight {
+  gap: var(--space-2);
+}
+.stack.loose {
+  gap: var(--space-6);
+}
+.cluster {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}

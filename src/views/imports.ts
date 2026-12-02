@@ -12,6 +12,8 @@ export interface ImportRecord {
   createdAt: string;
 }
 
+import type { BadgeKind } from "../../components/shell-model.ts";
+
 export type PageState = "empty" | "ready" | "partial" | "error";
 
 export interface ImportRowView {
@@ -20,6 +22,8 @@ export interface ImportRowView {
   sourceLabel: string;
   /** Plain words, never a raw code (AC-R32.10). */
   statusWord: string;
+  /** The StatusBadge for the status; its word is `statusWord` (CR1-R12.1). */
+  badge: BadgeKind;
   /** The reason for the status, in one sentence. */
   reason: string;
   tone: "waiting" | "working" | "good" | "warn" | "bad";
@@ -75,27 +79,32 @@ export function importRowView(r: ImportRecord): ImportRowView {
   const errors = allErrors.slice(0, MAX_ERRORS_SHOWN);
   const problems = failed > 0 || allErrors.length > 0;
   let statusWord: string;
+  let badge: BadgeKind;
   let reason: string;
   let tone: ImportRowView["tone"];
   switch (r.status) {
     case "needs_answer":
       statusWord = "Needs your answer";
+      badge = "import_needs_answer";
       reason = "Answer the question on this page so the file can be read.";
       tone = "waiting";
       break;
     case "refused":
       statusWord = "Not imported";
+      badge = "import_not_imported";
       reason = allErrors[0] ?? "Nothing was imported from this file.";
       tone = "bad";
       break;
     case "pending":
       statusWord = "Waiting to start";
+      badge = "import_pending";
       reason = "The file is saved and waits for its turn.";
       tone = "waiting";
       break;
     case "processing":
     case "running":
       statusWord = "In progress";
+      badge = "import_in_progress";
       reason = "The file is being read. This page updates as items finish.";
       tone = "working";
       break;
@@ -103,17 +112,20 @@ export function importRowView(r: ImportRecord): ImportRowView {
     case "complete":
     case "completed":
       statusWord = problems ? "Finished with problems" : "Finished";
+      badge = problems ? "import_finished_problems" : "import_finished";
       reason = problems ? "Most of the file was read, but some items failed. The details are below." : "Every item in the file was read.";
       tone = problems ? "warn" : "good";
       break;
     case "failed":
     case "error":
       statusWord = "Stopped";
+      badge = "import_stopped";
       reason = allErrors[0] ?? "It stopped before finishing.";
       tone = "bad";
       break;
     default:
       statusWord = "Status unknown";
+      badge = "import_unknown";
       reason = "The import reports a status this page does not know.";
       tone = "warn";
   }
@@ -126,6 +138,7 @@ export function importRowView(r: ImportRecord): ImportRowView {
     href: `/imports/${encodeURIComponent(r.id)}`,
     sourceLabel: sourceLabel(r.source),
     statusWord,
+    badge,
     reason,
     tone,
     progressText,

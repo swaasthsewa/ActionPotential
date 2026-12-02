@@ -21,7 +21,7 @@ test("a card shows organisation, stage, last contact, next action with reason, a
   assert.equal(c.organisation, "Nair Foods");
   assert.equal(c.stageLabel, "Quoted");
   assert.equal(c.lastInteraction, "2026-03-01");
-  assert.deepEqual(c.nextAction, { label: "Follow up", reason: "You owe them a reply", due: "2026-03-10" });
+  assert.deepEqual(c.nextAction, { label: "Follow up", reason: "You owe them a reply", due: "2026-03-10", simulated: false });
   assert.equal(c.consent, "Agreed to follow-ups");
   assert.equal(c.href, `/people/${ID1}`);
 });

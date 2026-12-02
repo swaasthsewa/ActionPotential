@@ -14,7 +14,7 @@ const countOf = (r: unknown): number => Number((r as { rowCount?: number | null 
 const iso = (v: unknown): string => (v instanceof Date ? v.toISOString() : String(v));
 const parseJson = (v: unknown): unknown => (typeof v === "string" ? JSON.parse(v) : v);
 
-const COLS = "id, workspace_id, person_id, channel, purpose, body, evidence_refs, status, blocked_reason, approved_by, handed_over_at, created_at";
+const COLS = "id, workspace_id, person_id, channel, purpose, body, evidence_refs, status, blocked_reason, approved_by, handed_over_at, created_at, simulated";
 
 const packEvidence = (d: Draft): string => JSON.stringify({ refs: d.evidenceRefs, subject: d.subject });
 
@@ -36,6 +36,7 @@ function toDraft(r: Row): Draft {
     approvedBy: r.approved_by == null ? null : String(r.approved_by),
     handedOverAt: r.handed_over_at == null ? null : iso(r.handed_over_at),
     createdAt: iso(r.created_at),
+    simulated: r.simulated === true,
   };
 }
 
@@ -63,9 +64,9 @@ export function createPgDraftStore(client: TxClient): DraftStore {
     insert: (d, audit) =>
       withWorkspace(client, d.workspaceId, async (tx) => {
         await tx.query(
-          `INSERT INTO drafts (id, workspace_id, created_at, person_id, channel, purpose, body, evidence_refs, status, blocked_reason, approved_by, handed_over_at)
-           VALUES ($1::uuid, $2::uuid, $3::timestamptz, $4::uuid, $5, $6, $7, $8::jsonb, $9, $10, $11::uuid, $12::timestamptz)`,
-          [d.id, d.workspaceId, d.createdAt, identityUuid(d.workspaceId, d.personId), d.channel, d.purpose, d.body, packEvidence(d), d.status, d.blockedReason, d.approvedBy, d.handedOverAt],
+          `INSERT INTO drafts (id, workspace_id, created_at, person_id, channel, purpose, body, evidence_refs, status, blocked_reason, approved_by, handed_over_at, simulated)
+           VALUES ($1::uuid, $2::uuid, $3::timestamptz, $4::uuid, $5, $6, $7, $8::jsonb, $9, $10, $11::uuid, $12::timestamptz, $13)`,
+          [d.id, d.workspaceId, d.createdAt, identityUuid(d.workspaceId, d.personId), d.channel, d.purpose, d.body, packEvidence(d), d.status, d.blockedReason, d.approvedBy, d.handedOverAt, d.simulated === true],
         );
         await auditDraft(tx, d, audit, null);
       }),

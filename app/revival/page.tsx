@@ -3,6 +3,7 @@ import { logFailure } from "../../src/web-log.ts";
 import { workspaceClient, sessionOrRedirect } from "../../src/web-data.ts";
 import { loadRevivalData } from "../../src/views/revival-store.ts";
 import { reviveErrorMessage, revivalPageView } from "../../src/views/revival.ts";
+import { Simulated, StatusBadge } from "../../components/shell.tsx";
 
 export const dynamic = "force-dynamic";
 
@@ -42,8 +43,18 @@ export default async function RevivalPage({ searchParams }: { searchParams?: Pro
             <h2>
               {r.name}: score {r.score}
             </h2>
-            <p>{r.summary}</p>
+            <p>
+              <StatusBadge kind="stalled" />
+            </p>
+            <p>
+              {r.summary} {r.simulated ? <Simulated /> : null}
+            </p>
             <p className="app-status">{r.stallReason}</p>
+            {r.simulated ? (
+              <p className="app-muted">
+                <Simulated /> A Simulator read why this deal stalled.
+              </p>
+            ) : null}
             <p>
               Last contact {r.lastContact} ({r.daysQuiet} days ago)
             </p>

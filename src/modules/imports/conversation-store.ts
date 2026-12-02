@@ -28,8 +28,8 @@ async function itemsOf(tx: TxClient, ws: string, importId: string): Promise<Conv
 
 async function promiseFactsOf(tx: TxClient, ws: string, importId: string): Promise<PromiseFact[]> {
   return rowsOf(
-    await tx.query("SELECT id, source_ref, value #>> '{}' AS value, quote FROM facts WHERE workspace_id = $1::uuid AND import_ref = $2 AND kind = 'promise' AND status <> 'rejected' ORDER BY ord", [ws, importId]),
-  ).map((r) => ({ id: hex(r.id), sourceId: String(r.source_ref ?? ""), value: String(r.value ?? ""), quote: String(r.quote ?? "") }));
+    await tx.query("SELECT id, source_ref, value #>> '{}' AS value, quote, simulated FROM facts WHERE workspace_id = $1::uuid AND import_ref = $2 AND kind = 'promise' AND status <> 'rejected' ORDER BY ord", [ws, importId]),
+  ).map((r) => ({ id: hex(r.id), sourceId: String(r.source_ref ?? ""), value: String(r.value ?? ""), quote: String(r.quote ?? ""), simulated: r.simulated === true }));
 }
 
 export function createPgFollowThroughPort(client: TxClient): FollowThroughPort {
@@ -78,11 +78,11 @@ export function createPgFollowThroughPort(client: TxClient): FollowThroughPort {
       await withWorkspace(client, ws, async (tx) => {
         for (const r of rows) {
           await tx.query(
-            `INSERT INTO facts (id, workspace_id, person_id, kind, value, quote, source_ref, import_ref)
-             VALUES ($1::uuid, $2::uuid, $3::uuid, 'promise_due', to_jsonb($4::text), $5, $6, $7)
-             ON CONFLICT (id) DO UPDATE SET person_id = EXCLUDED.person_id, value = EXCLUDED.value, quote = EXCLUDED.quote
+            `INSERT INTO facts (id, workspace_id, person_id, kind, value, quote, source_ref, import_ref, simulated)
+             VALUES ($1::uuid, $2::uuid, $3::uuid, 'promise_due', to_jsonb($4::text), $5, $6, $7, $8)
+             ON CONFLICT (id) DO UPDATE SET person_id = EXCLUDED.person_id, value = EXCLUDED.value, quote = EXCLUDED.quote, simulated = EXCLUDED.simulated
              WHERE facts.workspace_id = EXCLUDED.workspace_id AND facts.kind = 'promise_due'`,
-            [r.id, ws, r.personId, r.due, r.quote, r.sourceId, r.importId],
+            [r.id, ws, r.personId, r.due, r.quote, r.sourceId, r.importId, r.simulated === true],
           );
         }
       });

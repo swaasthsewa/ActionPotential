@@ -5,6 +5,7 @@ import { STAGES, type Stage } from "../modules/revival/index.ts";
 import { searchPeople, type SearchablePerson } from "../modules/people/search.ts";
 import { now, type WorkspaceContext } from "../platform/clock/index.ts";
 import type { PageState } from "./imports.ts";
+import type { BadgeKind } from "../../components/shell-model.ts";
 
 export interface PersonRecord {
   personId: string;
@@ -31,8 +32,17 @@ export interface PersonCardView {
   organisation: string | null;
   stageLabel: string;
   lastInteraction: string;
-  nextAction: { label: string; reason: string; due: string | null };
+  /** `simulated`: the reason rests on a value a Simulator made (a promise or the stall reason), shown with *Simulated* (CR1-R14.2). */
+  nextAction: { label: string; reason: string; due: string | null; simulated: boolean };
   consent: string;
+  /** The StatusBadge for the consent status; its word is `consent` (CR1-R12.1). */
+  consentBadge: BadgeKind;
+}
+
+export function consentBadge(f: NextActionFacts): BadgeKind {
+  if (f.status === "erased") return "details_erased";
+  if (f.status === "withdrawn") return "withdrew";
+  return f.hasFollowUpBasis ? "agreed_follow_ups" : "no_basis_yet";
 }
 
 export function consentLabel(f: NextActionFacts): string {
@@ -53,8 +63,9 @@ export function personCard(p: PersonRecord, at: Date): PersonCardView {
     organisation: gone ? null : p.organisation,
     stageLabel: p.stage ? STAGE_LABELS[p.stage] : NO_DEAL_LABEL,
     lastInteraction: gone ? "" : day(p.lastInteractionAt) || "No contact recorded",
-    nextAction: { label: ACTION_LABELS[a.kind], reason: a.reason, due: a.dueAt ? day(a.dueAt) : null },
+    nextAction: { label: ACTION_LABELS[a.kind], reason: a.reason, due: a.dueAt ? day(a.dueAt) : null, simulated: a.simulated },
     consent: consentLabel(p.facts),
+    consentBadge: consentBadge(p.facts),
   };
 }
 

@@ -1,14 +1,17 @@
 // /events/new (task 15.1), owner only. UNVERIFIED: Next.js is not installed here. Refuses until a grievance contact is set (AC-R14.5).
-import { redirect } from "next/navigation";
 import { sessionOrRedirect, settingsStore } from "../../../src/web-data.ts";
+import { ownerOnlyView } from "../../../src/views/error-pages.ts";
+import { OwnerOnly } from "../../../components/owner-only.tsx";
 import { eventErrorText, newEventView } from "../../../src/views/events.ts";
-import { Field, LegalBanner, PageSummary } from "../../../components/shell.tsx";
+import { Field, PageSummary } from "../../../components/shell.tsx";
 
 export const dynamic = "force-dynamic";
 
 export default async function NewEventPage({ searchParams }: { searchParams?: Promise<{ error?: string | string[] }> }) {
   const session = await sessionOrRedirect();
-  if (session.role !== "owner") redirect("/?error=owner-only");
+  // CR1-R13.1: a staff member sees the refusal here, not a redirect with a hidden error.
+  const refused = ownerOnlyView(session.role, "/events/new");
+  if (refused) return <OwnerOnly title="Add an event" view={refused} />;
   const q = (await searchParams) ?? {};
   const view = newEventView(session.role, await (await settingsStore()).get(session.workspaceId));
   // Only fixed text: the code from the URL picks a message, and an unknown code shows nothing (AC-R30, settingsErrorText).
@@ -51,7 +54,6 @@ export default async function NewEventPage({ searchParams }: { searchParams?: Pr
           <button type="submit" className="app-button">Create event</button>
         </form>
       )}
-      <LegalBanner />
     </main>
   );
 }

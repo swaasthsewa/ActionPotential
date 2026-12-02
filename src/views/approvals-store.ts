@@ -28,6 +28,7 @@ export function toApproval(r: Row): ApprovalRecord {
     approvedBy: r.approved_by == null ? null : String(r.approved_by),
     handedOverAt: r.handed_over_at == null ? null : iso(r.handed_over_at),
     createdAt: iso(r.created_at),
+    simulated: r.simulated === true,
   };
   return { draft, personName: r.display_name == null ? null : String(r.display_name), personStatus: r.person_status as ApprovalRecord["personStatus"] };
 }
@@ -36,7 +37,7 @@ export async function loadApprovals(client: TxClient, workspaceId: string): Prom
   return withWorkspace(client, workspaceId, async (tx) =>
     rowsOf(
       await tx.query(
-        "SELECT d.id, d.workspace_id, d.person_id, d.channel, d.purpose, d.body, d.evidence_refs, d.status, d.blocked_reason, d.approved_by, d.handed_over_at, d.created_at, " +
+        "SELECT d.id, d.workspace_id, d.person_id, d.channel, d.purpose, d.body, d.evidence_refs, d.status, d.blocked_reason, d.approved_by, d.handed_over_at, d.created_at, d.simulated, " +
           "p.display_name, p.status AS person_status FROM drafts d JOIN people p ON p.id = d.person_id AND p.workspace_id = d.workspace_id " +
           "WHERE d.workspace_id = $1::uuid AND d.status = ANY($2::text[]) ORDER BY d.created_at DESC, d.id DESC LIMIT $3",
         [workspaceId, ["waiting", "approved", "blocked"], APPROVALS_LIMIT],
