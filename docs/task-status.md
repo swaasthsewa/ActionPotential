@@ -13,8 +13,8 @@ Source: `.kiro/specs/action-potential-cr-01/tasks.md`.
 
 | Checkboxes | Ticked | Open | Total |
 |---|---|---|---|
-| Parent tasks | 49 | 17 | 66 |
-| Sub-tasks | 81 | 19 | 100 |
+| Parent tasks | 50 | 16 | 66 |
+| Sub-tasks | 84 | 16 | 100 |
 
 | Task | Title | Status | Note |
 |---|---|---|---|
@@ -70,7 +70,7 @@ Source: `.kiro/specs/action-potential-cr-01/tasks.md`.
 | 47 | Gallery | Done | Verified 2026-12-02: phase I gate on branch cr1/i-finish: unit 1879 of 1879 with Postgres, e2e 603 on three viewports (597 passed, 6 skipped by design; the two new demo-path steps fixed and rerun 12 of 12), build, lint,… |
 | 48 | CI, demo-path assertions, docs and dates | Open (2 of 3 sub-tasks done) |  |
 | 49 | Redeploy and submission checks | Open |  |
-| 50 | Badge QR and voice notes | Open |  |
+| 50 | Badge QR and voice notes | Done |  |
 | 55 | Operator platform tables and role | Open |  |
 | 56 | Operator sign-in | Open |  |
 | 57 | Heartbeats and health | Open |  |
@@ -91,8 +91,8 @@ Source: `.kiro/specs/action-potential/tasks.md`.
 
 | Checkboxes | Ticked | Open | Total |
 |---|---|---|---|
-| Parent tasks | 28 | 30 | 58 |
-| Sub-tasks | 94 | 23 | 117 |
+| Parent tasks | 30 | 28 | 58 |
+| Sub-tasks | 96 | 21 | 117 |
 
 | Task | Title | Status | Note |
 |---|---|---|---|
@@ -142,8 +142,8 @@ Source: `.kiro/specs/action-potential/tasks.md`.
 | 44 | [Post-GP] Add the public `/verify` page | Done | Verified 2026-12-02 (CR-01 phase E, local gate: unit 1519 of 1519 with Postgres, e2e 387 on three viewports, build, all checks): delivered by CR-01 task 31.2. Public `/trust` page with the verifier at `/trust#verify`; `… |
 | 45 | [Post-GP] Add the receipt PDF | Open | Remaining: not started. No receipt PDF. The public receipt page `/c/r/[receiptToken]` is HTML only. |
 | 46 | [Post-GP] Add the three-level motion setting | Done | Verified 2026-12-02 (CR-01, local gate: unit with Postgres, e2e on three viewports, build, all checks): delivered by CR-01 phase B (CR1-R21, CR1-R23). Full, calm and off in the top bar, applied before first paint; |
-| 47 | [Post-GP] Add badge QR reading | Open | Remaining: not started. No QR reading, no vCard or MECARD parsing. Needs 21.2. |
-| 48 | [Post-GP] Add voice notes | Open | Remaining: tick 48.1 and 48.2. |
+| 47 | [Post-GP] Add badge QR reading | Done | Verified 2026-12-02 (CR-01 phase J, local gate: unit with Postgres, e2e on three viewports, build, all checks): `src/modules/cards/badge-qr.ts` parses vCard and MECARD on the phone and again on the server; a badge captu… |
+| 48 | [Post-GP] Add voice notes | Done | Verified 2026-12-02 (CR-01 phase J): MediaRecorder note of up to 60 seconds; migration 0033 forbids a recording on a |
 | 49 | [Post-GP] Add CSV import | Open | Remaining: tick 49.1 and 49.2. |
 | 50 | [Post-GP] Add group chats | Open | Remaining: not started. No group chat handling in the chat parser or pipeline. Needs 19.3. |
 | 51 | [Post-GP] Add two-sided and Indian-language cards | Open | Remaining: not started. No two-sided or Indian-language card handling. Needs 37.1. |

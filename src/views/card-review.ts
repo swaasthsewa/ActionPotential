@@ -1,7 +1,10 @@
 // View-model for the card review screen (task 21.1, AC-R4.4, AC-R4.5, AC-R34.13). Pure: no I/O, no React.
 // The image shows on the left and the fields on the right; the field in focus decides which image region is highlighted.
 // Used by /captures/[id] (app/captures/[id]/page.tsx and components/card-review-screen.tsx). UNVERIFIED in a browser.
+// A Badge QR capture (CR-01 task 50.2, AC-R3.6) has no photo: its card was read from the badge's code, so the review draws the
+// card and marks each detail "From the badge QR" instead of a confidence; it is never Simulated.
 import type { CardField, CardOutcome, ExtractedCard, RegionBox } from "../modules/cards/index.ts";
+import type { CaptureSource } from "../modules/capture/index.ts";
 
 /** A field below this confidence is marked for a closer look. */
 export const LOW_CONFIDENCE = 0.7;
@@ -139,6 +142,8 @@ export interface CaptureReviewInput {
   hasImage: boolean;
   simulated: boolean;
   reviewedAt: string | null;
+  /** Absent reads as a card photo. */
+  source?: CaptureSource;
 }
 
 export type CaptureReviewPage =
@@ -146,7 +151,7 @@ export type CaptureReviewPage =
   | { state: "waiting" | "problem"; sentence: string; backHref: string }
   | { state: "confirmed"; sentence: string; backHref: string; lines: { label: string; value: string }[] }
   /** imageSrc is null once the photo is gone (the seven-day purge, CR1-R34.4): the X-ray then draws the card from the reading. */
-  | { state: "ready"; sentence: string; backHref: string; card: ExtractedCard; imageSrc: string | null; simulated: boolean };
+  | { state: "ready"; sentence: string; backHref: string; card: ExtractedCard; imageSrc: string | null; simulated: boolean; source: CaptureSource };
 
 const STATUS_SENTENCES: Record<string, string> = {
   synced: "This card is still being read. Check back in a minute.",
@@ -171,7 +176,19 @@ export function captureReviewPage(load: { ok: true; capture: CaptureReviewInput 
   const backHref = `/events/${encodeURIComponent(c.eventId)}`;
   if (c.reviewedAt !== null) {
     const lines = SAVED_LABELS.map(([k, label]) => ({ label, value: typeof c.fields[k] === "string" ? String(c.fields[k]).slice(0, 300) : "" })).filter((l) => l.value.trim() !== "");
-    return { state: "confirmed", sentence: "This card is confirmed. Its photo has been deleted.", backHref, lines };
+    return { state: "confirmed", sentence: c.source === "badge_qr" ? "This card is confirmed. Its details came from the badge QR, so no photo was kept." : "This card is confirmed. Its photo has been deleted.", backHref, lines };
+  }
+  // Badge QR: the details came from the code, so there is no photo to check against and nothing was guessed (AC-R3.6).
+  if (c.source === "badge_qr" && c.status === "done" && c.card) {
+    return {
+      state: "ready",
+      sentence: "These details were read from the badge QR code, not from a photo, so no AI read them. Check each one, then confirm.",
+      backHref,
+      card: c.card,
+      imageSrc: null,
+      simulated: false,
+      source: "badge_qr",
+    };
   }
   if (c.status === "done" && c.card && c.hasImage) {
     return {
@@ -181,6 +198,7 @@ export function captureReviewPage(load: { ok: true; capture: CaptureReviewInput 
       card: c.card,
       imageSrc: `/api/captures/${encodeURIComponent(c.id)}/image`,
       simulated: c.simulated,
+      source: "card_photo",
     };
   }
   // The reading and its regions outlive the photo (CR1-R34.1, CR1-R34.4), so the card can still be checked and confirmed.
@@ -192,6 +210,7 @@ export function captureReviewPage(load: { ok: true; capture: CaptureReviewInput 
       card: c.card,
       imageSrc: null,
       simulated: c.simulated,
+      source: "card_photo",
     };
   }
   if (c.status === "done") return { state: "problem", sentence: "This card was read before photos were kept for review, so there is no photo to check against.", backHref };

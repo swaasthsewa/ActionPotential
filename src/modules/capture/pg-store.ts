@@ -1,4 +1,7 @@
 // Postgres adapters for Expo_Mode captures (tasks 21.3 to 21.5). RLS scopes every query to the workspace.
+// Capture modes (CR-01 tasks 50.2 and 50.3, migration 0033): a badge capture is stored with its contact and no photo; a capture
+// with a voice note is stored with the recording and enqueues capture_voice (src/modules/capture/voice-pg-store.ts) in the same
+// transaction as the capture.
 import { withWorkspace, type TxClient } from "../../platform/tenancy/index.ts";
 import { enqueue } from "../../platform/jobs/index.ts";
 import { recordAudit } from "../../platform/audit/index.ts";
@@ -22,7 +25,12 @@ import type { ExtractedCard } from "../cards/index.ts";
 import { now } from "../../platform/clock/index.ts";
 import { createMinorPerson, createPgGuardianStore } from "../guardian/pg-store.ts";
 import { asksAge } from "../../views/events.ts";
-import { CAPTURE_QUEUE, processCapture, type Agreement, type CaptureStore, type FollowUpInput, type ProcessDeps, type StoredCapture } from "./index.ts";
+import { CAPTURE_QUEUE, processCapture, type Agreement, type CaptureSource, type CaptureStore, type FollowUpInput, type ProcessDeps, type StoredCapture } from "./index.ts";
+import { asBadgeContact } from "../cards/badge-qr.ts";
+import { voiceStatusOf, type VoiceStatus } from "./voice-note.ts";
+
+/** The Worker queue that turns a capture's voice note into its note (src/modules/capture/voice.ts). */
+export const VOICE_QUEUE = "capture_voice";
 
 type Row = Record<string, unknown>;
 const rowsOf = (r: unknown): Row[] => ((r as { rows?: Row[] })?.rows ?? []) as Row[];
@@ -44,13 +52,18 @@ export function createPgCaptureStore(client: TxClient): CaptureStore {
         if (fair && c.adult === null) return { needsAge: true as const };
         const adult = fair ? c.adult : null;
         const guardianContact = adult === false ? c.guardianContact : null;
+        // AC-R38.8: a minor's capture keeps no voice note (the sync drops it too; migration 0033 refuses it).
+        const audio = adult === false ? null : c.audio;
         const inserted = rowsOf(
           await tx.query(
             `INSERT INTO captures (workspace_id, event_id, client_capture_id, captured_by, captured_at, tag, agreement, note, image, image_type, started_at, saved_at,
-               adult, guardian_contact)
-             VALUES ($1::uuid, $2::uuid, $3, $4::uuid, $5::timestamptz, $6, $7, $8, $9, $10, $11::timestamptz, $12::timestamptz, $13, $14)
+               adult, guardian_contact, source, badge, audio, audio_type, voice_status)
+             VALUES ($1::uuid, $2::uuid, $3, $4::uuid, $5::timestamptz, $6, $7, $8, $9, $10, $11::timestamptz, $12::timestamptz, $13, $14, $15, $16::jsonb, $17, $18, $19)
              ON CONFLICT (workspace_id, client_capture_id) DO NOTHING RETURNING id`,
-            [ws, c.eventId, c.clientCaptureId, memberId, c.capturedAt, c.tag, c.agreement, c.note, Buffer.from(c.image), c.imageType, c.startedAt, c.savedAt, adult, guardianContact],
+            [
+              ws, c.eventId, c.clientCaptureId, memberId, c.capturedAt, c.tag, c.agreement, c.note, c.image ? Buffer.from(c.image) : null, c.image ? c.imageType : null, c.startedAt, c.savedAt, adult, guardianContact,
+              c.source, c.badge ? JSON.stringify(c.badge) : null, audio ? Buffer.from(audio) : null, audio ? c.audioType : null, audio ? "waiting" : null,
+            ],
           ),
         )[0];
         if (!inserted) {
@@ -60,13 +73,15 @@ export function createPgCaptureStore(client: TxClient): CaptureStore {
         const id = String(inserted.id);
         const clockOffsetDays = await offsetOf(tx, ws);
         await enqueue(tx, { workspaceId: ws, queue: CAPTURE_QUEUE, payload: { captureId: id, clockOffsetDays } }, `${CAPTURE_QUEUE}:${id}`);
+        if (audio) await enqueue(tx, { workspaceId: ws, queue: VOICE_QUEUE, payload: { captureId: id, clockOffsetDays } }, `${VOICE_QUEUE}:${id}`);
         await recordAudit(tx, { workspaceId: ws, clockOffsetDays }, {
           actor: memberId,
           action: "capture.sync",
           entity: "capture",
           entityId: id,
           before: null,
-          after: { tag: c.tag, agreement: c.agreement, event: c.eventId, ...(adult === null ? {} : { adult }) },
+          // Kinds only: the badge's details and the recording stay out of the audit row (CR1-R3.3).
+          after: { tag: c.tag, agreement: c.agreement, event: c.eventId, source: c.source, ...(audio ? { voice_note: true } : {}), ...(adult === null ? {} : { adult }) },
         });
         return { id, created: true };
       }),
@@ -84,14 +99,21 @@ export interface CaptureRow {
   simulated: boolean;
   capturedAt: string;
   personId: string | null;
+  source: CaptureSource;
+  /** The note's text came from the speech Simulator (a voice note), so it is labelled Simulated. */
+  noteSimulated: boolean;
+  voiceStatus: VoiceStatus | null;
 }
+
+const sourceOf = (v: unknown): CaptureSource => (v === "badge_qr" ? "badge_qr" : "card_photo");
 
 /** Captures of one Event, newest first, for the capture review list and the Event summary. The photo is never read here. */
 export async function listCaptures(client: TxClient, ws: string, eventId: string, limit = 500): Promise<CaptureRow[]> {
   return withWorkspace(client, ws, async (tx) =>
     rowsOf(
       await tx.query(
-        "SELECT id, event_id, tag, agreement, note, status, fields, simulated, captured_at, person_id FROM captures WHERE workspace_id = $1::uuid AND event_id = $2::uuid ORDER BY captured_at DESC, id DESC LIMIT $3",
+        "SELECT id, event_id, tag, agreement, note, status, fields, simulated, captured_at, person_id, source, note_simulated, voice_status FROM captures " +
+          "WHERE workspace_id = $1::uuid AND event_id = $2::uuid ORDER BY captured_at DESC, id DESC LIMIT $3",
         [ws, eventId, limit],
       ),
     ).map((r) => ({
@@ -105,6 +127,9 @@ export async function listCaptures(client: TxClient, ws: string, eventId: string
       simulated: r.simulated === true,
       capturedAt: iso(r.captured_at),
       personId: r.person_id == null ? null : String(r.person_id),
+      source: sourceOf(r.source),
+      noteSimulated: r.note_simulated === true,
+      voiceStatus: voiceStatusOf(r.voice_status),
     })),
   );
 }
@@ -117,7 +142,8 @@ export async function finishCapture(tx: TxClient, ws: string, id: string, r: Par
   const card = r.status === "done" && r.card ? JSON.stringify(r.card) : null;
   await tx.query(
     // guardian_contact goes in every case: for a minor it now lives on the Guardian_Request (0032).
-    "UPDATE captures SET status = $3, fields = $4::jsonb, person_id = $5::uuid, simulated = $6, card = $7::jsonb, guardian_contact = NULL, " +
+    // badge goes in every case too: once read, a badge's details live in card and fields only (0033).
+    "UPDATE captures SET status = $3, fields = $4::jsonb, person_id = $5::uuid, simulated = $6, card = $7::jsonb, guardian_contact = NULL, badge = NULL, " +
       "image = CASE WHEN $7::jsonb IS NULL THEN NULL ELSE image END, image_type = CASE WHEN $7::jsonb IS NULL THEN NULL ELSE image_type END " +
       "WHERE workspace_id = $1::uuid AND id = $2::uuid",
     [ws, id, r.status, JSON.stringify(r.fields), r.personId, r.simulated, card],
@@ -137,6 +163,9 @@ export interface CaptureReviewRow {
   reviewedAt: string | null;
   /** The booth note, editable after sync (CR1-R15.2). */
   note: string | null;
+  source: CaptureSource;
+  noteSimulated: boolean;
+  voiceStatus: VoiceStatus | null;
 }
 
 /** One capture for the card review screen. The photo bytes are not read here; the image route serves them. */
@@ -144,7 +173,8 @@ export async function loadCaptureForReview(client: TxClient, ws: string, id: str
   return withWorkspace(client, ws, async (tx) => {
     const r = rowsOf(
       await tx.query(
-        "SELECT c.id, c.event_id, e.name AS event_name, c.status, c.fields, c.card, c.image IS NOT NULL AS has_image, c.simulated, c.reviewed_at, c.note " +
+        "SELECT c.id, c.event_id, e.name AS event_name, c.status, c.fields, c.card, c.image IS NOT NULL AS has_image, c.simulated, c.reviewed_at, c.note, " +
+          "c.source, c.note_simulated, c.voice_status " +
           "FROM captures c JOIN events e ON e.id = c.event_id AND e.workspace_id = c.workspace_id WHERE c.workspace_id = $1::uuid AND c.id = $2::uuid",
         [ws, id],
       ),
@@ -164,6 +194,9 @@ export async function loadCaptureForReview(client: TxClient, ws: string, id: str
       simulated: r.simulated === true,
       reviewedAt: r.reviewed_at == null ? null : iso(r.reviewed_at),
       note: r.note == null ? null : String(r.note),
+      source: sourceOf(r.source),
+      noteSimulated: r.note_simulated === true,
+      voiceStatus: voiceStatusOf(r.voice_status),
     };
   });
 }
@@ -172,6 +205,7 @@ export async function loadCaptureForReview(client: TxClient, ws: string, id: str
  * A member edits a capture's booth note after it synced (CR1-R15.2, CR-U08, AC-R3.7b). The note and one audit row
  * `capture.note_edit` are written in one transaction. The audit row says only whether a note was there before and after and
  * its new length: the note can hold personal details, so its text never reaches the audit log. "same" writes nothing.
+ * A note the member rewrote is theirs, so a Simulated voice note's label goes with the change (migration 0033).
  */
 export async function updateCaptureNote(
   client: TxClient,
@@ -186,7 +220,7 @@ export async function updateCaptureNote(
     if (!r) return "gone";
     const before = r.note == null ? null : String(r.note);
     if (before === note) return "same";
-    await tx.query("UPDATE captures SET note = $3 WHERE workspace_id = $1::uuid AND id = $2::uuid", [ws, id, note]);
+    await tx.query("UPDATE captures SET note = $3, note_simulated = false WHERE workspace_id = $1::uuid AND id = $2::uuid", [ws, id, note]);
     await recordAudit(tx, ctx, {
       actor: memberId,
       action: "capture.note_edit",
@@ -312,7 +346,7 @@ export function captureHandlers(o: CaptureJobOptions): Record<string, Handler> {
         const r = rowsOf(
           await tx.query(
             "SELECT c.id, c.agreement, c.captured_by, c.captured_at, c.image, c.status, coalesce(e.notice_version, 'v1') AS notice_version, e.name AS event_name, " +
-              "c.event_id, c.adult, c.guardian_contact FROM captures c JOIN events e ON e.id = c.event_id WHERE c.workspace_id = $1::uuid AND c.id = $2::uuid",
+              "c.event_id, c.adult, c.guardian_contact, c.badge FROM captures c JOIN events e ON e.id = c.event_id WHERE c.workspace_id = $1::uuid AND c.id = $2::uuid",
             [ws, id],
           ),
         )[0];
@@ -330,6 +364,8 @@ export function captureHandlers(o: CaptureJobOptions): Record<string, Handler> {
           eventId: String(r.event_id),
           adult: typeof r.adult === "boolean" ? r.adult : null,
           guardianContact: typeof r.guardian_contact === "string" ? r.guardian_contact : null,
+          // Checked again on the way out of the database: only a contact with a name, organisation, phone or email is read.
+          badge: asBadgeContact(typeof r.badge === "string" ? JSON.parse(r.badge) : r.badge),
         };
       }),
     ensurePerson: (ws, p, by) => people.ensure(ws, p, { via: "card_capture", actor: by.actor, ctx: by.ctx }),

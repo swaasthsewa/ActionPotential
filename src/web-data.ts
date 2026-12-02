@@ -72,6 +72,7 @@ import { join } from "node:path";
 import { createRevivalEngine } from "./modules/revival/index.ts";
 import { buildLiveGateway } from "./live-gateway.ts";
 import { bedrockFactories } from "./composition.ts";
+import { voiceNotesAvailable } from "./platform/ports/index.ts";
 import { aiCostRates, ec2CredentialsFromEnv, ecsCredentialsUriFromEnv } from "./platform/config/index.ts";
 import { SimulatorText } from "./platform/simulators/index.ts";
 import type { Gateway } from "./platform/ai-gateway/index.ts";
@@ -318,6 +319,8 @@ import { eventToken } from "./views/events.ts";
 import { newToken } from "./platform/security/tokens.ts";
 
 export const demoEnabled = (): boolean => loadConfig().get("DEMO_ENABLED");
+/** Expo Mode offers voice notes only where the speech port can answer (CR-01 task 50.3, src/platform/ports/index.ts). */
+export const voiceNotesOffered = (): boolean => voiceNotesAvailable(loadConfig());
 export const isDemoCopy = async (workspaceId: string): Promise<boolean> => readIsDemoCopy(await workspaceClient(), workspaceId);
 
 export async function demoStore(): Promise<DemoStore> {

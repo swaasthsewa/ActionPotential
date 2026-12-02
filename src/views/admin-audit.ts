@@ -71,6 +71,7 @@ export const ACTION_WORDS: Readonly<Record<string, string>> = {
   "capture.note_edit": "Card note edited after sync",
   "capture.review_confirm": "Card confirmed and its photo deleted",
   "capture.sync": "Card captured",
+  "capture.voice_note": "Voice note transcribed and its audio deleted",
   "consent.demo_reconsent": "Consent given again in the demo",
   "demo.create": "Demo copy made",
   "draft.approve": "Draft approved",

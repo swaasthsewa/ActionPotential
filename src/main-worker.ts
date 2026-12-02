@@ -17,6 +17,7 @@ import { systemNow } from "./platform/clock/index.ts";
 import { createPgDemoCopyStore, createPgWorkspaceLister } from "./modules/scheduler-jobs/pg-store.ts";
 import { runProcesses } from "./processes.ts";
 import { captureHandlers } from "./modules/capture/pg-store.ts";
+import { voiceHandlers } from "./modules/capture/voice-pg-store.ts";
 import { createCardReader, CARD_READ } from "./modules/cards/reader.ts";
 import { loadPurpose } from "./platform/ai-gateway/load-purpose.ts";
 import { createSqlBudgetStore } from "./platform/ai-gateway/budget-store.ts";
@@ -52,23 +53,34 @@ export async function main(config: Config = loadConfig()): Promise<void> {
       ...buildJobDeps({ client, storage: () => ports?.storage, gateway, masterKey: config.get("CONSENT_MASTER_KEY") }),
       demoCleanup: { store: createPgDemoCopyStore(pg.client, (id) => log.log("info", "demo copy purged", { workspaceId: id })), now: systemNow },
       // Expo_Mode after-sync processing (task 21.3). Simulated card reading whenever the AI runs on the Simulators.
-      extraHandlers: captureHandlers({
-        client,
-        gateway,
-        masterKey: config.get("CONSENT_MASTER_KEY"),
-        appBaseUrl: config.get("APP_BASE_URL"),
-        // Bedrock vision when AI_MODE=live with credentials; otherwise the Vision Simulator, refused in production outside SANDBOX_MODE.
-        reader: createCardReader({
-          vision: () => ports?.vision,
-          purpose: await loadPurpose(fileURLToPath(new URL("../prompts", import.meta.url)), CARD_READ),
-          budget: createSqlBudgetStore(client),
-          dailyTokenBudget: config.get("AI_DAILY_TOKEN_BUDGET"),
+      // Voice notes (CR-01 task 50.3): the speech port compose selects, then voice_transcribe; the recording is deleted after.
+      extraHandlers: {
+        ...voiceHandlers({
+          client,
+          gateway,
+          speech: () => ports?.speech,
+          allowSimulator: config.get("NODE_ENV") !== "production" || config.get("SANDBOX_MODE"),
           record: async (r) => log.log(r.outcome === "ok" ? "info" : "warn", "ai call", { ...r }),
           clockMs: () => performance.now(),
-          allowSimulator: config.get("NODE_ENV") !== "production" || config.get("SANDBOX_MODE"),
-          costRates: aiCostRates(config),
         }),
-      }),
+        ...captureHandlers({
+          client,
+          gateway,
+          masterKey: config.get("CONSENT_MASTER_KEY"),
+          appBaseUrl: config.get("APP_BASE_URL"),
+          // Bedrock vision when AI_MODE=live with credentials; otherwise the Vision Simulator, refused in production outside SANDBOX_MODE.
+          reader: createCardReader({
+            vision: () => ports?.vision,
+            purpose: await loadPurpose(fileURLToPath(new URL("../prompts", import.meta.url)), CARD_READ),
+            budget: createSqlBudgetStore(client),
+            dailyTokenBudget: config.get("AI_DAILY_TOKEN_BUDGET"),
+            record: async (r) => log.log(r.outcome === "ok" ? "info" : "warn", "ai call", { ...r }),
+            clockMs: () => performance.now(),
+            allowSimulator: config.get("NODE_ENV") !== "production" || config.get("SANDBOX_MODE"),
+            costRates: aiCostRates(config),
+          }),
+        }),
+      },
     });
     ports = composition.ports;
     // One line at start, so operators (and the Playwright webServer wait) can tell the loops are running.

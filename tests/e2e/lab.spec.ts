@@ -145,7 +145,7 @@ test.describe("/lab signed out", () => {
     await expect(phone.getByRole("button", { name: "Card photo" })).toHaveAttribute("aria-pressed", "true");
     await expect(phone.getByRole("button", { name: "Badge QR" })).toBeDisabled();
     await expect(phone.getByRole("button", { name: "Voice note" })).toBeDisabled();
-    await expect(phone.getByText("Coming soon: Badge QR and Voice note are not built yet.")).toBeVisible();
+    await expect(phone.getByText("This preview shows Card photo only. Badge QR and Voice note work in Expo Mode on a phone.")).toBeVisible();
     const items = phone.locator(".klab-queue-item");
     const before = await items.count();
     expect(before).toBeGreaterThanOrEqual(3);

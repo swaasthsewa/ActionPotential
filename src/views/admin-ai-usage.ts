@@ -57,6 +57,7 @@ export const PURPOSE_WORDS: Record<string, string> = {
   card_read: "Card photos read",
   signature_parse: "Read from email signatures",
   note_summarise: "Notes summarised",
+  voice_transcribe: "Voice notes turned into text",
   stall_reason: "Stall reasons worked out",
   follow_up_draft: "Follow-up drafts written",
   revival_draft: "Revival drafts written",

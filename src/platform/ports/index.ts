@@ -1,7 +1,8 @@
-// Provider ports (AC-R28.1a, AC-R28.2a, AC-R28.2b). In Sandbox_Mode every AI port is its Simulator;
+// Provider ports (AC-R28.1a, AC-R28.1b, AC-R28.2a, AC-R28.2b). In Sandbox_Mode every AI port is its Simulator;
 // live adapters are used only where AI_MODE is live and the workspace is not sandbox.
 import type { Config } from "../config/index.ts";
 import { SimulatorStorage, SimulatorText, SimulatorVision } from "../simulators/index.ts";
+import { SimulatorSpeech } from "../simulators/speech.ts";
 
 export interface AiTextRequest {
   purpose: string;
@@ -36,6 +37,36 @@ export interface AiVisionPort {
   read(req: AiVisionRequest): Promise<AiTextResponse>;
 }
 
+export interface AiSpeechRequest {
+  /** The AI_Purpose the transcript is for: `voice_transcribe`. */
+  purpose: string;
+  /** The recording. A port never keeps it: the caller deletes its own copy when the job ends (AC-R28.6b). */
+  audio: Uint8Array;
+  /** The sniffed container: audio/webm, audio/ogg or audio/mp4. */
+  mimeType: string;
+}
+export interface AiSpeechResponse {
+  /** What was heard, as plain text (untrusted: it goes to `voice_transcribe` as a data block). */
+  text: string;
+  /** The language the port heard, as a BCP 47 code ("en", "hi", "en-IN"), or null when it does not say. */
+  language: string | null;
+}
+/** Speech to text (AC-R28.1b). */
+export interface AiSpeechPort {
+  readonly kind: "simulator" | "live";
+  /** The service that answers, for the AI call record: for example "amazon-transcribe", or "simulator". */
+  readonly model?: string;
+  transcribe(req: AiSpeechRequest): Promise<AiSpeechResponse>;
+}
+
+/** Thrown by a speech adapter that cannot run on this site: the voice note is then reported as not set up, not retried. */
+export class SpeechNotConfigured extends Error {
+  constructor(reason: string) {
+    super(reason);
+    this.name = "SpeechNotConfigured";
+  }
+}
+
 /** Thrown by a StoragePort.get with maxBytes when the object is larger. Any adapter that honours maxBytes throws this class. */
 export class S3ObjectTooLarge extends Error {
   readonly maxBytes: number;
@@ -57,6 +88,7 @@ export interface StoragePort {
 export interface Ports {
   text: AiTextPort;
   vision: AiVisionPort;
+  speech: AiSpeechPort;
   storage: StoragePort;
 }
 
@@ -64,6 +96,7 @@ export interface Ports {
 export interface LiveAdapters {
   text?: () => AiTextPort;
   vision?: () => AiVisionPort;
+  speech?: () => AiSpeechPort;
   storage?: () => StoragePort;
 }
 
@@ -73,6 +106,18 @@ export function selectPorts(config: Config, live: LiveAdapters = {}): Ports {
   return {
     text: aiLive && live.text ? live.text() : new SimulatorText(),
     vision: aiLive && live.vision ? live.vision() : new SimulatorVision(),
+    speech: aiLive && live.speech ? live.speech() : new SimulatorSpeech(),
     storage: storageLive && live.storage ? live.storage() : new SimulatorStorage(),
   };
+}
+
+/**
+ * Whether Expo Mode can offer voice notes on this site (CR-01 task 50.3): only where the speech port that selectPorts picks
+ * can answer. With live AI that is the live speech adapter, which is not set up yet (src/platform/ai-live/transcribe.ts); with
+ * the Simulator it is wherever a Simulator may answer: outside production, or in Sandbox_Mode (the Worker's allowSimulator).
+ */
+export function voiceNotesAvailable(config: Config, liveSpeechReady = false): boolean {
+  const aiLive = !config.get("SANDBOX_MODE") && config.get("AI_MODE") === "live";
+  if (aiLive) return liveSpeechReady;
+  return config.get("NODE_ENV") !== "production" || config.get("SANDBOX_MODE");
 }

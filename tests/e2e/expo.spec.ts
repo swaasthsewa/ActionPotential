@@ -1,5 +1,6 @@
 // Expo_Mode (tasks 21.2 to 21.6): AC-R3.1, AC-R3.2a, AC-R3.3a, AC-R3.4a, AC-R3.5, AC-R3.7a, AC-R3.9, AC-R3.10, AC-R46.8, AC-R34.10.
 // The D6 layout of CR-01 task 40.1: CR1-R43.1, CR1-R43.2, CR1-R15.1, AC-R29.6, OD-T = A. The two-tap capture is unchanged.
+// Since CR-01 phase J (CR1-R44.2) the Badge QR and Voice note chips are offered; tests/e2e/capture-modes.spec.ts covers them.
 // Signs in as the booth staff Demo_Persona (a staff member), whose copy holds the "Delhi Stationery Expo" Event with five seed cards.
 import { randomBytes } from "node:crypto";
 import type { Page } from "@playwright/test";
@@ -137,13 +138,14 @@ test("the D6 layout at phone width: pill, mode chips, 48 px tags, note, capture 
   await openExpo(page);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Expo Mode · Delhi Stationery Expo");
   await expect(page.locator(".expo-net")).toHaveText("Online");
-  // OD-T = A: Badge QR and Voice note are shown but disabled until phase J.
+  // CR1-R44.2 (CR-01 phase J): Badge QR and Voice note work, so all three chips are offered; Card photo is chosen first.
   const modes = page.getByRole("group", { name: "Step 1: choose capture mode" });
   await expect(modes.getByRole("button", { name: "Card photo" })).toHaveAttribute("aria-pressed", "true");
   for (const name of ["Badge QR", "Voice note"]) {
-    const chip = modes.getByRole("button", { name: new RegExp(`^${name}`) });
-    await expect(chip).toBeDisabled();
-    await expect(chip).toContainText("Coming soon");
+    const chip = modes.getByRole("button", { name, exact: true });
+    await expect(chip).toBeEnabled();
+    await expect(chip).toHaveAttribute("aria-pressed", "false");
+    await expect(chip).not.toContainText("Coming soon");
   }
   const tags = page.getByRole("group", { name: "Step 2: tag the visitor" }).getByRole("button");
   await expect(tags).toHaveText(["Hot", "Warm", "Cold"]);

@@ -48,7 +48,15 @@ Open Expo Mode from the event page ("Open Expo Mode"). Owner and staff can both 
 2. Take the photo of the card ("Capture"), then tap Hot, Warm or Cold; or tap the tag first and then take the photo. The
    second tap saves the capture on the phone at once. Type the optional quick note (up to 1000 characters) before that
    tap; it can still be changed while the capture waits to be sent, and on the card review page after it is sent.
-   The mode chips Badge QR and Voice note say "Coming soon": only Card photo works today.
+   Two more modes sit next to Card photo:
+   - **Badge QR:** point the camera at the visitor's badge. When its QR code holds a vCard or MECARD, the details come
+     from the code, no photo is sent and no AI reads anything. The card review page says "From the badge QR". A code that
+     holds only a link keeps the photo path and says so.
+   - **Voice note:** take the card photo, then record a note of up to 60 seconds instead of typing one. After the sync,
+     speech to text and the `voice_transcribe` purpose turn it into the note, and the recording is deleted whatever the
+     outcome. In Sandbox_Mode the text comes from the Simulator and is labelled *Simulated*. A minor at a college fair
+     gets no voice note; the chip says why.
+   A chip the phone cannot run (no camera QR reading, no microphone) is disabled with "Coming soon" and the reason.
 3. Captures are sent when the phone is online: on load, when the network comes back, every 15 seconds and after each
    save. The same capture sent twice is stored once.
 4. The Worker reads the card, creates or finds the person when the card has a name and an email or phone, records the

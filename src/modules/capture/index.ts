@@ -8,6 +8,11 @@
 // At a college fair (CR-01 task 44.1; AC-R2.3, AC-R38.6, AC-R38.8) every capture carries the answer to "Are you 18 or older?".
 // A no applies the Visitor_Form's rule: only the name is kept (no contact, organisation, note, photo or basis), the person is
 // marked as under 18, and when staff typed the guardian's phone or email the Guardian_Request is made for them.
+// Capture modes (CR-01 tasks 50.2 and 50.3; original tasks 47 and 48; AC-R3.3c, AC-R3.6, AC-R38.8): a Badge QR capture carries
+// the text of the visitor's badge QR instead of a photo. The sync parses it again (src/modules/cards/badge-qr.ts) and, for a
+// vCard or MECARD, stores the contact with no photo; the capture job then takes the card's fields from it, with no AI call. A
+// capture may also carry a voice note recording (up to 5 MB), which the capture_voice job turns into the note and then deletes
+// (src/modules/capture/voice.ts). A minor's capture keeps no voice note.
 import type { WorkspaceContext } from "../../platform/clock/index.ts";
 import type { Gateway } from "../../platform/ai-gateway/index.ts";
 import { sniff } from "../upload/index.ts";
@@ -17,6 +22,8 @@ import type { Channel } from "../consent/types.ts";
 import { normaliseEmail, normalisePhone } from "../identity/index.ts";
 import { validTiming } from "../../views/capture-timing.ts";
 import { parseGuardianContact, type GuardianContact } from "../guardian/index.ts";
+import { badgeCard, MAX_BADGE_TEXT, parseBadgeQr, type BadgeContact } from "../cards/badge-qr.ts";
+import { MAX_AUDIO_BYTES, sniffAudio, type AudioType } from "./voice-note.ts";
 
 export const TAGS = ["hot", "warm", "cold"] as const;
 export type Tag = (typeof TAGS)[number];
@@ -30,6 +37,9 @@ export const AGREEMENT_LABELS: Record<Agreement, string> = {
 };
 export const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 export const CAPTURE_QUEUE = "capture_process";
+/** How a capture's details were taken (captures.source, migration 0033). */
+export const CAPTURE_SOURCES = ["card_photo", "badge_qr"] as const;
+export type CaptureSource = (typeof CAPTURE_SOURCES)[number];
 const CLIENT_ID = /^[A-Za-z0-9_-]{8,64}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -48,6 +58,10 @@ export interface SyncInput {
   adult?: unknown;
   /** College fair, under 18 only: the guardian's phone or email, if staff typed it. */
   guardianContact?: unknown;
+  /** Badge QR mode: the text of the badge's QR code, when the phone found a vCard or MECARD in it. The photo is then not sent. */
+  badgeText?: unknown;
+  /** A voice note recording, if one was made (up to MAX_AUDIO_BYTES). */
+  audio?: Uint8Array | null;
 }
 
 export interface NewCapture {
@@ -60,8 +74,15 @@ export interface NewCapture {
   /** Both set or both null: a pair that is missing, backwards or over 10 minutes apart is stored as no timing. */
   startedAt: string | null;
   savedAt: string | null;
-  image: Uint8Array;
-  imageType: "jpeg" | "png";
+  /** Null for a badge capture: its details come from the code, so no photo is kept. */
+  image: Uint8Array | null;
+  imageType: "jpeg" | "png" | null;
+  source: CaptureSource;
+  /** The badge's contact, parsed on the server; set only for a badge capture. */
+  badge: BadgeContact | null;
+  /** The voice note recording and its container, or null; always null for a minor (AC-R38.8). */
+  audio: Uint8Array | null;
+  audioType: AudioType | null;
   /** The age answer: true (18 or older), false (under 18), or null when it was not asked (not a college fair). */
   adult: boolean | null;
   /** The guardian's contact, normalised (E.164 or lowercase email); only for a minor. */
@@ -70,7 +91,7 @@ export interface NewCapture {
 
 export type SyncRefusal = {
   ok: false;
-  code: "invalid" | "image_missing" | "image_too_large" | "heic" | "not_image" | "unknown_event" | "age" | "guardian";
+  code: "invalid" | "image_missing" | "image_too_large" | "heic" | "not_image" | "unknown_event" | "age" | "guardian" | "badge" | "audio_too_large" | "not_audio";
   message: string;
 };
 
@@ -83,6 +104,9 @@ export const SYNC_MESSAGES: Record<SyncRefusal["code"], string> = {
   unknown_event: "This event was not found in your workspace.",
   age: 'At a college fair every capture needs the answer to "Are you 18 or older?". Capture the card again and answer it.',
   guardian: "The guardian's contact is not a phone number with the country code or an email address. Capture the card again and correct it.",
+  badge: "This badge QR holds no contact card. Take a photo of the badge or the business card instead.",
+  audio_too_large: "This voice note is over 5 MB. Record a shorter one.",
+  not_audio: "This voice note is not a recording this site can read. Record it again.",
 };
 
 /** Checks one synced capture. Content is sniffed; the declared type is ignored (AC-R29.3). */
@@ -91,11 +115,25 @@ export function validateSync(i: SyncInput, nowIso: string): { ok: true; capture:
   if (typeof i.clientCaptureId !== "string" || !CLIENT_ID.test(i.clientCaptureId)) return bad("invalid");
   if (typeof i.eventId !== "string" || !UUID.test(i.eventId)) return bad("unknown_event");
   if (!TAGS.includes(i.tag as Tag) || !AGREEMENTS.includes(i.agreement as Agreement)) return bad("invalid");
-  if (!i.image || i.image.length === 0) return bad("image_missing");
-  if (i.image.length > MAX_IMAGE_BYTES) return bad("image_too_large");
-  const kind = sniff(i.image);
-  if (kind === "heic") return bad("heic");
-  if (kind !== "jpeg" && kind !== "png") return bad("not_image");
+  // Badge QR (AC-R3.6): the server parses the code's text itself; only a contact card replaces the photo.
+  let badge: BadgeContact | null = null;
+  if (typeof i.badgeText === "string" && i.badgeText.trim() !== "") {
+    if (i.badgeText.length > MAX_BADGE_TEXT) return bad("badge");
+    const reading = parseBadgeQr(i.badgeText);
+    if (reading.kind !== "contact") return bad("badge");
+    badge = reading.contact;
+  }
+  let image: Uint8Array | null = null;
+  let imageType: "jpeg" | "png" | null = null;
+  if (!badge) {
+    if (!i.image || i.image.length === 0) return bad("image_missing");
+    if (i.image.length > MAX_IMAGE_BYTES) return bad("image_too_large");
+    const kind = sniff(i.image);
+    if (kind === "heic") return bad("heic");
+    if (kind !== "jpeg" && kind !== "png") return bad("not_image");
+    image = i.image;
+    imageType = kind;
+  }
   const at = typeof i.capturedAt === "string" ? new Date(i.capturedAt) : new Date(Number.NaN);
   // A phone clock may be off; a time that does not parse or lies in the future is replaced by the server's time.
   const capturedAt = Number.isNaN(at.getTime()) || at.toISOString() > nowIso ? nowIso : at.toISOString();
@@ -108,9 +146,17 @@ export function validateSync(i: SyncInput, nowIso: string): { ok: true; capture:
     guardian = parseGuardianContact(rawContact);
     if (!guardian) return bad("guardian");
   }
-  // A minor gets no basis and no note: only what the Guardian_Request needs is kept (AC-R38.2, AC-R38.6).
+  // A minor gets no basis, no note and no voice note: only what the Guardian_Request needs is kept (AC-R38.2, AC-R38.6, AC-R38.8).
   const minor = adult === false;
   const note = !minor && typeof i.note === "string" && i.note.trim() !== "" ? i.note.trim().slice(0, 1000) : null;
+  let audio: Uint8Array | null = null;
+  let audioType: AudioType | null = null;
+  if (!minor && i.audio && i.audio.length > 0) {
+    if (i.audio.length > MAX_AUDIO_BYTES) return bad("audio_too_large");
+    audioType = sniffAudio(i.audio);
+    if (!audioType) return bad("not_audio");
+    audio = i.audio;
+  }
   // The timing never refuses a capture: an implausible pair is dropped and the card is still stored (CR1-R43.2).
   const timing = validTiming(i.startedAt, i.savedAt);
   return {
@@ -124,8 +170,12 @@ export function validateSync(i: SyncInput, nowIso: string): { ok: true; capture:
       capturedAt,
       startedAt: timing?.startedAt ?? null,
       savedAt: timing?.savedAt ?? null,
-      image: i.image,
-      imageType: kind,
+      image,
+      imageType,
+      source: badge ? "badge_qr" : "card_photo",
+      badge,
+      audio,
+      audioType,
       adult,
       guardianContact: guardian ? guardian.value : null,
     },
@@ -170,6 +220,8 @@ export interface StoredCapture {
   adult?: boolean | null;
   /** The guardian's contact staff typed for a minor, or null. */
   guardianContact?: string | null;
+  /** A badge capture's contact (AC-R3.6): the card is taken from it and no photo is read. Absent or null for a photo. */
+  badge?: BadgeContact | null;
 }
 
 export interface CardFields {
@@ -247,10 +299,14 @@ export function cardFields(card: ExtractedCard): CardFields {
   };
 }
 
-/** Idempotent: a capture already processed (image dropped, status set) is left as it is. */
+/**
+ * Idempotent: a capture already processed (image dropped, status set) is left as it is. A badge capture's card comes from its
+ * contact, with no AI call and no Simulator (AC-R3.6); a photo's card is read and extracted.
+ */
 export async function processCapture(deps: ProcessDeps, ws: string, id: string, ctx: WorkspaceContext): Promise<string> {
   const c = await deps.load(ws, id);
   if (!c || c.status !== "synced") return "skipped";
+  if (c.badge) return storeCard(deps, ws, c, badgeCard(id, c.badge), false, ctx);
   if (!c.image) {
     await deps.finish(ws, id, { status: "failed", fields: { reason: "The photo was not kept, so the card could not be read." }, personId: null, simulated: false });
     return "failed";
@@ -272,7 +328,13 @@ export async function processCapture(deps: ProcessDeps, ws: string, id: string, 
     await deps.finish(ws, id, { status, fields: out.status === "failed" ? { reason: `The card could not be read (${out.code}).` } : {}, personId: null, simulated });
     return status;
   }
-  const f = cardFields(out.card);
+  return storeCard(deps, ws, c, out.card, simulated, ctx);
+}
+
+/** The read card becomes a person (or a minor's name only), with the basis and the follow-up, and the outcome is stored. */
+async function storeCard(deps: ProcessDeps, ws: string, c: StoredCapture, card: ExtractedCard, simulated: boolean, ctx: WorkspaceContext): Promise<string> {
+  const id = c.id;
+  const f = cardFields(card);
   if (c.adult === false) return processMinor(deps, ws, c, f.name, simulated, ctx);
   const fields: Record<string, unknown> = { ...f };
   let personId: string | null = null;
@@ -291,7 +353,7 @@ export async function processCapture(deps: ProcessDeps, ws: string, id: string, 
       if (deps.followUp) fields.followUp = await deps.followUp(ws, { personId, channel, name: f.name, organisation: f.organisation, eventName: c.eventName, simulated }, ctx);
     }
   }
-  await deps.finish(ws, id, { status: "done", fields, personId, simulated, card: out.card });
+  await deps.finish(ws, id, { status: "done", fields, personId, simulated, card });
   return "done";
 }
 

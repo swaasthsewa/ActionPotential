@@ -1,17 +1,25 @@
 // POST /api/captures (task 21.3, AC-R3.5): Expo_Mode sends one queued Capture. Multipart: clientCaptureId, eventId, tag,
-// agreement, note, capturedAt, startedAt, savedAt (CR-01 task 40.1), image. Answers JSON, because the caller is the page's
-// sync script, not a form.
+// agreement, note, capturedAt, startedAt, savedAt (CR-01 task 40.1), image; badgeText (a Badge QR capture's code text, sent
+// instead of the photo) and audio (a voice note, up to 5 MB) since CR-01 tasks 50.2 and 50.3. Answers JSON, because the caller
+// is the page's sync script, not a form.
 // The same clientCaptureId sent again answers { ok: true, duplicate: true } and stores nothing new (AC-P7).
 import { logFailure } from "../../../src/web-log.ts";
 import { crossSite, requireSession } from "../../../src/auth-server.ts";
 import { captureStore } from "../../../src/web-data.ts";
 import { MAX_IMAGE_BYTES, syncCapture } from "../../../src/modules/capture/index.ts";
+import { MAX_AUDIO_BYTES } from "../../../src/modules/capture/voice-note.ts";
 import { systemNow } from "../../../src/platform/clock/index.ts";
 import { UPLOAD_BODY_LIMITS, checkContentLength, megabytes } from "../../../src/modules/upload/content-length.ts";
 
 export const dynamic = "force-dynamic";
 
-const IMAGE_TOO_LARGE = `This photo is over ${megabytes(MAX_IMAGE_BYTES)}. Take it again at a lower resolution.`;
+const IMAGE_TOO_LARGE = `This capture is over ${megabytes(UPLOAD_BODY_LIMITS.captures)}: a photo of up to ${megabytes(MAX_IMAGE_BYTES)} and a voice note of up to ${megabytes(MAX_AUDIO_BYTES)}. Take the photo again at a lower resolution or record a shorter note.`;
+
+/** A file part's bytes; one over `max` reads as max + 1 bytes, so the sync refuses it by size without reading it. */
+async function fileBytes(f: FormDataEntryValue | null, max: number): Promise<Uint8Array | null> {
+  if (!f || typeof f === "string") return null;
+  return f.size <= max ? new Uint8Array(await f.arrayBuffer()) : new Uint8Array(max + 1);
+}
 
 const json = (status: number, body: unknown): Response => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" } });
 
@@ -25,8 +33,8 @@ export async function POST(req: Request): Promise<Response> {
     if (!length.ok) return json(length.status, { ok: false, code: length.code === "too_large" ? "image_too_large" : length.code, message: length.reason });
     const data = await req.formData();
     const s = (k: string): unknown => data.get(k);
-    const f = data.get("image");
-    const image = f && typeof f !== "string" && f.size <= MAX_IMAGE_BYTES ? new Uint8Array(await f.arrayBuffer()) : f && typeof f !== "string" ? new Uint8Array(MAX_IMAGE_BYTES + 1) : null;
+    const image = await fileBytes(data.get("image"), MAX_IMAGE_BYTES);
+    const audio = await fileBytes(data.get("audio"), MAX_AUDIO_BYTES);
     const r = await syncCapture(await captureStore(), gate.session.workspaceId, gate.session.memberId, {
       clientCaptureId: s("clientCaptureId"),
       eventId: s("eventId"),
@@ -40,7 +48,10 @@ export async function POST(req: Request): Promise<Response> {
       // College fair only (AC-R38.6): "yes" or "no", and for a "no" the guardian's contact if staff typed it.
       adult: s("adult"),
       guardianContact: s("guardianContact"),
+      // Badge QR (AC-R3.6): parsed again on the server; a vCard or MECARD replaces the photo.
+      badgeText: s("badgeText"),
       image,
+      audio,
     }, systemNow().toISOString());
     return r.ok ? json(200, r) : json(422, r);
   } catch (e) {

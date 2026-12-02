@@ -48,7 +48,11 @@ function xrayOf(rec: StitchRecord): Omit<CardXrayProps, "activeField"> | null {
     simulated: c.simulated && reviewable,
     mode: reviewable ? "review" : "view",
     back: `/people/${rec.personId}`,
-    note: c.reviewedAt !== null ? "Confirmed by a member: the raw photo was deleted." : c.card === null ? "Saved without a photo to check against." : null,
+    note:
+      c.reviewedAt !== null
+        ? c.source === "badge_qr" ? "Confirmed by a member: the details came from the badge QR." : "Confirmed by a member: the raw photo was deleted."
+        : c.source === "badge_qr" ? "Read from the badge QR: no photo was kept." : c.card === null ? "Saved without a photo to check against." : null,
+    source: c.source ?? "card_photo",
   };
 }
 

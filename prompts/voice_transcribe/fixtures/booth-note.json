@@ -1,0 +1,13 @@
+{
+  "name": "booth-note",
+  "sources": [
+    {
+      "id": "transcript",
+      "text": "um so they asked for the uh the price list for forty classroom projectors and a demo next week"
+    }
+  ],
+  "output": {
+    "text": "They asked for the price list for forty classroom projectors and a demo next week.",
+    "language": "en"
+  }
+}

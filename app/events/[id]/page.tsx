@@ -128,7 +128,12 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
                     ))}
                   </ul>
                 ) : null}
-                {c.note ? <p>Note: {c.note}</p> : null}
+                {c.note ? (
+                  <p>
+                    Note: {c.note} {c.noteSimulated ? <Simulated /> : null}
+                  </p>
+                ) : null}
+                {c.voiceLine ? <p className="app-muted">{c.voiceLine}</p> : null}
                 <p>
                   <a href={`/captures/${encodeURIComponent(c.id)}`}>Review this card</a>
                 </p>

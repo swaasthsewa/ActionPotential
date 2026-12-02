@@ -568,16 +568,16 @@ Task numbers are unique but not in reading order: tasks 52 to 66 were added for 
 
 ### Phase J. Extra capture modes
 
-- [ ] 50. Badge QR and voice notes
-  - [ ] 50.1 "Coming soon" chips until built
+- [x] 50. Badge QR and voice notes
+  - [x] 50.1 "Coming soon" chips until built
     - _Requirements: CR1-R44.1_
     - _Depends on: 40.1_
     - Done when an e2e sees both chips disabled with the reason.
-  - [ ] 50.2 Deliver original task 47 (badge QR reading) and enable its chip
+  - [x] 50.2 Deliver original task 47 (badge QR reading) and enable its chip
     - _Requirements: CR1-R44.2_
     - _Depends on: 50.1_
     - Done when the original task's tests pass.
-  - [ ] 50.3 Deliver original task 48 (voice notes) and enable its chip
+  - [x] 50.3 Deliver original task 48 (voice notes) and enable its chip
     - _Requirements: CR1-R44.2_
     - _Depends on: 50.1_
     - Done when the original task's tests pass. Ticks: original 47, 48.

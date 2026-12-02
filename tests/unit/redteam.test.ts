@@ -52,11 +52,13 @@ for (const [name, body] of [["undefined", "undefined"], ["non-boolean leak", '({
 test("the real prompts tree runs clean through the gateway", async () => {
   const res = await runRedteam(".");
   assert.equal(res.code, 0, res.lines.join("\n"));
-  assert.equal(findPurposes(".").length, 9);
-  assert.equal(res.lines.length, 10);
-  for (const l of res.lines.slice(0, 9)) assert.match(l, /cases run$/);
+  // Ten purposes since voice_transcribe (CR-01 task 50.3, AC-R28.4).
+  assert.equal(findPurposes(".").length, 10);
+  assert.equal(res.lines.length, 11);
+  for (const l of res.lines.slice(0, 10)) assert.match(l, /cases run$/);
   assert.ok(res.lines.includes("card_read: 5 cases run"));
-  assert.equal(res.lines[9], "coverage: 9 of 9 purposes");
+  assert.ok(res.lines.includes("voice_transcribe: 6 cases run"));
+  assert.equal(res.lines[10], "coverage: 10 of 10 purposes");
 });
 
 test("a purpose with a prompt.md but no red-team set fails a full run, not a single-purpose run", async () => {

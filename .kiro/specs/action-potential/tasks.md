@@ -1693,28 +1693,32 @@ Conventions (AC-R15.2):
   - Verified 2026-12-02 (CR-01, local gate: unit with Postgres, e2e on three viewports, build, all checks): delivered by CR-01 phase B (CR1-R21, CR1-R23). Full, calm and off in the top bar, applied before first paint;
     `prefers-reduced-motion` starts at off; `tests/unit/motion-css.test.ts`, `tests/e2e/motion.spec.ts` (CR1-P4).
 
-- [ ] 47. [Post-GP] Add badge QR reading (backlog 15; only if time remains)
+- [x] 47. [Post-GP] Add badge QR reading (backlog 15; only if time remains)
   - Read vCard or MECARD fields from a badge QR code instead of the image
   - _Requirements: AC-R3.6_
   - _Depends on: 21.2_
   - Done when: tests pass
-  - Remaining: not started. No QR reading, no vCard or MECARD parsing. Needs 21.2.
+  - Verified 2026-12-02 (CR-01 phase J, local gate: unit with Postgres, e2e on three viewports, build, all checks): `src/modules/cards/badge-qr.ts` parses vCard and MECARD on the phone and again on the server; a badge capture keeps no
+    photo and makes no AI call. `tests/unit/badge-qr.test.ts`, `tests/unit/capture-modes.test.ts`, `tests/e2e/capture-modes.spec.ts`.
 
-- [ ] 48. [Post-GP] Add voice notes (backlog 16; only if time remains)
-  - Remaining: tick 48.1 and 48.2.
-  - [ ] 48.1 [Post-GP] Add the speech-to-text port and `voice_transcribe`
+- [x] 48. [Post-GP] Add voice notes (backlog 16; only if time remains)
+  - Verified 2026-12-02 (CR-01 phase J, local gate: unit with Postgres, e2e on three viewports, build, all checks): 48.1 and 48.2 below.
+  - [x] 48.1 [Post-GP] Add the speech-to-text port and `voice_transcribe`
     - Port with live adapter and Simulator; purpose prompt, schema and red-team set; audio deleted after transcription
     - _Requirements: AC-R28.1b, AC-R28.6b_
     - _Depends on: 9.3_
     - Done when: tests pass
-    - Remaining: not started. No speech-to-text port and no `voice_transcribe` purpose in `prompts/`.
+    - Verified 2026-12-02 (CR-01 phase J): `AiSpeechPort` with the Amazon Transcribe adapter and the Speech Simulator;
+      `prompts/voice_transcribe/` with schema, budget, fixtures and red-team set; the recording is deleted in a `finally`
+      (`src/modules/capture/voice.ts`). `tests/unit/voice-transcribe.test.ts`, `tests/unit/capture-modes-pg.test.ts`.
 
-  - [ ] 48.2 [Post-GP] Add voice notes to Expo_Mode
+  - [x] 48.2 [Post-GP] Add voice notes to Expo_Mode
     - Up to 60 seconds; none offered for a minor at a `college_fair` Event where that rule has shipped
     - _Requirements: AC-R3.3c, AC-R38.8_
     - _Depends on: 48.1, 21.2_
     - Done when: tests pass
-    - Remaining: not started. Needs 48.1 and 21.2 (Expo_Mode not built).
+    - Verified 2026-12-02 (CR-01 phase J): MediaRecorder note of up to 60 seconds; migration 0033 forbids a recording on a
+      minor's capture and the chip is disabled with its reason. `tests/e2e/capture-modes.spec.ts`, `tests/unit/capture-modes.test.ts`.
 
 - [ ] 49. [Post-GP] Add CSV import (backlog 17; only if time remains)
   - Remaining: tick 49.1 and 49.2.
