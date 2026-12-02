@@ -49,11 +49,25 @@ export class GatewayError extends Error {
   }
 }
 
+/** One model call that answered, as the AI usage detail counts it (CR-A01, migration 0031 ai_usage_calls). */
+export interface AiCall {
+  purpose: string;
+  /** The id the port reported, "simulator" for a Simulator, or "unknown". */
+  model: string;
+  inputTokens: number;
+  outputTokens: number;
+}
+
 export interface BudgetStore {
   /** Atomically adds `tokens` to today's use when the total stays within `cap`. Returns false (and adds nothing) otherwise. */
   reserve(ctx: WorkspaceContext, tokens: number, cap: number): Promise<boolean>;
   /** Corrects today's use by a signed delta, for example actual minus reserved tokens, or a refund. */
   adjust(ctx: WorkspaceContext, delta: number): Promise<void>;
+  /**
+   * Adds one answered call to today's usage per purpose and model (CR-A01). Optional so that hand-written test stores need
+   * not add it; the Postgres store always has it.
+   */
+  recordCall?(ctx: WorkspaceContext, call: AiCall): Promise<void>;
 }
 
 export interface GatewayRecord {
@@ -61,9 +75,49 @@ export interface GatewayRecord {
   purpose: string;
   outcome: "ok" | RejectionCode;
   reason?: string;
+  /** Logged as counts: `tokens`, `inputTokens` and `outputTokens` are safe log keys (src/platform/log, CR-A01). */
   tokens: number;
   costMicros: number;
   latencyMs: number;
+  /** Set once the provider answered: the model and the split of `tokens` (CR-A01). */
+  model?: string;
+  inputTokens?: number;
+  outputTokens?: number;
+  /** Estimated cost in rupees at the configured rates (AI_COST_PER_1K_INPUT_INR, AI_COST_PER_1K_OUTPUT_INR); 0 for a Simulator. */
+  costInr?: number;
+}
+
+/** Rupees per 1,000 tokens for the configured model (CR-A01). Both default to 0. */
+export interface AiCostRates {
+  inputPer1kInr: number;
+  outputPer1kInr: number;
+}
+
+export const SIMULATOR_MODEL = "simulator";
+export const UNKNOWN_MODEL = "unknown";
+
+/**
+ * Estimated cost of one call in rupees, rounded to 1/10,000 of a rupee. A Simulator answer costs nothing whatever the rates,
+ * because no model was called. Negative or non-finite rates count as 0.
+ */
+export function aiCostInr(model: string, inputTokens: number, outputTokens: number, rates: AiCostRates | undefined): number {
+  if (!rates || model === SIMULATOR_MODEL) return 0;
+  const rate = (r: number) => (Number.isFinite(r) && r > 0 ? r : 0);
+  const n = (t: number) => (Number.isFinite(t) && t > 0 ? t : 0);
+  return Math.round(((n(inputTokens) * rate(rates.inputPer1kInr) + n(outputTokens) * rate(rates.outputPer1kInr)) / 1000) * 10_000) / 10_000;
+}
+
+/**
+ * The input and output tokens of one answer. The provider's own split is used when it adds up to the total; otherwise the
+ * input is the Gateway's estimate (capped at the total) and the rest is output.
+ */
+export function splitTokens(r: { tokens: number; inputTokens?: number; outputTokens?: number }, estimatedInput: number): { inputTokens: number; outputTokens: number } {
+  const total = Number.isFinite(r.tokens) && r.tokens > 0 ? Math.trunc(r.tokens) : 0;
+  const i = r.inputTokens;
+  const o = r.outputTokens;
+  if (typeof i === "number" && typeof o === "number" && Number.isInteger(i) && Number.isInteger(o) && i >= 0 && o >= 0 && i + o === total) return { inputTokens: i, outputTokens: o };
+  const input = Math.min(total, Math.max(0, Math.trunc(estimatedInput)));
+  return { inputTokens: input, outputTokens: total - input };
 }
 
 export interface GatewayDeps {
@@ -80,6 +134,8 @@ export interface GatewayDeps {
   injectionThreshold?: number;
   /** Cost in micro-dollars per 1000 tokens. */
   costMicrosPer1kTokens?: number;
+  /** Rupees per 1,000 input and output tokens, from config (CR-A01). */
+  costRates?: AiCostRates;
 }
 
 export const OPEN = "<untrusted_data>";
@@ -172,8 +228,10 @@ export function createGateway(deps: GatewayDeps): Gateway {
   async function runTagged<O>(purposeName: string, input: PurposeInput, ctx: WorkspaceContext): Promise<TaggedOutput<O>> {
     const started = deps.clockMs();
     let tokens = 0;
+    // Set once the provider answered, so every record after that names the model and the token split (CR-A01).
+    let usage: Pick<GatewayRecord, "model" | "inputTokens" | "outputTokens" | "costInr"> = {};
     const reject = async (code: RejectionCode, reason: string): Promise<never> => {
-      await deps.record({ workspaceId: ctx.workspaceId, purpose: purposeName, outcome: code, reason, tokens, costMicros: cost(tokens), latencyMs: deps.clockMs() - started });
+      await deps.record({ workspaceId: ctx.workspaceId, purpose: purposeName, outcome: code, reason, tokens, costMicros: cost(tokens), latencyMs: deps.clockMs() - started, ...usage });
       throw new GatewayError(code, reason);
     };
 
@@ -211,6 +269,11 @@ export function createGateway(deps: GatewayDeps): Gateway {
     }
     tokens = response.tokens;
     await deps.budget.adjust(ctx, tokens - reserved);
+    // The tokens were spent whatever the checks below decide, so the call is counted per purpose and model now (CR-A01).
+    const split = splitTokens(response, inputTokens);
+    const usedModel = model ?? (simulated ? SIMULATOR_MODEL : UNKNOWN_MODEL);
+    usage = { model: usedModel, ...split, costInr: aiCostInr(usedModel, split.inputTokens, split.outputTokens, deps.costRates) };
+    await deps.budget.recordCall?.(ctx, { purpose: purposeName, model: usedModel, ...split });
 
     const parsed = purpose.schema.safeParse(response.output);
     if (!parsed.success) return reject("schema", "output failed schema validation");
@@ -229,7 +292,7 @@ export function createGateway(deps: GatewayDeps): Gateway {
     const guardReason = purpose.guard ? purpose.guard(output, input) : null;
     if (guardReason) return reject("guard", guardReason);
 
-    await deps.record({ workspaceId: ctx.workspaceId, purpose: purposeName, outcome: "ok", tokens, costMicros: cost(tokens), latencyMs: deps.clockMs() - started });
+    await deps.record({ workspaceId: ctx.workspaceId, purpose: purposeName, outcome: "ok", tokens, costMicros: cost(tokens), latencyMs: deps.clockMs() - started, ...usage });
     return { output, simulated, purpose: purposeName, model };
   }
 

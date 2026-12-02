@@ -4,8 +4,11 @@ import { randomUUID } from "node:crypto";
 import { systemNow } from "../clock/index.ts";
 
 const SECRET_KEY = /(key|secret|token|password|authorization|cookie|signature|seed|pepper)/i;
-// Identifiers that name a key or token without holding it.
-const SAFE_KEY = /^(idempotency_?key|(signing_?)?key_?id|signing_?key_?id)$/i;
+// Identifiers that name a key or token without holding it, and AI token counts (CR-A01: `tokens`, `inputTokens`,
+// `input_tokens`, `outputTokens`, `output_tokens`), which are numbers and are logged as they are.
+const SAFE_KEY = /^(idempotency_?key|(signing_?)?key_?id|signing_?key_?id|((input|output)_?)?tokens)$/i;
+/** A token count key is shown only when its value is a number: a string under such a key may still be a secret. */
+const COUNT_KEY = /^((input|output)_?)?tokens$/i;
 const PERSONAL_KEY = /^(email|phone|name|display_name|displayName|text|body|address|contact|guardian)$/i;
 const MASK = "[masked]";
 
@@ -20,7 +23,8 @@ export function mask(value: unknown, depth = 0): unknown {
   if (Array.isArray(value)) return value.map((v) => mask(v, depth + 1));
   const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
-    out[k] = (SECRET_KEY.test(k) && !SAFE_KEY.test(k)) || PERSONAL_KEY.test(k) ? MASK : mask(v, depth + 1);
+    const countNotNumber = COUNT_KEY.test(k) && typeof v !== "number";
+    out[k] = (SECRET_KEY.test(k) && (!SAFE_KEY.test(k) || countNotNumber)) || PERSONAL_KEY.test(k) ? MASK : mask(v, depth + 1);
   }
   return out;
 }

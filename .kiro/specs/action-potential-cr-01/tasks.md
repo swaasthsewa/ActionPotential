@@ -477,13 +477,14 @@ Task numbers are unique but not in reading order: tasks 52 to 66 were added for 
 
 ### Phase G. Expo and Kiro
 
-- [ ] 40. Expo Mode, recap and standee
-  - [ ] 40.1 Migration 0024 (capture timing); Expo Mode restyle to D6 with chips, 48 px tags, network pill (demo
+- [x] 40. Expo Mode, recap and standee
+  - Verified 2026-12-02: phase G gate on branch cr1/g-expo-lab: unit 1792 of 1792 with Postgres, e2e 568 on three viewports (562 passed, 6 skipped by design; the lab alert locator fixed and rerun 21 of 21), build, lint, typecheck and every check script.
+  - [x] 40.1 Migration 0024 (capture timing); Expo Mode restyle to D6 with chips, 48 px tags, network pill (demo
     simulated offline), queue card; HEIC conversion (CR-U05)
     - _Requirements: CR1-R43.1, CR1-R43.2, CR1-R15.1, AC-R29.6_
     - _Depends on: 13.1, 18.1_
     - Done when the Expo e2e passes at 360 px, offline and online, with the HEIC fixture.
-  - [ ] 40.2 Recap card (`src/views/event-recap.ts`) and the standee QR; "Copy visitor link" copies the booth form
+  - [x] 40.2 Recap card (`src/views/event-recap.ts`) and the standee QR; "Copy visitor link" copies the booth form
     link (OD-Q = A); capture note edit after sync (CR-U08)
     - _Requirements: CR1-R43.3 to CR1-R43.5, CR1-R15.2, AC-R3.7b_
     - _Depends on: 40.1_
@@ -497,18 +498,20 @@ Task numbers are unique but not in reading order: tasks 52 to 66 were added for 
   - _Requirements: CR1-R11.2, CR1-R10.1_
   - _Depends on: 11, 10.1_
   - Done when the owner confirms.
-- [ ] 42. Kiro Lab
-  - [ ] 42.1 `docs/kiro-usage.md`; `/lab` content with links; phone-frame Expo preview on Sample_Data
+- [x] 42. Kiro Lab
+  - Verified 2026-12-02: phase G gate on branch cr1/g-expo-lab: unit 1792 of 1792 with Postgres, e2e 568 on three viewports (562 passed, 6 skipped by design; the lab alert locator fixed and rerun 21 of 21), build, lint, typecheck and every check script.
+  - [x] 42.1 `docs/kiro-usage.md`; `/lab` content with links; phone-frame Expo preview on Sample_Data
     - _Requirements: CR1-R45.1, CR1-R45.4_
     - _Depends on: 37.1, 40.1_
     - Done when the `/lab` e2e passes with the database stopped.
-  - [ ] 42.2 Token logging (CR-A01: `tokens` as a safe log key, per-model rate from config); `/api/lab/mcp-run` on
+  - [x] 42.2 Token logging (CR-A01: `tokens` as a safe log key, per-model rate from config); `/api/lab/mcp-run` on
     the sample sandbox workspace through the MCP handlers; rate limit
     - _Requirements: CR1-R45.2, CR1-R45.3, AC-R19_
     - _Depends on: 42.1, 1.1_
     - Done when a Postgres test shows a withdrawn person only as `{ "status": "withdrawn" }`, and the e2e runs the
       prompt.
-- [ ] 43. Phase G gate
+- [x] 43. Phase G gate
+  - Verified 2026-12-02: phase G gate on branch cr1/g-expo-lab: unit 1792 of 1792 with Postgres, e2e 568 on three viewports (562 passed, 6 skipped by design; the lab alert locator fixed and rerun 21 of 21), build, lint, typecheck and every check script.
   - Done when the full local suite passes. Ticks: original 21.2.
 
 ### Phase H. Minors

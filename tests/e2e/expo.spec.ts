@@ -1,4 +1,5 @@
 // Expo_Mode (tasks 21.2 to 21.6): AC-R3.1, AC-R3.2a, AC-R3.3a, AC-R3.4a, AC-R3.5, AC-R3.7a, AC-R3.9, AC-R3.10, AC-R46.8, AC-R34.10.
+// The D6 layout of CR-01 task 40.1: CR1-R43.1, CR1-R43.2, CR1-R15.1, AC-R29.6, OD-T = A. The two-tap capture is unchanged.
 // Signs in as the booth staff Demo_Persona (a staff member), whose copy holds the "Delhi Stationery Expo" Event with five seed cards.
 import { randomBytes } from "node:crypto";
 import type { Page } from "@playwright/test";
@@ -64,9 +65,12 @@ test("with the network off, two captures wait on the phone, survive a reload, an
 
   await context.setOffline(true);
   await expect(status(page)).toHaveText(/^Offline\. 0 waiting to sync\./);
+  await expect(page.locator(".expo-net")).toHaveText("Offline: saving on this phone");
   await capture(page, "Hot");
+  await expect(page.locator(".ap-toast-region")).toHaveText("Saved offline on this phone");
   await capture(page, "Warm");
   await expect(status(page)).toHaveText(/^Offline\. 2 waiting to sync\./);
+  await expect(page.locator(".expo-item .pill")).toHaveText(["Queued offline", "Queued offline"]);
 
   // A reload with no network: the page comes from the service worker and the queue from IndexedDB.
   await page.reload();
@@ -75,6 +79,8 @@ test("with the network off, two captures wait on the phone, survive a reload, an
 
   await context.setOffline(false);
   await expect(status(page)).toHaveText(/^Online\. Nothing waiting to sync\. 2 sent from this phone\.$/, { timeout: 20_000 });
+  await expect(page.locator(".expo-net")).toHaveText("Online");
+  await expect(page.locator(".expo-item .pill")).toHaveText(["Synced once", "Synced once"]);
 
   // The seed has five cards at this Event; the two new ones are stored once each and then read (Simulated).
   await page.goto(eventPath);
@@ -89,12 +95,84 @@ test("with the network off, two captures wait on the phone, survive a reload, an
   await expect(cards.first().getByText("Not asked", { exact: true })).toBeVisible();
 });
 
-test("a HEIC photo is refused with a request for JPEG", async ({ page }) => {
+// CR1-R15.1: the phone first tries to decode the HEIC photo and export a JPEG; only when it cannot does it ask for a JPEG photo.
+// Headless Chromium usually cannot decode HEIC (and this fixture is a header only), so the request is the usual outcome here;
+// either outcome passes as long as it is honest: a JPEG queued and saved, or the request with nothing queued.
+test("a HEIC photo is converted to JPEG on the phone, or refused with a request for a JPEG photo", async ({ page }) => {
   await openExpo(page);
-  const heic = Buffer.concat([Buffer.from([0, 0, 0, 0x18]), Buffer.from("ftypheic"), randomBytes(64)]);
-  await page.locator(".expo-shutter input[type=file]").setInputFiles({ name: "IMG_0001.HEIC", mimeType: "image/heic", buffer: heic });
-  await expect(page.locator("main [role=alert]")).toContainText("HEIC format");
-  await expect(page.getByRole("button", { name: "Hot", exact: true })).toBeDisabled();
+  for (const brand of ["heic", "msf1"]) {
+    await page.reload();
+    await expect(page.getByRole("heading", { level: 1, name: "Expo Mode" })).toBeVisible();
+    const heic = Buffer.concat([Buffer.from([0, 0, 0, 0x18]), Buffer.from(`ftyp${brand}`), randomBytes(64)]);
+    await page.locator(".expo-shutter input[type=file]").setInputFiles({ name: "IMG_0001.HEIC", mimeType: "image/heic", buffer: heic });
+    const refused = page.locator("main [role=alert]").filter({ hasText: "Use a JPEG photo" });
+    const ready = page.locator("#expo-photo-hint").filter({ hasText: "Photo ready" });
+    await expect(refused.or(ready)).toBeVisible();
+    if (await refused.isVisible()) {
+      await expect(page.locator(".expo-preview")).toHaveCount(0);
+      await expect(page.locator(".expo-item")).toHaveCount(0);
+      // A tag tapped now only chooses the tag: there is no photo to save.
+      await page.getByRole("button", { name: "Hot", exact: true }).click();
+      await expect(page.locator(".expo-saved")).toHaveText("");
+    } else {
+      await page.getByRole("button", { name: "Hot", exact: true }).click();
+      await expect(page.locator(".expo-saved")).toContainText("Saved: Hot.");
+      // What was queued is a JPEG; once synced the photo leaves the phone, and the server refuses HEIC, so a sync proves it too.
+      const kept = await page.evaluate(
+        () =>
+          new Promise<string[]>((resolve) => {
+            const r = indexedDB.open("ap-expo", 1);
+            r.onsuccess = () => {
+              const all = r.result.transaction("captures").objectStore("captures").getAll();
+              all.onsuccess = () => resolve((all.result as { image?: Blob; syncedAt?: string }[]).map((q) => (q.syncedAt ? "synced" : String(q.image?.type))));
+            };
+          }),
+      );
+      expect(kept.every((t) => t === "image/jpeg" || t === "synced"), kept.join(", ")).toBe(true);
+    }
+  }
+});
+
+test("the D6 layout at phone width: pill, mode chips, 48 px tags, note, capture button and queue card; tag first works too", async ({ page }) => {
+  await openExpo(page);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Expo Mode · Delhi Stationery Expo");
+  await expect(page.locator(".expo-net")).toHaveText("Online");
+  // OD-T = A: Badge QR and Voice note are shown but disabled until phase J.
+  const modes = page.getByRole("group", { name: "Step 1: choose capture mode" });
+  await expect(modes.getByRole("button", { name: "Card photo" })).toHaveAttribute("aria-pressed", "true");
+  for (const name of ["Badge QR", "Voice note"]) {
+    const chip = modes.getByRole("button", { name: new RegExp(`^${name}`) });
+    await expect(chip).toBeDisabled();
+    await expect(chip).toContainText("Coming soon");
+  }
+  const tags = page.getByRole("group", { name: "Step 2: tag the visitor" }).getByRole("button");
+  await expect(tags).toHaveText(["Hot", "Warm", "Cold"]);
+  const boxes = await Promise.all((await tags.all()).map((t) => t.boundingBox()));
+  for (const b of boxes) expect(b?.height ?? 0).toBeGreaterThanOrEqual(48);
+  expect(new Set(boxes.map((b) => Math.round(b?.y ?? -1))).size, "the three tags share one row").toBe(1);
+  await expect(page.getByLabel("Step 3: optional quick note")).toBeVisible();
+  // CR1-R43.2: nothing is measured in a new demo copy, so the button does not promise 10 seconds yet.
+  await expect(page.locator(".expo-shutter")).toHaveText("Capture");
+  const queue = page.getByRole("region", { name: "Offline queue (each capture syncs once)" });
+  await expect(queue.getByRole("button", { name: "Sync now" })).toBeVisible();
+  await expect(queue).toContainText("Nothing on this phone yet.");
+
+  // Tag first, then the photo: the photo is the second tap and saves at once.
+  await page.getByRole("button", { name: "Cold", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Cold", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await page.getByLabel("Step 3: optional quick note").fill("Wants the price list");
+  await page.locator(".expo-shutter input[type=file]").setInputFiles(photo());
+  await expect(page.locator(".expo-saved")).toContainText("Saved: Cold.");
+  await expect(page.getByRole("button", { name: "Cold", exact: true })).toHaveAttribute("aria-pressed", "false");
+  const item = queue.locator(".expo-item").first();
+  await expect(item).toContainText("Card photo · Cold");
+  await expect(item.locator(".pill")).toHaveText("Synced once", { timeout: 15_000 });
+  await expect(item).toContainText("Note: Wants the price list");
+  // This phone has now measured one capture well under 10 seconds.
+  await expect(page.locator(".expo-shutter")).toHaveText("Capture in under 10 seconds");
+  await page.reload();
+  await expect(page.locator(".expo-shutter")).toHaveText("Capture in under 10 seconds");
+  await expectNoHorizontalScroll(page);
 });
 
 test("Expo Mode and the event summary fit the viewport and pass axe in every theme", async ({ page }) => {

@@ -11,7 +11,7 @@ import { compose } from "./composition.ts";
 import { buildJobDeps } from "./job-deps.ts";
 import { buildLiveGateway } from "./live-gateway.ts";
 import type { Ports } from "./platform/ports/index.ts";
-import { ec2CredentialsFromEnv, ecsCredentialsUriFromEnv, loadConfig, type Config } from "./platform/config/index.ts";
+import { aiCostRates, ec2CredentialsFromEnv, ecsCredentialsUriFromEnv, loadConfig, type Config } from "./platform/config/index.ts";
 import { createLogger } from "./platform/log/index.ts";
 import { systemNow } from "./platform/clock/index.ts";
 import { createPgDemoCopyStore, createPgWorkspaceLister } from "./modules/scheduler-jobs/pg-store.ts";
@@ -43,6 +43,7 @@ export async function main(config: Config = loadConfig()): Promise<void> {
       allowSimulator: config.get("NODE_ENV") !== "production" || config.get("SANDBOX_MODE"),
       text: () => ports?.text,
       record: (r) => log.log(r.outcome === "ok" ? "info" : "warn", "ai call", { ...r }),
+      costRates: aiCostRates(config),
     });
     const composition = compose({
       config,
@@ -65,6 +66,7 @@ export async function main(config: Config = loadConfig()): Promise<void> {
           record: async (r) => log.log(r.outcome === "ok" ? "info" : "warn", "ai call", { ...r }),
           clockMs: () => performance.now(),
           allowSimulator: config.get("NODE_ENV") !== "production" || config.get("SANDBOX_MODE"),
+          costRates: aiCostRates(config),
         }),
       }),
     });

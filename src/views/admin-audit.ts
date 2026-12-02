@@ -68,6 +68,7 @@ export function parseAuditQuery(q: Record<string, string | undefined>): AuditQue
 /** Every action code the App writes (grep recordAudit and the definer functions), in plain words. */
 export const ACTION_WORDS: Readonly<Record<string, string>> = {
   "capture.photo_purge": "Unconfirmed card photo deleted",
+  "capture.note_edit": "Card note edited after sync",
   "capture.review_confirm": "Card confirmed and its photo deleted",
   "capture.sync": "Card captured",
   "consent.demo_reconsent": "Consent given again in the demo",

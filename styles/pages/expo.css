@@ -1,0 +1,271 @@
+/* Expo Mode (/capture/[eventId]) and the post-event recap with the standee QR (/events/[id]).
+   CR-01 tasks 40.1 and 40.2, Addendum 15.14 D6 (CR1-R43). Moved here from components/shell.css (task 21.2).
+   Tokens only, no raw colour values; no transitions, so the motion levels have nothing to stop. */
+
+/* ─── Expo Mode: one hand at 360 px, no phone frame ─── */
+.app-page.expo-page {
+  width: min(28rem, 94vw);
+}
+.expo {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+.expo p {
+  margin: 0;
+}
+
+/* Top row: "Expo Mode · {event}" and the network pill. */
+.expo-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.expo-title {
+  min-width: 0;
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 18px;
+  font-weight: 800;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+.expo-net {
+  min-height: var(--layout-target);
+  padding: 0 14px;
+  border: 1.5px solid currentColor;
+  font-size: 13px;
+}
+button.expo-net {
+  cursor: pointer;
+}
+
+/* Steps 1 to 3. */
+.expo-step {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.expo-step-label {
+  margin: 0;
+  font-size: var(--type-size-sm);
+  font-weight: 800;
+  color: var(--ink-2);
+}
+.expo-soon-note {
+  font-size: 11px;
+  font-weight: 700;
+}
+
+/* Step 2: Hot, Warm and Cold in one row of three, 48 px or taller. The chosen one takes the coral tint. */
+.expo-tags {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+.expo-tag {
+  min-height: 48px;
+  min-width: 0;
+  padding: 0 var(--space-2);
+  border: 2px solid var(--line-2);
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: var(--type-size-base);
+  font-weight: 900;
+  cursor: pointer;
+}
+.expo-tag:hover,
+.expo-tag:focus-visible {
+  border-color: var(--accent);
+}
+.expo-tag.on,
+.expo-tag[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent-bg);
+  color: var(--accent-deep);
+}
+
+/* How did they agree (AC-R3.7a): one 44 px row per answer (.public-tick). */
+.expo-agree {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  margin: 0;
+  padding: 14px 16px 16px;
+  border: 1.5px solid var(--line-2);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+}
+.expo-agree legend {
+  padding: 0 6px;
+  font-weight: 800;
+}
+
+/* The capture button is the camera: a full-width primary button over an invisible file input. */
+.expo-shutter {
+  position: relative;
+  width: 100%;
+  min-height: 64px;
+  padding: var(--space-3) var(--space-4);
+  font-family: var(--font-display);
+  font-size: var(--type-size-lg);
+  text-align: center;
+  cursor: pointer;
+}
+/* A lens ring, drawn in the text colour. Decorative. */
+.expo-shutter::before {
+  content: "";
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border: 4px solid currentColor;
+  border-radius: 50%;
+}
+.expo-shutter input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.expo-shutter:focus-within {
+  outline: 3px solid var(--accent-deep);
+  outline-offset: 2px;
+}
+.expo-preview {
+  max-width: 100%;
+  max-height: 12rem;
+  border: 1.5px solid var(--line);
+  border-radius: var(--r);
+}
+.expo-saved {
+  min-height: 1.5em;
+  margin: 0;
+  font-weight: 800;
+}
+
+/* The queue card: newest first, one pill per capture. */
+.expo-queue {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.expo-queue-title {
+  margin: 0;
+  font-family: var(--font-body);
+  font-size: var(--type-size-sm);
+  font-weight: 800;
+}
+.expo-status {
+  margin: 0;
+  padding: 10px 14px;
+  border: 1.5px solid var(--leaf);
+  border-radius: var(--r);
+  background: var(--leaf-bg);
+  color: var(--leaf-deep);
+  font-size: var(--type-size-sm);
+  font-weight: 800;
+}
+.expo-offline {
+  border-color: var(--sun);
+  background: var(--sun-bg);
+  color: var(--sun-deep);
+}
+.expo-queue-list {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.card.pad.expo-item {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  padding: 10px 12px;
+}
+
+/* ─── Post-event recap on /events/[id] ─── */
+.recap {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+}
+.recap-head h2 {
+  margin: 0;
+}
+.recap-metrics {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.recap-metric {
+  min-width: 0;
+}
+.recap-metric p {
+  margin: 0;
+}
+.recap-metric .kpi-value {
+  font-size: 24px;
+}
+.recap-metric .recap-leaf {
+  color: var(--leaf-deep);
+}
+.recap-metric .recap-coral {
+  color: var(--accent-deep);
+}
+.recap-metric .recap-none {
+  font-family: var(--font-body);
+  font-size: var(--type-size-base);
+  color: var(--ink-2);
+}
+.recap-detail {
+  margin: 0;
+  font-size: var(--type-size-sm);
+  color: var(--ink-2);
+}
+
+/* The standee QR: black on white in every theme (--qr-dark on --qr-light), so any scanner reads it on a tablet screen. The
+   printed A5 copy is the booth poster further down the page, which carries the same code (components/public.css). */
+.standee-qr {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-2);
+  width: min(24rem, 100%);
+  margin: 0 auto;
+  padding: 20px;
+  border: 2px solid var(--line-2);
+  border-radius: var(--r-lg);
+  background: var(--qr-light);
+  color: var(--qr-dark);
+  text-align: center;
+}
+.standee-qr p {
+  margin: 0;
+}
+.standee-title {
+  font-size: 15px;
+  font-weight: 800;
+}
+.standee-note {
+  font-size: var(--type-size-sm);
+}
+.standee-qr .standee-qr-img {
+  display: block;
+  width: min(220px, 100%);
+  height: auto;
+  margin: var(--space-2) auto;
+  border-radius: var(--r-sm);
+}
+.standee-path {
+  max-width: 100%;
+  font-family: var(--font-mono);
+  font-size: var(--type-size-sm);
+  overflow-wrap: anywhere;
+}

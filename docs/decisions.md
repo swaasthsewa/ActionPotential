@@ -1241,3 +1241,30 @@ Full options, pros, cons and impact are in `PRD/ActionPotential-prd-addendum-01.
 **Motion:** parallax layers also drop their transition below 640 px and at calm, so they never ease into a mid-way transform.
 
 **No-script e2e:** tests block the app's script files rather than turning scripts off, because pages stream behind the root loading state. Real no-script visitors see "Loading…" on streamed pages (parked).
+
+## 2026-12-02 | CR-01 phase G (Expo and Kiro Lab), branch cr1/g-expo-lab
+
+**Expo Mode:**
+- Two taps, in either order (photo then tag, or tag then photo).
+- The network pill follows `navigator.onLine`; in a demo copy, a tap simulates offline.
+- Badge QR and Voice note show "Coming soon" until phase J.
+- The button says "Capture in under 10 seconds" only when the median of the phone's last 20 timed captures is under 10 s. Without phone history, the workspace's last 20 are used.
+- Capture timing comes from the phone clock (migration 0030). A pair that is backwards, or more than 10 minutes apart, is stored as no timing; the card is always kept.
+- HEIC photos are decoded with `createImageBitmap` and exported as JPEG. "Use a JPEG photo" appears only when decoding fails.
+
+**Recap:**
+- The self-consent share is distinct `self_qr` receipt holders for the event over the union of those people and the people read from the event's cards.
+- With no data, each value shows "Not measured yet".
+- "Copy visitor link" copies only the booth form link `/c/e/…` (OD-Q = A).
+
+**Note edit after sync:** the audit row stores whether a note existed and its length, never the text.
+
+**Kiro Lab (`/lab`):**
+- Counts are read from the repo files on each request. `.dockerignore` re-includes the `.kiro` files the page reads. `docs/kiro-usage.md` also renders at `/docs/kiro-usage`.
+- The MCP privacy run uses a per-day sandbox workspace, derived by HMAC from the master key and the UTC day, with no user. It is purged like a demo copy after 25 hours.
+- It calls `today` and `search_people` through the real `McpServer.call`. If a withdrawn person's name, email or phone appears in the answer, the whole answer is withheld.
+
+**Tokens (CR-A01):**
+- `ai_usage_calls` (migration 0031) holds one row per day, purpose and model, with call and token counts.
+- Token counts are safe log keys.
+- Cost comes from `AI_COST_PER_1K_INPUT_INR` and `AI_COST_PER_1K_OUTPUT_INR`, always 0 for the Simulators.

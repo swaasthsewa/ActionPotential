@@ -21,6 +21,7 @@ export const DOC_PAGES: readonly DocPage[] = [
   { slug: "revival", file: "revival.md", title: "Reviving stalled deals", summary: "How stalled deals are found and scored, and how a revival draft is made." },
   { slug: "demo", file: "demo.md", title: "The demo", summary: "How the three demo roles work, what sample data each copy holds, and what the demo buttons do." },
   { slug: "mcp-and-power", file: "mcp-and-power.md", title: "The MCP server and the Kiro Power", summary: "What the MCP server can read and draft, how its key works, and what is not built yet." },
+  { slug: "kiro-usage", file: "kiro-usage.md", title: "How Kiro built ActionPotential", summary: "The specs, steering files, hooks, MCP servers, Kiro power and custom agents behind the build, with links to each file." },
   { slug: "security-and-privacy", file: "security-and-privacy.md", title: "Security and privacy", summary: "How data is kept apart per workspace, how sign-in and public pages are protected, and what is not done yet." },
   { slug: "build-log", file: "build-log.md", title: "Build log", summary: "The build log: what each task and session produced and which tests ran." },
 ];

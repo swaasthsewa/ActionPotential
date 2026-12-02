@@ -19,3 +19,10 @@ coverage
 # /docs/* pages render these files (task 10.4); they must come after the *.md rule above to win.
 !docs
 !docs/*.md
+# /lab lists and counts these Kiro files when it opens (CR-01 task 42.1, CR1-R45.1). They hold no secret: every key in
+# mcp.json is an environment reference, and H7 scans every commit.
+!.kiro/specs
+!.kiro/steering
+!.kiro/hooks
+!.kiro/agents
+!.kiro/settings/mcp.json

@@ -208,8 +208,9 @@ test("buttons, chips and inputs are at least 44 px high and wide (CR1-R18.2, AC-
   assert.ok(legacy.selectors.includes(".auth-form button") && legacy.selectors.includes(".app-card button"));
   assert.ok(px(decl(legacy, "min-height") ?? "0px") >= 44, ".app-button");
   assert.ok(px(decl(ruleFor("components/public.css", ".public-tick"), "min-height") ?? "0px") >= 44, ".public-tick");
-  assert.ok(px(decl(ruleFor("components/shell.css", ".expo-tag"), "min-height") ?? "0px") >= 48, "Expo tags are 48 px or more");
-  assert.ok(px(decl(ruleFor("components/shell.css", ".expo-shutter"), "min-height") ?? "0px") >= 48, "Expo shutter");
+  // Expo Mode moved to its page stylesheet in CR-01 task 40.1 (D6: 48 px tag buttons, CR1-R43.1).
+  assert.ok(px(decl(ruleFor("styles/pages/expo.css", ".expo-tag"), "min-height") ?? "0px") >= 48, "Expo tags are 48 px or more");
+  assert.ok(px(decl(ruleFor("styles/pages/expo.css", ".expo-shutter"), "min-height") ?? "0px") >= 48, "Expo shutter");
   assert.ok(px(decl(ruleFor("app/auth.css", ".app-page summary"), "min-height") ?? "0px") >= 44, "summaries");
   // No rule anywhere lowers a button, chip or input below 44 px.
   for (const f of OWN) {

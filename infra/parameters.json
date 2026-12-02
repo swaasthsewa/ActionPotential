@@ -19,6 +19,8 @@
     { "name": "AI_VISION_API_KEY", "secret": true, "required": false, "how": "Only when AI_MODE is live." },
     { "name": "AI_SPEECH_API_KEY", "secret": true, "required": false, "how": "Only when AI_MODE is live." },
     { "name": "AI_DAILY_TOKEN_BUDGET", "secret": false, "required": false, "value": "100000", "how": "Optional; the app defaults to 100000." },
+    { "name": "AI_COST_PER_1K_INPUT_INR", "secret": false, "required": false, "how": "Optional. Rupees per 1,000 input tokens of the live model, for the cost estimate in the AI usage logs and the Admin AI usage tab (CR-A01). The app defaults to 0." },
+    { "name": "AI_COST_PER_1K_OUTPUT_INR", "secret": false, "required": false, "how": "Optional. Rupees per 1,000 output tokens of the live model (CR-A01). The app defaults to 0." },
     { "name": "DEMO_ENABLED", "secret": false, "required": false, "value": "true", "how": "true on the public demo stack, so /demo signs a visitor in to a private Demo_Copy (CR1-R11.1, OD-C). Set false on a stack that is not a public demo; the app defaults to false when the parameter is missing." },
     { "name": "PUBLIC_CONTACT_EMAIL", "secret": false, "required": false, "how": "Optional. The sales and pricing contact shown on /pricing (CR1-R52.5), for example sales@<your domain>. Without it /pricing says the contact is not set yet." }
   ]

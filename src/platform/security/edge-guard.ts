@@ -73,12 +73,17 @@ const OPEN_PAGES = ["/signin", "/signup", "/api/health", "/demo", "/sw.js", "/ma
 
 /**
  * Open routes without a token that still do work for anyone, limited per IP in their own bucket (AC-R30.1). The public verifier
- * parses and checks up to 256 KB per request, so it gets 20 a minute.
+ * parses and checks up to 256 KB per request, so it gets 20 a minute. The Kiro Lab run (/api/lab/mcp-run) makes or reuses the
+ * sandbox workspace and runs three MCP tool calls, so it gets 30 a minute (CR1-R56.9; LAB_MCP_RUN_PER_MINUTE in
+ * src/views/lab-mcp.ts).
  */
-export const OPEN_LIMITED_ROUTES: Readonly<Record<string, number>> = { "/api/trust/verify": 20 };
+export const OPEN_LIMITED_ROUTES: Readonly<Record<string, number>> = { "/api/trust/verify": 20, "/api/lab/mcp-run": 30 };
 
-/** /lab is the public Kiro Lab (CR1-R25.1, phase G): sample data only, like /trust. */
-const SHOWCASE_OPEN_PAGES = ["/lab"];
+/**
+ * /lab is the public Kiro Lab (CR1-R25.1, phase G): sample data only, like /trust. /api/lab/mcp-run is its privacy check,
+ * which reads only the sandbox workspace built from the seed (CR1-R45.2).
+ */
+const SHOWCASE_OPEN_PAGES = ["/lab", "/api/lab/mcp-run"];
 
 /**
  * True for every route that needs a session: all but `/`, the sign-in and sign-up pages, /api/auth/*, /api/health and the public

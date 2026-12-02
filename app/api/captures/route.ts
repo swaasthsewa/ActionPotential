@@ -1,5 +1,6 @@
 // POST /api/captures (task 21.3, AC-R3.5): Expo_Mode sends one queued Capture. Multipart: clientCaptureId, eventId, tag,
-// agreement, note, capturedAt, image. Answers JSON, because the caller is the page's sync script, not a form.
+// agreement, note, capturedAt, startedAt, savedAt (CR-01 task 40.1), image. Answers JSON, because the caller is the page's
+// sync script, not a form.
 // The same clientCaptureId sent again answers { ok: true, duplicate: true } and stores nothing new (AC-P7).
 import { logFailure } from "../../../src/web-log.ts";
 import { crossSite, requireSession } from "../../../src/auth-server.ts";
@@ -33,6 +34,9 @@ export async function POST(req: Request): Promise<Response> {
       agreement: s("agreement"),
       note: s("note"),
       capturedAt: s("capturedAt"),
+      // Checked in validateSync (src/views/capture-timing.ts): an implausible pair is stored as no timing (CR1-R43.2).
+      startedAt: s("startedAt"),
+      savedAt: s("savedAt"),
       image,
     }, systemNow().toISOString());
     return r.ok ? json(200, r) : json(422, r);

@@ -1,7 +1,8 @@
 // Daily token budget in Postgres (AC-R28.5). reserve() is one conditional upsert, so concurrent runs cannot overshoot by what they reserve (the gateway reserves input plus an output allowance).
+// recordCall() adds each answered call to ai_usage_calls, per purpose and model (CR-A01, migration 0031).
 import type { WorkspaceContext } from "../clock/index.ts";
 import { withWorkspace, type TxClient } from "../tenancy/index.ts";
-import type { BudgetStore } from "./index.ts";
+import { UNKNOWN_MODEL, type AiCall, type BudgetStore } from "./index.ts";
 
 const DAY = "(now() AT TIME ZONE 'utc')::date";
 
@@ -27,5 +28,21 @@ export function createSqlBudgetStore(client: TxClient): BudgetStore {
         ),
       );
     },
+    async recordCall(ctx: WorkspaceContext, call: AiCall): Promise<void> {
+      // One upsert per answered call, on the same UTC day as the budget (CR-A01, migration 0031).
+      await withWorkspace(client, ctx.workspaceId, (tx) =>
+        tx.query(
+          `INSERT INTO ai_usage_calls (workspace_id, day, purpose, model, input_tokens, output_tokens, calls) VALUES ($1::uuid, ${DAY}, $2, $3, $4::bigint, $5::bigint, 1) ` +
+            "ON CONFLICT (workspace_id, day, purpose, model) DO UPDATE SET input_tokens = ai_usage_calls.input_tokens + EXCLUDED.input_tokens, " +
+            "output_tokens = ai_usage_calls.output_tokens + EXCLUDED.output_tokens, calls = ai_usage_calls.calls + 1",
+          [ctx.workspaceId, call.purpose, modelId(call.model), count(call.inputTokens), count(call.outputTokens)],
+        ),
+      );
+    },
   };
 }
+
+/** A token count as the table holds it: a whole number, never negative. */
+const count = (n: number): number => (Number.isFinite(n) && n > 0 ? Math.trunc(n) : 0);
+/** The model column: 1 to 200 characters (migration 0031), "unknown" when the port named none. */
+const modelId = (m: string): string => (m.trim() === "" ? UNKNOWN_MODEL : m.trim().slice(0, 200));

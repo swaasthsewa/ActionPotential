@@ -74,7 +74,9 @@ function converse(opts: BedrockOptions, defaultModel: string): (system: string, 
     if (typeof text !== "string") throw new Error("Bedrock reply had no text");
     const u = j.usage ?? {};
     const tokens = typeof u.totalTokens === "number" ? u.totalTokens : Number(u.inputTokens ?? 0) + Number(u.outputTokens ?? 0);
-    return { output: parseJsonReply(text), tokens: Number.isFinite(tokens) ? tokens : 0 };
+    // The split is passed on only when Bedrock reported both counts (CR-A01); otherwise the Gateway estimates it.
+    const split = typeof u.inputTokens === "number" && typeof u.outputTokens === "number" && u.inputTokens >= 0 && u.outputTokens >= 0 ? { inputTokens: u.inputTokens, outputTokens: u.outputTokens } : {};
+    return { output: parseJsonReply(text), tokens: Number.isFinite(tokens) ? tokens : 0, ...split };
   };
 }
 
@@ -91,6 +93,7 @@ export function createBedrockVision(opts: BedrockOptions): AiVisionPort {
   const call = converse(opts, DEFAULT_VISION_MODEL_ID);
   return {
     kind: "live",
+    model: opts.modelId ?? DEFAULT_VISION_MODEL_ID,
     read: async (req: AiVisionRequest) =>
       call(req.system, [{ image: { format: imageFormat(req.image), source: { bytes: Buffer.from(req.image).toString("base64") } } }]),
   };
