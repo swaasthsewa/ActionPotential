@@ -5,10 +5,12 @@ import { tokenFromCookieHeader } from "../auth/cookie.ts";
 import { checkPublicRoute, createRateLimiter, ipKeyOf, type RateLimiter } from "./rate-limit.ts";
 
 /**
- * Public route prefixes: Visitor_Form, Receipt_Page, withdrawal. The segment after the prefix is the public token.
+ * Public route prefixes: Visitor_Form, Receipt_Page, withdrawal and invite acceptance. The segment after the prefix is the public token.
  * "/c/e/" and "/c/r/" are the pages (tasks 15.2, 15.3) and "/api/c/e/" and "/api/c/r/" their POST routes; the others are older names kept.
+ * "/invite/" and "/api/invite/" are the invite accept page and its POST route (CR-01 task 52.2, original task 38): the person
+ * opening the link is not a member yet, and each invite token gets its own small bucket, as a receipt token does.
  */
-export const PUBLIC_PREFIXES = ["/v/", "/r/", "/w/", "/c/e/", "/c/r/", "/api/c/e/", "/api/c/r/"] as const;
+export const PUBLIC_PREFIXES = ["/v/", "/r/", "/w/", "/c/e/", "/c/r/", "/api/c/e/", "/api/c/r/", "/invite/", "/api/invite/"] as const;
 
 /**
  * Booth routes: the token is printed on a poster and shared by every visitor, so it cannot have its own small bucket (one script

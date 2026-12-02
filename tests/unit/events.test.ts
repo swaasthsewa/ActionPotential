@@ -106,7 +106,7 @@ test("creation is refused for staff, for bad input and until a grievance contact
   assert.match(bad.location, /^\/events\/new\?error=/);
   const none = await createEventAction({ ...deps, settings: { get: async () => ({ ...settings, grievanceContact: null }) } }, owner, good);
   assert.equal(none.ok, false);
-  assert.equal(none.location, "/settings");
+  assert.equal(none.location, "/admin?tab=workspace");
   assert.equal(none.message, GRIEVANCE_REQUIRED);
   const missing = await createEventAction({ ...deps, settings: { get: async () => null } }, owner, good);
   assert.equal(missing.ok, false);
@@ -116,7 +116,7 @@ test("creation is refused for staff, for bad input and until a grievance contact
 test("the new-event page is owner only and blocked without a grievance contact", () => {
   assert.throws(() => newEventView("staff", settings), (e: Error) => e.message === PAGE_REFUSAL);
   assert.equal(newEventView("owner", settings).blocked, null);
-  assert.deepEqual(newEventView("owner", { ...settings, grievanceContact: null }).blocked, { reason: GRIEVANCE_REQUIRED, href: "/settings" });
+  assert.deepEqual(newEventView("owner", { ...settings, grievanceContact: null }).blocked, { reason: GRIEVANCE_REQUIRED, href: "/admin?tab=workspace" });
   assert.equal(newEventView("owner", { ...settings, consentNoticeDefault: "Words." }).noticePreview, "Words.");
 });
 

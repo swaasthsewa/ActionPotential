@@ -4,7 +4,7 @@
 import { createHash, createHmac, randomUUID } from "node:crypto";
 import { requireOwnerPage, RoleError, type Role } from "../platform/auth/roles.ts";
 import { hashToken } from "../platform/security/tokens.ts";
-import { requireGrievanceContact, type SettingsStore, type WorkspaceSettings } from "./settings.ts";
+import { requireGrievanceContact, WORKSPACE_SETTINGS_HREF, type SettingsStore, type WorkspaceSettings } from "./settings.ts";
 import { boothQr, type BoothQr } from "./booth-qr.ts";
 
 export const EVENT_KINDS = ["trade_show", "corporate", "institutional", "other"] as const;
@@ -161,7 +161,7 @@ export async function createEventAction(
   if (!parsed.ok) return { ok: false, location: `/events/new?error=${parsed.code}`, message: parsed.error };
   const settings = await deps.settings.get(session.workspaceId);
   const guard = requireGrievanceContact(settings);
-  if (!guard.ok || !settings) return { ok: false, location: guard.ok ? "/settings" : guard.href, message: guard.ok ? "Settings could not be loaded." : guard.reason };
+  if (!guard.ok || !settings) return { ok: false, location: guard.ok ? WORKSPACE_SETTINGS_HREF : guard.href, message: guard.ok ? "Settings could not be loaded." : guard.reason };
   const id = (deps.newId ?? randomUUID)();
   const notice = noticeFor(settings);
   await deps.store.create(session.workspaceId, session.userId, {

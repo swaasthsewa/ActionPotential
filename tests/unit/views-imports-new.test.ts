@@ -28,7 +28,7 @@ test("error codes map to fixed sentences and unknown codes show nothing", () => 
 
 test("imports cannot start without a grievance contact", () => {
   const blocked = importsNewView({ grievanceContact: " " });
-  assert.equal(blocked.blocked?.href, "/settings");
+  assert.equal(blocked.blocked?.href, "/admin?tab=workspace");
   assert.equal(importsNewView(null).blocked !== null, true);
   assert.equal(importsNewView({ grievanceContact: "a@b.in" }).blocked, null);
 });

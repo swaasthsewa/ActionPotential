@@ -1189,3 +1189,21 @@ Full options, pros, cons and impact are in `PRD/ActionPotential-prd-addendum-01.
   - `POST /api/trust/verify` pins the sample public keys, caps the body at 256 KB and allows 20 per minute per IP;
   - `/verify` redirects to `/trust#verify`.
 - **Tamper lab:** the lab's copy carries the receipts' signed fields, so a changed purpose is caught by recomputing the digest. The downloadable export is unchanged.
+
+## 2026-12-02 | CR-01 phase E2 (workspace admin), branch cr1/e2-admin
+
+- **`/admin`:** owner only, with tabs as links (`?tab=`). `/settings` redirects to the Workspace tab, and the nav shows "Admin" instead of "Settings".
+- **Remove:** sets `members.removed_at` and keeps the row, so history stays attributable. The removed member's sessions stop at once, because `auth_resolve_session` skips removed members.
+- **Last owner:** the store refuses in plain words, and the trigger `members_keep_an_owner` (with a per-workspace advisory lock) guarantees it.
+- **Invites:**
+  - the token hash is stored in `public_tokens` (kind `invite`), and the invite row holds the 7-day expiry;
+  - the link travels in the URL fragment, so it stays out of logs and Referer headers, and is shown once;
+  - one account belongs to one workspace, so signing up from an invite creates the account in the inviting workspace;
+  - demo copies accept only new accounts.
+- **MCP keys (original task 34):** revoke keeps the row with `revoked_at`, so the MCP server can tell a revoked key from an unknown one and give the reason. Once a key is revoked, a new key can be made.
+- **Audit tab:**
+  - members are shown as their sign-in email plus role (`member_emails()`, limited to the current workspace);
+  - visitors are never named;
+  - the action filter is a prefix match;
+  - every audit action code must have words in `ACTION_WORDS`, and a test enforces it.
+- **AI usage tab:** tokens per day against the budget. Items made per purpose come from `facts.ai_purpose`; the token split by purpose waits for CR-A01.

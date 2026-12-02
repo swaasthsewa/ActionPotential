@@ -6,7 +6,8 @@ anything: those are clicks in the App, and the server refuses them.
 
 ## Setup
 
-1. In the App, open Settings and create an MCP key. It is shown once. A new key stops the old one working.
+1. In the App, the owner opens Admin, Integrations, and creates an MCP key. It is shown once. A new key stops the old one
+   working, and the owner can revoke a key there at any time.
 2. Set these environment variables where Kiro runs, and approve them in Kiro's "Mcp Approved Env Vars" setting:
    - `AP_HOME`: the folder of your ActionPotential checkout (the server runs `$AP_HOME/mcp/main.ts` with Node 22).
    - `AP_MCP_KEY`: the key from step 1.

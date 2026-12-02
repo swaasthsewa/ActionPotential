@@ -29,9 +29,11 @@ test("a link is current on its own path and below it; / only on /", () => {
 test("member links: owner pages for the owner only, one current link, the same order as before (AC-R35.1, AC-R35.2)", () => {
   const staff = navLinks("staff", "/people/abc").map((l) => l.label);
   assert.deepEqual(staff, ["Today", "Events", "Imports", "Review", "People", "Pipeline", "Revival", "Approvals"]);
-  const owner = navLinks("owner", "/settings");
-  assert.deepEqual(owner.slice(-2).map((l) => l.href), ["/consent", "/settings"]);
-  assert.deepEqual(owner.filter((l) => l.current).map((l) => l.href), ["/settings"]);
+  // CR1-R51.1: Admin replaces Settings; /consent stays.
+  const owner = navLinks("owner", "/admin");
+  assert.deepEqual(owner.slice(-2).map((l) => ({ href: l.href, label: l.label })), [{ href: "/consent", label: "Consent" }, { href: "/admin", label: "Admin" }]);
+  assert.deepEqual(owner.filter((l) => l.current).map((l) => l.href), ["/admin"]);
+  assert.ok(!owner.some((l) => l.href === "/settings" || l.label === "Settings"));
   assert.deepEqual(navLinks("owner", "/unknown").filter((l) => l.current), []);
 });
 

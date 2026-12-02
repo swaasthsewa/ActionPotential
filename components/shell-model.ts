@@ -52,7 +52,12 @@ export type BadgeKind =
   | "blocked_withdrawn"
   | "minor_guardian"
   // Revival
-  | "stalled";
+  | "stalled"
+  // Admin (CR1-R51.2): an MCP key on the Integrations tab, the latest checkpoint's signature on the Data and privacy tab
+  | "key_active"
+  | "key_revoked"
+  | "signature_valid"
+  | "signature_invalid";
 
 export type Tone = "good" | "warn" | "bad" | "neutral" | "simulated";
 /** The pill tints of Addendum 15.3 (styles/components.css: .pill.coral, .pill.leaf, ...). */
@@ -117,6 +122,11 @@ const BADGES: Record<BadgeKind, { word: string; tone: Tone; icon: IconName }> = 
   minor_guardian: { word: "Minor · guardian request", tone: "warn", icon: "alert" },
 
   stalled: { word: "Stalled", tone: "warn", icon: "waiting" },
+
+  key_active: { word: "Active", tone: "good", icon: "ok" },
+  key_revoked: { word: "Revoked", tone: "bad", icon: "blocked" },
+  signature_valid: { word: "Signature valid", tone: "good", icon: "ok" },
+  signature_invalid: { word: "Signature not valid", tone: "bad", icon: "alert" },
 };
 
 export const BADGE_KINDS = Object.keys(BADGES) as BadgeKind[];

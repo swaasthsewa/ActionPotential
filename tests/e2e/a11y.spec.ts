@@ -50,7 +50,7 @@ test("Imports (list, new, result), Review, People, a Person and the Pipeline", a
   await check(page, "/pipeline", "Pipeline");
 });
 
-test("Revival, Approvals (with a waiting and a blocked draft), Consent and Settings", async ({ page }) => {
+test("Revival, Approvals (with a waiting and a blocked draft), Consent and Admin", async ({ page }) => {
   await persona(page, "Owner");
   // CR-01 task 28.3: the h1 is the Deal_Autopsy kicker and the revival sentence.
   await check(page, "/revival", /^Resurrection · Deal autopsy/);
@@ -63,7 +63,8 @@ test("Revival, Approvals (with a waiting and a blocked draft), Consent and Setti
   await expect(page.locator(".app-status").filter({ hasText: /^Blocked$/ })).toHaveCount(1);
   await check(page, null, "Approvals");
   await check(page, "/consent", /Consent/);
-  await check(page, "/settings", "Settings");
+  await check(page, "/admin?tab=workspace", /^Admin/);
+  await check(page, "/admin?tab=members", /^Admin/);
 });
 
 test("the Docs index, a Docs_Page and the demo page", async ({ page }) => {

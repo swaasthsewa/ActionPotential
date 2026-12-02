@@ -20,7 +20,7 @@ own obligations under DPDP and other law with a qualified adviser.
 - A session is a random 256-bit token in an `HttpOnly`, `Secure`, `SameSite=Lax` cookie. Only its SHA-256 hash is stored.
   Sessions last 14 days, and expired sessions are purged hourly.
 - Sign-in is rate limited per network address and per email address.
-- Roles: the owner sees Settings, Consent, adding events and the MCP key; staff do not.
+- Roles: the owner sees Admin (members and roles, workspace settings, the MCP key and the other admin tabs), Consent and adding events; staff do not. Admin shows the full permission matrix.
 - Every form post checks that it came from this site before it checks the session.
 
 ### Every page and response

@@ -16,8 +16,8 @@ for (const action of OWNER_ACTIONS) {
   });
 }
 
-test("staff may capture and review", () => {
-  for (const a of ["capture", "review"] as const) {
+test("staff may capture, review, import and approve", () => {
+  for (const a of ["capture", "review", "import", "approve"] as const) {
     assert.doesNotThrow(() => requireOwnerAction("staff", a));
     assert.doesNotThrow(() => requireOwnerAction("owner", a));
   }
@@ -31,8 +31,8 @@ for (const page of OWNER_PAGES) {
 }
 
 test("owner page match covers sub-paths, query, hash and trailing slash, but not look-alikes", () => {
-  for (const p of ["/settings/", "/settings?tab=x", "/consent#top", "/events/new/", "/settings/team"]) assert.ok(isOwnerPage(p), p);
-  for (const p of ["/events", "/events/123", "/settings-help", "/capture", "/today", "/"]) assert.ok(!isOwnerPage(p), p);
+  for (const p of ["/settings/", "/settings?tab=x", "/consent#top", "/events/new/", "/settings/team", "/admin", "/admin?tab=members", "/admin/"]) assert.ok(isOwnerPage(p), p);
+  for (const p of ["/events", "/events/123", "/settings-help", "/capture", "/today", "/", "/administrator", "/invite/tok"]) assert.ok(!isOwnerPage(p), p);
 });
 
 test("staff may open capture, review and event pages", () => {

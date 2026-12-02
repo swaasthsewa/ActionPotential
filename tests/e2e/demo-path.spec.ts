@@ -20,7 +20,7 @@ test("the golden demo path, AC-R46.1 to AC-R46.10 in order", async ({ page, cont
     await expect(page.getByRole("heading", { level: 1, name: "Today" })).toBeVisible();
     await expect(page.getByRole("region", { name: "Demo actions" })).toContainText("This is a demo copy with sample data.");
     await a11y(page);
-    await open(page, "/settings");
+    await open(page, "/admin?tab=workspace");
     await expect(page.locator("input[name=name]")).toHaveValue("Sharma Educational Supplies");
   });
 

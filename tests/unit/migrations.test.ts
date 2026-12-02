@@ -36,7 +36,10 @@ test("the app role has no BYPASSRLS and the definer functions are narrow", () =>
   // Plus demo_create_user and the purge_demo_workspace replacement (0017).
   // Plus the purge_demo_workspace replacement that adds opportunity_stage_history (0022).
   // Plus erase_person (0025, owned by ap_eraser) and the purge_demo_workspace replacement that adds erasure_requests (0026).
-  assert.equal((all.match(/SECURITY DEFINER/g) ?? []).length, 23);
+  // Plus the resolve_public_token replacement that skips revoked rows and mcp_key_revoked (0027, a boolean only).
+  // Plus, in 0028: the auth_resolve_session replacement that skips removed members, invite_create_account and accept_invite
+  // (ap_web_login only), member_emails (the set workspace only) and the purge_demo_workspace replacement that adds invites.
+  assert.equal((all.match(/SECURITY DEFINER/g) ?? []).length, 30);
   assert.match(all, /CREATE OR REPLACE FUNCTION claim_job[\s\S]*?locked_until/);
   // The only UPDATE any role holds on an append-only table is the erasure exception of AC-R26.3: two columns, to ap_eraser.
   const erasureGrant = "GRANT SELECT, UPDATE (guardian, field_salts) ON consent_receipts TO ap_eraser;";

@@ -1,8 +1,9 @@
-// POST /api/settings (task 11.3): owner saves workspace settings. UNVERIFIED: Next.js is not installed here; the logic is in src/views/settings.ts.
+// POST /api/settings (task 11.3): owner saves workspace settings from the Workspace tab of /admin (CR-01 task 52.1). It answers
+// /admin?tab=workspace&saved=1 or &error=<code>. UNVERIFIED: Next.js is not installed here; the logic is in src/views/settings.ts.
 import { logFailure } from "../../../src/web-log.ts";
 import { crossSite, requireSession } from "../../../src/auth-server.ts";
 import { settingsStore } from "../../../src/web-data.ts";
-import { saveSettings } from "../../../src/views/settings.ts";
+import { WORKSPACE_SETTINGS_HREF, saveSettings } from "../../../src/views/settings.ts";
 
 export const dynamic = "force-dynamic";
 
@@ -28,6 +29,6 @@ export async function POST(req: Request): Promise<Response> {
     return see(result.location);
   } catch (e) {
     logFailure("/api/settings", e);
-    return see("/settings?error=unavailable");
+    return see(`${WORKSPACE_SETTINGS_HREF}&error=unavailable`);
   }
 }

@@ -8,12 +8,17 @@ const REFUSAL = "Only the owner can open this page. Ask the owner if you need it
 
 test("as booth staff, every owner page shows the owner-only refusal with a way back to Today", async ({ page }) => {
   await persona(page, "Booth staff");
-  for (const path of ["/consent", "/settings", "/events/new"]) {
+  for (const path of ["/consent", "/admin", "/events/new"]) {
     await open(page, path);
     await expect(page, `${path} is not redirected`).toHaveURL((u) => u.pathname === path && !u.search.includes("error"));
     await expect(page.locator("main [role=alert]")).toHaveText(REFUSAL);
     await expect(page.locator("main form")).toHaveCount(0);
   }
+  // /settings moved to /admin (CR1-R51.1): it redirects there, and staff see the same refusal.
+  await open(page, "/settings");
+  await expect(page).toHaveURL((u) => u.pathname === "/admin" && u.searchParams.get("tab") === "workspace");
+  await expect(page.locator("main [role=alert]")).toHaveText(REFUSAL);
+  await expect(page.locator("main form")).toHaveCount(0);
   // Nothing from the owner page leaks: no ledger, no settings fields.
   await open(page, "/consent");
   await expect(page.getByLabel("Public signing key in PEM format")).toHaveCount(0);
@@ -26,7 +31,7 @@ test("as booth staff, a direct post to an owner action comes back to the page wi
   const origin = new URL(page.url()).origin;
   const res = await page.request.post("/api/settings", { form: { name: "Sneaky" }, headers: { origin }, maxRedirects: 0 });
   expect(res.status()).toBe(303);
-  expect(res.headers()["location"]).toBe("/settings");
+  expect(res.headers()["location"]).toBe("/admin");
   const ev = await page.request.post("/api/events", { form: { name: "Sneaky event", kind: "trade_show" }, headers: { origin }, maxRedirects: 0 });
   expect(ev.status()).toBe(303);
   expect(ev.headers()["location"]).toBe("/events/new");
@@ -36,7 +41,7 @@ test("as booth staff, a direct post to an owner action comes back to the page wi
 
 test("the owner still opens the owner pages", async ({ page }) => {
   await persona(page, "Owner");
-  for (const path of ["/consent", "/settings", "/events/new"]) {
+  for (const path of ["/consent", "/admin", "/events/new"]) {
     await open(page, path);
     await expect(page.getByText(REFUSAL)).toHaveCount(0);
   }

@@ -1,6 +1,7 @@
 // /events (task 15.1, AC-R2.6). UNVERIFIED: Next.js is not installed here. The logic is in src/views/events.ts.
 import { sessionOrRedirect, eventStore, settingsStore } from "../../src/web-data.ts";
 import { eventsListView } from "../../src/views/events.ts";
+import { WORKSPACE_SETTINGS_HREF } from "../../src/views/settings.ts";
 import { PageSummary, StateBlock } from "../../components/shell.tsx";
 import { emptyState } from "../../components/shell-model.ts";
 
@@ -16,7 +17,7 @@ export default async function EventsPage() {
       <PageSummary sentence={view.sentence} fallback="Your events." />
       {view.needsGrievance && view.canCreate ? (
         <p role="status" className="app-status">
-          {view.needsGrievance} <a href="/settings">Open Settings</a>
+          {view.needsGrievance} <a href={WORKSPACE_SETTINGS_HREF}>Open workspace settings</a>
         </p>
       ) : null}
       {view.canCreate ? (

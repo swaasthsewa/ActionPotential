@@ -59,9 +59,10 @@ export interface McpPgOptions {
 
 // ---------- read-and-draft narrowing ----------
 
-/** The key store without `replace`: the MCP_Server finds a key's Workspace and never makes a key. */
+/** The key store without `replace`: the MCP_Server finds a key's Workspace (or learns it was revoked) and never makes a key. */
 export function lookupOnlyKeys(store: McpKeyStore): McpKeyStore {
-  return { resolve: (hash) => store.resolve(hash), replace: refuse };
+  const revoked = store.revoked?.bind(store);
+  return { resolve: (hash) => store.resolve(hash), ...(revoked ? { revoked: (hash: Buffer) => revoked(hash) } : {}), replace: refuse };
 }
 
 /** Reads only. `withLock` is the only way to append to the Consent_Ledger, so it is refused. */

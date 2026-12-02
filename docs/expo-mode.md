@@ -7,11 +7,11 @@ people. Each event gets a booth poster with a QR code for visitors, and Expo Mod
 
 ### Set up an event (owner only)
 
-1. Save a grievance contact in Settings first. Without it, adding an event is refused.
+1. Save a grievance contact in Admin, on the Workspace tab, first. Without it, adding an event is refused.
 2. On `/events/new`, enter the name (up to 120 characters), the kind, the venue (optional, up to 200 characters) and the
    dates (optional, written as year-month-day).
-3. The notice visitors read is the workspace's own text from Settings, or the standard text. The exact words and a
-   version are saved with the event, so later changes in Settings do not change what earlier visitors agreed to.
+3. The notice visitors read is the workspace's own text from Admin, Workspace, or the standard text. The exact words and a
+   version are saved with the event, so later changes there do not change what earlier visitors agreed to.
 
 ### Print the booth poster
 
@@ -76,7 +76,7 @@ Open Expo Mode from the event page ("Open Expo Mode"). Owner and staff can both 
 
 | What you see | What to do |
 |---|---|
-| "Add a grievance contact in Settings…" | Open Settings and save the contact, then add the event. |
+| "Add a grievance contact in Admin, on the Workspace tab…" | Open Admin, Workspace, and save the contact, then add the event. |
 | "This photo is in HEIC format…" | Set the camera to JPEG ("Most Compatible" on iPhone) and take it again. |
 | "Offline. N waiting to sync…" | Nothing is lost. The captures are sent when the phone is back online. |
 | "You are signed out…" | Sign in again. The captures stay on the phone and are sent after sign-in. |

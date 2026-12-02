@@ -165,11 +165,11 @@ test("demo actions: staff get the visitor actions only, and unknown or owner act
 
 test("navigation lists owner pages for the owner only, marks the current page, and is absent on public pages (AC-R35.1, AC-R35.2)", () => {
   const owner = navLinks("owner", "/imports/abc");
-  assert.ok(owner.some((l) => l.href === "/consent") && owner.some((l) => l.href === "/settings"));
+  assert.ok(owner.some((l) => l.href === "/consent") && owner.some((l) => l.href === "/admin"));
   assert.deepEqual(owner.filter((l) => l.current).map((l) => l.href), ["/imports"]);
-  assert.ok(!navLinks("staff", "/").some((l) => l.href === "/consent" || l.href === "/settings"));
+  assert.ok(!navLinks("staff", "/").some((l) => l.href === "/consent" || l.href === "/admin"));
   assert.deepEqual(navLinks("staff", "/").filter((l) => l.current).map((l) => l.href), ["/"]);
-  for (const p of ["/signin", "/signup", "/demo", "/c/e/tok", "/c/r/tok", "/capture/x", "/docs", "/docs/build-log", null]) assert.equal(showsNav(p), false, String(p));
+  for (const p of ["/signin", "/signup", "/demo", "/c/e/tok", "/c/r/tok", "/capture/x", "/docs", "/docs/build-log", "/invite/tok", null]) assert.equal(showsNav(p), false, String(p));
   for (const p of ["/", "/people", "/consent", "/docsx"]) assert.equal(showsNav(p), true, p);
 });
 

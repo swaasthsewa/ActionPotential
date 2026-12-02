@@ -394,3 +394,27 @@ export async function receiptErasureDeps(): Promise<ReceiptErasureDeps & { isDem
     isDemoCopy: (ws) => readIsDemoCopy(tx.client, ws),
   };
 }
+
+// ---------- /admin members and invites (CR-01 task 52.2, original task 38) ----------
+
+import { authDeps, authLoginClient } from "./auth-server.ts";
+import { createPgMembersStore } from "./views/admin-members-store.ts";
+import { createPgInviteStore } from "./views/invite-accept-store.ts";
+import type { InviteAcceptDeps, InviteStore } from "./views/invite-accept.ts";
+
+/** The Members and roles tab and the /admin header counts. Each call is one workspace transaction. */
+export const membersStore = async () => createPgMembersStore((await workspaceTx()).client);
+
+/**
+ * The invite lookup for /invite/[token] and its POST route: the token resolver of publicDeps (the only user of the unscoped
+ * client, tests/unit/web-store-tenancy.test.ts), the invite read under RLS, and the two accept definers on the ap_web_login pool.
+ */
+export async function inviteStore(): Promise<InviteStore> {
+  const { receipt } = await publicDeps();
+  return createPgInviteStore({ resolver: receipt.resolver, app: (await workspaceTx()).client, login: await authLoginClient() });
+}
+
+/** Deps for POST /api/invite/[token]: the sign-up or sign-in limiters and AuthStore of /api/auth/*, plus the invite store. */
+export async function inviteAcceptDeps(mode: "signup" | "signin"): Promise<InviteAcceptDeps> {
+  return { ...(await authDeps(mode)), invites: await inviteStore() };
+}

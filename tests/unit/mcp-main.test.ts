@@ -173,8 +173,10 @@ test("main serves until stdin ends, writes only protocol lines to stdout and clo
   assert.equal(f.stdout.length, 2);
   for (const l of f.stdout) assert.equal(JSON.parse(l).jsonrpc, "2.0");
   assert.deepEqual(JSON.parse(parse(f.stdout)[1].result!.content![0].text), { refused: "auth", message: BAD_KEY_MESSAGE });
-  assert.equal(f.lookups.length, 1);
+  // An unknown key is looked up, then checked against the revoked keys so a revoked one is refused with its reason (task 34).
+  assert.equal(f.lookups.length, 2);
   assert.match(f.lookups[0], /resolve_public_token\(\$1::bytea, 'mcp_key'\)/);
+  assert.match(f.lookups[1], /^SELECT mcp_key_revoked\(\$1::bytea\) AS revoked$/);
   assert.ok(f.isClosed());
   assert.ok(f.stderr.length >= 1 && f.stderr.every((l) => typeof JSON.parse(l).msg === "string"));
 });

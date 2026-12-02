@@ -1588,7 +1588,8 @@ Conventions (AC-R15.2):
     - Done when: the property runs at least 100 iterations; tests pass
     - Done: see the verified note on task 33.
 
-- [ ] 34. [Post-GP] Revoke the MCP key (backlog 2; only if time remains)
+- [x] 34. [Post-GP] Revoke the MCP key (backlog 2; only if time remains)
+  - Verified 2026-12-02 (CR-01 phase E2, local gate: unit 1599 of 1599 with Postgres, e2e on three viewports, build, all checks): delivered by CR-01 task 52.3. Revoke on Admin, Integrations; the MCP server refuses a revoked key with the reason (migration 0027).
   - Settings_Page action that revokes the MCP_Key; the MCP_Server then refuses calls with it and says why
   - _Requirements: AC-R14.4b, AC-R19.3_
   - _Depends on: 26.1, 26.2_
@@ -1656,7 +1657,8 @@ Conventions (AC-R15.2):
     - Done when: tests pass
     - Remaining: not started. No "Upload 12 sample cards" Demo_Action. Needs 37.1 and 25.3.
 
-- [ ] 38. [Post-GP] Add member invites (backlog 6; only if time remains)
+- [x] 38. [Post-GP] Add member invites (backlog 6; only if time remains)
+  - Verified 2026-12-02 (CR-01 phase E2, local gate: unit 1599 of 1599 with Postgres, e2e on three viewports, build, all checks): delivered by CR-01 task 52.2. Invite links (token hash only, 7 days), accept page, roles, last-owner guard (migration 0028).
   - `invites` table migration; Owner creates a single-use link valid 7 days for an email and role, copied and shared
     by the Owner; `/invite/[inviteToken]` resolved through `resolve_public_token`; expired or used links refused with
     the reason

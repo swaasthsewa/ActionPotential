@@ -16,8 +16,15 @@ test("a staff member on every owner page gets the refusal with a link to Today; 
 });
 
 test("every owner page shows the refusal itself instead of redirecting to /?error=owner-only", () => {
-  const pages: Record<string, string> = { "/consent": "app/consent/page.tsx", "/settings": "app/settings/page.tsx", "/events/new": "app/events/new/page.tsx" };
-  assert.deepEqual(Object.keys(pages).sort(), [...OWNER_PAGES].sort(), "a new owner page needs the refusal too");
+  const pages: Record<string, string> = { "/consent": "app/consent/page.tsx", "/events/new": "app/events/new/page.tsx", "/admin": "app/admin/page.tsx" };
+  // CR1-R51.1: /settings is now only a redirect to /admin?tab=workspace, where the refusal is shown.
+  const redirects: Record<string, string> = { "/settings": "app/settings/page.tsx" };
+  assert.deepEqual([...Object.keys(pages), ...Object.keys(redirects)].sort(), [...OWNER_PAGES].sort(), "a new owner page needs the refusal too");
+  for (const file of Object.values(redirects)) {
+    const src = readFileSync(file, "utf8");
+    assert.match(src, /redirect\(settingsRedirect\(/, `${file} sends the browser to the Workspace tab of /admin`);
+    assert.ok(!src.includes("ownerOnlyView") && !src.includes("settingsStore"), `${file} reads nothing itself`);
+  }
   for (const [path, file] of Object.entries(pages)) {
     const src = readFileSync(file, "utf8");
     assert.ok(src.includes(`ownerOnlyView(session.role, "${path}")`), file);

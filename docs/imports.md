@@ -57,7 +57,7 @@ problems", "Not imported" and "Stopped".
 - **Extraction is simulated** unless the site runs with `AI_MODE=live` and Sandbox_Mode off. The *Simulated* label is shown
   on every group of findings then. Simulated extraction uses fixed rules (senders become people, prices in rupees or
   dollars, promises such as "I will send" or "bhej dunga"). Live extraction with Amazon Bedrock has not been run.
-- A grievance contact must be saved in Settings before the first import.
+- A grievance contact must be saved in Admin, on the Workspace tab, before the first import.
 
 ## Troubleshooting
 
@@ -70,7 +70,7 @@ problems", "Not imported" and "Stopped".
 | "Only you wrote in this chat, so there is nobody to import." | Check that you exported the right chat. |
 | "No mail threads were left after newsletters and automatic mail were skipped." | The file held only automatic mail. |
 | "This file was imported before…" | Nothing to do: the page shows the earlier import. |
-| "Add a grievance contact in Settings…" | Open Settings and add the contact, then try again. |
+| "Add a grievance contact in Admin, on the Workspace tab…" | Open Admin, Workspace, and add the contact, then try again. |
 | "Finished with problems" | Most of the file was read. The page lists up to 20 problems under "What went wrong". |
 | The page stays "In progress" | The Worker (`npm run start:worker`) must be running. Press "Check again". |
 

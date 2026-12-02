@@ -384,26 +384,28 @@ Task numbers are unique but not in reading order: tasks 52 to 66 were added for 
 
 ### Phase E2. Workspace admin
 
-- [ ] 52. `/admin` for owners
-  - [ ] 52.1 `/admin` shell with tabs; Workspace tab (today's settings fields); `/settings` redirect; owner-only
+- [x] 52. `/admin` for owners
+  - Verified 2026-12-02: phase E2 gate on branch cr1/e2-admin: unit 1599 of 1599 with Postgres, e2e 416 on three viewports (admin locators fixed and rerun 66 of 66), build, lint, typecheck and every check script.
+  - [x] 52.1 `/admin` shell with tabs; Workspace tab (today's settings fields); `/settings` redirect; owner-only
     refusal for staff
     - _Requirements: CR1-R51.1, CR1-R51.2, CR1-R13.1_
     - _Depends on: 16.2_
     - Done when an e2e as owner and as staff passes.
-  - [ ] 52.2 Members and roles tab with the permission matrix; deliver original task 38 (invites); last-owner guard
+  - [x] 52.2 Members and roles tab with the permission matrix; deliver original task 38 (invites); last-owner guard
     - _Requirements: CR1-R51.2, CR1-R51.3_
     - _Depends on: 52.1, 3.1_
     - Done when the original task's tests pass, and a Postgres test refuses removing the last owner.
-  - [ ] 52.3 Integrations tab; deliver original task 34 (MCP key revoke); restyle the key display (CR-U07)
+  - [x] 52.3 Integrations tab; deliver original task 34 (MCP key revoke); restyle the key display (CR-U07)
     - _Requirements: CR1-R51.2_
     - _Depends on: 52.1_
     - Done when the original task's tests pass and a revoked key is refused by the MCP server.
-  - [ ] 52.4 AI usage and budget tab; Data and privacy tab (erasure requests, export, retention table, checkpoints,
+  - [x] 52.4 AI usage and budget tab; Data and privacy tab (erasure requests, export, retention table, checkpoints,
     key id); Audit log tab (`audit-store.ts`, filters, paging)
     - _Requirements: CR1-R51.2, CR1-R51.3_
     - _Depends on: 52.1, 33.2, 31.1_
     - Done when an e2e filters the audit log and completes an erasure request from the tab.
-- [ ] 53. Phase E2 gate
+- [x] 53. Phase E2 gate
+  - Verified 2026-12-02: phase E2 gate on branch cr1/e2-admin: unit 1599 of 1599 with Postgres, e2e 416 on three viewports (admin locators fixed and rerun 66 of 66), build, lint, typecheck and every check script.
   - Done when the full local suite passes. Ticks: original 34, 38.
 
 ### Phase F. Marketing and judging
