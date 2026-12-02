@@ -1,4 +1,5 @@
-// Migration 0035 against Postgres (CR-01 task 58.1; CR1-R53.5, CR1-R53.6, CR1-R54.2 to CR1-R54.4, CR1-R54.6, CR1-P9, CR1-P12).
+// Migration 0035 against Postgres (CR-01 task 58.1; CR1-R53.5, CR1-R53.6, CR1-R54.2 to CR1-R54.4, CR1-R54.6, CR1-P9, CR1-P12),
+// with the phase M functions of migration 0036 in the allow-list (their writes are tested in tests/unit/ops-plans-pg.test.ts).
 // CR1-P9: every ops_ function's result columns equal a fixed allow-list, no ops_ result carries a person's data, and ap_ops
 // is refused on the person and member tables. CR1-P12: ops_queue_demo_purge writes exactly one ops_audit row and ops_audit
 // refuses UPDATE and DELETE. The reads go through src/ops/pg-store.ts as ap_ops. Skips unless AP_TEST_DATABASE_URL is set.
@@ -15,7 +16,8 @@ import { DEMO_CLEANUP_QUEUE } from "../../src/modules/scheduler-jobs/index.ts";
 const ALLOW_LIST: Record<string, { args: string; result: string }> = {
   ops_workspace_summary: {
     args: "",
-    result: "TABLE(id uuid, name text, plan_code text, member_count bigint, created_at timestamp with time zone, sandbox boolean, demo boolean)",
+    result:
+      "TABLE(id uuid, name text, plan_code text, plan_version integer, price_monthly_inr integer, member_count bigint, created_at timestamp with time zone, sandbox boolean, demo boolean)",
   },
   ops_usage: { args: "p_month date", result: "TABLE(workspace_id uuid, key text, value bigint)" },
   ops_ai_usage: {
@@ -26,7 +28,24 @@ const ALLOW_LIST: Record<string, { args: string; result: string }> = {
   ops_job_stats: { args: "", result: "TABLE(kind text, state text, count bigint, oldest_age interval, failures_24h jsonb)" },
   ops_demo_stats: { args: "", result: "TABLE(count bigint, oldest_age interval, bytes bigint)" },
   ops_queue_demo_purge: { args: "p_operator_id uuid", result: "uuid" },
+  // 0036 (phase M).
+  ops_assign_plan: { args: "p_workspace_id uuid, p_plan text, p_operator_id uuid", result: "uuid" },
+  ops_add_charge: { args: "p_workspace_id uuid, p_charge_code text, p_quantity integer, p_note text, p_operator_id uuid", result: "uuid" },
+  ops_close_plan_request: { args: "p_request_id uuid, p_status text, p_note text, p_operator_id uuid", result: "uuid" },
+  ops_plan_requests: {
+    args: "p_status text",
+    result:
+      "TABLE(id uuid, workspace_id uuid, workspace_name text, requested_plan_code text, message text, status text, operator_note text, created_at timestamp with time zone, closed_at timestamp with time zone)",
+  },
+  ops_workspace_charges: {
+    args: "p_month date",
+    result: "TABLE(id uuid, workspace_id uuid, code text, name text, kind text, quantity integer, unit_price_inr integer, total_inr bigint, added_at timestamp with time zone)",
+  },
+  ops_usage_counters: { args: "p_month date", result: "TABLE(workspace_id uuid, key text, value bigint, overage bigint)" },
 };
+
+/** The ops_ functions that write (each with exactly one ops_audit row); every other one only reads. */
+const WRITE_FUNCTIONS = ["ops_queue_demo_purge", "ops_assign_plan", "ops_add_charge", "ops_close_plan_request"];
 
 /** The tables that hold people, what they said and wrote, their receipts, and the members' emails (CR1-P9). */
 const PERSON_TABLES = [
@@ -131,6 +150,12 @@ test("CR1-P9: ap_ops is refused on every person and member table, and the define
         await q(`SET LOCAL ROLE ${role}`);
         await fails("SELECT * FROM ops_workspace_summary()", [], "42501");
         await fails("SELECT ops_queue_demo_purge($1::uuid)", [randomUUID()], "42501");
+        await fails("SELECT ops_assign_plan($1::uuid, 'demo', $1::uuid)", [randomUUID()], "42501");
+        await fails("SELECT ops_add_charge($1::uuid, 'booth_kit', 1, NULL, $1::uuid)", [randomUUID()], "42501");
+        await fails("SELECT ops_close_plan_request($1::uuid, 'done', NULL, $1::uuid)", [randomUUID()], "42501");
+        await fails("SELECT * FROM ops_plan_requests(NULL)", [], "42501");
+        await fails("SELECT * FROM ops_workspace_charges(current_date)", [], "42501");
+        await fails("SELECT * FROM ops_usage_counters(current_date)", [], "42501");
         await q("RESET ROLE");
       }
     });
@@ -162,7 +187,10 @@ test("CR1-P9: run as ap_ops, every read function returns workspace-level figures
       const summary = await store.workspaceSummary();
       const mine = summary.find((w) => w.id === f.ws);
       assert.ok(mine);
-      assert.deepEqual({ ...mine, createdAt: undefined }, { id: f.ws, name: "Ops fixture traders", planCode: null, memberCount: 1, createdAt: undefined, sandbox: false, demo: false });
+      assert.deepEqual(
+        { ...mine, createdAt: undefined },
+        { id: f.ws, name: "Ops fixture traders", planCode: null, planVersion: null, priceMonthlyInr: null, memberCount: 1, createdAt: undefined, sandbox: false, demo: false },
+      );
       assert.ok(mine.createdAt instanceof Date);
       assert.equal(summary.find((w) => w.id === f.demoWs)?.demo, true);
 
@@ -205,9 +233,12 @@ test("CR1-P9: run as ap_ops, every read function returns workspace-level figures
         ["SELECT * FROM ops_storage_bytes()", []],
         ["SELECT * FROM ops_job_stats()", []],
         ["SELECT * FROM ops_demo_stats()", []],
+        ["SELECT * FROM ops_plan_requests(NULL)", []],
+        ["SELECT * FROM ops_workspace_charges($1::date)", [`${month}-01`]],
+        ["SELECT * FROM ops_usage_counters($1::date)", [`${month}-01`]],
       ];
       for (const [sql, params] of calls) raw.push((await q(sql, params)).rows);
-      assert.equal(calls.length, Object.keys(ALLOW_LIST).length - 1, "every read function (all but the purge) is checked");
+      assert.equal(calls.length, Object.keys(ALLOW_LIST).length - WRITE_FUNCTIONS.length, "every read function is checked");
       const text = JSON.stringify(raw);
       for (const s of f.secrets) assert.ok(!text.includes(s), `ops_ results must not contain ${s}`);
     });
@@ -304,7 +335,8 @@ test("ops_storage_bytes counts every table with a workspace_id, and its owner ma
           "AND has_table_privilege('ap_ops_definer', c.oid, 'SELECT') ORDER BY 1",
       )
     ).rows.map((r) => String(r.relname));
-    assert.deepEqual(readable, [...tenant, "operators", "workspaces"].sort());
+    // The plan tables (0036): the definer functions copy a published version and a published charge.
+    assert.deepEqual(readable, [...tenant, "operators", "workspaces", "plans", "plan_limits", "service_charges"].sort());
     const writes = (
       await pool.query(
         "SELECT c.relname, p.priv FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace CROSS JOIN unnest(ARRAY['INSERT', 'UPDATE', 'DELETE', 'TRUNCATE']) AS p (priv) " +
@@ -314,6 +346,19 @@ test("ops_storage_bytes counts every table with a workspace_id, and its owner ma
     assert.deepEqual(writes, [
       { relname: "jobs", priv: "INSERT" },
       { relname: "ops_audit", priv: "INSERT" },
+      { relname: "workspace_charges", priv: "INSERT" },
+      { relname: "workspace_plans", priv: "INSERT" },
+    ]);
+    // Column grants (0036): closing a workspace's plan row, and closing a plan request. Nothing else may be changed.
+    const columns = (
+      await pool.query(
+        "SELECT table_name, string_agg(column_name, ',' ORDER BY column_name) AS cols FROM information_schema.column_privileges " +
+          "WHERE grantee = 'ap_ops_definer' AND privilege_type = 'UPDATE' GROUP BY 1 ORDER BY 1",
+      )
+    ).rows;
+    assert.deepEqual(columns, [
+      { table_name: "plan_requests", cols: "closed_at,closed_by,operator_note,status" },
+      { table_name: "workspace_plans", cols: "ended_at" },
     ]);
   } finally {
     await pool.end();

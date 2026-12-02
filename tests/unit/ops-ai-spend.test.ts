@@ -45,6 +45,8 @@ const ws = (id: string, name: string, extra: Partial<OpsWorkspaceSummary> = {}):
   id,
   name,
   planCode: null,
+  planVersion: null,
+  priceMonthlyInr: null,
   memberCount: 1,
   createdAt: NOW,
   sandbox: false,

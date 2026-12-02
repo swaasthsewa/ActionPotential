@@ -28,7 +28,11 @@ export async function opsAuthStore(): Promise<OpsAuthStore> {
   return createOpsAuthStore({ query: c.client.query, connect: () => c.pool.connect() });
 }
 
-/** The console's reads through the definer functions (src/ops/pg-store.ts), for the tab pages. */
+/**
+ * The console's store (src/ops/pg-store.ts) for the tab pages: the reads and workspace writes through the definer functions,
+ * and the catalogue writes, each in its own transaction on a pooled connection.
+ */
 export async function opsReadStore(): Promise<OpsStore> {
-  return createOpsPgStore((await opsPg()).client);
+  const c = await opsPg();
+  return createOpsPgStore({ query: c.client.query, connect: () => c.pool.connect() });
 }

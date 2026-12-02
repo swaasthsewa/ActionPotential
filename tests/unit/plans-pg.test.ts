@@ -1,5 +1,6 @@
 // Migration 0029 against Postgres (CR-01 task 54.4, pulled forward from 61.1): CR1-R52.4, CR1-R52.5, CR1-R53.6, CR1-R55.3,
-// CR1-R58.2, CR1-P5, CR1-P9 (the ap_ops grants). Skips unless AP_TEST_DATABASE_URL is set.
+// CR1-R58.2, CR1-P5, CR1-P9 (the ap_ops grants). Skips unless AP_TEST_DATABASE_URL is set. Migration 0036 publishes the Demo
+// plan (CR1-R56.8) and makes published versions immutable (CR1-R55.2), so a test plan gets its limits while a draft.
 // The views show nothing while every plan is a draft; a published plan appears with its limits, newest version first; the
 // Web role reads the two views and nothing else; only ap_ops writes the plan tables; the seed equals the page's fallback.
 import { test } from "node:test";
@@ -24,12 +25,12 @@ async function rolledBack(pool: Pool, fn: (q: (sql: string, params?: unknown[]) 
   }
 }
 
-test("the seed: Demo, Starter, Growth and Custom as drafts with no price, and the six draft charges, equal to the page's fallback", { skip }, async () => {
+test("the seed: Demo, Starter, Growth and Custom with no price (Demo published by 0036, the others drafts), and the six draft charges, equal to the page's fallback", { skip }, async () => {
   const pool = await openPool();
   try {
     const plans = (await pool.query("SELECT id, code, version, name, description, price_monthly_inr, price_yearly_inr, state, display_order FROM plans WHERE code IN ('demo', 'starter', 'growth', 'custom') AND version = 1 ORDER BY display_order")).rows;
     assert.deepEqual(plans.map((p) => [p.code, p.name, p.description]), PROPOSED_PLANS.map((p) => [p.code, p.name, p.description]));
-    for (const p of plans) assert.deepEqual([p.state, p.price_monthly_inr, p.price_yearly_inr], ["draft", null, null], String(p.code));
+    for (const p of plans) assert.deepEqual([p.state, p.price_monthly_inr, p.price_yearly_inr], [p.code === "demo" ? "published" : "draft", null, null], String(p.code));
     for (const proposed of PROPOSED_PLANS) {
       const id = plans.find((p) => p.code === proposed.code)?.id;
       const rows = (await pool.query("SELECT key, value, mode FROM plan_limits WHERE plan_id = $1::uuid ORDER BY key", [id])).rows;
@@ -51,8 +52,8 @@ test("while every plan and charge is a draft, the views show nothing to the Web 
   const pool = await openPool();
   try {
     await rolledBack(pool, async (q) => {
-      // Inside this rolled-back transaction, make sure nothing else is published.
-      await q("UPDATE plans SET state = 'draft' WHERE state = 'published'");
+      // Inside this rolled-back transaction, make sure nothing else is published (a published version can only be retired).
+      await q("UPDATE plans SET state = 'retired' WHERE state = 'published'");
       await q("UPDATE service_charges SET state = 'draft' WHERE state = 'published'");
       await q("SET LOCAL ROLE ap_app");
       assert.deepEqual((await q("SELECT * FROM published_plans")).rows, []);
@@ -70,20 +71,24 @@ test("a published plan appears with its limits, newest published version per cod
   const charge = uniqueCode();
   try {
     await asRole(admin, "ap_ops", null, async (q) => {
-      const ins = async (version: number, state: string, monthly: number | null): Promise<string> =>
+      // Each version gets its limits while a draft and is then published (0036: a published version's limits are fixed).
+      const ins = async (version: number, monthly: number | null): Promise<string> =>
         String(
           (
             await q(
-              "INSERT INTO plans (code, version, name, description, price_monthly_inr, price_yearly_inr, features, display_order, state) VALUES ($1, $2, $3, 'A test plan.', $4, $5, $6::jsonb, 1, $7) RETURNING id",
-              [code, version, `Test ${version}`, monthly, monthly === null ? null : monthly * 10, JSON.stringify([`Feature of version ${version}`]), state],
+              "INSERT INTO plans (code, version, name, description, price_monthly_inr, price_yearly_inr, features, display_order, state) VALUES ($1, $2, $3, 'A test plan.', $4, $5, $6::jsonb, 1, 'draft') RETURNING id",
+              [code, version, `Test ${version}`, monthly, monthly === null ? null : monthly * 10, JSON.stringify([`Feature of version ${version}`])],
             )
           ).rows[0]?.id,
         );
-      const v1 = await ins(1, "published", 999);
-      const v2 = await ins(2, "published", 1499);
-      await ins(3, "draft", 1999);
-      await q("INSERT INTO plan_limits (plan_id, key, value, mode) VALUES ($1::uuid, 'members', 3, 'hard'), ($1::uuid, 'captures_month', 800, 'soft')", [v2]);
+      const publish = (id: string) => q("UPDATE plans SET state = 'published' WHERE id = $1::uuid", [id]);
+      const v1 = await ins(1, 999);
       await q("INSERT INTO plan_limits (plan_id, key, value, mode) VALUES ($1::uuid, 'members', 1, 'hard')", [v1]);
+      await publish(v1);
+      const v2 = await ins(2, 1499);
+      await q("INSERT INTO plan_limits (plan_id, key, value, mode) VALUES ($1::uuid, 'members', 3, 'hard'), ($1::uuid, 'captures_month', 800, 'soft')", [v2]);
+      await publish(v2);
+      await ins(3, 1999);
       await q("INSERT INTO service_charges (code, name, description, kind, price_inr, state) VALUES ($1, 'Test kit', 'A test charge.', 'per_event', 2500, 'published')", [charge]);
     });
 
@@ -98,7 +103,9 @@ test("a published plan appears with its limits, newest published version per cod
     const plan = read.plans.find((p) => p.code === code);
     assert.deepEqual(plan?.limits, { members: { value: 3, mode: "hard" }, captures_month: { value: 800, mode: "soft" } });
     assert.ok(read.charges.some((c) => c.code === charge && c.priceInr === 2500 && c.kind === "per_event"));
-    assert.ok(!read.plans.some((p) => ["demo", "starter", "growth", "custom"].includes(p.code) && p.version === 1), "the seeded drafts stay hidden");
+    assert.ok(!read.plans.some((p) => ["starter", "growth", "custom"].includes(p.code) && p.version === 1), "the seeded drafts stay hidden");
+    assert.ok(read.plans.some((p) => p.code === "demo"), "the Demo plan is published (0036) for demo copies");
+    assert.ok(!pricingView({ source: { ok: true, ...read }, billing: "monthly", contact: null, signupOpen: false }).plans.some((p) => p.code === "demo"), "and the page never lists it");
     const view = pricingView({ source: { ok: true, ...read }, billing: "yearly", contact: "sales@example.com", signupOpen: false });
     const card = view.plans.find((p) => p.code === code);
     assert.deepEqual(card?.price, { amount: "₹14,990", period: "a year", note: "Saves ₹2,998 against 12 monthly payments." });
@@ -111,10 +118,19 @@ test("a published plan appears with its limits, newest published version per cod
     await asRole(admin, "ap_ops", null, (q) => q("UPDATE plans SET state = 'retired' WHERE code = $1", [code]));
     assert.deepEqual((await asRole(admin, "ap_app", null, (q) => q("SELECT * FROM published_plans WHERE code = $1", [code]))).rows, []);
   } finally {
-    // Test rows only. The superuser removes them; no application role may delete from these tables.
-    await admin.query("DELETE FROM plan_limits WHERE plan_id IN (SELECT id FROM plans WHERE code = $1)", [code]);
-    await admin.query("DELETE FROM plans WHERE code = $1", [code]);
-    await admin.query("DELETE FROM service_charges WHERE code = $1", [charge]);
+    // Test rows only. The superuser removes them; no application role may delete from these tables. A published version's
+    // limits are guarded by a trigger (0036), so the clean-up skips triggers for its own transaction (superuser only).
+    const c = await admin.connect();
+    try {
+      await c.query("BEGIN");
+      await c.query("SET LOCAL session_replication_role = replica");
+      await c.query("DELETE FROM plan_limits WHERE plan_id IN (SELECT id FROM plans WHERE code = $1)", [code]);
+      await c.query("DELETE FROM plans WHERE code = $1", [code]);
+      await c.query("DELETE FROM service_charges WHERE code = $1", [charge]);
+      await c.query("COMMIT");
+    } finally {
+      c.release();
+    }
     await web.end();
     await admin.end();
   }
