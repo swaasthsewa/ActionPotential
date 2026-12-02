@@ -1,0 +1,116 @@
+/* approvals.css: the Approval Desk after hand-over (CR-01 task 20.3, CR1-R32.2, CR1-R32.4, Addendum 15.14 D4 "Outcome strip").
+   Imported by app/approvals/page.tsx; markup in components/approvals/closed-drafts.tsx. Layout only on top of the design
+   system: .card.pad, .tint-leaf and .tint-bg2, .btn, .pill and .field (styles/components.css), the Modal (styles/chrome.css)
+   and the page flow of app/auth.css. Tokens only, no raw colours, no transitions or animations (styles/motion.css owns them,
+   so the off motion level stops them). Nothing is wider than the viewport at 320 px: tracks are minmax(0, ...) and long
+   words wrap. */
+
+/* ─── Section and cards ─── */
+.desk-closed > *,
+.desk-closed-card > article > *,
+.outcome-strip > *,
+.outcome-log > * {
+  margin-block: 0;
+}
+.desk-closed > * + * {
+  margin-block-start: var(--space-4);
+}
+.desk-closed-card > article > * + *,
+.outcome-strip > * + *,
+.outcome-log > * + * {
+  margin-block-start: var(--space-3);
+}
+.desk-closed-lede {
+  max-width: 62ch;
+  color: var(--ink-2);
+  font-weight: 600;
+}
+.desk-closed-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.desk-closed-card {
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+.desk-closed-card h3 {
+  font-size: var(--type-h3);
+}
+.outcome-strip h4,
+.outcome-log h4 {
+  font-size: var(--type-size-base);
+  font-weight: 800;
+}
+/* A long pill ("Clear no · revival blocked") wraps inside a narrow card instead of pushing the page sideways. */
+.desk-closed .status-badge {
+  white-space: normal;
+}
+
+/* ─── The confirmation of the Outcome just recorded (role="status") ─── */
+.outcome-notice {
+  max-width: 72ch;
+  padding: 10px 14px;
+  border: 1.5px solid var(--leaf);
+  border-left-width: 6px;
+  border-radius: var(--r);
+  background: var(--surface);
+  color: var(--ink);
+  font-weight: 700;
+}
+
+/* ─── The strip's buttons; without script a dialog's form opens inline under its button ─── */
+.outcome-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+}
+.outcome-actions > form,
+.outcome-inline {
+  max-width: 100%;
+  margin: 0;
+}
+.outcome-inline[open] {
+  flex: 1 1 100%;
+}
+.outcome-inline-body {
+  margin-block-start: var(--space-3);
+  padding: 16px;
+  border: 1.5px solid var(--line);
+  border-radius: var(--r);
+  background: var(--surface);
+}
+.outcome-form {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+}
+.outcome-form > .btn {
+  justify-self: start;
+}
+.outcome-form .field > p {
+  margin: 0;
+}
+.outcome-count {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ─── The handed-over message and the link to the person ─── */
+.desk-closed-more {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-6);
+}
+.desk-closed-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--layout-target);
+  color: var(--accent-deep);
+  font-weight: 800;
+}

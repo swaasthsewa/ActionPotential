@@ -1113,3 +1113,44 @@ Full options, pros, cons and impact are in `PRD/ActionPotential-prd-addendum-01.
   - The Gateway reads the text port's `kind` in the same turn as the call (`runTagged`), not `AI_MODE`.
   - A rule-read fact is never simulated, and an edited draft stays simulated.
 - **e2e helper:** axe now waits for theme transitions to settle before it reads colours.
+
+## 2026-12-02 | CR-01 phase C (dashboards), branch cr1/c-dashboards
+
+- **Stages (OD-R = A):**
+  - Migration 0022 adds a CHECK for `new`, `contacted`, `quoted`, `negotiating`, `won` and `lost`.
+  - It adds `closed_value_minor`, `lost_reason` and `closed_at`, with a consistency CHECK.
+  - It adds the append-only `opportunity_stage_history`, which is now in the demo purge.
+- **Board:**
+  - Columns: Captured (`new`), Talked (`contacted`), Quoted (`quoted` and `negotiating`), Quiet or Revival (derived from the stall rule, which takes priority over the stored stage), Handed over or Won, and Lost (with "Show lost" only).
+  - Quiet is never a move target.
+  - A move needs a valid follow-up basis, and writes the stage, one history row and one `opportunity.move` audit row.
+- **Outcomes (OD-M = A):**
+  - Migration 0023 adds `drafts.outcome`, `outcome_at` and `outcome_note`, allowed only on a handed-over draft.
+  - A draft finds its deal through the person's open opportunity with the newest activity.
+  - Sent creates a 3-day reminder; replied, won or lost may replace sent, and the reminder is closed.
+  - The reply is stored as a source item of kind `outcome_reply`, so it shows as a quote.
+  - Outcomes do not check the consent basis, because recording what happened contacts no one.
+  - The audit row holds no reply, note or reason text.
+- **Today:**
+  - The "Quoted value" KPI counts open rupee deals of active people with a valid basis, whose amount a price fact with a quote states.
+  - "Blocked or withdrawn" counts listed, non-erased people who are withdrawn or whose newest draft is blocked.
+  - "Hot captures" uses 72 hours on the workspace clock.
+  - Reminders from the sent outcome are listed under "Reminders due" and counted in the summary sentence.
+  - The brief says drafts without a basis are blocked, not that none were made.
+  - Money uses Indian grouping (`src/views/money.ts`).
+- **Pipeline:**
+  - Filters are GET forms (`?stage=&chip=&q=`).
+  - Funnel counts follow the chip and the search, not the stage.
+  - The "Move to" menu is POST forms; drag and drop submits the same form. With touch, a card drags only from its grip.
+  - Protected people (OD-P = A) are named in demo copies and for the owner; staff see "Protected contact".
+  - Chips and search match only what a card shows, so a filter cannot reveal a hidden name.
+- **Approvals:**
+  - Handed-over drafts move to an "After hand-over" section, with the outcome strip and a log sentence.
+  - The won value is prefilled from the quote.
+  - The reply, won and lost dialogs fall back to `<details>` without script.
+  - The waiting and approved pill words are unchanged, because the existing specs assert them.
+- **Seed (OD-V = B):**
+  - The owner demo copy adds Ananya Rao (withdrawn, stalled, ₹65,000), Aarav Patel (minor), Vikram Desai (won, ₹1,85,000), Suresh Kulkarni (owes a reply, ₹88,000) and Rohan Mehta (hot capture with stored card regions, at a new Mumbai Stationery Expo).
+  - Price facts with quotes were added for the priced deals.
+  - Two e2e counts changed with the seed: 8 ledger events for 7 receipts, and 7 people.
+- **Recommended later:** an index on `consent_receipts (workspace_id, person_id)`, because consent reads scan the table.

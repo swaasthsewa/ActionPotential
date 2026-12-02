@@ -2,6 +2,8 @@
 import { withWorkspace, type TxClient } from "../platform/tenancy/index.ts";
 import type { Draft, DraftStatus } from "../modules/drafts/index.ts";
 import type { ApprovalRecord } from "./approvals.ts";
+import type { ClosedDraftRecord } from "./approval-outcomes.ts";
+import { isOutcome } from "../modules/outcomes/index.ts";
 
 type Row = Record<string, unknown>;
 const rowsOf = (r: unknown): Row[] => ((r as { rows?: Row[] })?.rows ?? []) as Row[];
@@ -44,6 +46,41 @@ export async function loadApprovals(client: TxClient, workspaceId: string): Prom
       ),
     ).map(toApproval),
   );
+}
+
+/** The Approval Desk lists at most this many drafts that left it (handed over or skipped). */
+export const CLOSED_LIMIT = 20;
+
+/**
+ * CR1-R32.2, CR1-R32.4: the drafts that left the desk, for the outcome strip and the outcome log card. Hand-overs still waiting
+ * for an Outcome come first, then the rest by their latest step (Outcome, hand-over, creation), newest first. A won Outcome
+ * carries the value the user confirmed: the closed value of the person's deal it won, which recordOutcome closed at the same
+ * time it recorded the Outcome (outcome_at = closed_at).
+ */
+export async function loadClosedDrafts(client: TxClient, workspaceId: string, limit = CLOSED_LIMIT): Promise<ClosedDraftRecord[]> {
+  return withWorkspace(client, workspaceId, async (tx) =>
+    rowsOf(
+      await tx.query(
+        "SELECT d.id, d.workspace_id, d.person_id, d.channel, d.purpose, d.body, d.evidence_refs, d.status, d.blocked_reason, d.approved_by, d.handed_over_at, d.created_at, d.simulated, " +
+          "d.outcome, d.outcome_at, p.display_name, p.status AS person_status, " +
+          "CASE WHEN d.outcome = 'won' THEN (SELECT o.closed_value_minor FROM opportunities o WHERE o.workspace_id = d.workspace_id AND o.person_id = d.person_id AND o.stage = 'won' " +
+          "ORDER BY (o.closed_at = d.outcome_at) DESC, o.closed_at DESC NULLS LAST, o.id DESC LIMIT 1) END AS won_value_minor " +
+          "FROM drafts d JOIN people p ON p.id = d.person_id AND p.workspace_id = d.workspace_id " +
+          "WHERE d.workspace_id = $1::uuid AND d.status = ANY($2::text[]) " +
+          "ORDER BY (d.status = 'handed_over' AND d.outcome IS NULL) DESC, COALESCE(d.outcome_at, d.handed_over_at, d.created_at) DESC, d.id DESC LIMIT $3",
+        [workspaceId, ["handed_over", "skipped"], limit],
+      ),
+    ).map(toClosedDraft),
+  );
+}
+
+export function toClosedDraft(r: Row): ClosedDraftRecord {
+  return {
+    ...toApproval(r),
+    outcome: isOutcome(r.outcome) ? r.outcome : null,
+    outcomeAt: r.outcome_at == null ? null : iso(r.outcome_at),
+    wonValueMinor: r.won_value_minor == null ? null : Number(r.won_value_minor),
+  };
 }
 
 /** True when the Workspace is in Sandbox_Mode (a Demo_Copy): its hand-overs are labelled Simulated. */

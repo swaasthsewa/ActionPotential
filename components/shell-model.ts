@@ -21,6 +21,13 @@ export type BadgeKind =
   | "approval_waiting"
   | "approved"
   | "blocked"
+  // Approval Desk after hand-over: a skipped Draft and the Outcome recorded on a handed-over one (CR1-R32.2)
+  | "draft_skipped"
+  | "outcome_sent"
+  | "outcome_replied"
+  | "outcome_clear_no"
+  | "outcome_won"
+  | "outcome_lost"
   // Imports
   | "import_needs_answer"
   | "import_not_imported"
@@ -41,6 +48,9 @@ export type BadgeKind =
   | "no_basis_yet"
   | "withdrew"
   | "details_erased"
+  // Pipeline board deal cards (D2): a protected person's consent state, in the design's words
+  | "blocked_withdrawn"
+  | "minor_guardian"
   // Revival
   | "stalled";
 
@@ -69,11 +79,20 @@ const BADGES: Record<BadgeKind, { word: string; tone: Tone; icon: IconName }> = 
   consent_withdrawn: { word: "Consent withdrawn", tone: "bad", icon: "blocked" },
   no_basis: { word: "No basis to contact", tone: "bad", icon: "blocked" },
   draft_waiting: { word: "Draft waiting", tone: "warn", icon: "waiting" },
-  handed_over: { word: "Handed over", tone: "neutral", icon: "info" },
+  // Leaf on the Approval Desk (Addendum 15.14 D4): the hand-over is done and the outcome strip is open.
+  handed_over: { word: "Handed over", tone: "good", icon: "ok" },
 
   approval_waiting: { word: "Waiting for you", tone: "warn", icon: "waiting" },
   approved: { word: "Approved", tone: "good", icon: "ok" },
   blocked: { word: "Blocked", tone: "bad", icon: "blocked" },
+  // D4 shows a skipped Draft in plum. Plum is the tint of the "simulated" tone (TONE_TINTS gives each tone its own tint), so
+  // the skip borrows that tone for its colour; its word and icon say what happened.
+  draft_skipped: { word: "Skipped", tone: "simulated", icon: "info" },
+  outcome_sent: { word: "Sent", tone: "neutral", icon: "waiting" },
+  outcome_replied: { word: "Reply recorded", tone: "good", icon: "ok" },
+  outcome_clear_no: { word: "Clear no", tone: "bad", icon: "blocked" },
+  outcome_won: { word: "Won", tone: "good", icon: "ok" },
+  outcome_lost: { word: "Lost", tone: "neutral", icon: "info" },
 
   import_needs_answer: { word: "Needs your answer", tone: "warn", icon: "alert" },
   import_not_imported: { word: "Not imported", tone: "bad", icon: "blocked" },
@@ -94,6 +113,8 @@ const BADGES: Record<BadgeKind, { word: string; tone: Tone; icon: IconName }> = 
   no_basis_yet: { word: "No basis to contact yet", tone: "warn", icon: "alert" },
   withdrew: { word: "Withdrew", tone: "bad", icon: "blocked" },
   details_erased: { word: "Details erased", tone: "neutral", icon: "blocked" },
+  blocked_withdrawn: { word: "Blocked · withdrawn", tone: "bad", icon: "blocked" },
+  minor_guardian: { word: "Minor · guardian request", tone: "warn", icon: "alert" },
 
   stalled: { word: "Stalled", tone: "warn", icon: "waiting" },
 };
@@ -108,6 +129,15 @@ export function statusBadge(kind: BadgeKind): BadgeView {
   const b = BADGES[kind];
   const tint = TONE_TINTS[b.tone];
   return { kind, ...b, tint, className: `pill ${tint} status-badge` };
+}
+
+/**
+ * The text a badge shows with an optional detail after its word: "Sent · reminder in 3 days", "Won · ₹1,45,000". The word stays
+ * the plain phrase of the map; a blank detail shows the word alone.
+ */
+export function statusBadgeText(kind: BadgeKind, detail?: string | null): string {
+  const d = (detail ?? "").replace(/\s+/g, " ").trim();
+  return d === "" ? BADGES[kind].word : `${BADGES[kind].word} · ${d}`;
 }
 
 /** One plain sentence that opens a page (AC-R34.9). Blank or over-long input falls back to the given default. */

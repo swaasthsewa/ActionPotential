@@ -76,10 +76,11 @@ test("the golden demo path, AC-R46.1 to AC-R46.10 in order", async ({ page, cont
     await expect(items.first().locator("details blockquote")).not.toBeEmpty();
   });
 
-  await test.step("AC-R46.6 the Pipeline_Board: people by stage, each with a next action and its reason", async () => {
+  await test.step("AC-R46.6 the Pipeline_Board: deals by column, each with a next action and its reason", async () => {
     await open(page, "/pipeline");
-    await expect(page.getByRole("region", { name: /^Negotiating/ }).locator("li.app-card")).toContainText("Kabir Mehta");
-    const cards = page.locator("main li.app-card");
+    // CR-01 task 22.2: the board's columns follow OD-R, so Kabir's stalled negotiating deal is in Quiet or Revival.
+    await expect(page.getByRole("region", { name: /^Quiet or Revival/ }).locator("li.deal-card").filter({ hasText: "Kabir Mehta" })).toHaveCount(1);
+    const cards = page.locator("main li.deal-card");
     expect(await cards.count()).toBeGreaterThan(1);
     for (const c of await cards.all()) await expect(c).toContainText(/Next: [^.]+\. \S+/);
     await a11y(page);

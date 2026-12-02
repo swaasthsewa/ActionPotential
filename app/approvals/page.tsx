@@ -1,23 +1,39 @@
-// /approvals (task 16.5). UNVERIFIED: Next.js is not installed here. The logic is in src/views/approvals.ts.
+// /approvals (task 16.5; CR-01 task 20.3, CR1-R32.2, CR1-R32.4: the outcome strip and log after hand-over). UNVERIFIED:
+// Next.js is not installed here. The logic is in src/views/approvals.ts and src/views/approval-outcomes.ts.
+import "../../styles/pages/approvals.css";
 import { logFailure } from "../../src/web-log.ts";
 import { workspaceClient, sessionOrRedirect } from "../../src/web-data.ts";
-import { loadApprovals, workspaceSandbox } from "../../src/views/approvals-store.ts";
+import { loadApprovals, loadClosedDrafts, workspaceSandbox } from "../../src/views/approvals-store.ts";
+import { loadOutcomeStates } from "../../src/modules/outcomes/pg-store.ts";
 import { Simulated, StatusBadge } from "../../components/shell.tsx";
+import { ClosedDrafts } from "../../components/approvals/closed-drafts.tsx";
 import { approvalErrorMessage, approvalsPageView } from "../../src/views/approvals.ts";
+import { closedDeskView, type ClosedDeskView } from "../../src/views/approval-outcomes.ts";
+import { outcomeErrorMessage } from "../../src/views/outcome.ts";
 
 export const dynamic = "force-dynamic";
 
-export default async function ApprovalsPage({ searchParams }: { searchParams?: Promise<{ error?: string | string[] }> }) {
+type Param = string | string[] | undefined;
+const first = (v: Param): string | undefined => (Array.isArray(v) ? v[0] : v);
+
+export default async function ApprovalsPage({ searchParams }: { searchParams?: Promise<{ error?: Param; outcome?: Param; draft?: Param }> }) {
   const session = await sessionOrRedirect();
   const q = await searchParams;
-  const flash = approvalErrorMessage(Array.isArray(q?.error) ? q?.error[0] : q?.error);
+  // The desk's own codes, then the outcome route's; the text always comes from a fixed table, never from the URL.
+  const code = first(q?.error);
+  const flash = approvalErrorMessage(code) ?? outcomeErrorMessage(code);
   let view;
+  let closed: ClosedDeskView | null = null;
   try {
     const client = await workspaceClient();
     view = approvalsPageView({ ok: true, records: await loadApprovals(client, session.workspaceId), sandbox: await workspaceSandbox(client, session.workspaceId) });
+    const records = await loadClosedDrafts(client, session.workspaceId);
+    const states = await loadOutcomeStates(client, session.workspaceId, records.map((r) => r.draft.id));
+    closed = closedDeskView(records, states, { outcome: first(q?.outcome), draft: first(q?.draft) });
   } catch (e) {
     logFailure("/approvals", e);
     view = approvalsPageView({ ok: false });
+    closed = null;
   }
   return (
     <main className="app-page">
@@ -26,6 +42,11 @@ export default async function ApprovalsPage({ searchParams }: { searchParams?: P
       {flash ? (
         <p className="app-error" role="alert">
           {flash}
+        </p>
+      ) : null}
+      {closed?.pageNotice ? (
+        <p className="outcome-notice" role="status">
+          {closed.pageNotice}
         </p>
       ) : null}
       {view.state === "error" ? (
@@ -126,6 +147,7 @@ export default async function ApprovalsPage({ searchParams }: { searchParams?: P
           </li>
         ))}
       </ul>
+      {closed ? <ClosedDrafts view={closed} /> : null}
     </main>
   );
 }

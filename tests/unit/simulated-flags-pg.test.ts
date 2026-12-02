@@ -49,7 +49,9 @@ test("a Simulator-written revival draft stores simulated = true, a live-port dra
     const s = await signInAsPersona(createPgDemoStore(client, as(app, "ap_web_login"), { masterKey: MASTER }), "owner", { masterKey: MASTER });
     const ws = s.plan.workspace.id;
     const ctx = { workspaceId: ws, clockOffsetDays: 0 };
-    const [opp] = await createPgRevivalStore(client).listOpen(ws);
+    // The copy also holds the dashboard cases' deals (CR1-R49.1), so the stalled deal is picked by its person.
+    const kabir = String((await asRole(app, "ap_app", ws, (q) => q("SELECT id FROM people WHERE display_name = 'Kabir Mehta'"))).rows[0]?.id);
+    const opp = (await createPgRevivalStore(client).listOpen(ws)).find((o) => o.personId === kabir);
     assert.ok(opp, "the owner copy has the seeded stalled deal");
 
     const consent = createPgConsentStore(client);

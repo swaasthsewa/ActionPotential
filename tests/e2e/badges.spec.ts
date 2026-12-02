@@ -18,7 +18,8 @@ async function expectBadges(page: Page, path: string): Promise<void> {
     const icon = b.locator("svg");
     await expect(icon, `${path}: each badge has its icon`).toHaveCount(1);
     await expect(icon).toHaveAttribute("aria-hidden", "true");
-    await expect(b).toHaveText(/^[A-Z][a-z -]+$/);
+    // The board's protected-person badges add a second phrase after a middle dot ("Blocked · withdrawn", D2).
+    await expect(b).toHaveText(/^[A-Z][a-z -]+( · [a-z -]+)?$/);
   }
 }
 

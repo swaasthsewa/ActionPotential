@@ -19,7 +19,8 @@ test("every badge kind has a plain word, a tone with a pill tint and one of the 
   for (const k of BADGE_KINDS) {
     const b = statusBadge(k);
     assert.equal(b.kind, k);
-    assert.match(b.word, /^[A-Z][a-z -]+$/, `${k}: one plain phrase, no codes`);
+    // A board deal card's badge may add a short second phrase after a middle dot ("Blocked · withdrawn", D2).
+    assert.match(b.word, /^[A-Z][a-z -]+( · [a-z -]+)?$/, `${k}: one plain phrase, no codes`);
     assert.ok(!words.has(b.word), `${k}: the word "${b.word}" is used once`);
     words.add(b.word);
     assert.ok(Object.hasOwn(TONE_TINTS, b.tone), `${k}: known tone`);

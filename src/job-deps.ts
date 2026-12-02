@@ -97,6 +97,7 @@ export const clearNoOf = (v: unknown): boolean => v !== false;
 /**
  * Open Opportunities with the interaction facts revival needs, at most MAX_OPEN_OPPORTUNITIES, in two queries however many there
  * are. Direction 'outbound' means we wrote last; the clear no comes from the newest inbound interaction (clearNoOf).
+ * Only the open STAGES are read: a won or lost deal (migration 0022) is never scored, listed or revived (CR1-R31.1).
  */
 export const MAX_OPEN_OPPORTUNITIES = 500;
 export function createPgRevivalStore(client: TxClient): RevivalJobStore {

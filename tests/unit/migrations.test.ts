@@ -34,7 +34,8 @@ test("the app role has no BYPASSRLS and the definer functions are narrow", () =>
   // Plus a new auth_create_account, the auth_create_session replacement and purge_expired_sessions (0012).
   // Plus list_workspace_ids (0013, ids only).
   // Plus demo_create_user and the purge_demo_workspace replacement (0017).
-  assert.equal((all.match(/SECURITY DEFINER/g) ?? []).length, 20);
+  // Plus the purge_demo_workspace replacement that adds opportunity_stage_history (0022).
+  assert.equal((all.match(/SECURITY DEFINER/g) ?? []).length, 21);
   assert.match(all, /CREATE OR REPLACE FUNCTION claim_job[\s\S]*?locked_until/);
   assert.doesNotMatch(all, /GRANT[^;]*(UPDATE|DELETE)[^;]* ON (audit_log|consent_receipts|consent_events|ledger_checkpoints)\b/);
 });

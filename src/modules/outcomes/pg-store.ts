@@ -1,0 +1,239 @@
+// Postgres writer for Outcomes (CR1-R32.3, CR1-R32.5, CR1-P2, CR1-P3, AC-R10.5). Column names follow migrations 0003, 0018,
+// 0020, 0022 and 0023. recordOutcome is one workspace transaction with exactly one masked audit row (`draft.outcome`):
+//   sent      a follow_up next action due in 3 days (the one open next action per person, migration 0020);
+//   replied   the pasted reply as an inbound interaction quoting a Source_Item, clear_no set by isClearNo (the importers' rule);
+//   clear_no  an inbound interaction with clear_no = true, so revival refuses the deal (reviveChecks, CR1-P2);
+//   won       the deal's stage `won` with the value the user confirmed, closed_at and a stage history row;
+//   lost      the deal's stage `lost` with the reason and a stage history row.
+// Drafts link to a person, not a deal, so the deal is the person's open Opportunity with the latest activity. A refusal writes
+// nothing; a throw rolls everything back. Build `client` with createPgTx (src/web-data.ts workspaceTx).
+import { withWorkspace, type TxClient } from "../../platform/tenancy/index.ts";
+import { recordAudit } from "../../platform/audit/index.ts";
+import { now, type WorkspaceContext } from "../../platform/clock/index.ts";
+import { isClearNo, STAGES } from "../revival/index.ts";
+import { SUMMARY_MAX } from "../imports/conversation.ts";
+import { createPgNextActionStore } from "../next-action/pg-store.ts";
+import { DEFAULT_UTC_OFFSET_MINUTES } from "../next-action/step.ts";
+import type { DealStage } from "../pipeline/board.ts";
+import { applyStageChange, lockDeal, UUID, type DealRecord } from "../pipeline/pg-store.ts";
+import {
+  dueOnAfter,
+  isOutcome,
+  outcomeRefusal,
+  parseOutcomeInput,
+  SENT_REMINDER_DAYS,
+  SENT_REMINDER_REASON,
+  type Outcome,
+  type OutcomeFields,
+  type OutcomeRefusal,
+} from "./index.ts";
+
+type Row = Record<string, unknown>;
+const rowsOf = (r: unknown): Row[] => ((r as { rows?: Row[] })?.rows ?? []) as Row[];
+const countOf = (r: unknown): number => Number((r as { rowCount?: number | null })?.rowCount ?? 0);
+
+/** The Source_Item kind of a reply pasted on the Approval Desk. */
+export const OUTCOME_REPLY_KIND = "outcome_reply";
+/** The interaction summary of a clear no recorded without the person's words. */
+export const CLEAR_NO_SUMMARY = "They said a clear no";
+
+const oneLine = (s: string): string => {
+  const t = s.replace(/\s+/g, " ").trim();
+  return t.length <= SUMMARY_MAX ? t : `${t.slice(0, SUMMARY_MAX - 1)}…`;
+};
+
+export type OutcomeResult =
+  | {
+      ok: true;
+      draftId: string;
+      outcome: Outcome;
+      /** The Outcome this one replaced ("sent"), or null. */
+      replaced: Outcome | null;
+      personId: string;
+      /** The deal the Outcome touched or read, or null when the person has no open deal. */
+      opportunityId: string | null;
+      /** The deal's stage after the Outcome, or null without a deal. */
+      stage: DealStage | null;
+      /** sent: the local date the reminder is due. */
+      nextActionDueOn: string | null;
+      /** replied and clear_no: the new interaction. */
+      interactionId: string | null;
+    }
+  | { ok: false; code: OutcomeRefusal };
+
+export interface OutcomeOptions {
+  /** System time, injectable for tests; the Clock adds the workspace offset. */
+  system?: () => Date;
+  /** Workspace offset from UTC in minutes, for the reminder's local date. India (+05:30) by default. */
+  offsetMinutes?: number;
+}
+
+/** The person's open deal with the latest activity, locked. Call inside withWorkspace. */
+async function openDealOf(tx: TxClient, ws: string, personId: string): Promise<DealRecord | null> {
+  const r = rowsOf(
+    await tx.query(
+      "SELECT id FROM opportunities WHERE workspace_id = $1::uuid AND person_id = $2::uuid AND stage = ANY($3::text[]) " +
+        "ORDER BY last_activity_at DESC NULLS LAST, created_at DESC, id DESC LIMIT 1",
+      [ws, personId, [...STAGES]],
+    ),
+  )[0];
+  return r ? lockDeal(tx, ws, String(r.id)) : null;
+}
+
+/** An inbound interaction at `at`; with `quote`, the words are kept as a Source_Item the Timeline quotes. Returns its id. */
+async function inboundInteraction(tx: TxClient, ws: string, d: { personId: string; channel: string }, at: string, quote: string | null, summary: string, clearNo: boolean): Promise<string> {
+  let item: string | null = null;
+  if (quote !== null) {
+    item = String(
+      rowsOf(
+        await tx.query(
+          "INSERT INTO source_items (workspace_id, kind, occurred_at, author_label, text) VALUES ($1::uuid, $2, $3::timestamptz, $4, $5) RETURNING id",
+          [ws, OUTCOME_REPLY_KIND, at, "Reply recorded on the Approval Desk", quote],
+        ),
+      )[0]?.id,
+    );
+  }
+  const row = rowsOf(
+    await tx.query(
+      "INSERT INTO interactions (workspace_id, person_id, source_item_id, channel, direction, occurred_at, summary, clear_no) " +
+        "VALUES ($1::uuid, $2::uuid, $3::uuid, $4, 'inbound', $5::timestamptz, $6, $7) RETURNING id",
+      [ws, d.personId, item, d.channel, at, summary, clearNo],
+    ),
+  )[0];
+  return String(row?.id);
+}
+
+/**
+ * CR1-R32.3: records what happened after a Draft was handed over. `input` holds the route's form fields: `note` (the pasted
+ * reply for replied, otherwise optional), `value` (won: rupees as typed) and `reason` (lost). Refuses with a fixed
+ * OUTCOME_REFUSALS code: a Draft that is not handed over, a second Outcome other than sent followed by replied, won or lost,
+ * a missing reply, value or reason, or won or lost for a person with no open deal.
+ */
+export async function recordOutcome(
+  client: TxClient,
+  ctx: WorkspaceContext,
+  draftId: string,
+  outcome: Outcome,
+  input: OutcomeFields,
+  actor: string,
+  opts: OutcomeOptions = {},
+): Promise<OutcomeResult> {
+  const refuse = (code: OutcomeRefusal): OutcomeResult => ({ ok: false, code });
+  if (!isOutcome(outcome)) return refuse("bad_outcome");
+  if (!UUID.test(draftId)) return refuse("not_found");
+  const ws = ctx.workspaceId;
+  return withWorkspace(client, ws, async (tx) => {
+    const draft = rowsOf(
+      await tx.query("SELECT id, person_id, channel, status, outcome FROM drafts WHERE workspace_id = $1::uuid AND id = $2::uuid FOR UPDATE", [ws, draftId]),
+    )[0];
+    if (!draft) return refuse("not_found");
+    const current = isOutcome(draft.outcome) ? draft.outcome : null;
+    const rule = outcomeRefusal(String(draft.status), current, outcome);
+    if (rule) return refuse(rule);
+    const parsed = parseOutcomeInput(outcome, input);
+    if (!parsed.ok) return refuse(parsed.code);
+    const { note, valueMinor, lostReason } = parsed.input;
+
+    const personId = String(draft.person_id);
+    const target = { personId, channel: String(draft.channel) };
+    const at = now(ctx, opts.system);
+    const atIso = at.toISOString();
+    const deal = await openDealOf(tx, ws, personId);
+    if ((outcome === "won" || outcome === "lost") && !deal) return refuse("no_open_deal");
+
+    let stage: DealStage | null = deal?.stage ?? null;
+    let nextActionDueOn: string | null = null;
+    let interactionId: string | null = null;
+    let clearNo: boolean | null = null;
+
+    // A later replied, won or lost answers the "sent" reminder, so that open next action is closed.
+    if (current === "sent") {
+      await tx.query("UPDATE next_actions SET status = 'done' WHERE workspace_id = $1::uuid AND person_id = $2::uuid AND status = 'open' AND reason = $3", [
+        ws,
+        personId,
+        SENT_REMINDER_REASON,
+      ]);
+    }
+    if (outcome === "sent") {
+      nextActionDueOn = dueOnAfter(at, SENT_REMINDER_DAYS, opts.offsetMinutes ?? DEFAULT_UTC_OFFSET_MINUTES);
+      await createPgNextActionStore(tx).saveOpen(ws, { personId, kind: "follow_up", reason: SENT_REMINDER_REASON, dueOn: nextActionDueOn });
+    } else if (outcome === "replied" && note !== null) {
+      clearNo = isClearNo(note);
+      interactionId = await inboundInteraction(tx, ws, target, atIso, note, oneLine(note), clearNo);
+    } else if (outcome === "clear_no") {
+      clearNo = true;
+      interactionId = await inboundInteraction(tx, ws, target, atIso, note, note === null ? CLEAR_NO_SUMMARY : oneLine(note), true);
+    } else if (deal && (outcome === "won" || outcome === "lost")) {
+      await applyStageChange(tx, ws, deal.id, { from: deal.stage, to: outcome, at, actor, closedValueMinor: valueMinor, lostReason });
+      stage = outcome;
+    }
+
+    const r = await tx.query(
+      "UPDATE drafts SET outcome = $3, outcome_at = $4::timestamptz, outcome_note = $5 WHERE workspace_id = $1::uuid AND id = $2::uuid AND status = 'handed_over'",
+      [ws, draftId, outcome, atIso, note],
+    );
+    if (countOf(r) !== 1) throw new Error("the draft changed while its outcome was being written");
+
+    // CR1-P3: one masked row for the whole Outcome. The reply, note and lost reason are the person's or the user's words and
+    // never go in; recordAudit masks personal keys as a second guard.
+    await recordAudit(
+      tx,
+      ctx,
+      {
+        actor,
+        action: "draft.outcome",
+        entity: "draft",
+        entityId: draftId,
+        before: { outcome: current },
+        after: {
+          outcome,
+          person: personId,
+          opportunity: deal?.id ?? null,
+          stage,
+          closedValueMinor: outcome === "won" ? valueMinor : null,
+          nextActionDueOn,
+          interaction: interactionId,
+          clearNo,
+          hasNote: note !== null,
+        },
+      },
+      opts.system,
+    );
+    return { ok: true, draftId, outcome, replaced: current, personId, opportunityId: deal?.id ?? null, stage, nextActionDueOn, interactionId };
+  });
+}
+
+export interface DraftOutcomeState {
+  draftId: string;
+  outcome: Outcome | null;
+  outcomeAt: string | null;
+  /** The person's open deal with the latest activity, for the "Won deal (₹…)" prefill, or null. */
+  deal: { opportunityId: string; stage: DealStage; valueMinor: number | null } | null;
+}
+
+/** For the Approval Desk's outcome strip: each Draft's recorded Outcome and the deal an Outcome would touch. */
+export async function loadOutcomeStates(client: TxClient, workspaceId: string, draftIds: readonly string[]): Promise<Map<string, DraftOutcomeState>> {
+  const out = new Map<string, DraftOutcomeState>();
+  const ids = draftIds.filter((id) => UUID.test(id));
+  if (ids.length === 0) return out;
+  await withWorkspace(client, workspaceId, async (tx) => {
+    const rows = rowsOf(
+      await tx.query(
+        "SELECT d.id, d.outcome, d.outcome_at, o.id AS opportunity_id, o.stage, o.value_minor FROM drafts d " +
+          "LEFT JOIN LATERAL (SELECT id, stage, value_minor FROM opportunities WHERE workspace_id = d.workspace_id AND person_id = d.person_id AND stage = ANY($3::text[]) " +
+          "ORDER BY last_activity_at DESC NULLS LAST, created_at DESC, id DESC LIMIT 1) o ON true " +
+          "WHERE d.workspace_id = $1::uuid AND d.id = ANY($2::uuid[])",
+        [workspaceId, ids, [...STAGES]],
+      ),
+    );
+    for (const r of rows) {
+      out.set(String(r.id), {
+        draftId: String(r.id),
+        outcome: isOutcome(r.outcome) ? r.outcome : null,
+        outcomeAt: r.outcome_at == null ? null : r.outcome_at instanceof Date ? r.outcome_at.toISOString() : String(r.outcome_at),
+        deal: r.opportunity_id == null ? null : { opportunityId: String(r.opportunity_id), stage: r.stage as DealStage, valueMinor: r.value_minor == null ? null : Number(r.value_minor) },
+      });
+    }
+  });
+  return out;
+}

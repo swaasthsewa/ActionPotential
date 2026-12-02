@@ -120,13 +120,12 @@ export async function reviveDeps(workspaceId: string, actor: string): Promise<Re
   };
 }
 
-import { todaySummary } from "./modules/today/index.ts";
-import { createPgTodayStore } from "./views/today-store.ts";
-import type { TodaySummary } from "./modules/today/index.ts";
+import { loadTodayDashboard } from "./views/today-store.ts";
+import type { TodayDashboard } from "./views/today.ts";
 
-export async function loadToday(workspaceId: string): Promise<TodaySummary> {
-  const client = await workspaceClient();
-  return todaySummary(createPgTodayStore(client), await loadWorkspaceContext(client, workspaceId));
+/** The Today summary and its KPI row (CR1-R29), on the transaction-bound client. */
+export async function loadToday(workspaceId: string): Promise<TodayDashboard> {
+  return loadTodayDashboard(await workspaceClient(), workspaceId);
 }
 
 import { createDraftService } from "./modules/drafts/index.ts";
