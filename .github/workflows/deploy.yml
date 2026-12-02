@@ -1,6 +1,6 @@
 name: deploy
-# Deploy to the existing AWS stack (task 12.3, AC-R47.9, AC-R47.10, AC-R47.11). Manual only, like ci.yml: no minutes are spent
-# on push or pull request. Run from the Actions tab on the main branch: the AWS role trusts only
+# Deploy to the existing AWS stack (task 12.3, AC-R47.9, AC-R47.10, AC-R47.11). Manual only: no deploy starts on
+# push or pull request. Run from the Actions tab on the main branch: the AWS role trusts only
 # repo:swaasthsewa/ActionPotential:ref:refs/heads/main, so a run on any other branch is stopped before it asks AWS. Do not add
 # `environment:` to the job; that changes the token subject to `...:environment:<name>` and AWS refuses it.
 #

@@ -533,26 +533,29 @@ Task numbers are unique but not in reading order: tasks 52 to 66 were added for 
 
 ### Phase I. Finish
 
-- [ ] 46. Command palette
-  - [ ] 46.1 Ctrl K or Cmd K palette (pages, people, actions), keyboard only
+- [x] 46. Command palette
+  - Verified 2026-12-02: phase I gate on branch cr1/i-finish: unit 1879 of 1879 with Postgres, e2e 603 on three viewports (597 passed, 6 skipped by design; the two new demo-path steps fixed and rerun 12 of 12), build, lint, typecheck and every check script.
+  - [x] 46.1 Ctrl K or Cmd K palette (pages, people, actions), keyboard only
     - _Requirements: CR1-R47.1_
     - _Depends on: 15.2_
     - Done when an e2e opens it, finds a person and jumps there by keyboard.
-- [ ] 47. Gallery
-  - [ ] 47.1 `scripts/gallery.ts` over light, dark and Kiroween for every key page including D1 to D6
+- [x] 47. Gallery
+  - Verified 2026-12-02: phase I gate on branch cr1/i-finish: unit 1879 of 1879 with Postgres, e2e 603 on three viewports (597 passed, 6 skipped by design; the two new demo-path steps fixed and rerun 12 of 12), build, lint, typecheck and every check script.
+  - [x] 47.1 `scripts/gallery.ts` over light, dark and Kiroween for every key page including D1 to D6
     - _Requirements: CR1-R48.1, AC-R48.3_
     - _Depends on: 39, 43_
     - Done when the gallery README lists three themes for each page.
 - [ ] 48. CI, demo-path assertions, docs and dates
   - [ ] 48.1 CI on every PR to `main` (checks, Postgres unit tests, build), `npm ci` with cache, infra test job
+    - Built 2026-12-02: ci.yml runs checks, Postgres unit tests, infra tests and the build on every PR to main (OD-D = A). Tick when CI is green on a PR.
     - _Requirements: CR1-R16.1, AC-R23.1 to AC-R23.12_
     - _Depends on: —_
     - Done when CI is green on the phase I PR.
-  - [ ] 48.2 Add the Edit, three-source Evidence and "Open in WhatsApp" assertions to demo-path
+  - [x] 48.2 Add the Edit, three-source Evidence and "Open in WhatsApp" assertions to demo-path
     - _Requirements: CR1-R16.2, AC-R46.4, AC-R46.5, AC-R46.7_
     - _Depends on: 25.2_
     - Done when demo-path passes locally and on the Public_URL.
-  - [ ] 48.3 Correct the stale notes, the future dates and the "deadline has passed" statement; update the four docs
+  - [x] 48.3 Correct the stale notes, the future dates and the "deadline has passed" statement; update the four docs
     pages; regenerate `docs/task-status.md`
     - _Requirements: CR1-R16.3_
     - _Depends on: —_

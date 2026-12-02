@@ -4,7 +4,7 @@ The review queue at `/review` holds what the App was not sure about, so that a p
 
 ## What it does
 
-The page has three parts.
+The page has four parts.
 
 - **Accept at once.** For each import, the number of high-confidence details not yet confirmed, with a button
   "Accept all N" that confirms them in one step.
@@ -17,6 +17,8 @@ The page has three parts.
 - **Possible duplicates.** Two people who may be the same person, with the reason they were not merged on their own:
   the same name at the same organisation with no shared address or number, a shared team address such as `info@`, or a
   phone number used by several names.
+- **Merged.** The newest 50 merges, made automatically or by a reviewer, each with its rule, the matched value, the
+  date and "Undo stitch / split source".
 
 Actions:
 
@@ -27,9 +29,20 @@ Actions:
 | Reject (or Dismiss for an item with no detail) | The item leaves the list and is not used. |
 | Merge into one person | The two people become one person. The merge keeps both records, so it can be undone. |
 | Keep as two people | The two stay separate people. |
+| Undo stitch / split source | Both people are back as they were before the merge, and they are never merged again automatically. |
 
 Every action writes one entry to the audit log, with personal values masked. A confirmed or edited detail starts a new
 "resolve people" step for its import in the Worker.
+
+## Undoing a merge
+
+Every merge keeps both records, so it can be undone from two places: the "Merged" list on this page, and the merge audit
+card on the person's page (`/people/<id>`, on the Stitch Board), which shows the merges that joined that person. Undo
+restores the two people exactly as the merge found them and marks them to be kept apart, in one step with one audit row.
+The matched value is shown to members on screen but never written to the audit log.
+
+When a later merge changed one of the two people, undo that later merge first; the page says which one. Role addresses
+and shared booth phones are never merged automatically.
 
 Any signed-in member of the workspace, owner or staff, can act on the queue.
 
@@ -38,9 +51,9 @@ Any signed-in member of the workspace, owner or staff, can act on the queue.
 - The page shows the newest 200 items and up to 100 possible duplicates.
 - Card fields from Expo Mode are checked on their own capture page (`/captures/<id>`), where a field read with less than
   0.7 confidence is marked "needs check". They are not part of this list.
+- The "Merged" list shows the newest 50 merges.
 - The simulated extractor gives only high or medium confidence, so in Sandbox_Mode the "Not sure about this detail"
   items are rare. Live extraction with Amazon Bedrock has not been run.
-- The review actions are new and have run against fakes only, not yet against Postgres or in a browser.
 
 ## Troubleshooting
 
@@ -52,6 +65,8 @@ Any signed-in member of the workspace, owner or staff, can act on the queue.
 | "Type the corrected detail before you save it." | The edit box was empty. |
 | "That import has no high-confidence details left to accept." | They were already accepted. |
 | "This could not be done right now…" | Nothing was changed. Try again later. |
+| "Undo the later merge first: it changed one of these people after this one. Nothing was changed." | Undo the newer merge named on the card, then this one. |
+| "That merge was already undone. Nothing was changed." | Someone undid it first. Reload the page. |
 | "Nothing is waiting for your review" | Nothing needs a decision. "See your imports" opens the list of imports. |
 
 Where the details come from: [Imports](imports.md).

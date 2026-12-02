@@ -153,5 +153,6 @@ test("deploy script migrates, checks /api/health and rolls back to the previous 
 });
 
 test("no workflow runs deploys automatically", () => {
-  for (const f of ["ci.yml"]) assert.doesNotMatch(read(`.github/workflows/${f}`), /^\s+(push|pull_request|schedule):/m);
+  // ci.yml runs on pull requests and pushes to main (OD-D = A) but never deploys; tests/unit/ci-workflow.test.ts covers it.
+  for (const f of ["deploy.yml"]) assert.doesNotMatch(read(`.github/workflows/${f}`), /^\s+(push|pull_request|schedule):/m);
 });

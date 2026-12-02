@@ -218,7 +218,7 @@ Tests that need Postgres skip unless `AP_TEST_DATABASE_URL` points at a disposab
 keep their rows). The browser tests need `npm run build` first, a migrated database, the variables above with
 `DEMO_ENABLED=true`, and `npx playwright install chromium`; they start the Web process and the Worker themselves.
 
-CI (`.github/workflows/ci.yml`) runs the checks, the build, the Postgres tests and the browser tests. It is started by hand.
+CI (`.github/workflows/ci.yml`) runs the checks, the unit tests on Postgres, the infra tests and the build on every pull request to `main` and on every push to `main`. The browser tests run on push to `main` and when started by hand.
 
 ## How Kiro was used
 

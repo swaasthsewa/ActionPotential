@@ -274,6 +274,14 @@ test("the owner demo copy's board holds what the pipeline e2e asserts", { skip }
     assert.deepEqual(col("quiet")?.cards.map((c) => c.title).sort(), ["Ananya Rao", "Kabir Mehta"]);
     assert.deepEqual(col("won")?.cards.map((c) => c.title), ["Vikram Desai"]);
     assert.equal(col("quoted")?.sumLabel, "Quoted value ₹88,000");
+    // Kabir's ₹2,00,000 is backed by the seeded price Fact (parked item C 21.1); Ananya's withdrawn ₹65,000 is left out.
+    assert.equal(col("quiet")?.sumLabel, "Quoted value ₹2,00,000");
+    assert.equal(col("won")?.sumLabel, "Quoted value ₹1,85,000");
+    assert.equal(col("captured")?.sumLabel, "Quoted value ₹0");
+    assert.equal(v.total.label, "Quoted value ₹4,73,000");
+    const kabir = col("quiet")?.cards.find((c) => c.title === "Kabir Mehta");
+    assert.equal(kabir?.amount, "₹2,00,000");
+    assert.equal(kabir?.evidence?.quote, "Quoted Rs 2,00,000 for the full order");
     assert.match(v.sentence, /^4 open deals are on your board, and 2 have gone quiet$/);
     const suresh = col("quoted")?.cards[0];
     assert.deepEqual(suresh?.tag, { label: "WARM", tint: "sun" });

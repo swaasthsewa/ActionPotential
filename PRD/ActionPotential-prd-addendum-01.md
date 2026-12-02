@@ -142,7 +142,7 @@ AP-IMP-12 (the Consent_Gate reading `minor_flag`, with college fair and guardian
 | AP-IMP-44: redirect cached by the service worker | Not reproduced (opaque redirect is not `ok`) |
 | AP-IMP-48: S3 rule on the whole bucket; account id committed | No other objects; not in git |
 | AP-IMP-49: `judged-branch.yml` untested | It ran green on PRs #32 and #33 |
-| AP-IMP-50: long-lived admin keys as a defect | Recorded decision (2026-12-17) with mitigations; revisit after OIDC deploy works |
+| AP-IMP-50: long-lived admin keys as a defect | Recorded decision (2026-12-01) with mitigations; revisit after OIDC deploy works |
 
 ## 8. Owner decisions needed
 

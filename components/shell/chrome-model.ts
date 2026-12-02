@@ -1,9 +1,10 @@
 // What the shell chrome shows on a page (tasks 15.1; CR1-R19.1, CR1-R19.2, CR1-R22.1, CR1-R22.2; CR-01 tasks 37.1 and 38.1,
-// CR1-R24.1, CR1-R24.4, CR1-R25.1). Pure, so each case is unit tested; top-bar.tsx, legal-strip.tsx and app/layout.tsx (the
-// Judge_Tour) render the result.
+// CR1-R24.1, CR1-R24.4, CR1-R25.1; task 46.1, CR1-R47.1, the command palette). Pure, so each case is unit tested; top-bar.tsx,
+// legal-strip.tsx and app/layout.tsx (the Judge_Tour and the command palette) render the result.
 import type { Role } from "../../src/platform/auth/roles.ts";
 import { navLinks, showsNav, type NavLink } from "../nav-model.ts";
 import { isShowcasePath, showcaseLinks, type ShowcaseLink } from "../showcase-nav.ts";
+import { paletteEntries, type PaletteEntry } from "../../src/views/palette.ts";
 
 /** Who is looking at the page, as far as the chrome needs to know. */
 export interface ShellInput {
@@ -23,6 +24,8 @@ export interface TopBarView {
   nav: TopBarNav;
   /** Show the *Simulated demo* tag. */
   simulated: boolean;
+  /** Show the "Search or jump" button that opens the command palette (signed-in members only, CR1-R47.1). */
+  palette: boolean;
 }
 
 /**
@@ -55,9 +58,19 @@ export function showsJudgeTour(input: ShellInput): boolean {
  */
 export function topBarView(input: ShellInput): TopBarView {
   const simulated = isSampleContext(input);
-  if (input.path && isShowcaseView(input)) return { nav: { kind: "showcase", links: showcaseLinks(input.path) }, simulated };
-  if (input.path && input.role && showsNav(input.path)) return { nav: { kind: "member", links: navLinks(input.role, input.path) }, simulated };
-  return { nav: { kind: "none" }, simulated };
+  const palette = input.role !== null;
+  if (input.path && isShowcaseView(input)) return { nav: { kind: "showcase", links: showcaseLinks(input.path) }, simulated, palette };
+  if (input.path && input.role && showsNav(input.path)) return { nav: { kind: "member", links: navLinks(input.role, input.path) }, simulated, palette };
+  return { nav: { kind: "none" }, simulated, palette };
+}
+
+/**
+ * The command palette's pages and actions (CR1-R47.1), or null for a visitor: the palette is for signed-in members only. The
+ * pages are the member nav the role sees (with the /admin tabs for an owner), whatever page this is.
+ */
+export function paletteView(input: ShellInput): PaletteEntry[] | null {
+  if (!input.role) return null;
+  return paletteEntries(input.role, navLinks(input.role, input.path ?? ""));
 }
 
 export const SIMULATED_DEMO_LABEL = "Simulated demo";

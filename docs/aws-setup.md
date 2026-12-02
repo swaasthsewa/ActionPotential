@@ -8,7 +8,7 @@ What gets created: one server (EC2) running the web app, the worker, the schedul
 
 ## 0. Status of the code (read once)
 
-The Worker reads AWS credentials from the EC2 instance role through IMDSv2 (`AP_CREDENTIALS_SOURCE=ec2` in `docker-compose.yml`), and the stack sets the metadata hop limit to 2 so containers can reach it. The Worker now builds the AI Gateway (`src/live-gateway.ts`): with `AI_MODE=simulator` in production it refuses to process imports (so fake output never becomes real facts); set `AI_MODE=live` and `SANDBOX_MODE=false` once Bedrock model access is granted. None of this has run against real AWS yet, so the first deploy is also the first real test. Expect to fix small things and use the log group `/actionpotential` and Session Manager to look.
+The Worker reads AWS credentials from the EC2 instance role through IMDSv2 (`AP_CREDENTIALS_SOURCE=ec2` in `docker-compose.yml`), and the stack sets the metadata hop limit to 2 so containers can reach it. The Worker now builds the AI Gateway (`src/live-gateway.ts`): with `AI_MODE=simulator` in production it refuses to process imports (so fake output never becomes real facts); set `AI_MODE=live` and `SANDBOX_MODE=false` once Bedrock model access is granted. The first deploy ran on 2026-12-01 with `AI_MODE=simulator`: migrations 0001 to 0016 applied on RDS and `/api/health` answered 200 over HTTPS. Bedrock (`AI_MODE=live`) and the GitHub Actions deploy (section 9a) have not run against real AWS yet. If something fails, use the log group `/actionpotential/app` and Session Manager to look.
 
 ## 1. What you need to give me (checklist)
 
@@ -155,6 +155,8 @@ aws ssm put-parameter --region ap-south-1 --name /actionpotential/APP_BASE_URL -
 | `S3_BUCKET` | String | stack output `BucketName` |
 | `AI_MODE` | String | `simulator` (`live` uses Bedrock through the host role, see the next section) |
 | `AI_DAILY_TOKEN_BUDGET` | String, optional | `100000` |
+| `AI_COST_PER_1K_INPUT_INR` | String, optional | rupees per 1,000 input tokens of the live model, for example `0.25`; used for the cost estimate in the AI usage logs and on Admin, AI usage. Missing reads as 0 |
+| `AI_COST_PER_1K_OUTPUT_INR` | String, optional | rupees per 1,000 output tokens of the live model. Missing reads as 0 |
 | `DEMO_ENABLED` | String | `true` on the public demo stack (see below); `false` on any other stack |
 | `PUBLIC_CONTACT_EMAIL` | String, optional | the sales and pricing contact shown on `/pricing`, for example `sales@<your domain>` |
 | `AUTH_SECRET` | SecureString | random, 32+ characters |
@@ -212,6 +214,8 @@ GRANT ap_migrator TO ap_admin;
 ```
 
 Migration 0001 skips creating a role that exists. If a migration still fails on a permission error, send the error text to the developer.
+
+**Migrations 0001 to 0032.** `db/migrations` holds 0001 to 0032. Every deploy runs `scripts/migrate.ts`, which applies the ones not yet applied, in order; a second run applies nothing. The first deploy applied 0001 to 0016; the next deploy applies the rest, up to 0032 (Expo Mode captures and demo users, review actions, won and lost stages, outcomes, the fact model, erasure, MCP key revoke, invites, plans and billing, capture timing, AI usage and guardian requests). Two of them add roles without login: `ap_eraser` (0025, owns the erasure function) and `ap_ops` (0029, for the operator console); neither needs a login user or a parameter. Migrations are forward-only, so take a manual snapshot of the database in the RDS console before a deploy that applies new ones.
 
 ## 8. Domain and DNS
 

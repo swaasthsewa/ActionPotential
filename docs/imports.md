@@ -7,7 +7,7 @@ The App never connects to WhatsApp or to a mailbox, and it reads export files on
 
 1. On `/imports/new` you choose the kind of file and send it:
    - **WhatsApp chat**: a `.txt` export or the `.zip` WhatsApp makes, up to 50 MB.
-   - **Mailbox file**: an `.mbox` file, up to 200 MB.
+   - **Mailbox file**: an `.mbox` file, or one mail saved as an `.eml` file, up to 200 MB.
 2. The file is checked when it arrives (size, real content type, zip safety). The file itself is not kept: only the text
    of the chat or the mails is stored.
 3. The import page asks one question before anything is read:
@@ -38,6 +38,10 @@ problems", "Not imported" and "Stopped".
 
 ## What is read from a mailbox
 
+- An `.mbox` file is split on its `From ` lines. An `.eml` file (one mail: its headers, then the body, with no `From ` line)
+  is read as a mailbox of one mail. The file is recognised by its content, not its name.
+- The text is read as UTF-8 when it is valid UTF-8, otherwise as Windows-1252, the 8-bit charset older mail apps use.
+  Encoded headers and base64 or quoted-printable bodies are decoded with the charset they name.
 - Mails are grouped into threads by their reply headers, or by the same subject within 7 days.
 - Quoted earlier mails and signatures are removed from each body.
 - Skipped: newsletters and mailing lists, automatic replies, no-reply senders, and receipts or invoices sent by machines.
@@ -48,8 +52,6 @@ problems", "Not imported" and "Stopped".
 ## Limits
 
 - **Group chats are refused.** A chat with more than one other sender imports no people and records nothing.
-- **One `.eml` file is not accepted** at the moment, although the form lists `.eml`: the upload check accepts only a file
-  that starts like an mbox (a `From ` line). Save the mail into an `.mbox` file instead.
 - **Duplicates:** sending the byte-identical file again shows the earlier import and adds nothing. A new export of the
   same chat, or the `.txt` from inside the `.zip`, is a new file and is read again.
 - **Languages:** system lines and media placeholders are recognised in English only. Other languages are read as text.
@@ -64,7 +66,7 @@ problems", "Not imported" and "Stopped".
 | What you see | What to do |
 |---|---|
 | "…over the size limit…" | Export a shorter period, or export the chat "Without media". |
-| "…does not look like the kind you chose…" | Choose the other kind. For one mail, save it into an `.mbox` file first. |
+| "…does not look like the kind you chose…" | Choose the other kind. A single mail (`.eml`) goes under Mailbox file. |
 | "The .zip file could not be read" or the zip64 message | Upload the `.txt` from inside the zip instead. |
 | "Group chats are not supported yet…" | Export the one-to-one chat with that person. |
 | "Only you wrote in this chat, so there is nobody to import." | Check that you exported the right chat. |

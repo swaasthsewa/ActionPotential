@@ -13,8 +13,8 @@ Source: `.kiro/specs/action-potential-cr-01/tasks.md`.
 
 | Checkboxes | Ticked | Open | Total |
 |---|---|---|---|
-| Parent tasks | 47 | 19 | 66 |
-| Sub-tasks | 77 | 23 | 100 |
+| Parent tasks | 49 | 17 | 66 |
+| Sub-tasks | 81 | 19 | 100 |
 
 | Task | Title | Status | Note |
 |---|---|---|---|
@@ -66,9 +66,9 @@ Source: `.kiro/specs/action-potential-cr-01/tasks.md`.
 | 43 | Phase G gate | Done | Verified 2026-12-02: phase G gate on branch cr1/g-expo-lab: unit 1792 of 1792 with Postgres, e2e 568 on three viewports (562 passed, 6 skipped by design; the lab alert locator fixed and rerun 21 of 21), build, lint, typ… |
 | 44 | Minors and guardian requests | Done | Verified 2026-12-02: phase H gate on branch cr1/h-minors: unit 1834 of 1834 with Postgres (Property 12, 100 iterations), e2e 588 on three viewports (582 passed, 6 skipped by design), build, lint, typecheck and every che… |
 | 45 | Phase H gate | Done | Verified 2026-12-02: phase H gate on branch cr1/h-minors: unit 1834 of 1834 with Postgres (Property 12, 100 iterations), e2e 588 on three viewports (582 passed, 6 skipped by design), build, lint, typecheck and every che… |
-| 46 | Command palette | Open |  |
-| 47 | Gallery | Open |  |
-| 48 | CI, demo-path assertions, docs and dates | Open |  |
+| 46 | Command palette | Done | Verified 2026-12-02: phase I gate on branch cr1/i-finish: unit 1879 of 1879 with Postgres, e2e 603 on three viewports (597 passed, 6 skipped by design; the two new demo-path steps fixed and rerun 12 of 12), build, lint,… |
+| 47 | Gallery | Done | Verified 2026-12-02: phase I gate on branch cr1/i-finish: unit 1879 of 1879 with Postgres, e2e 603 on three viewports (597 passed, 6 skipped by design; the two new demo-path steps fixed and rerun 12 of 12), build, lint,… |
+| 48 | CI, demo-path assertions, docs and dates | Open (2 of 3 sub-tasks done) |  |
 | 49 | Redeploy and submission checks | Open |  |
 | 50 | Badge QR and voice notes | Open |  |
 | 55 | Operator platform tables and role | Open |  |
@@ -92,52 +92,52 @@ Source: `.kiro/specs/action-potential/tasks.md`.
 | Checkboxes | Ticked | Open | Total |
 |---|---|---|---|
 | Parent tasks | 28 | 30 | 58 |
-| Sub-tasks | 93 | 24 | 117 |
+| Sub-tasks | 94 | 23 | 117 |
 
 | Task | Title | Status | Note |
 |---|---|---|---|
-| 1 | [GP] Bootstrap the public repository with `/.kiro` committed | Done | Remaining: the ESLint rules "no `any` without a comment" and "no non-null assertion on external data" are not |
-| 2 | [GP] Write the steering files in `.kiro/steering/` | Done | Remaining: Done-when needs `npm run test:e2e` to run the smoke e2e test, and that has not happened. |
-| 3 | [GP] Build the CI checks that the hooks rely on | Open (8 of 9 sub-tasks done) | Remaining: the "passes the real tree" half. There is no `package-lock.json`, so `npm run check:licences` |
+| 1 | [GP] Bootstrap the public repository with `/.kiro` committed | Done | Verified 2026-12-01 on branch feat/gp-complete: the Done-when is met locally (Postgres 16.16, `next start` and the Worker, Chromium): 1029 unit tests with AP_TEST_DATABASE_URL and 189 Playwright tests across desktop-144… |
+| 2 | [GP] Write the steering files in `.kiro/steering/` | Done |  |
+| 3 | [GP] Build the CI checks that the hooks rely on | Open (8 of 9 sub-tasks done) | Verified 2026-12-01 on branch feat/gp-complete: the Done-when is met locally (Postgres 16.16, `next start` and the Worker, Chromium): 1029 unit tests with AP_TEST_DATABASE_URL and 189 Playwright tests across desktop-144… |
 | 4 | [GP] Create agent hooks H1 to H10 in `.kiro/hooks/` | Open | Remaining: the Playwright e2e with axe in every theme and the 320 px horizontal-scroll check are in the `e2e` |
 | 5 | [GP] Configure the MCP servers used while building and the custom agents | Open | Remaining: the hook files exist; the H4 and H5 commands were run by hand. Not done: firing H4, H5, H6 and H9 |
 | 6 | [GP] Checkpoint - Kiro showcase in place | Open | Remaining: depends on tasks 1, 3, 4 and 5, which are not ticked. `npm run spec:sync` reports no requirement |
-| 7 | [GP] Build the platform core | Done | Remaining: the three agents exist in `.kiro/agents/` with their resources (`compliance.md` for |
+| 7 | [GP] Build the platform core | Done |  |
 | 8 | [GP] Build the database with forced row-level security | Done | Verified 2026-12-02 (CR-01, local gate: unit with Postgres, e2e on three viewports, build, all checks): CR-S03 done in phase A (PR #35). Draft and person changes write one masked audit row in the same transaction; `test… |
 | 9 | [GP] Build provider ports, Simulators and the AI gateway | Done | Verified 2026-12-02 (CR-01, local gate: unit with Postgres, e2e on three viewports, build, all checks): CR-S04 done in phase A. Card reads pass `findSecret` and `leaksPrompt`; `card_read` red-team set, redteam covers 9… |
-| 10 | [GP] Build the design system and app shell | Done | Remaining: `tests/e2e/a11y` does not exist. Axe in all four themes and a 320 px no-scroll check exist inside |
-| 11 | [GP] Build sign-in, workspaces, roles and settings | Done | Remaining: not started. There is no `/docs/*` route under `app/` (checked 2026-12-20), so the build-log page |
-| 12 | [GP] Deploy to AWS early | Done | Remaining: the e2e test is not written (`tests/e2e` has no settings spec). The Import half of the |
+| 10 | [GP] Build the design system and app shell | Done | Verified 2026-12-01 on branch feat/gp-complete: the Done-when is met locally (Postgres 16.16, `next start` and the Worker, Chromium): 1029 unit tests with AP_TEST_DATABASE_URL and 189 Playwright tests across desktop-144… |
+| 11 | [GP] Build sign-in, workspaces, roles and settings | Done | Verified 2026-12-02 (CR-01, local gate: unit with Postgres, e2e on three viewports, build, all checks): CR-S03 done in phase A (audit rows for person changes). |
+| 12 | [GP] Deploy to AWS early | Done | Verified 2026-12-01: `GET https://13-234-126-183.sslip.io/api/health` answered 200 `{"status":"ok","web":"up","database":"up"}` over HTTPS from outside AWS. `deploy.yml` is written; its first run needs the stack update… |
 | 13 | [GP] Checkpoint - platform and hosting (hour 11) | Open | Remaining: Done-when needs CI and the deployed health check green. Tasks 10, 11 and 12 are not ticked. CI was |
 | 14 | [GP] Build the consent core | Done |  |
-| 15 | [GP] Build events and the public consent pages | Done | Remaining: tick 15.1, 15.2 and 15.3 (see their notes). |
-| 16 | [GP] Build drafts, the Approval_Desk and hand-over | Done | Remaining: tick 16.5. |
-| 17 | [GP] Build identity resolution and the Review_Queue | Done | Remaining: tick 17.4. |
-| 18 | [GP] Build uploads and the shared pipeline | Done | Remaining: tick 18.3. |
+| 15 | [GP] Build events and the public consent pages | Done | Verified 2026-12-01 on branch feat/gp-complete: the Done-when is met locally (Postgres 16.16, `next start` and the Worker, Chromium): 1029 unit tests with AP_TEST_DATABASE_URL and 189 Playwright tests across desktop-144… |
+| 16 | [GP] Build drafts, the Approval_Desk and hand-over | Done | Verified 2026-12-01 on branch feat/gp-complete: the Done-when is met locally (Postgres 16.16, `next start` and the Worker, Chromium): 1029 unit tests with AP_TEST_DATABASE_URL and 189 Playwright tests across desktop-144… |
+| 17 | [GP] Build identity resolution and the Review_Queue | Done | Verified 2026-12-01 on branch feat/gp-complete: the Done-when is met locally (Postgres 16.16, `next start` and the Worker, Chromium): 1029 unit tests with AP_TEST_DATABASE_URL and 189 Playwright tests across desktop-144… |
+| 18 | [GP] Build uploads and the shared pipeline | Done | Verified 2026-12-01 on branch feat/gp-complete: the Done-when is met locally (Postgres 16.16, `next start` and the Worker, Chromium): 1029 unit tests with AP_TEST_DATABASE_URL and 189 Playwright tests across desktop-144… |
 | 19 | [GP] Build the WhatsApp Chat-to-Pipeline import | Open (3 of 4 sub-tasks done) | Remaining: tick 19.1, 19.3 and 19.4. |
 | 20 | [GP] Build the Email Dump to Pipeline import | Open (2 of 3 sub-tasks done) | Remaining: tick 20.1, 20.2 and 20.3. |
-| 21 | [GP] Build Expo Mode and card extraction | Done | Remaining: tick 21.1 to 21.6. |
+| 21 | [GP] Build Expo Mode and card extraction | Done | Verified 2026-12-01 on branch feat/gp-complete: the Done-when is met locally (Postgres 16.16, `next start` and the Worker, Chromium): 1029 unit tests with AP_TEST_DATABASE_URL and 189 Playwright tests across desktop-144… |
 | 22 | [GP] Checkpoint - capture, consent and imports (hour 20) | Open | Remaining: tasks 15 to 21 are not ticked, and the full suite has not been run against the deployed build (the |
-| 23 | [GP] Build the pipeline, next actions and Dead Deal Revival | Done | Remaining: tick 23.1, 23.3 and 23.5. |
+| 23 | [GP] Build the pipeline, next actions and Dead Deal Revival | Done | Verified 2026-12-01 on branch feat/gp-complete: the Done-when is met locally (Postgres 16.16, `next start` and the Worker, Chromium): 1029 unit tests with AP_TEST_DATABASE_URL and 189 Playwright tests across desktop-144… |
 | 24 | [GP] Build the `/consent` page | Done | Verified locally (Postgres 16.16, `next start`, Chromium): `tests/unit/views-consent.test.ts` 16 pass; |
 | 25 | [GP] Build the demo: seed, personas and actions | Open (2 of 3 sub-tasks done) | Reopened 2026-12-02 (PRD Addendum 01 section 9): AC-R49.6 needs the demo on the deployed stack. CR-O01 sets `DEMO_ENABLED=true` in code (phase A); re-tick after the owner redeploys and `/demo` signs in on the Public_URL… |
-| 26 | [GP] Build the ActionPotential MCP server | Done | Remaining: tick 26.2. |
-| 27 | [GP] Build the Kiro power | Done | Remaining: not started. `power/` holds only `.gitkeep` (no manifest, `mcp.json` or skills `event-follow-up` and |
+| 26 | [GP] Build the ActionPotential MCP server | Done | Verified 2026-12-01 on branch feat/gp-complete: the Done-when is met locally (Postgres 16.16, `next start` and the Worker, Chromium): 1029 unit tests with AP_TEST_DATABASE_URL and 189 Playwright tests across desktop-144… |
+| 27 | [GP] Build the Kiro power | Done | Verified 2026-12-01 on branch feat/gp-complete: the Done-when is met locally (Postgres 16.16, `next start` and the Worker, Chromium): 1029 unit tests with AP_TEST_DATABASE_URL and 189 Playwright tests across desktop-144… |
 | 28 | [GP] Write the golden-path end-to-end tests and the daily demo check | Open (2 of 3 sub-tasks done) | Remaining: tick 28.1, 28.2 and 28.3. |
 | 29 | [GP] Checkpoint - golden path complete in code (hour 32) | Open | Remaining: tasks 23 to 28 are not ticked, there is no green CI run since PR #19 (manual-only), and no suite has |
 | 30 | [GP] Run the GP release gate | Open (1 of 2 sub-tasks done) | Remaining: tick 30.1 and 30.2. |
 | 31 | [GP] Checkpoint - after the release gate (hour 40) | Open | Remaining: task 30 is not ticked and the full suite has not run against the deployed build. Tick when tasks 30 |
-| 32 | [GP] Complete the submission | Open | Reopened 2026-12-02 (PRD Addendum 01 section 9): AC-R48.3 needs the gallery in three themes. Fixed by CR-01 task 47.1 (CR-U06, phase I). |
+| 32 | [GP] Complete the submission | Open (1 of 5 sub-tasks done) | Remaining: tick 32.1 to 32.5. |
 | 33 | [Post-GP] Add ledger checkpoints | Done | Verified 2026-12-02 (CR-01 phase E, local gate: unit 1519 of 1519 with Postgres, e2e 387 on three viewports, build, all checks): delivered by CR-01 task 31.1. Signed checkpoints hourly and after each erasure; verifier d… |
-| 34 | [Post-GP] Revoke the MCP key | Done | Remaining: not started. The MCP_Key can be created (`src/modules/mcp-key`, task 26.1) but there is no revoke |
+| 34 | [Post-GP] Revoke the MCP key | Done | Verified 2026-12-02 (CR-01 phase E2, local gate: unit 1599 of 1599 with Postgres, e2e on three viewports, build, all checks): delivered by CR-01 task 52.3. Revoke on Admin, Integrations; the MCP server refuses a revoked… |
 | 35 | [Post-GP] Add export and erasure | Done | Verified 2026-12-02 (CR-01 phase E, local gate: unit 1519 of 1519 with Postgres, e2e 387 on three viewports, build, all checks): delivered by CR-01 task 33.1. `erase_person()` definer (migration 0025) keeps receipt sign… |
 | 36 | [Post-GP] Add retention | Open | Remaining: tick 36.1 and 36.2. |
 | 37 | [Post-GP] Add card batch upload | Open | Remaining: tick 37.1 and 37.2. |
-| 38 | [Post-GP] Add member invites | Done | Remaining: not started. No `invites` table (migration 0011 notes invites as post golden path), no invite route |
+| 38 | [Post-GP] Add member invites | Done | Verified 2026-12-02 (CR-01 phase E2, local gate: unit 1599 of 1599 with Postgres, e2e on three viewports, build, all checks): delivered by CR-01 task 52.2. Invite links (token hash only, 7 days), accept page, roles, las… |
 | 39 | [Post-GP] Add the Today page | Done |  |
 | 40 | [Post-GP] Add Approval_Desk keyboard shortcuts | Open | Remaining: not started. No J, K, A, E or S key handling; Approval_Desk (16.5) is itself not built. |
 | 41 | [Post-GP] Add Event templates | Open | Remaining: not started. No Event templates; `src/views/events*.ts` has Event kinds but no templates. Needs 15.1 |
-| 42 | [Post-GP] Add the college fair kind, minors and guardian flow | Done | Remaining: tick 42.1 to 42.3. |
+| 42 | [Post-GP] Add the college fair kind, minors and guardian flow | Done | Verified 2026-12-02 (CR-01 phase H, local gate: unit 1834 of 1834 with Postgres, e2e on three viewports, build, all checks): delivered by CR-01 task 44.1. `college_fair` kind with the age question on the form and in Exp… |
 | 43 | [Post-GP] Add "Move 30 days forward" | Open | Remaining: not started. No Demo_Action writing `clock_offset_days`. The Clock reads it in `src/platform/clock`, |
 | 44 | [Post-GP] Add the public `/verify` page | Done | Verified 2026-12-02 (CR-01 phase E, local gate: unit 1519 of 1519 with Postgres, e2e 387 on three viewports, build, all checks): delivered by CR-01 task 31.2. Public `/trust` page with the verifier at `/trust#verify`; `… |
 | 45 | [Post-GP] Add the receipt PDF | Open | Remaining: not started. No receipt PDF. The public receipt page `/c/r/[receiptToken]` is HTML only. |

@@ -244,8 +244,22 @@ const CARD_FIELDS: { key: "title" | "organisation" | "phone" | "email"; id: stri
 
 const live = (r: ReceiptRecord): boolean => r.grantedSeq !== null && r.grantedSeq > (r.purposeWithdrawnSeq ?? 0);
 
-export function gateState(rec: Pick<StitchRecord, "gate" | "receipts">): StitchView["gate"] & { withdrawn: boolean } {
-  const open = !rec.gate.minor && rec.gate.decisions.some((d) => d.allowed);
+/**
+ * What a minor's Stitch_Board says once a guardian confirmed through their Guardian_Request link (AC-R38.4, AC-R38.5): the
+ * guardian's receipt covers follow-ups only, so the Consent_Gate still refuses every revival and every marketing purpose.
+ */
+export const GUARDIAN_FOLLOW_UP = "Follow-up allowed under the guardian's consent; no revival or marketing";
+export const MINOR_NO_REVIVAL = "They are marked as a minor, so no revival may be drafted";
+
+/** A live follow_up receipt a guardian gave on their link (method guardian_link). */
+const guardianReceipt = (r: ReceiptRecord): boolean => r.method === "guardian_link" && r.purpose === "follow_up" && live(r);
+
+export function gateState(rec: Pick<StitchRecord, "gate" | "receipts">): StitchView["gate"] & { withdrawn: boolean; guardian: boolean } {
+  const allowed = rec.gate.decisions.some((d) => d.allowed);
+  // A minor's follow-ups open only under a guardian's live receipt, the rule the Consent_Gate applies (it ignores the
+  // student's own receipts); the board reads that receipt as well as the gate's answer.
+  const guardian = rec.gate.minor && allowed && rec.receipts.some(guardianReceipt);
+  const open = rec.gate.minor ? guardian : allowed;
   const withdrawn = rec.receipts.some((r) => r.purpose === "follow_up" && r.purposeWithdrawnSeq !== null && !live(r));
   let reason: string | null = null;
   if (!open) {
@@ -258,6 +272,7 @@ export function gateState(rec: Pick<StitchRecord, "gate" | "receipts">): StitchV
   return {
     open,
     withdrawn,
+    guardian,
     pill: open ? "Gate open · draft permitted" : "Gate blocked · draft blocked",
     synapseLabel: open ? "Gate open" : "Gate blocked",
     reason,
@@ -267,7 +282,8 @@ export function gateState(rec: Pick<StitchRecord, "gate" | "receipts">): StitchV
 export function basisPill(rec: Pick<StitchRecord, "gate" | "receipts">): StitchView["basis"] {
   const g = gateState(rec);
   if (!g.open) return g.withdrawn ? { label: "Consent withdrawn", tone: "coral" } : { label: rec.gate.minor ? "Basis: none for a minor" : "No basis yet", tone: g.withdrawn || rec.gate.minor ? "coral" : "sun" };
-  const followUps = rec.receipts.filter((r) => r.purpose === "follow_up" && live(r));
+  // For a minor only the guardian's receipt counts, as in the Consent_Gate.
+  const followUps = rec.receipts.filter((r) => r.purpose === "follow_up" && live(r) && (!rec.gate.minor || r.method === "guardian_link"));
   const bases = [...new Set(followUps.map((r) => BASIS_LABELS[r.basis]))];
   const methods = [...new Set(followUps.map((r) => METHOD_LABELS[r.method]))];
   return { label: `Basis: ${[...bases, ...methods].join(" + ")}`, tone: "leaf" };
@@ -495,8 +511,9 @@ export function mergeViews(rec: Pick<StitchRecord, "merges" | "joinedIds">): Sti
     }));
 }
 
-function recommendedSentence(facts: StitchFactView[], gate: StitchView["gate"], deal: DealRecord | null): string {
+function recommendedSentence(facts: StitchFactView[], gate: StitchView["gate"] & { guardian: boolean }, deal: DealRecord | null): string {
   if (!gate.open) return `${gate.reason ?? "Drafting is stopped"}. Nothing will be drafted until there is a valid basis.`;
+  if (gate.guardian) return `${GUARDIAN_FOLLOW_UP}.`;
   const price = facts.find((f) => f.label === FACT_LABELS.price);
   const overdue = facts.find((f) => f.pill === "Overdue");
   const quote = price ? `the quote of ${price.value}` : deal?.valueMinor ? `the quote of ${formatInr(deal.valueMinor)}` : null;
@@ -518,7 +535,7 @@ export function stitchView(rec: StitchRecord, viewer: StitchViewer): StitchView 
     return list.find((i) => i.id === withFact) ?? [...list].sort((a, b) => (b.occurredAt ?? "").localeCompare(a.occurredAt ?? ""))[0] ?? null;
   };
   const booth = [...rec.receipts].filter(isBoothReceipt).sort((a, b) => b.capturedAt.localeCompare(a.capturedAt))[0] ?? null;
-  const basisReceipt = [...rec.receipts].filter((r) => r.purpose === "follow_up").sort((a, b) => Number(live(b)) - Number(live(a)) || b.capturedAt.localeCompare(a.capturedAt))[0] ?? null;
+  const basisReceipt = [...rec.receipts].filter((r) => r.purpose === "follow_up" && (!rec.gate.minor || r.method === "guardian_link")).sort((a, b) => Number(live(b)) - Number(live(a)) || b.capturedAt.localeCompare(a.capturedAt))[0] ?? null;
   const nodes: Omit<StitchSourceView, "vein">[] = [];
   for (const kind of ORDER) {
     if (kind === "card" && rec.card) {
@@ -616,8 +633,9 @@ export function stitchView(rec: StitchRecord, viewer: StitchViewer): StitchView 
     facts,
     initialFactId: facts[0]?.id ?? null,
     idleTrace: facts.length > 0 ? `Hover, focus or click a fact to trace it to ${who}.` : "No confirmed facts to trace yet.",
-    recommended: recommendedSentence(facts, gateView, rec.deal),
-    revive: { href: "/revival", disabledReason: gate.open ? null : gate.reason },
+    recommended: recommendedSentence(facts, { ...gateView, guardian: gate.guardian }, rec.deal),
+    // A minor is never offered a revival, with or without a guardian's consent (the gate refuses use "revival").
+    revive: { href: "/revival", disabledReason: !gate.open ? gate.reason : gate.guardian ? MINOR_NO_REVIVAL : null },
     receiptHref: viewer.role === "owner" && rec.receipts.length > 0 ? "/consent" : null,
     merges: mergeViews(rec),
     mergeNote: MERGE_NOTE,

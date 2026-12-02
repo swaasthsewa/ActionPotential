@@ -262,6 +262,8 @@ test("in the owner's Demo_Copy, Kabir is the one autopsy card with a fact chip p
     assert.equal(kabir.summary, "Went quiet after the price, 4 months ago, score 82.");
     assert.match(kabir.seismograph.label, /, then 120 days with no reply\. Quoted ₹2,00,000 on /);
     assert.ok(kabir.seismograph.quote, "the quote marker is drawn");
+    // The quote line is kept as a mail thread source item with its price Fact (parked item C 21.1), so email replies on it.
+    assert.equal(kabir.form.channels.find((c) => c.value === "email")?.label, "Email (re: Catalogue for the new term)");
     const pre = kabir.form.chips.filter((c) => c.preselected);
     assert.equal(pre.length, 1);
     assert.equal(pre[0].fact, true, "the preselected chip is a fact chip");
