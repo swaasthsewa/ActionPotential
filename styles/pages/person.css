@@ -1,0 +1,368 @@
+/* person.css: the /people/[id] page (CR-01 tasks 25.2, 26.1 and 27.1: CR1-R33, CR1-R34, CR1-R35; Addendum 15.14 D3 "Stitch Board
+   and card X-ray"). Imported by app/people/[id]/page.tsx; the card X-ray's own rules are in components/review-screens.css.
+   Layout and colour only, on top of the design system: .card, .pad, .pad-lg, the tints, .pill, .btn, .kicker, .sim-tag
+   (styles/components.css); .vein-path, .vein-pulse, .vein-arrow, .seam-card and the Stitch_Board motion (styles/motion.css).
+   Tokens only, no raw colours; SVG colours are classes, so every theme applies. No transitions or animations here:
+   styles/motion.css owns them, so the off level stops them. The page never scrolls sideways at 320 px: every grid track is
+   minmax(0, ...), and long words (addresses, raw lines) wrap. */
+
+/* ─── Header (D3): back link, basis pill and tags, name and organisation, the summary line, the lens switch ─── */
+.person-head {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+.person-back a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--layout-target);
+  font-weight: 800;
+}
+.person-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.person-tags .pill {
+  white-space: normal;
+  line-height: 1.25;
+}
+.person-summary {
+  color: var(--ink-2);
+  font-size: var(--type-size-sm);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.person-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+.lens-switch {
+  flex-wrap: wrap;
+  max-width: 100%;
+}
+.lens-switch .ap-seg-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+}
+.lens-switch .ap-seg-btn[aria-current="true"] {
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow-sm);
+}
+.gate-test {
+  margin: 0;
+}
+.person-notice {
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+
+/* ─── Stitch network: kicker, h2 and the status sentence, then three columns (280 px, 1 fr, 270 px), one below 980 px ─── */
+.stitch > * + * {
+  margin-block-start: var(--space-5);
+}
+.stitch-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3) var(--space-5);
+}
+.stitch-title {
+  flex: 1 1 22rem;
+  min-width: 0;
+}
+.stitch .stitch-title h2 {
+  font-size: var(--type-h3);
+}
+.stitch-status {
+  flex: 0 1 26rem;
+  min-width: 0;
+  max-width: 100%;
+  padding: 10px 14px;
+  white-space: normal;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.stitch-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+@media (min-width: 980px) {
+  .stitch-grid {
+    grid-template-columns: minmax(0, 280px) minmax(0, 1fr) minmax(0, 270px);
+    align-items: center;
+  }
+}
+
+/* Left: one node per source. Active: the spark border, the glow and a 3 px shift right (D3). */
+.stitch-sources ul {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.source-node {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  min-height: var(--layout-target);
+  padding: 12px 14px;
+  border: 2px solid var(--line);
+  border-radius: var(--r);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.source-node:hover {
+  border-color: var(--spark);
+}
+.source-node.active {
+  border-color: var(--spark);
+  box-shadow: var(--glow-spark);
+  transform: translateX(3px);
+}
+.source-kind {
+  color: var(--accent-deep);
+  font-size: 11.5px;
+  font-weight: 900;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+.source-label {
+  font-weight: 800;
+  font-size: var(--type-size-sm);
+}
+.source-raw {
+  color: var(--ink-2);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+/* Centre: the SVG (460 x 150) and the fact buttons. */
+.stitch-centre {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+}
+.stitch-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 180px;
+  overflow: visible;
+}
+.stitch-svg .axon-blocked {
+  stroke: var(--accent-deep);
+}
+.stitch-hub {
+  fill: var(--surface);
+  stroke: var(--spark);
+  stroke-width: 3;
+}
+.stitch-initials {
+  fill: var(--ink);
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 900;
+}
+.syn-open {
+  fill: var(--leaf-bg);
+  stroke: var(--leaf);
+  stroke-width: 2.5;
+}
+.syn-blocked {
+  fill: var(--accent-bg);
+  stroke: var(--accent-deep);
+  stroke-width: 2.5;
+}
+.syn-label {
+  font-size: 10.5px;
+  font-weight: 800;
+}
+.syn-label-open {
+  fill: var(--leaf-deep);
+}
+.syn-label-blocked {
+  fill: var(--accent-deep);
+}
+
+.stitch-facts > * + * {
+  margin-block-start: var(--space-3);
+}
+.stitch .stitch-facts h3 {
+  font-size: var(--type-size-base);
+}
+.fact-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.fact-pill {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-height: var(--layout-target);
+  padding: 8px 13px;
+  border: 1.5px solid var(--line-2);
+  border-radius: 14px;
+  background: var(--bg-2);
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.fact-pill:hover,
+.fact-pill.active {
+  border-color: var(--spark);
+  background: var(--accent-bg);
+  color: var(--accent-deep);
+}
+.fact-text {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+.fact-label {
+  font-weight: 900;
+}
+.fact-tags {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+/* The exact words behind the active fact (AC-R34.13). */
+.source-line-box {
+  padding: 12px 14px;
+  border: 2px dashed var(--line-2);
+  border-radius: var(--r);
+  background: var(--surface);
+}
+:root[data-theme="kiroween"] .source-line-box {
+  border-color: var(--seam);
+}
+.source-line-box > * + * {
+  margin-block-start: var(--space-2);
+}
+.source-line-box .kicker {
+  margin: 0;
+}
+.source-quote {
+  margin: 0;
+  padding-inline-start: 12px;
+  border-inline-start: 3px solid var(--spark);
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+/* Right: the lens panel. Sales: the output card and its buttons; Audit: the dl. The merge audit card under both. */
+.stitch-lens {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+.output-card > * + *,
+.merge-card > * + *,
+.audit-card > * + * {
+  margin-block-start: var(--space-3);
+}
+.stitch .output-card h3,
+.stitch .merge-card h3,
+.stitch .audit-card h3 {
+  font-size: var(--type-size-lg);
+}
+.output-card .pill {
+  white-space: normal;
+  line-height: 1.25;
+}
+/* Gate blocked (CR1-R33.4): the output card turns coral. */
+.output-card.synapse-blocked {
+  border-color: var(--accent-deep);
+  background: var(--accent-bg);
+}
+.output-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.output-actions p {
+  flex: 1 1 100%;
+  font-weight: 700;
+}
+.merge-item + .merge-item {
+  padding-block-start: var(--space-3);
+  border-top: 2px dashed var(--line-2);
+}
+.merge-item > * + * {
+  margin-block-start: var(--space-2);
+}
+.merge-value {
+  overflow-wrap: anywhere;
+}
+.audit-dl {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+}
+.audit-row {
+  display: grid;
+  gap: 2px;
+}
+.audit-row dt {
+  font-size: var(--type-size-sm);
+  font-weight: 900;
+}
+.audit-row dd {
+  margin: 0;
+  font-size: var(--type-size-sm);
+  overflow-wrap: anywhere;
+}
+.audit-ref {
+  display: block;
+  color: var(--ink-2);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+}
+.stitch .audit-card h4 {
+  font-size: var(--type-size-sm);
+}
+.audit-list {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding-inline-start: 1.1em;
+  font-size: var(--type-size-sm);
+  overflow-wrap: anywhere;
+}
+
+/* ─── Timeline: below the Stitch_Board and the card X-ray ─── */
+.person-timeline > * + * {
+  margin-block-start: var(--space-4);
+}
+.person-facts {
+  display: grid;
+  gap: var(--space-1);
+}

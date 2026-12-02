@@ -24,10 +24,10 @@ test("a waiting draft shows the person, purpose, channel, gate result, evidence 
   // The stalled deal's revival draft carries the Evidence it was written from.
   await persona(page, "Owner");
   await open(page, "/revival");
-  const deal = page.locator("li.app-card").filter({ hasText: "Kabir Mehta" });
+  const deal = page.locator("li.autopsy-card").filter({ hasText: "Kabir Mehta" });
   await deal.locator("select[name=channel]").selectOption("email");
   await deal.locator("input[name=reasonNow]").fill("Our new term prices start next month.");
-  await deal.getByRole("button", { name: "Revive" }).click();
+  await deal.getByRole("button", { name: "Update draft on the Approval Desk" }).click();
   await page.waitForURL((u) => u.pathname === "/approvals");
   await settled(page);
   const draft = page.locator("main li.app-card").filter({ hasText: "Kabir Mehta" });
@@ -88,7 +88,9 @@ test("edit changes the text the person will get, and skip takes the draft off th
 test("a WhatsApp draft carries the policy reminder and hands over as a wa.me link", async ({ page }) => {
   const csp: string[] = [];
   page.on("console", (m) => {
-    if (m.text().includes("Content Security Policy")) csp.push(m.text());
+    // Only a refusal by the App's own policy counts; the WhatsApp pages the browser lands on log notices about their own policy.
+    const own = new URL(m.location().url || page.url()).hostname === "localhost";
+    if (own && m.text().includes("Content Security Policy") && /Refused|violates/.test(m.text())) csp.push(m.text());
   });
   await persona(page, "Owner");
   const eventPath = await openExpoEvent(page);

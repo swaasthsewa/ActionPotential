@@ -30,9 +30,10 @@ test("save upserts by id inside the workspace, limits the conflict update to tha
   await createPgFactStore(client).save([fact, { ...fact, id: "f".repeat(32), confidence: "low" }]);
   const writes = body(log);
   assert.equal(writes.length, 2);
-  assert.match(writes[0].sql, /^INSERT INTO facts \(id, workspace_id, import_ref, kind, value, quote, source_ref, confidence_label, simulated\)/);
+  assert.match(writes[0].sql, /^INSERT INTO facts \(id, workspace_id, import_ref, kind, value, quote, source_ref, confidence_label, simulated, ai_purpose, ai_model\)/);
   assert.match(writes[0].sql, /ON CONFLICT \(id\) DO UPDATE SET[\s\S]*WHERE facts\.workspace_id = EXCLUDED\.workspace_id AND facts\.status = 'proposed'/);
-  assert.deepEqual(writes[0].params, [FACT_ID, WS, "imp1", "email", JSON.stringify("asha@example.com"), "asha@example.com", "s1", "medium", false]);
+  // A fact read by a fixed rule has no AI purpose or model (CR1-R35.3).
+  assert.deepEqual(writes[0].params, [FACT_ID, WS, "imp1", "email", JSON.stringify("asha@example.com"), "asha@example.com", "s1", "medium", false, null, null]);
   assert.ok(log.some((c) => c.sql.includes("set_config") && c.params[0] === WS));
   assert.deepEqual(log.map((c) => c.sql).filter((s) => s === "COMMIT" || s === "ROLLBACK"), ["COMMIT"]);
   for (const c of writes) assert.ok(!c.sql.includes("asha@example.com"));

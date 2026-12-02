@@ -83,11 +83,18 @@ test("injection: after drafting, a source that reads as instructions to the AI f
 });
 
 test("digits: after drafting, every number must be in a source", () => {
-  const sources = [{ id: "context:now", text: "New prices from 1 April, 40 desks at 12,500" }];
+  const sources = [{ id: "fact:1", text: "New prices from 1 April, 40 desks at 12,500" }];
   assert.equal(byId(person(), deal(), { body: "From 1 April, 40 desks at 12,500.", sources }).digits.ok, true);
   assert.deepEqual(byId(person(), deal(), { body: "From 1 April, 45 desks.", sources }).digits, { id: "digits", ok: false, reason: REVIVE_REFUSALS.digits });
   assert.deepEqual(numbersNotInSources("Call on 3 May about 40 desks.", sources), ["3"]);
   assert.deepEqual(numbersNotInSources("No numbers here.", sources), []);
+});
+
+test("digits: the user's reason and the stall code frame the draft but never ground a number (CR1-R36.4)", () => {
+  const framing = [{ id: "context:now", text: "New prices from 1 April, 40 desks at 12,500" }, { id: "context:stall", text: "went_quiet_after_price" }, { id: "style:user", text: "Short, 2 lines" }];
+  assert.deepEqual(numbersNotInSources("From 1 April, 40 desks at 12,500.", framing), ["1", "40", "12,500"]);
+  assert.equal(byId(person(), deal(), { body: "From 1 April.", sources: framing }).digits.ok, false);
+  assert.deepEqual(numbersNotInSources("From 1 April.", [...framing, { id: "thread:t1", text: "Order for 1 April" }]), []);
 });
 
 test("refusalOf maps each failing reason to its fixed code, and every code has page text", () => {

@@ -72,7 +72,8 @@
 }
 .vein-pulse.firing {
   opacity: 1;
-  animation: ap-axon-fire 1.25s var(--ease-out) infinite;
+  /* Bounded (3 x 1.25 s): no motion runs longer than 5 seconds without a pause control (WCAG 2.2.2, CR1-R23.6). */
+  animation: ap-axon-fire 1.25s var(--ease-out) 3;
 }
 @keyframes ap-axon-fire {
   from {
@@ -91,7 +92,8 @@
   border-radius: 50%;
   background: var(--spark);
   box-shadow: var(--glow-spark);
-  animation: ap-pulse-ring 2s ease-in-out infinite;
+  /* Bounded (2 x 2 s), as above; the dot stays visible and still afterwards. */
+  animation: ap-pulse-ring 2s ease-in-out 2;
 }
 @keyframes ap-pulse-ring {
   0%,
@@ -161,6 +163,8 @@
 }
 :root[data-motion="calm"] .vein-pulse.firing {
   animation-duration: 2.8s;
+  /* One 2.8 s pass, under the 5-second limit. */
+  animation-iteration-count: 1;
   opacity: 0.55;
 }
 
@@ -199,6 +203,25 @@
 }
 :root[data-theme="kiroween"] :is(.pill, .badge, .sim-tag).spark-live {
   box-shadow: var(--glow-spark);
+}
+
+/* ─── Stitch_Board on the Person page (CR1-R33.3, Addendum 15.14 D3) ───
+   A trace is a short signal, not a loop: the vein pulse fires twice and the axon pulse follows the hub, then both stop, so
+   nothing moves for more than 5 seconds without the user (WCAG 2.2.2). Calm fires once, slower and fainter (above). The island
+   (components/stitch/stitch-board.tsx) restarts a pulse by remounting it on each new trace. */
+.stitch .vein-pulse.firing {
+  animation-iteration-count: 2;
+}
+.stitch .axon-pulse.firing {
+  animation-delay: 0.45s;
+}
+:root[data-motion="calm"] .stitch .vein-pulse.firing {
+  animation-iteration-count: 1;
+}
+.source-node,
+.fact-pill {
+  transition: border-color 0.2s var(--ease-out), box-shadow 0.2s var(--ease-out), transform 0.2s var(--ease-out),
+    background-color 0.2s var(--ease-out), color 0.2s var(--ease-out);
 }
 
 /* ─── Off: static marks. Lift and parallax do not move, the pulse is hidden, active paths end in an arrow ─── */

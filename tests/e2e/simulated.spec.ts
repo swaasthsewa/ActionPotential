@@ -17,11 +17,11 @@ async function expectSimulatedTag(scope: Locator): Promise<void> {
 test("every AI-made value on the Approval desk shows the Simulated tag", async ({ page }) => {
   await persona(page, "Owner");
   await open(page, "/revival");
-  const deal = page.locator("main li.app-card").filter({ hasText: "Kabir Mehta" });
+  const deal = page.locator("main li.autopsy-card").filter({ hasText: "Kabir Mehta" });
   // The stall reason and the summary built on it were read by the Simulator.
   await expectSimulatedTag(deal);
   await deal.locator("input[name=reasonNow]").fill("Our new term prices start next month.");
-  await deal.getByRole("button", { name: "Revive" }).click();
+  await deal.getByRole("button", { name: "Update draft on the Approval Desk" }).click();
   await page.waitForURL((u) => u.pathname === "/approvals");
 
   const drafts = page.locator("main li.app-card").filter({ has: page.locator(".app-draft") });

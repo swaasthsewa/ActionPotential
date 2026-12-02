@@ -12,6 +12,7 @@ import {
   type DemoCleanupDeps, type RevivalJobDeps,
 } from "./modules/scheduler-jobs/index.ts";
 import type { Schedule } from "./scheduler.ts";
+import { CARD_PHOTO_PURGE_QUEUE, cardPhotoPurgeHandler } from "./modules/capture/photo-purge.ts";
 
 export interface CompositionOptions {
   config: Config;
@@ -88,6 +89,7 @@ export function compose(o: CompositionOptions): Composition {
   for (const [queue, h] of Object.entries(createPipeline(o.pipeline).handlers())) register(queue, h);
   register(REVIVAL_QUEUE, revivalDailyHandler(o.revival));
   register(DEMO_CLEANUP_QUEUE, demoCleanupHandler(o.demoCleanup));
+  register(CARD_PHOTO_PURGE_QUEUE, cardPhotoPurgeHandler());
   for (const [queue, h] of Object.entries(o.extraHandlers ?? {})) register(queue, h);
   return { ports, handlers, schedules: schedulerJobSchedules };
 }

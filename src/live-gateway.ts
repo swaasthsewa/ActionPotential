@@ -42,6 +42,10 @@ export async function buildLiveGateway(i: LiveGatewayInput): Promise<Gateway> {
     get kind() {
       return i.text()?.kind ?? "simulator";
     },
+    // Late-bound like kind: the model of the port that answers.
+    get model() {
+      return i.text()?.model;
+    },
     generate: (req) => {
       const port = i.text();
       if (!port) throw new Error("text port is not ready");

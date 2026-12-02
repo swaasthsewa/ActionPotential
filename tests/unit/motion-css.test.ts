@@ -151,7 +151,7 @@ test("smooth scrolling runs only when motion is not off, and reduced motion turn
 });
 
 test("full runs the axon pulse at 1.25 s, calm slows it to 2.8 s at opacity .55, and off hides it (CR1-R23.1, CR1-R23.2)", () => {
-  assert.equal(one(topRules, ".vein-pulse.firing").decls.get("animation"), "ap-axon-fire 1.25s var(--ease-out) infinite");
+  assert.equal(one(topRules, ".vein-pulse.firing").decls.get("animation"), "ap-axon-fire 1.25s var(--ease-out) 3");
   const calm = one(topRules, ':root[data-motion="calm"] .vein-pulse.firing');
   assert.equal(calm.decls.get("animation-duration"), "2.8s");
   assert.equal(calm.decls.get("opacity"), "0.55");
@@ -219,4 +219,10 @@ test("Kiroween stitches seams with dashed --seam borders, and spark marks only l
 
 test("motion.css uses tokens only: no raw colour values", () => {
   assert.doesNotMatch(css.replace(/\/\*[\s\S]*?\*\//g, ""), /#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(/i);
+});
+
+test("no animation loops forever: each finishes within 5 seconds (WCAG 2.2.2, CR1-R23.6)", () => {
+  const css = readFileSync("styles/motion.css", "utf8");
+  assert.doesNotMatch(css, /\binfinite\b/);
+  for (const f of ["styles/components.css", "styles/chrome.css", "styles/base.css"]) assert.doesNotMatch(readFileSync(f, "utf8"), /\binfinite\b/, f);
 });

@@ -114,3 +114,30 @@
   color: var(--accent-deep);
   font-weight: 800;
 }
+
+/* ─── Live number check (CR-01 task 29.1, CR1-R38.2) ───
+   The line under the edit box and beside a disabled Approve: leaf when every number is in a source, coral when one is not.
+   Text pairs are the pill pairs (styles/tokens.json). Long numbers and words wrap at 320 px. */
+.desk-numbers {
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: var(--r);
+  font-size: var(--type-size-sm);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.desk-numbers:empty {
+  display: none;
+}
+.desk-numbers.leaf {
+  background: var(--leaf-bg);
+  color: var(--leaf-deep);
+}
+.desk-numbers.coral {
+  background: var(--accent-bg);
+  color: var(--accent-deep);
+}
+.desk-numbers.muted {
+  background: var(--bg-2);
+  color: var(--ink-2);
+}

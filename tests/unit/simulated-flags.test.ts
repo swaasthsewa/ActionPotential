@@ -67,7 +67,21 @@ test("a late-bound port counts as the one that answered the call", async () => {
 
 test("a gateway without runTagged is a test double and reads as not simulated", async () => {
   const fake: Pick<Gateway, "run"> = { run: (async () => ({ ok: 1 })) as Gateway["run"] };
-  assert.deepEqual(await runWithOrigin(fake, "any", { sources: [] }, WS_CTX), { output: { ok: 1 }, simulated: false });
+  assert.deepEqual(await runWithOrigin(fake, "any", { sources: [] }, WS_CTX), { output: { ok: 1 }, simulated: false, purpose: "any", model: null });
+});
+
+// CR1-R35.3: the result names the purpose that ran and the model the port reported, for facts.ai_purpose and ai_model.
+test("the Gateway reports the purpose and the model of the port that answered", async () => {
+  const sim = await gatewayOn(new SimulatorText({ chat_extract: { facts: [NEED] } }), ["chat_extract"]);
+  const named: AiTextPort = { kind: "live", model: "example.model-v1", generate: livePort({ chat_extract: { facts: [NEED] } }).generate };
+  const live = await gatewayOn(named, ["chat_extract"]);
+  const unnamed = await gatewayOn(livePort({ chat_extract: { facts: [NEED] } }), ["chat_extract"]);
+  const a = await runWithOrigin(sim, "chat_extract", { sources: [SRC] }, WS_CTX);
+  const b = await runWithOrigin(live, "chat_extract", { sources: [SRC] }, WS_CTX);
+  const c = await runWithOrigin(unnamed, "chat_extract", { sources: [SRC] }, WS_CTX);
+  assert.deepEqual([a.purpose, a.model], ["chat_extract", "simulator"]);
+  assert.deepEqual([b.purpose, b.model], ["chat_extract", "example.model-v1"]);
+  assert.deepEqual([c.purpose, c.model], ["chat_extract", null]);
 });
 
 function pipelineWith(gateway: Gateway) {
@@ -92,6 +106,14 @@ test("extracted facts carry the port's flag; facts read by fixed rules never do"
   const live = pipelineWith(await gatewayOn(livePort({ chat_extract: { facts: [NEED] } }), ["chat_extract"]));
   await live.pipeline.extract("imp-1", WS_CTX);
   assert.deepEqual(byKind(live.facts.all()), { need: false, organisation: false });
+});
+
+test("extracted facts name the purpose and model that wrote them; facts read by fixed rules name none (CR1-R35.3)", async () => {
+  const named: AiTextPort = { kind: "live", model: "example.model-v1", generate: livePort({ chat_extract: { facts: [NEED] } }).generate };
+  const p = pipelineWith(await gatewayOn(named, ["chat_extract"]));
+  await p.pipeline.extract("imp-1", WS_CTX);
+  const byKind = Object.fromEntries(p.facts.all().map((f) => [f.kind, [f.aiPurpose, f.aiModel]]));
+  assert.deepEqual(byKind, { need: ["chat_extract", "example.model-v1"], organisation: [null, null] });
 });
 
 const opp = (recent: { id: string; text: string }[]): Opportunity =>

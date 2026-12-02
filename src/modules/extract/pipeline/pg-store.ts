@@ -7,6 +7,8 @@ import type { Confidence, FactStore, ReviewItem, ReviewQueuePort, ReviewReason, 
 type Row = Record<string, unknown>;
 const rowsOf = (r: unknown): Row[] => ((r as { rows?: Row[] })?.rows ?? []) as Row[];
 
+// ai_purpose and ai_model are written by save but not read back: identity resolution does not use them; the Person page reads
+// them (src/views/stitch-store.ts).
 const FACT_COLS = "id, workspace_id, import_ref, kind, value #>> '{}' AS value, quote, source_ref, confidence_label, simulated";
 const REVIEW_COLS = "id, workspace_id, import_ref, reason, detail, source_ref, fact_id";
 /**
@@ -54,12 +56,13 @@ export function createPgFactStore(client: TxClient): FactStore {
       await withWorkspace(client, ws, async (tx) => {
         for (const f of facts) {
           await tx.query(
-            `INSERT INTO facts (id, workspace_id, import_ref, kind, value, quote, source_ref, confidence_label, simulated)
-             VALUES ($1::uuid, $2::uuid, $3, $4, $5::jsonb, $6, $7, $8, $9)
+            `INSERT INTO facts (id, workspace_id, import_ref, kind, value, quote, source_ref, confidence_label, simulated, ai_purpose, ai_model)
+             VALUES ($1::uuid, $2::uuid, $3, $4, $5::jsonb, $6, $7, $8, $9, $10, $11)
              ON CONFLICT (id) DO UPDATE SET import_ref = EXCLUDED.import_ref, kind = EXCLUDED.kind, value = EXCLUDED.value,
-               quote = EXCLUDED.quote, source_ref = EXCLUDED.source_ref, confidence_label = EXCLUDED.confidence_label, simulated = EXCLUDED.simulated
+               quote = EXCLUDED.quote, source_ref = EXCLUDED.source_ref, confidence_label = EXCLUDED.confidence_label, simulated = EXCLUDED.simulated,
+               ai_purpose = EXCLUDED.ai_purpose, ai_model = EXCLUDED.ai_model
              WHERE facts.workspace_id = EXCLUDED.workspace_id AND facts.status = 'proposed'`,
-            [f.id, f.workspaceId, f.importId, f.kind, JSON.stringify(f.value), f.quote, f.sourceId, f.confidence, f.simulated === true],
+            [f.id, f.workspaceId, f.importId, f.kind, JSON.stringify(f.value), f.quote, f.sourceId, f.confidence, f.simulated === true, f.aiPurpose ?? null, f.aiModel ?? null],
           );
         }
       });

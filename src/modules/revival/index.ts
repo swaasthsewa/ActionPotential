@@ -168,7 +168,10 @@ export interface RevivalRequest {
   opportunity: Opportunity;
   stallReason: StallReason;
   channel: Channel;
-  /** The one honest reason to talk now, written by the caller from the user's own notes and dates. */
+  /**
+   * The one honest reason to talk now: the user's chosen or written "why now" (CR1-R36.3, CR1-R36.4). It goes to the model as
+   * the `context:now` source, which is user text: it frames the draft but never grounds a number (numbersNotInSources).
+   */
   reasonNow: string;
   /** Confirmed facts only. Each id starts with `fact:`. */
   facts: SourceItem[];
@@ -250,6 +253,8 @@ export function createRevivalEngine(deps: RevivalDeps): RevivalEngine {
           subject: req.channel === "email" && req.threadId && req.threadSubject ? `Re: ${req.threadSubject.replace(/^\s*re:\s*/i, "")}` : undefined,
           evidenceRefs: out.evidence_refs ?? [],
           simulated,
+          // CR1-R38.2: stored so approve, edit and the desk's live check ground numbers as the Gateway's guard did.
+          sources,
         },
         ctx,
       );

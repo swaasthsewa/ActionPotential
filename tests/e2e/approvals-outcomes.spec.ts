@@ -19,10 +19,10 @@ const REPLY = "Thank you, please share the new price list for 200 lab kits.";
 /** Revives Kabir from /revival on the channel, approves the draft and hands it over. Returns the draft id. */
 async function handedOver(page: Page, channel: "whatsapp" | "email"): Promise<string> {
   await open(page, "/revival");
-  const deal = page.locator("li.app-card").filter({ hasText: KABIR });
+  const deal = page.locator("li.autopsy-card").filter({ hasText: KABIR });
   await deal.locator("select[name=channel]").selectOption(channel);
   await deal.locator("input[name=reasonNow]").fill(REASON_NOW);
-  await deal.getByRole("button", { name: "Revive" }).click();
+  await deal.getByRole("button", { name: "Update draft on the Approval Desk" }).click();
   await page.waitForURL((u) => u.pathname === "/approvals");
   await settled(page);
   const waiting = page.locator("main li.app-card").filter({ hasText: KABIR });
@@ -144,5 +144,5 @@ test("Said a clear no: the log card and pill say so, and /revival no longer offe
 
   await open(page, "/revival");
   // Kabir's card, and with it his Revive button, is gone from the revival list.
-  await expect(page.locator("main li.app-card").filter({ hasText: KABIR })).toHaveCount(0);
+  await expect(page.locator("main li.autopsy-card").filter({ hasText: KABIR })).toHaveCount(0);
 });

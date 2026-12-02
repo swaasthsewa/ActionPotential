@@ -63,13 +63,14 @@ export function createPgImportWriteStore(client: TxClient): ImportWriteStore {
         if (!row || row.status !== "needs_answer") return false;
         await tx.query("DELETE FROM source_items WHERE workspace_id = $1::uuid AND import_id = $2::uuid AND kind = $3", [ws, id, PENDING_KIND]);
         for (const it of r.items) {
-          await tx.query("INSERT INTO source_items (workspace_id, import_id, kind, occurred_at, author_label, text) VALUES ($1::uuid, $2::uuid, $3, $4::timestamptz, $5, $6)", [
+          await tx.query("INSERT INTO source_items (workspace_id, import_id, kind, occurred_at, author_label, text, raw_ref) VALUES ($1::uuid, $2::uuid, $3, $4::timestamptz, $5, $6, $7)", [
             ws,
             id,
             it.kind,
             it.occurredAt,
             it.authorLabel,
             it.text,
+            it.rawRef ?? null,
           ]);
         }
         await tx.query("UPDATE imports SET status = $3, counts = $4::jsonb, errors = $5::jsonb WHERE workspace_id = $1::uuid AND id = $2::uuid", [ws, id, r.status, JSON.stringify(r.counts), JSON.stringify(r.errors)]);

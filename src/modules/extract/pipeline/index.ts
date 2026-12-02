@@ -24,6 +24,12 @@ export interface StoredFact {
   confidence: Confidence;
   /** True when a Simulator text port wrote the fact; false for a live model and for facts read by fixed rules (CR1-R14.1). */
   simulated: boolean;
+  /**
+   * The Gateway purpose and model that wrote the fact (facts.ai_purpose, ai_model; CR1-R35.3). Null or absent for a fact read by
+   * a fixed rule, and a null model when the port did not report one.
+   */
+  aiPurpose?: string | null;
+  aiModel?: string | null;
 }
 
 export type ReviewReason = "low_confidence" | "flagged_source" | "extraction_refused";
@@ -242,8 +248,11 @@ export function createPipeline(deps: PipelineDeps): Pipeline {
     for (const src of sources) {
       let output: { facts?: ExtractedFact[] };
       let simulated: boolean;
+      let ran: { purpose: string; model: string | null };
       try {
-        ({ output, simulated } = await runWithOrigin<{ facts?: ExtractedFact[] }>(deps.gateway, purpose, { sources: [src] }, ctx));
+        const tagged = await runWithOrigin<{ facts?: ExtractedFact[] }>(deps.gateway, purpose, { sources: [src] }, ctx);
+        ({ output, simulated } = tagged);
+        ran = { purpose: tagged.purpose, model: tagged.model };
       } catch (e) {
         // Budget and provider failures are the job's to retry. Anything else is about this source's content.
         if (!(e instanceof GatewayError) || e.code === "budget" || e.code === "provider") throw e;
@@ -289,6 +298,9 @@ export function createPipeline(deps: PipelineDeps): Pipeline {
           confidence,
           // Facts read by fixed rules come after the model's and are never Simulator output.
           simulated: simulated && i < modelFacts.length,
+          // Provenance follows the same split: only the model's own facts name the purpose and model (CR1-R35.3).
+          aiPurpose: i < modelFacts.length ? ran.purpose : null,
+          aiModel: i < modelFacts.length ? ran.model : null,
         };
         stored.push(fact);
         // AC-R31.6

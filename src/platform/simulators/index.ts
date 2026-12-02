@@ -12,6 +12,8 @@ export type Fixtures = Record<string, unknown>;
  */
 export class SimulatorText implements AiTextPort {
   readonly kind = "simulator" as const;
+  /** Provenance for facts.ai_model (CR1-R35.3): no model was called. */
+  readonly model = "simulator";
   private readonly fixtures: Fixtures;
   constructor(fixtures: Fixtures = {}) {
     this.fixtures = fixtures;

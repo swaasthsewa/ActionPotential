@@ -26,7 +26,7 @@ async function post(page: Page, path: string, form: Record<string, string>): Pro
 /** The stalled deal's opportunity id, read from its Revive form on /revival. */
 async function stalledDealId(page: Page): Promise<string> {
   await open(page, "/revival");
-  const id = await page.locator("li.app-card").filter({ hasText: DEAL_PERSON }).locator("input[name=opportunityId]").inputValue();
+  const id = await page.locator("li.autopsy-card").filter({ hasText: DEAL_PERSON }).locator("input[name=opportunityId]").inputValue();
   expect(id).toMatch(/^[0-9a-f-]{36}$/);
   return id;
 }
@@ -34,10 +34,10 @@ async function stalledDealId(page: Page): Promise<string> {
 /** Revives the stalled deal by email, approves it and hands it over. Returns the draft id. */
 async function handedOverDraft(page: Page): Promise<string> {
   await open(page, "/revival");
-  const deal = page.locator("li.app-card").filter({ hasText: DEAL_PERSON });
+  const deal = page.locator("li.autopsy-card").filter({ hasText: DEAL_PERSON });
   await deal.locator("select[name=channel]").selectOption("email");
   await deal.locator("input[name=reasonNow]").fill("Our new term prices start next month.");
-  await deal.getByRole("button", { name: "Revive" }).click();
+  await deal.getByRole("button", { name: "Update draft on the Approval Desk" }).click();
   await page.waitForURL((u) => u.pathname === "/approvals");
   await settled(page);
   const draft = page.locator("main li.app-card").filter({ hasText: DEAL_PERSON });
@@ -73,7 +73,7 @@ test("a move goes to the allowed stage with its confirmation; a refused move sho
   expect(await post(page, `/api/opportunities/${id}/move`, { to: "won", back: "/pipeline" })).toBe(`/pipeline?moved=won&deal=${id}`);
   expect(await post(page, `/api/opportunities/${id}/move`, { to: "lost" })).toBe("/pipeline?error=reopen_first");
   await open(page, "/revival");
-  await expect(page.locator("li.app-card").filter({ hasText: DEAL_PERSON })).toHaveCount(0);
+  await expect(page.locator("li.autopsy-card").filter({ hasText: DEAL_PERSON })).toHaveCount(0);
 
   // Another site cannot post a move.
   const cross = await page.request.post(`/api/opportunities/${id}/move`, { form: { to: "quoted" }, headers: { origin: "https://evil.example.com" }, maxRedirects: 0 });
@@ -118,17 +118,17 @@ test("outcomes after a hand-over: sent, then won with the confirmed value; a thi
   await open(page, "/pipeline");
   await expect(page.locator("section").filter({ has: page.getByRole("heading", { name: /Handed over or Won/ }) })).toContainText(DEAL_PERSON);
   await open(page, "/revival");
-  await expect(page.locator("li.app-card").filter({ hasText: DEAL_PERSON })).toHaveCount(0);
+  await expect(page.locator("li.autopsy-card").filter({ hasText: DEAL_PERSON })).toHaveCount(0);
 });
 
 test("a clear no blocks revival; an outcome before hand-over is refused", async ({ page }) => {
   await persona(page, "Owner");
   // A waiting draft first: the revival draft before approval.
   await open(page, "/revival");
-  const deal = page.locator("li.app-card").filter({ hasText: DEAL_PERSON });
+  const deal = page.locator("li.autopsy-card").filter({ hasText: DEAL_PERSON });
   await deal.locator("select[name=channel]").selectOption("email");
   await deal.locator("input[name=reasonNow]").fill("Our new term prices start next month.");
-  await deal.getByRole("button", { name: "Revive" }).click();
+  await deal.getByRole("button", { name: "Update draft on the Approval Desk" }).click();
   await page.waitForURL((u) => u.pathname === "/approvals");
   await settled(page);
   const waiting = page.locator("main li.app-card").filter({ hasText: DEAL_PERSON });
@@ -150,5 +150,5 @@ test("a clear no blocks revival; an outcome before hand-over is refused", async 
   await expect(page.getByText(OUTCOME_NOTICES.clear_no)).toBeVisible();
   // CR1-P2: the deal is no longer a revival candidate (its last message is a clear no).
   await open(page, "/revival");
-  await expect(page.locator("li.app-card").filter({ hasText: DEAL_PERSON })).toHaveCount(0);
+  await expect(page.locator("li.autopsy-card").filter({ hasText: DEAL_PERSON })).toHaveCount(0);
 });

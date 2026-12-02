@@ -249,7 +249,7 @@ export function captureHandlers(o: CaptureJobOptions): Record<string, Handler> {
     }
     // Simulated when either port was a Simulator: the vision port that read the card or the text port that wrote the draft.
     const simulated = f.simulated || textSimulated;
-    const draft = await drafts.create({ personId: f.personId, purpose: "follow_up", channel: f.channel, body: out.body, subject: `Following up from ${f.eventName}`, evidenceRefs: out.evidence_refs, simulated }, ctx);
+    const draft = await drafts.create({ personId: f.personId, purpose: "follow_up", channel: f.channel, body: out.body, subject: `Following up from ${f.eventName}`, evidenceRefs: out.evidence_refs, simulated, sources }, ctx);
     return draft.status === "waiting" ? "Follow-up drafted: waiting on the Approval desk." : "Follow-up drafted but blocked by the consent check.";
   };
   const deps: ProcessDeps = {

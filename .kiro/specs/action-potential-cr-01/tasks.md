@@ -249,66 +249,66 @@ Task numbers are unique but not in reading order: tasks 52 to 66 were added for 
 
 ### Phase D. Category story
 
-- [ ] 24. Unstitch
-  - [ ] 24.1 Undo merge (restore both people, store keep-apart, audit row); `POST /api/people/[id]/unstitch`;
+- [x] 24. Unstitch
+  - [x] 24.1 Undo merge (restore both people, store keep-apart, audit row); `POST /api/people/[id]/unstitch`;
     the review-history button
     - _Requirements: CR1-R34a.1, CR1-R34a.2, AC-R8.3_
     - _Depends on: 3.1_
     - Done when an e2e merges, then undoes, and both people return.
-- [ ] 25. Stitch_Board
-  - [ ] 25.1 `stitchView(personId)` in `people-store.ts`; `src/views/stitch-geometry.ts`; migration 0025b
+- [x] 25. Stitch_Board
+  - [x] 25.1 `stitchView(personId)` in `people-store.ts`; `src/views/stitch-geometry.ts`; migration 0025b
     (`facts.ai_purpose`, `facts.ai_model`)
     - _Requirements: CR1-R33.2, CR1-R35.3_
     - _Depends on: 7.1, 18.1_
     - Done when the geometry unit tests (1 to 4 sources) and the store Postgres test pass.
-  - [ ] 25.2 Stitch_Board island: header, source nodes, SVG veins, pulses, hub, synapse, fact buttons, status pill,
+  - [x] 25.2 Stitch_Board island: header, source nodes, SVG veins, pulses, hub, synapse, fact buttons, status pill,
     gate states, merge audit card
     - _Requirements: CR1-R33.1 to CR1-R33.4, CR1-R33.6, AC-R34.13_
     - _Depends on: 25.1, 24.1, 13.2_
     - Done when an e2e hovers, focuses and clicks each fact, sees the source line, and passes axe at off and full.
-  - [ ] 25.3 "Test consent gate block" in demo copies (`/api/demo/gate-test`)
+  - [x] 25.3 "Test consent gate block" in demo copies (`/api/demo/gate-test`)
     - _Requirements: CR1-R33.5_
     - _Depends on: 25.2_
     - Done when an e2e in a demo copy blocks the gate, and a real workspace shows no button.
-- [ ] 26. Card X-ray
-  - [ ] 26.1 `components/cards/card-xray.tsx` on the Person page and `/captures/[id]`; reticle on field focus and
+- [x] 26. Card X-ray
+  - [x] 26.1 `components/cards/card-xray.tsx` on the Person page and `/captures/[id]`; reticle on field focus and
     active fact; confirm deletes the photo
     - _Requirements: CR1-R34.1 to CR1-R34.3, AC-R31_
     - _Depends on: 25.2, 4.1_
     - Done when an e2e focuses each field and sees the reticle move.
-  - [ ] 26.2 Seven-day purge of unconfirmed photos (job and the note on the capture page)
+  - [x] 26.2 Seven-day purge of unconfirmed photos (job and the note on the capture page)
     - _Requirements: CR1-R34.4_
     - _Depends on: 26.1_
     - Done when a Postgres test with the Clock purges an 8-day-old photo and keeps a 6-day-old one.
-- [ ] 27. Lens
-  - [ ] 27.1 Sales and Audit lens on Person and Revival (`?lens=`), with the audit data of CR1-R35.3
+- [x] 27. Lens
+  - [x] 27.1 Sales and Audit lens on Person and Revival (`?lens=`), with the audit data of CR1-R35.3
     - _Requirements: CR1-R35.1 to CR1-R35.3_
     - _Depends on: 25.2_
     - Done when an e2e switches lenses and sees each audit item.
-- [ ] 28. Deal_Autopsy
-  - [ ] 28.1 `src/views/seismograph.ts` and the seismograph SVG
+- [x] 28. Deal_Autopsy
+  - [x] 28.1 `src/views/seismograph.ts` and the seismograph SVG
     - _Requirements: CR1-R36.2_
     - _Depends on: 18.1_
     - Done when the unit tests with fixed dates pass.
-  - [ ] 28.2 `src/modules/revival/why-now.ts` (original task 55) and the chips with the editable reason
+  - [x] 28.2 `src/modules/revival/why-now.ts` (original task 55) and the chips with the editable reason
     - _Requirements: CR1-R36.3_
     - _Depends on: 28.1_
     - Done when the unit tests show that only fact chips are preselected.
-  - [ ] 28.3 Autopsy card, channel select, "Update draft on the Approval Desk", preflight strip from `reviveChecks`
+  - [x] 28.3 Autopsy card, channel select, "Update draft on the Approval Desk", preflight strip from `reviveChecks`
     - _Requirements: CR1-R36.1, CR1-R36.4, CR1-R36.5_
     - _Depends on: 28.2, 2.1_
     - Done when an e2e drafts a revival and sees each check; a failed check blocks.
-  - [ ] 28.4 Protected people (`details`, OD-P display rule; active-only revival list)
+  - [x] 28.4 Protected people (`details`, OD-P display rule; active-only revival list)
     - _Requirements: CR1-R37.1 to CR1-R37.3_
     - _Depends on: 28.3_
     - Done when e2e tests cover a demo copy (names) and a real workspace (count only).
-- [ ] 29. Approval Desk
-  - [ ] 29.1 Status pill states, live server number check (`/api/drafts/check`, debounced), Approve, Open in
+- [x] 29. Approval Desk
+  - [x] 29.1 Status pill states, live server number check (`/api/drafts/check`, debounced), Approve, Open in
     WhatsApp, Skip
     - _Requirements: CR1-R38.1 to CR1-R38.3_
     - _Depends on: 20.3_
     - Done when an e2e types an ungrounded number, sees Approve disabled with the reason, and hands over after fixing it.
-- [ ] 30. Phase D gate
+- [x] 30. Phase D gate
   - Done when the full local suite passes. Ticks: original 17.1, 55.
 
 ### Phase E. Trust

@@ -1,6 +1,7 @@
 // View-model and actions for /approvals (task 16.5, AC-R11.1, AC-R11.2b, AC-R11.6, AC-R11.7, AC-R11.8, AC-R35.1). Pure: no I/O, no React.
 // UNVERIFIED under Next.js. Nothing is sent: "Open in WhatsApp" and "Open in email" hand the text to the user's own app.
-import { WHATSAPP_REMINDER, type Draft, type DraftService } from "../modules/drafts/index.ts";
+import { UNGROUNDED_REASON, WHATSAPP_REMINDER, type Draft, type DraftService } from "../modules/drafts/index.ts";
+import { numberCheckView, type NumberCheckView } from "./draft-number-check.ts";
 import type { WorkspaceContext } from "../platform/clock/index.ts";
 import type { PageState } from "./imports.ts";
 import type { BadgeKind } from "../../components/shell-model.ts";
@@ -34,6 +35,11 @@ export interface ApprovalRowView {
   footer: string | null;
   evidence: string[];
   canApprove: boolean;
+  /**
+   * CR1-R38.2: the draft guard's number rule on the stored text, for a draft that can still be approved or edited. When it
+   * finds a number no source holds, Approve is drawn disabled with the reason (the service refuses it too).
+   */
+  numbers: NumberCheckView | null;
   canEdit: boolean;
   canSkip: boolean;
   /** "Open in WhatsApp" or "Open in email" once approved (AC-R11.7), with the plain note that the App itself sends nothing (AC-R11.3). */
@@ -100,6 +106,7 @@ export function approvalRow(r: ApprovalRecord, sandbox = false): ApprovalRowView
     footer: gone || footer === "" ? null : footer,
     evidence: gone ? [] : d.evidenceRefs.slice(0, 10),
     canApprove: d.status === "waiting",
+    numbers: !gone && (d.status === "waiting" || approved) ? numberCheckView(d, text) : null,
     canEdit: !gone && (d.status === "waiting" || approved),
     canSkip: d.status === "waiting" || approved,
     handOver: approved ? { ...handOverButton(d.channel), simulated: sandbox } : null,
@@ -156,6 +163,8 @@ export const APPROVAL_ERRORS = {
   noLink: "A link to your own app could not be made for this person.",
   tooLong: "Keep the message under 5000 characters.",
   refused: "This was not allowed. The reason is shown on the draft.",
+  // CR1-R38.2: the server's own number check refused Approve or Save. Nothing was changed.
+  ungrounded: "Blocked: a number in the message is not in any source, so nothing was changed. Remove it or confirm it from a source.",
 } as const;
 export const MAX_BODY_CHARS = 5000;
 export const MAX_SUBJECT_CHARS = 200;
@@ -178,7 +187,7 @@ export async function approvalAction(deps: ApprovalActionDeps, form: ApprovalFor
   try {
     if (action === "approve") {
       const r = await deps.service.approve(id, deps.memberId, deps.ctx);
-      return r.ok ? DESK : back("refused");
+      return r.ok ? DESK : back(r.reason === UNGROUNDED_REASON ? "ungrounded" : "refused");
     }
     if (action === "skip") {
       await deps.service.skip(id, deps.ctx);
@@ -190,7 +199,7 @@ export async function approvalAction(deps: ApprovalActionDeps, form: ApprovalFor
       if (body.length > MAX_BODY_CHARS) return back("tooLong");
       const subject = typeof form.subject === "string" ? form.subject.trim().slice(0, MAX_SUBJECT_CHARS) : undefined;
       const r = await deps.service.edit(id, { body, subject }, deps.ctx);
-      return r.ok ? DESK : back("refused");
+      return r.ok ? DESK : back(r.reason === UNGROUNDED_REASON ? "ungrounded" : "refused");
     }
     const h = await deps.service.handOver(id, deps.ctx);
     if (!h.ok) return back("refused");
