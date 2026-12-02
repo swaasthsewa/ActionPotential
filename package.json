@@ -47,6 +47,7 @@
     "demo:refresh": "node --experimental-strip-types seed/refresh.ts",
     "db:migrate": "node --experimental-strip-types scripts/migrate.ts",
     "prepare": "git config core.hooksPath .githooks || true",
-    "mcp": "node --experimental-strip-types mcp/main.ts"
+    "mcp": "node --experimental-strip-types mcp/main.ts",
+    "status": "node --experimental-strip-types scripts/task-status.ts"
   }
 }
