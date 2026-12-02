@@ -24,7 +24,7 @@ export function DealCard({ card, back, moved }: { card: DealCardView; back: stri
       {card.protectedReason ? <p className="small deal-reason">{card.protectedReason}</p> : null}
       {card.context ? <p className="small muted deal-context">{card.context}</p> : null}
       <div className="deal-status">
-        <StatusBadge kind={card.badge} />
+        <StatusBadge kind={card.badge} detail={card.badgeDetail} />
         {card.amount ? <span className="mono deal-amount">{card.amount}</span> : null}
       </div>
       {card.evidence ? (

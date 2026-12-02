@@ -105,7 +105,7 @@ test("Revive on Postgres refuses each unsafe deal with its reason and drafts onl
     // The reads stay inside the caller's workspace: another workspace cannot see the person.
     const other = await newWorkspace(pool);
     assert.equal(await reviveFacts(client, other, ok.personId), null);
-    assert.deepEqual(await reviveFacts(client, ws, ok.personId), { minor: false, lastInboundClearNo: false });
+    assert.deepEqual(await reviveFacts(client, ws, ok.personId), { minor: false, lastInboundClearNo: false, guardianConfirmed: false });
     assert.equal((await reviveAction({ ...deps, ctx: await loadWorkspaceContext(client, other) }, { opportunityId: ok.opportunityId, channel: "whatsapp", reasonNow: "x" })).location, "/revival?error=notFound");
   } finally {
     await pool.end();

@@ -113,15 +113,17 @@ test("Enter as founder lands on Today in a new demo copy; / then stays Today for
   await expect(page.getByRole("heading", { level: 1, name: H1 })).toBeVisible();
 });
 
-test("Expo booth staff open Expo Mode and admissions open the revival list, each in a new copy", async ({ page }) => {
+test("Expo booth staff open Expo Mode and admissions open the student under 18 on his guardian request, each in a new copy", async ({ page }) => {
   await showcase(page);
   await launch(page).getByRole("button", { name: "Expo booth staff (one-hand app)" }).click();
   await page.waitForURL(/\/capture\/[0-9a-f-]{36}$/);
   await showcase(page);
   await launch(page).getByRole("button", { name: "Admissions and minors rule" }).click();
-  await page.waitForURL((u) => u.pathname === "/revival");
+  // CR1-R25.4, CR1-R46.2: the minor's page, on its guardian card.
+  await page.waitForURL(/\/people\/[0-9a-f-]{36}#guardian$/);
   await settled(page);
-  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Aarav Patel" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Guardian consent" })).toContainText("Minor · guardian request · pending");
 });
 
 test("a product cycle card starts a copy and opens its page; the Stitch Board card opens the stitched sample person", async ({ page }) => {

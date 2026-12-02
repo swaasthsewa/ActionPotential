@@ -8,7 +8,9 @@ import { loadWorkspaceContext } from "../modules/scheduler-jobs/pg-store.ts";
 import { listDeals } from "../modules/pipeline/pg-store.ts";
 import { stalledIds } from "../modules/pipeline/board.ts";
 import { loadPersonFacts, PRICE_EVIDENCE_SQL } from "./today-store.ts";
-import type { BoardDealInput, BoardEvidence, BoardLoad, CaptureTag } from "./pipeline-board.ts";
+import type { BoardDealInput, BoardEvidence, BoardLoad, BoardMinorInput, CaptureTag } from "./pipeline-board.ts";
+import { guardianStatusFor } from "../modules/guardian/pg-store.ts";
+import type { GuardianStatus } from "../modules/guardian/index.ts";
 
 type Row = Record<string, unknown>;
 const rowsOf = (r: unknown): Row[] => ((r as { rows?: Row[] })?.rows ?? []) as Row[];
@@ -67,6 +69,24 @@ export async function dealExtras(client: TxClient, ws: string, dealIds: readonly
 }
 
 /**
+ * The listed people marked as under 18 (CR1-R46.2), with their names and the status of their newest Guardian_Request, for the
+ * "Minor protected" chip.
+ */
+export async function boardMinors(client: TxClient, ws: string, personIds: readonly string[], ctx: { workspaceId: string; clockOffsetDays: number }): Promise<{ minors: BoardMinorInput[]; guardian: Map<string, GuardianStatus> }> {
+  if (personIds.length === 0) return { minors: [], guardian: new Map() };
+  const rows = await withWorkspace(client, ws, async (tx) =>
+    rowsOf(await tx.query("SELECT id, display_name, status FROM people WHERE workspace_id = $1::uuid AND id = ANY($2::uuid[]) ORDER BY display_name, id", [ws, [...personIds]])),
+  );
+  const guardian = await guardianStatusFor(client, ws, rows.map((r) => String(r.id)), ctx);
+  const minors = rows.map((r): BoardMinorInput => {
+    const id = String(r.id);
+    const status = r.status === "withdrawn" || r.status === "erased" ? r.status : "active";
+    return { personId: id, name: typeof r.display_name === "string" ? r.display_name : "", status, guardian: guardian.get(id) ?? null };
+  });
+  return { minors, guardian };
+}
+
+/**
  * Everything the board shows. A deal is listed when its person is listed (not merged away, not only named in someone else's
  * message, within loadPersonFacts's TODAY_PEOPLE_LIMIT), as on /people.
  */
@@ -75,6 +95,7 @@ export async function loadBoard(client: TxClient, ws: string, system?: () => Dat
   const loaded = await loadPersonFacts(client, ws);
   const deals = await listDeals(client, ws);
   const extras = await dealExtras(client, ws, deals.map((d) => d.id));
+  const minors = await boardMinors(client, ws, loaded.raw.filter((p) => p.minor).map((p) => p.personId), ctx);
   const raw = new Map(loaded.raw.map((p) => [p.personId, p]));
   const facts = new Map(loaded.facts.map((f) => [f.personId, f.facts]));
   const out: BoardDealInput[] = [];
@@ -97,9 +118,10 @@ export async function loadBoard(client: TxClient, ws: string, system?: () => Dat
       event: x.event,
       tag: x.tag,
       basisValid: d.personStatus === "active" && p.hasFollowUpBasis,
+      guardian: p.minor ? (minors.guardian.get(d.personId) ?? null) : null,
       facts: f,
       evidence: x.evidence,
     });
   }
-  return { ok: true, ctx: { workspaceId: ctx.workspaceId, clockOffsetDays: ctx.clockOffsetDays }, deals: out, stalled: stalledIds(loaded.opportunities, ctx, system) };
+  return { ok: true, ctx: { workspaceId: ctx.workspaceId, clockOffsetDays: ctx.clockOffsetDays }, deals: out, stalled: stalledIds(loaded.opportunities, ctx, system), minors: minors.minors };
 }

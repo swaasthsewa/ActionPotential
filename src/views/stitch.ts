@@ -209,6 +209,7 @@ export const METHOD_LABELS: Record<Method, string> = {
   card_given: "card given",
   staff_verbal: "told staff",
   import_existing_conversation: "existing conversation",
+  guardian_link: "guardian link",
 };
 export const BASIS_LABELS: Record<Basis, string> = { consent: "consent", voluntary_provision: "voluntary provision" };
 const PURPOSE_WORDS: Record<ConsentPurpose, string> = {

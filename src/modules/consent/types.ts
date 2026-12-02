@@ -3,7 +3,8 @@
 export type ConsentPurpose = "follow_up" | "marketing_email" | "marketing_whatsapp" | "event_updates" | "admissions_updates";
 export type Channel = "email" | "whatsapp";
 export type Basis = "consent" | "voluntary_provision";
-export type Method = "self_qr" | "card_given" | "staff_verbal" | "import_existing_conversation";
+/** `guardian_link`: a parent or guardian confirmed through their Guardian_Request link (AC-R38.4). */
+export type Method = "self_qr" | "card_given" | "staff_verbal" | "import_existing_conversation" | "guardian_link";
 
 /** Personal values of a receipt. Each is stored only as a salted hash on the receipt (AC-R37.2). */
 export type PersonalFields = Record<string, string>;

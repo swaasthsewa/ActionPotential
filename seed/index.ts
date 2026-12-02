@@ -9,7 +9,7 @@ import { buildMailbox, type SeedMailbox } from "./mailbox.ts";
 export const WORKSPACE_NAME = "Sharma Educational Supplies";
 const DAY_MS = 86_400_000;
 
-export type EventKind = "trade_show" | "institutional";
+export type EventKind = "trade_show" | "institutional" | "college_fair";
 
 export interface SeedCapture {
   name: string;
@@ -79,8 +79,9 @@ export type SeedCaseKey = "withdrawn_quoted" | "minor_guardian" | "won_deal" | "
 export interface SeedCasePerson {
   name: string;
   organisation: string | null;
-  email: string;
-  phone: string;
+  /** Null for a minor: the college fair form records none of the student's own contact details (AC-R38.2). */
+  email: string | null;
+  phone: string | null;
 }
 
 /**
@@ -143,8 +144,13 @@ export interface SeedCase {
   key: SeedCaseKey;
   person: SeedCasePerson;
   source: SeedCaseSource;
-  /** people.minor_flag. A minor's booth form records no receipt: a guardian's consent is needed first (CR1-R46, later). */
+  /** people.minor_flag. A minor's booth form records no receipt: a guardian's consent is needed first (CR1-R46). */
   minor?: boolean;
+  /**
+   * A minor's Guardian_Request (CR1-R46.1): the guardian's phone or email the student gave on the college fair form. The copy
+   * holds it as a pending request with its link.
+   */
+  guardian?: { contact: string };
   capture?: SeedCaseCapture;
   history: SeedCaseLine[];
   deal: SeedCaseDeal | null;
@@ -189,12 +195,14 @@ function buildCases(t: number, events: SeedEvent[]): SeedCase[] {
       deal: { stage: "quoted", valueQuoted: 65_000, stallReason: "went_quiet_after_price" },
     },
     {
-      // A minor at a college fair: the booth form says 17, so nothing is recorded until a guardian agrees (CR1-R46, later).
+      // A minor at a college fair: on the booth form he answered "No, I am under 18", so only his name and his mother's email
+      // are recorded, as a pending Guardian_Request; nothing else is recorded until a guardian agrees (CR1-R46).
       key: "minor_guardian",
-      person: { name: "Aarav Patel", organisation: null, email: "aarav.patel@patel-family.example.com", phone: "+91 99999 01051" },
+      person: { name: "Aarav Patel", organisation: null, email: null, phone: null },
       source: { kind: "booth_form", event: "college_fair" },
       minor: true,
-      history: [{ channel: "event", direction: "met", at: endOf("college_fair"), summary: "Age 17 declared on the booth form" }],
+      guardian: { contact: "kavita.patel@patel-family.example.com" },
+      history: [{ channel: "event", direction: "met", at: endOf("college_fair"), summary: "Answered under 18 on the booth form" }],
       deal: null,
     },
     {
@@ -308,7 +316,7 @@ export function buildSeed(at: Date): Seed {
     {
       key: "college_fair",
       name: "BrightFuture College Fair",
-      kind: "institutional",
+      kind: "college_fair",
       venue: "BrightFuture College, Pune",
       startsOn: ymd(t - 6 * DAY_MS),
       endsOn: ymd(t - 5 * DAY_MS),

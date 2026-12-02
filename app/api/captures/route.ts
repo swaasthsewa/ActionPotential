@@ -37,6 +37,9 @@ export async function POST(req: Request): Promise<Response> {
       // Checked in validateSync (src/views/capture-timing.ts): an implausible pair is stored as no timing (CR1-R43.2).
       startedAt: s("startedAt"),
       savedAt: s("savedAt"),
+      // College fair only (AC-R38.6): "yes" or "no", and for a "no" the guardian's contact if staff typed it.
+      adult: s("adult"),
+      guardianContact: s("guardianContact"),
       image,
     }, systemNow().toISOString());
     return r.ok ? json(200, r) : json(422, r);

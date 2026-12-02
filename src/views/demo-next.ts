@@ -23,17 +23,20 @@ export const DEMO_NEXT_PATHS: readonly string[] = [
 ];
 
 /** Pages whose id is made when the demo copy is: they are found in the visitor's own copy after sign-in. */
-export const DEMO_NEXT_KEYS = ["expo", "stitch", "card-xray"] as const;
+export const DEMO_NEXT_KEYS = ["expo", "stitch", "card-xray", "minor"] as const;
 export type DemoNextKey = (typeof DEMO_NEXT_KEYS)[number];
 
 /**
  * The sample people the keys open. Priya Nair is the person stitched from three sources (her card, the sample chat and the
  * sample mailbox); Rohan Mehta's card was read and kept for review, so his page has the card X-ray. Both are in every owner
- * copy (seed/index.ts; tests/unit/demo-next.test.ts checks the names against the seed).
+ * copy (seed/index.ts; tests/unit/demo-next.test.ts checks the names against the seed). Aarav Patel is the student under 18
+ * from the college fair, with his pending Guardian_Request: in the owner's and the admissions officer's copies (CR1-R25.4,
+ * CR1-R46.2), and his page opens on its guardian card.
  */
 export const DEMO_NEXT_PEOPLE: Readonly<Record<Exclude<DemoNextKey, "expo">, { name: string; hash: string }>> = {
   stitch: { name: "Priya Nair", hash: "" },
   "card-xray": { name: "Rohan Mehta", hash: "#card-xray" },
+  minor: { name: "Aarav Patel", hash: "#guardian" },
 };
 
 export type DemoNext = { kind: "path"; path: string } | { kind: "expo" } | { kind: "person"; key: Exclude<DemoNextKey, "expo">; name: string; hash: string };

@@ -22,6 +22,11 @@ export interface RevivePerson {
   hasFollowUpBasis: boolean;
   /** people.minor_flag. */
   minor: boolean;
+  /**
+   * For a minor: a guardian's receipt (method guardian_link) is live. It covers admissions follow-ups only, so a revival is
+   * still refused (AC-R38.5); only the reason changes. Absent reads as false.
+   */
+  guardianAgreed?: boolean;
   /** ISO time of the newest revival Draft of the person, or null when there is none. */
   lastRevivedAt: string | null;
 }
@@ -45,6 +50,7 @@ export interface ReviveDraftText {
 export const REVIVE_REFUSALS = {
   no_basis: "There is no valid basis to follow up with this person on this channel.",
   minor: "This person is marked as under 18. A guardian's consent is needed first.",
+  minor_guardian: "This person is marked as under 18. Their guardian agreed to admissions follow-ups only, so no revival can be drafted.",
   clear_no: "Their last message was a clear no.",
   clear_no_unchecked: "No reply from them has been checked for a clear no, so it counts as one.",
   chose_another_option: "They chose another option.",
@@ -92,13 +98,22 @@ export function reviveChecks(person: RevivePerson, deal: ReviveDeal, opts: { at:
   const draft = opts.draft ?? null;
   return [
     person.hasFollowUpBasis ? pass("basis") : fail("basis", "no_basis"),
-    // Refused until the guardian flow (CR1-R46) can show a guardian's receipt.
-    person.minor ? fail("minor", "minor") : pass("minor"),
+    // Always refused for a minor while OWNER DECISION 5 is open (AC-R38.5, CR1-R2.3): a guardian's receipt covers admissions
+    // follow-ups only, so it changes the reason, not the answer.
+    person.minor ? fail("minor", person.guardianAgreed === true ? "minor_guardian" : "minor") : pass("minor"),
     clearNo ? fail("clear_no", clearNo) : pass("clear_no"),
     cooledDown ? pass("cooldown") : fail("cooldown", "cooldown"),
     !draft ? pending("injection") : draft.sources.every((s) => injectionCheck(s.text) === "pass") ? pass("injection") : fail("injection", "injection"),
     !draft ? pending("digits") : numbersNotInSources(draft.body, draft.sources).length === 0 ? pass("digits") : fail("digits", "digits"),
   ];
+}
+
+/**
+ * The refusal a revive gets: the first failing check in the strip's order, except that a failing minor check comes first. For a
+ * minor the Consent_Gate also fails the basis check (AC-R38.7), and "marked as under 18" is the precise reason (CR1-R2.3).
+ */
+export function firstRefusal<T extends Pick<ReviveCheck, "id" | "ok">>(checks: readonly T[]): T | undefined {
+  return checks.find((c) => c.id === "minor" && !c.ok) ?? checks.find((c) => !c.ok);
 }
 
 /** The fixed code of a failing check's reason, for the redirect. Null for a passing check or a reason not in REVIVE_REFUSALS. */

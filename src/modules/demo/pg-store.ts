@@ -28,6 +28,8 @@ import { moveStage } from "../pipeline/pg-store.ts";
 import { createPgPersonWriter } from "../../views/public-store.ts";
 import type { PersonWriter } from "../../views/public-consent.ts";
 import type { DemoCopyPlan, DemoStore } from "./index.ts";
+import { parseGuardianContact, type GuardianStore } from "../guardian/index.ts";
+import { createMinorPerson, createPgGuardianStore } from "../guardian/pg-store.ts";
 
 type Row = Record<string, unknown>;
 const rowsOf = (r: unknown): Row[] => ((r as { rows?: Row[] })?.rows ?? []) as Row[];
@@ -224,6 +226,8 @@ interface CaseDeps {
   people: PersonWriter;
   recorder: BasisRecorder;
   withdrawal: WithdrawalService;
+  /** Guardian_Requests (CR1-R46.1), for a minor at the college fair. */
+  guardians: GuardianStore;
   /** The copy's client, for the services that open their own (joined) workspace scope. */
   app: TxClient;
 }
@@ -245,7 +249,8 @@ async function loadSeedCases(tx: TxClient, app: TxClient, plan: DemoCopyPlan, me
     tx: { run: (workspaceId, fn) => withWorkspace(app, workspaceId, () => fn()) },
     audit: createPgAuditWriter(app),
   });
-  const deps: CaseDeps = { ws, ctx: { workspaceId: ws, clockOffsetDays: 0 }, member, plan, people: createPgPersonWriter(app), recorder, withdrawal, app };
+  const guardians = createPgGuardianStore(app, { masterKey });
+  const deps: CaseDeps = { ws, ctx: { workspaceId: ws, clockOffsetDays: 0 }, member, plan, people: createPgPersonWriter(app), recorder, withdrawal, guardians, app };
   for (const c of plan.cases) await loadSeedCase(tx, deps, c);
 }
 
@@ -261,7 +266,15 @@ async function loadSeedCase(tx: TxClient, d: CaseDeps, c: SeedCase): Promise<voi
   // The person, the way they arrived: the Visitor_Form and a card go through the PersonWriter (its audit row names the visitor or
   // the staff member); an earlier conversation is written as the stalled deal's person is, as an import leaves it.
   let person: string;
-  if (c.source.kind === "conversation") {
+  if (c.minor) {
+    // The college fair form answered "No, I am under 18" (AC-R38.2): the person with the name only, marked as under 18, and
+    // the pending Guardian_Request with the contact the student gave, as submitVisitor records them.
+    if (c.source.kind !== "booth_form" || !event) throw new Error(`seed case ${c.key}: a minor arrives through the booth form at an Event`);
+    person = await createMinorPerson(tx, ws, p.name, { actor: null, action: "person.create_from_visitor_form" }, ctx);
+    const contact = c.guardian ? parseGuardianContact(c.guardian.contact) : null;
+    if (c.guardian && !contact) throw new Error(`seed case ${c.key}: the guardian contact is not a phone or an email`);
+    if (contact) await d.guardians.create(ws, { personId: person, eventId: event.id, contact, actor: `person:${person}` }, ctx);
+  } else if (c.source.kind === "conversation") {
     const org = await upsertOrganisation(tx, ws, p.organisation);
     person = String(rowsOf(await tx.query("INSERT INTO people (workspace_id, display_name, organisation_id) VALUES ($1::uuid, $2, $3::uuid) RETURNING id", [ws, p.name, org]))[0].id);
     for (const [kind, value] of [["email", email], ["phone", phone]] as const) {
@@ -270,11 +283,6 @@ async function loadSeedCase(tx: TxClient, d: CaseDeps, c: SeedCase): Promise<voi
   } else {
     const by = c.source.kind === "booth_form" ? ({ via: "visitor_form", ctx } as const) : ({ via: "card_capture", actor: member, ctx } as const);
     person = await d.people.ensure(ws, { name: p.name, organisation: p.organisation, email, phone }, by);
-  }
-  if (c.minor) {
-    // Declared on the booth form, so the visitor is the actor. The guardian request itself is CR1-R46 (a later task).
-    await tx.query("UPDATE people SET minor_flag = true WHERE workspace_id = $1::uuid AND id = $2::uuid", [ws, person]);
-    await recordAudit(tx, ctx, { actor: `person:${person}`, action: "person.minor_flag", entity: "person", entityId: person, before: { minor_flag: false }, after: { minor_flag: true, via: "visitor_form" } });
   }
 
   if (c.capture) {
@@ -287,7 +295,7 @@ async function loadSeedCase(tx: TxClient, d: CaseDeps, c: SeedCase): Promise<voi
        VALUES ($1::uuid, $2::uuid, $3::uuid, $4, $5::uuid, $6::timestamptz, $7, $8, $9, 'done', $10::jsonb, true, $11::uuid, $12::jsonb, $13, $14)`,
       [id, ws, event.id, `seed-case-${c.key}`, member, k.capturedAt, k.tag, k.agreement, k.note, JSON.stringify(captureFields(c, k.card)), person, card, card ? seedCardPhoto() : null, card ? "png" : null],
     );
-    await cardOnTimeline(tx, ws, event.name, k.capturedAt, { name: p.name, title: k.card?.title ?? null, organisation: p.organisation, email: p.email, phone: p.phone, note: k.note }, person);
+    await cardOnTimeline(tx, ws, event.name, k.capturedAt, { name: p.name, title: k.card?.title ?? null, organisation: p.organisation, email: p.email ?? null, phone: p.phone ?? null, note: k.note }, person);
   }
 
   // The history, oldest first. Their messages were read and are not a no (clear_no = false), as for the stalled deal. The line

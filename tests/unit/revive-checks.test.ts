@@ -53,6 +53,16 @@ test("minor: a person marked under 18 fails with the guardian reason", () => {
   assert.equal(c.reason, "This person is marked as under 18. A guardian's consent is needed first.");
 });
 
+// CR1-R2.3, AC-R38.5: a guardian's receipt covers admissions follow-ups only, so a minor's revival stays refused; the reason says so.
+test("minor with a guardian's receipt: still refused, with the precise reason (CR1-R2.3, AC-R38.5)", () => {
+  const c = byId(person({ minor: true, guardianAgreed: true }), deal()).minor;
+  assert.equal(c.ok, false);
+  assert.equal(c.reason, "This person is marked as under 18. Their guardian agreed to admissions follow-ups only, so no revival can be drafted.");
+  assert.equal(refusalOf(c), "minor_guardian");
+  // The flag means nothing for an adult.
+  assert.equal(byId(person({ minor: false, guardianAgreed: true }), deal()).minor.ok, true);
+});
+
 test("clear_no: a clear no, an unassessed last reply (NULL) and 'chose another option' all fail with their own reason", () => {
   assert.equal(byId(person(), deal({ lastMessageClearNo: true })).clear_no.reason, REVIVE_REFUSALS.clear_no);
   assert.equal(byId(person(), deal({ lastMessageClearNo: null })).clear_no.reason, REVIVE_REFUSALS.clear_no_unchecked);
@@ -146,6 +156,7 @@ test("each failing check refuses with its own reason, and the engine is never as
     ["no_basis", { gate: { allow: async () => ({ allowed: false, reason: "no consent receipt for this purpose" }) } }],
     ["no_basis", { gate: { allow: async () => { throw new Error("db down"); } } }],
     ["minor", { personFacts: async () => ({ minor: true, lastInboundClearNo: false }) }],
+    ["minor_guardian", { personFacts: async () => ({ minor: true, lastInboundClearNo: false, guardianConfirmed: true }) }],
     ["clear_no", { personFacts: async () => ({ minor: false, lastInboundClearNo: true }) }],
     ["clear_no_unchecked", { personFacts: async () => ({ minor: false, lastInboundClearNo: null }) }],
     ["chose_another_option", { stallReason: async () => "chose_another_option" }],
@@ -161,12 +172,18 @@ test("each failing check refuses with its own reason, and the engine is never as
   }
 });
 
-test("the first failing check wins, in the strip's order", async () => {
+test("the first failing check wins, in the strip's order, except that a minor is always refused as a minor (CR1-R2.3)", async () => {
+  // For a minor the gate fails the basis too (AC-R38.7); "marked as under 18" is the precise reason, so it comes first.
   const r = await reviveAction(
     deps({ gate: { allow: async () => ({ allowed: false, reason: "no consent receipt for this purpose" }) }, personFacts: async () => ({ minor: true, lastInboundClearNo: true }), lastRevivedAt: async () => daysAgo(1) }),
     form,
   );
-  assert.equal(r.location, "/revival?error=no_basis");
+  assert.equal(r.location, "/revival?error=minor");
+  const adult = await reviveAction(
+    deps({ gate: { allow: async () => ({ allowed: false, reason: "no consent receipt for this purpose" }) }, personFacts: async () => ({ minor: false, lastInboundClearNo: true }), lastRevivedAt: async () => daysAgo(1) }),
+    form,
+  );
+  assert.equal(adult.location, "/revival?error=no_basis");
   const minorFirst = await reviveAction(deps({ personFacts: async () => ({ minor: true, lastInboundClearNo: true }), lastRevivedAt: async () => daysAgo(1) }), form);
   assert.equal(minorFirst.location, "/revival?error=minor");
   const clearNoFirst = await reviveAction(deps({ personFacts: async () => ({ minor: false, lastInboundClearNo: true }), lastRevivedAt: async () => daysAgo(1) }), form);

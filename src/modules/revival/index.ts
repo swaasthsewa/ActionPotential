@@ -220,7 +220,8 @@ export function createRevivalEngine(deps: RevivalDeps): RevivalEngine {
       if (excluded === "cooldown") return refuse(`They were revived in the last ${REVIVE_COOLDOWN_DAYS} days, so no revival can be drafted`);
       let verdict: { allowed: boolean; reason?: string };
       try {
-        verdict = await deps.gate.allow({ personId, purpose: "follow_up", channel: req.channel }, ctx);
+        // use "revival": the gate refuses a minor even under a guardian's receipt (AC-R38.5, AC-P11).
+        verdict = await deps.gate.allow({ personId, purpose: "follow_up", channel: req.channel, use: "revival" }, ctx);
       } catch {
         verdict = { allowed: false, reason: "consent could not be checked" };
       }

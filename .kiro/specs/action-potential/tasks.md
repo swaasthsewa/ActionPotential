@@ -1694,9 +1694,10 @@ Conventions (AC-R15.2):
   - Remaining: not started. No Event templates; `src/views/events*.ts` has Event kinds but no templates. Needs 15.1
     to finish.
 
-- [ ] 42. [Post-GP] Add the college fair kind, minors and guardian flow (backlog 10; only if time remains)
+- [x] 42. [Post-GP] Add the college fair kind, minors and guardian flow (backlog 10; only if time remains)
+  - Verified 2026-12-02 (CR-01 phase H, local gate: unit 1834 of 1834 with Postgres, e2e on three viewports, build, all checks): delivered by CR-01 task 44.1. `college_fair` kind with the age question on the form and in Expo Mode, Guardian_Requests and `/c/g/<token>` (migration 0032), `guardian_link` receipts, Property 12 (AC-P11) at 100 iterations.
   - Remaining: tick 42.1 to 42.3.
-  - [ ] 42.1 [Post-GP] Add the `college_fair` kind, age rule and template
+  - [x] 42.1 [Post-GP] Add the `college_fair` kind, age rule and template
     - "Are you 18 or older?" on the Visitor_Form and in Expo_Mode at `college_fair` Events (the age tap counts in the
       three-tap limit); a no records only what the Guardian_Request needs; the college fair template
     - _Requirements: AC-R2.3, AC-R2.4b, AC-R38.1, AC-R38.2, AC-R38.6_
@@ -1705,7 +1706,7 @@ Conventions (AC-R15.2):
     - Remaining: not started. The `college_fair` kind is rejected on purpose (`tests/unit/events.test.ts`). No age
       question, no template. Needs 41 and 21.2.
 
-  - [ ] 42.2 [Post-GP] Implement Guardian_Requests and the guardian page
+  - [x] 42.2 [Post-GP] Implement Guardian_Requests and the guardian page
     - `guardian_requests` migration; link `/c/g/<token>` valid 14 days shown to the student and staff, the App sending
       nothing; guardian confirmation creates a `guardian_link` receipt with the `guardian` field; expired links
       refused and marked `expired`; no minor purpose beyond the Guardian_Request; the Consent_Gate refuses revival and
@@ -1716,7 +1717,7 @@ Conventions (AC-R15.2):
     - Remaining: not started. No `guardian_requests` migration, no `/c/g/<token>` page, no guardian_link receipt
       flow. The receipt type has an optional `guardian` field only.
 
-  - [ ] 42.3 [Post-GP] Write the property test for minors
+  - [x] 42.3 [Post-GP] Write the property test for minors
     - **Property 12: No draft to a minor without a guardian receipt (AC-P11)**
     - **Validates: Requirements AC-R38.7, AC-R10.5**
     - _Depends on: 42.2_

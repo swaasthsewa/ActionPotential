@@ -86,12 +86,12 @@ export const SHOWCASE_PILLS: readonly ShowcasePill[] = [
 
 /**
  * The launch card's three personas (CR1-R25.4): the founder opens Today, booth staff open Expo Mode on the copy's latest trade
- * show, and admissions open the revival list until the guardian flow and the minor's passport arrive (phase H, CR1-R46).
+ * show, and admissions open the page of the student under 18 from the college fair, on his guardian request (CR1-R46.2).
  */
 const LAUNCH: readonly { label: string; persona: DemoPersona; next: string; primary: boolean }[] = [
   { label: "Enter as founder", persona: "owner", next: "/", primary: true },
   { label: "Expo booth staff (one-hand app)", persona: "booth_staff", next: "expo", primary: false },
-  { label: "Admissions and minors rule", persona: "admissions_officer", next: "/revival", primary: false },
+  { label: "Admissions and minors rule", persona: "admissions_officer", next: "minor", primary: false },
 ];
 
 const CYCLE: readonly { title: string; text: string; next: string; publicHref: string | null; copyNext: string }[] = [
@@ -127,7 +127,7 @@ export function showcaseHomeView(data: SampleData, opts: { mode: ShowcaseMode; d
       tag: "Simulated sandbox",
       buttons: demoEnabled ? LAUNCH.map((l) => ({ label: l.label, primary: l.primary, start: start(l.persona, l.next) })) : null,
       note: demoEnabled
-        ? "Each button makes your own private copy of a sample business, deleted after 24 hours. Admissions opens the revival list for now; the guardian flow comes next."
+        ? "Each button makes your own private copy of a sample business, deleted after 24 hours. Admissions opens a student under 18 and the guardian link that must be answered first."
         : "The demo is switched off on this site.",
     },
     venn: { ...data.venn, sample: true },

@@ -50,7 +50,7 @@ function server(opts: { leak?: boolean } = {}): { server: McpServer; scopes: str
     directory: { get: unused, setStatus: unused },
     timeline: { entries: unused },
     imports: { status: unused },
-    consent: { withLock: unused, allEvents: unused, allReceipts: unused, receiptsForPerson: unused, eventsForReceipts: unused },
+    consent: { withLock: unused, allEvents: unused, allReceipts: unused, receiptsForPerson: unused, eventsForReceipts: unused, isMinor: unused },
     revival: { candidates: unused },
     drafts: { create: unused, approve: unused, handOver: unused, edit: unused, skip: unused },
     verifier: { verifyStored: unused },

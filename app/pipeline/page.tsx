@@ -10,6 +10,7 @@ import { loadBoard } from "../../src/views/pipeline-board-store.ts";
 import { parseBoardFilters, pipelineBoardView, type BoardLoad } from "../../src/views/pipeline-board.ts";
 import { DealCard } from "../../components/pipeline/deal-card.tsx";
 import { BoardDnd } from "../../components/pipeline/board-dnd.tsx";
+import { StatusBadge } from "../../components/shell.tsx";
 
 export const dynamic = "force-dynamic";
 
@@ -147,6 +148,23 @@ export default async function PipelinePage({ searchParams }: { searchParams?: Pr
             <p className="pipeline-nomatch">
               {view.noMatch.text} <a href={view.noMatch.href}>{view.noMatch.label}</a>
             </p>
+          ) : null}
+
+          {view.minors ? (
+            <section className="card pad pipeline-minors" aria-labelledby="pipeline-minors-h">
+              <h2 id="pipeline-minors-h">{view.minors.title}</h2>
+              <p className="small muted">{view.minors.sentence}</p>
+              {view.minors.items.length > 0 ? (
+                <ul className="pipeline-minor-list">
+                  {view.minors.items.map((m) => (
+                    <li key={m.key}>
+                      <strong>{m.href ? <a href={m.href}>{m.title}</a> : m.title}</strong> <StatusBadge kind="minor_guardian" detail={m.badgeDetail} />
+                      <span className="small muted"> {m.reason}</span>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+            </section>
           ) : null}
 
           <div className="pipeline-board" data-board="" role="region" aria-label="Deal board" tabIndex={0}>

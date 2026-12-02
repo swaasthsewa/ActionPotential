@@ -111,6 +111,7 @@ const METHOD_WORDS: Record<Method, string> = {
   card_given: "by giving a card",
   staff_verbal: "by telling staff in person",
   import_existing_conversation: "through an existing conversation that was imported",
+  guardian_link: "through a parent or guardian who confirmed on their own link",
 };
 const PURPOSE_WORDS: Record<ConsentPurpose, string> = {
   follow_up: "follow-up messages",

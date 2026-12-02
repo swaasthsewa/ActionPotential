@@ -1,4 +1,4 @@
-// Postgres ConsentStore (AC-R37.7). UNVERIFIED: written without a database. Column names follow db/migrations/0003.
+// Postgres ConsentStore (AC-R37.7). Column names follow db/migrations/0003.
 // Every statement runs inside withWorkspace so forced RLS applies; appends also take pg_advisory_xact_lock.
 import { withWorkspace, type TxClient } from "../../../platform/tenancy/index.ts";
 import type { ConsentEvent, SignedReceipt } from "../types.ts";
@@ -82,6 +82,12 @@ export function createPgConsentStore(client: TxClient): ConsentStore {
     allReceipts: (ws) => read(ws, `SELECT ${RECEIPT_COLS} FROM consent_receipts WHERE workspace_id = $1::uuid ORDER BY id`, [ws], toReceipt),
     receiptsForPerson: (ws, personId) =>
       read(ws, `SELECT ${RECEIPT_COLS} FROM consent_receipts WHERE workspace_id = $1::uuid AND person_id = $2::uuid ORDER BY id`, [ws, personId], toReceipt),
+    // people.minor_flag (AC-P11): any value but false counts as a minor, so the Consent_Gate fails closed. A person with no row
+    // has no receipts either (consent_receipts.person_id references people), so the gate refuses them anyway.
+    isMinor: async (ws, personId) => {
+      const rows = await read(ws, "SELECT minor_flag FROM people WHERE workspace_id = $1::uuid AND id = $2::uuid", [ws, personId], (r) => r.minor_flag);
+      return rows.length > 0 && rows[0] !== false;
+    },
     eventsForReceipts: (ws, ids) =>
       ids.length === 0
         ? Promise.resolve([])

@@ -85,15 +85,24 @@ test("the owner copy holds every dashboard case of CR1-R49.1, written through th
       assert.deepEqual([nextAction(facts!, at).kind, facts?.hasFollowUpBasis], ["no_contact", false]);
     });
 
-    await t.test("minor: minor_flag is set, the booth form note is on the Timeline, and no receipt is recorded", async () => {
+    await t.test("minor: minor_flag is set, the booth form note is on the Timeline, no receipt is recorded, and a guardian request waits (CR1-R46.1)", async () => {
       const aarav = await personId("Aarav Patel");
       assert.deepEqual((await q("SELECT minor_flag, status FROM people WHERE id = $1::uuid", [aarav]))[0], { minor_flag: true, status: "active" });
       assert.deepEqual((await q("SELECT count(*)::int AS n FROM consent_receipts WHERE workspace_id = $1::uuid AND person_id = $2::uuid", [ws, aarav]))[0], { n: 0 });
       const notes = await q("SELECT channel, summary FROM interactions WHERE workspace_id = $1::uuid AND person_id = $2::uuid", [ws, aarav]);
-      assert.deepEqual(notes, [{ channel: "event", summary: "Age 17 declared on the booth form" }]);
+      assert.deepEqual(notes, [{ channel: "event", summary: "Answered under 18 on the booth form" }]);
       const audit = await q("SELECT action, actor FROM audit_log WHERE workspace_id = $1::uuid AND entity_id = $2 ORDER BY created_at, id", [ws, aarav]);
-      assert.deepEqual(audit.map((a) => a.action), ["person.create_from_visitor_form", "person.minor_flag"]);
+      // CR1-R46.1: the college fair form answered "no" makes the person with the flag set at once, and only the name.
+      assert.deepEqual(audit.map((a) => a.action), ["person.create_from_visitor_form"]);
       assert.ok(audit.every((a) => a.actor === `person:${aarav}`));
+      assert.deepEqual((await q("SELECT display_name, organisation_id FROM people WHERE id = $1::uuid", [aarav]))[0], { display_name: "Aarav Patel", organisation_id: null });
+      assert.deepEqual((await q("SELECT count(*)::int AS n FROM identities WHERE workspace_id = $1::uuid AND person_id = $2::uuid", [ws, aarav]))[0], { n: 0 });
+      // His pending Guardian_Request with the contact he gave, its token hash, and its audit row naming him.
+      const g = await q("SELECT id, status, guardian_contact, guardian_contact_kind, event_id IS NOT NULL AS at_event FROM guardian_requests WHERE workspace_id = $1::uuid AND person_id = $2::uuid", [ws, aarav]);
+      assert.deepEqual(g.map((r) => [r.status, r.guardian_contact, r.guardian_contact_kind, r.at_event]), [["pending", "kavita.patel@patel-family.example.com", "email", true]]);
+      assert.deepEqual((await q("SELECT count(*)::int AS n FROM public_tokens WHERE workspace_id = $1::uuid AND kind = 'guardian' AND target_id = $2::uuid", [ws, g[0]!.id]))[0], { n: 1 });
+      const ga = await q("SELECT action, actor FROM audit_log WHERE workspace_id = $1::uuid AND entity_id = $2", [ws, String(g[0]!.id)]);
+      assert.deepEqual(ga.map((a) => [a.action, a.actor]), [["guardian_request.create", `person:${aarav}`]]);
     });
 
     await t.test("won deal: stage won with its closed value, a stage history row and an audit row from the pipeline's move", async () => {

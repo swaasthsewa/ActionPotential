@@ -3,7 +3,7 @@
 // the Scheduler uses, so the factors shown always add up to the score shown.
 import { now, type WorkspaceContext } from "../platform/clock/index.ts";
 import { detectStalled, score, STALL_REASONS, wordCount, type Opportunity, type RevivalFactor, type RevivalEngine, type StallReason } from "../modules/revival/index.ts";
-import { REVIVE_REFUSALS, refusalOf, reviveChecks, saidNoOf, type ReviveDeal, type RevivePerson } from "../modules/revival/checks.ts";
+import { firstRefusal, REVIVE_REFUSALS, refusalOf, reviveChecks, saidNoOf, type ReviveDeal, type RevivePerson } from "../modules/revival/checks.ts";
 import { resolveReason, type WhyNowChip } from "../modules/revival/why-now.ts";
 import { numbersNotInSources } from "../platform/ai-gateway/draft-guard.ts";
 import type { SourceItem } from "../platform/ai-gateway/index.ts";
@@ -178,7 +178,7 @@ export interface ReviveDeps {
    * CR1-R2: people.minor_flag, and interactions.clear_no of the person's newest inbound message (null when there is none or it
    * was not assessed). Null when the person is not in this Workspace.
    */
-  personFacts(workspaceId: string, personId: string): Promise<{ minor: boolean; lastInboundClearNo: boolean | null } | null>;
+  personFacts(workspaceId: string, personId: string): Promise<{ minor: boolean; lastInboundClearNo: boolean | null; guardianConfirmed?: boolean } | null>;
   /**
    * AC-R10.5: ISO time of the newest Draft (not skipped or blocked) made for the person after the deal's last interaction, so a
    * deal revived in the last 90 days is refused.
@@ -243,10 +243,11 @@ export async function reviveAction(deps: ReviveDeps, form: ReviveForm): Promise<
     const deal: ReviveDeal = { lastMessageClearNo: facts.lastInboundClearNo, stallReason: asReason(await deps.stallReason(ws, id)) };
     const lastRevivedAt = await deps.lastRevivedAt(ws, opportunity.personId, opportunity.lastInteractionAt);
     const basis = await deps.gate.allow({ personId: opportunity.personId, purpose: "follow_up", channel }, deps.ctx).catch(() => ({ allowed: false }));
-    const person: RevivePerson = { hasFollowUpBasis: basis.allowed, minor: facts.minor, lastRevivedAt };
+    // A guardian agreed when their request was confirmed and the gate still allows the follow-up (a minor's only basis).
+    const person: RevivePerson = { hasFollowUpBasis: basis.allowed, minor: facts.minor, guardianAgreed: facts.minor && facts.guardianConfirmed === true && basis.allowed, lastRevivedAt };
     // CR1-R2.4: the same checks as the preflight strip, refused with the first failing reason. Checks 5 and 6 run in the
     // AI_Gateway while the draft is written (the same injectionCheck and numbersNotInSources), before anything is stored.
-    const failed = reviveChecks(person, deal, { at }).find((c) => !c.ok);
+    const failed = firstRefusal(reviveChecks(person, deal, { at }));
     if (failed) return back(refusalOf(failed) ?? "refused");
     // CR1-R2.2: the engine's own reading of "stalled" (open, quiet past the workspace's stall window, last reply not a no).
     if (detectStalled([opportunity], deps.ctx, deps.ctx.stallWindowDays, deps.system).length === 0) return back("not_stalled");

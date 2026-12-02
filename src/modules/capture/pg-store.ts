@@ -20,6 +20,8 @@ import { GatewayError, runWithOrigin } from "../../platform/ai-gateway/index.ts"
 import type { CardReader } from "../cards/reader.ts";
 import type { ExtractedCard } from "../cards/index.ts";
 import { now } from "../../platform/clock/index.ts";
+import { createMinorPerson, createPgGuardianStore } from "../guardian/pg-store.ts";
+import { asksAge } from "../../views/events.ts";
 import { CAPTURE_QUEUE, processCapture, type Agreement, type CaptureStore, type FollowUpInput, type ProcessDeps, type StoredCapture } from "./index.ts";
 
 type Row = Record<string, unknown>;
@@ -35,14 +37,20 @@ export function createPgCaptureStore(client: TxClient): CaptureStore {
   return {
     upsert: (ws, memberId, c) =>
       withWorkspace(client, ws, async (tx) => {
-        const ev = rowsOf(await tx.query("SELECT id FROM events WHERE workspace_id = $1::uuid AND id = $2::uuid", [ws, c.eventId]))[0];
+        const ev = rowsOf(await tx.query("SELECT id, kind FROM events WHERE workspace_id = $1::uuid AND id = $2::uuid", [ws, c.eventId]))[0];
         if (!ev) return { unknownEvent: true as const };
+        // AC-R2.3, AC-R38.6: the age answer is required at a college fair and never kept anywhere else.
+        const fair = asksAge(String(ev.kind));
+        if (fair && c.adult === null) return { needsAge: true as const };
+        const adult = fair ? c.adult : null;
+        const guardianContact = adult === false ? c.guardianContact : null;
         const inserted = rowsOf(
           await tx.query(
-            `INSERT INTO captures (workspace_id, event_id, client_capture_id, captured_by, captured_at, tag, agreement, note, image, image_type, started_at, saved_at)
-             VALUES ($1::uuid, $2::uuid, $3, $4::uuid, $5::timestamptz, $6, $7, $8, $9, $10, $11::timestamptz, $12::timestamptz)
+            `INSERT INTO captures (workspace_id, event_id, client_capture_id, captured_by, captured_at, tag, agreement, note, image, image_type, started_at, saved_at,
+               adult, guardian_contact)
+             VALUES ($1::uuid, $2::uuid, $3, $4::uuid, $5::timestamptz, $6, $7, $8, $9, $10, $11::timestamptz, $12::timestamptz, $13, $14)
              ON CONFLICT (workspace_id, client_capture_id) DO NOTHING RETURNING id`,
-            [ws, c.eventId, c.clientCaptureId, memberId, c.capturedAt, c.tag, c.agreement, c.note, Buffer.from(c.image), c.imageType, c.startedAt, c.savedAt],
+            [ws, c.eventId, c.clientCaptureId, memberId, c.capturedAt, c.tag, c.agreement, c.note, Buffer.from(c.image), c.imageType, c.startedAt, c.savedAt, adult, guardianContact],
           ),
         )[0];
         if (!inserted) {
@@ -52,7 +60,14 @@ export function createPgCaptureStore(client: TxClient): CaptureStore {
         const id = String(inserted.id);
         const clockOffsetDays = await offsetOf(tx, ws);
         await enqueue(tx, { workspaceId: ws, queue: CAPTURE_QUEUE, payload: { captureId: id, clockOffsetDays } }, `${CAPTURE_QUEUE}:${id}`);
-        await recordAudit(tx, { workspaceId: ws, clockOffsetDays }, { actor: memberId, action: "capture.sync", entity: "capture", entityId: id, before: null, after: { tag: c.tag, agreement: c.agreement, event: c.eventId } });
+        await recordAudit(tx, { workspaceId: ws, clockOffsetDays }, {
+          actor: memberId,
+          action: "capture.sync",
+          entity: "capture",
+          entityId: id,
+          before: null,
+          after: { tag: c.tag, agreement: c.agreement, event: c.eventId, ...(adult === null ? {} : { adult }) },
+        });
         return { id, created: true };
       }),
   };
@@ -101,7 +116,8 @@ export async function listCaptures(client: TxClient, ws: string, eventId: string
 export async function finishCapture(tx: TxClient, ws: string, id: string, r: Parameters<ProcessDeps["finish"]>[2]): Promise<void> {
   const card = r.status === "done" && r.card ? JSON.stringify(r.card) : null;
   await tx.query(
-    "UPDATE captures SET status = $3, fields = $4::jsonb, person_id = $5::uuid, simulated = $6, card = $7::jsonb, " +
+    // guardian_contact goes in every case: for a minor it now lives on the Guardian_Request (0032).
+    "UPDATE captures SET status = $3, fields = $4::jsonb, person_id = $5::uuid, simulated = $6, card = $7::jsonb, guardian_contact = NULL, " +
       "image = CASE WHEN $7::jsonb IS NULL THEN NULL ELSE image END, image_type = CASE WHEN $7::jsonb IS NULL THEN NULL ELSE image_type END " +
       "WHERE workspace_id = $1::uuid AND id = $2::uuid",
     [ws, id, r.status, JSON.stringify(r.fields), r.personId, r.simulated, card],
@@ -247,6 +263,7 @@ export function captureHandlers(o: CaptureJobOptions): Record<string, Handler> {
   const ledger = createLedger({ store: consent });
   const people = createPgPersonWriter(o.client);
   const gate = createConsentGate({ store: consent });
+  const guardians = createPgGuardianStore(o.client, { masterKey: o.masterKey });
   const drafts = createDraftService({
     gate,
     store: createPgDraftStore(o.client),
@@ -294,7 +311,8 @@ export function captureHandlers(o: CaptureJobOptions): Record<string, Handler> {
       withWorkspace(o.client, ws, async (tx): Promise<StoredCapture | null> => {
         const r = rowsOf(
           await tx.query(
-            "SELECT c.id, c.agreement, c.captured_by, c.captured_at, c.image, c.status, coalesce(e.notice_version, 'v1') AS notice_version, e.name AS event_name FROM captures c JOIN events e ON e.id = c.event_id WHERE c.workspace_id = $1::uuid AND c.id = $2::uuid",
+            "SELECT c.id, c.agreement, c.captured_by, c.captured_at, c.image, c.status, coalesce(e.notice_version, 'v1') AS notice_version, e.name AS event_name, " +
+              "c.event_id, c.adult, c.guardian_contact FROM captures c JOIN events e ON e.id = c.event_id WHERE c.workspace_id = $1::uuid AND c.id = $2::uuid",
             [ws, id],
           ),
         )[0];
@@ -309,6 +327,9 @@ export function captureHandlers(o: CaptureJobOptions): Record<string, Handler> {
           status: String(r.status),
           noticeVersion: String(r.notice_version),
           eventName: String(r.event_name),
+          eventId: String(r.event_id),
+          adult: typeof r.adult === "boolean" ? r.adult : null,
+          guardianContact: typeof r.guardian_contact === "string" ? r.guardian_contact : null,
         };
       }),
     ensurePerson: (ws, p, by) => people.ensure(ws, p, { via: "card_capture", actor: by.actor, ctx: by.ctx }),
@@ -320,6 +341,15 @@ export function captureHandlers(o: CaptureJobOptions): Record<string, Handler> {
       else await recorder.recordStaffVerbal(input, ctx);
     },
     finish: (ws, id, r) => withWorkspace(o.client, ws, (tx) => finishCapture(tx, ws, id, r)),
+    // AC-R38.6: the minor, their Guardian_Request and the capture's outcome in one transaction, so a retried job finds the
+    // capture done and makes no second person.
+    recordMinor: (ws, m, by) =>
+      withWorkspace(o.client, ws, async (tx) => {
+        const personId = await createMinorPerson(tx, ws, m.name, { actor: by.actor, action: "person.create_from_card" }, by.ctx);
+        if (m.contact) await guardians.create(ws, { personId, eventId: m.eventId, contact: m.contact, actor: by.actor }, by.ctx);
+        await finishCapture(tx, ws, m.captureId, { status: "done", fields: m.fields, personId, simulated: m.simulated, card: null });
+        return personId;
+      }),
   };
   return {
     [CAPTURE_QUEUE]: async (job) => {

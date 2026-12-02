@@ -1,5 +1,7 @@
 // View-models and actions for /events, /events/new and /events/[id] (task 15.1, AC-R2.1a, AC-R2.1b, AC-R2.2a, AC-R2.2b, AC-R2.6,
-// AC-R14.2, AC-R35.1). Pure: no I/O, no React. UNVERIFIED under Next.js.
+// AC-R14.2, AC-R35.1; CR-01 task 44.1: AC-R2.3, AC-R2.4b, CR1-R46.1). Pure: no I/O, no React.
+// The college fair kind switches on the age rule (AC-R38) and has a minimal template (COLLEGE_FAIR_TEMPLATE): its default
+// purposes and the notice sentence about under-18s. The general Event templates (original task 41) are not built.
 // The poster carries the Booth_QR (src/views/booth-qr.ts) and the booth address in large type under it.
 import { createHash, createHmac, randomUUID } from "node:crypto";
 import { requireOwnerPage, RoleError, type Role } from "../platform/auth/roles.ts";
@@ -7,14 +9,29 @@ import { hashToken } from "../platform/security/tokens.ts";
 import { requireGrievanceContact, WORKSPACE_SETTINGS_HREF, type SettingsStore, type WorkspaceSettings } from "./settings.ts";
 import { boothQr, type BoothQr } from "./booth-qr.ts";
 
-export const EVENT_KINDS = ["trade_show", "corporate", "institutional", "other"] as const;
+export const EVENT_KINDS = ["trade_show", "corporate", "institutional", "college_fair", "other"] as const;
 export type EventKind = (typeof EVENT_KINDS)[number];
 export const KIND_LABELS: Record<EventKind, string> = {
   trade_show: "Trade show",
   corporate: "Corporate event",
   institutional: "School or college event",
+  college_fair: "College fair (asks every visitor if they are 18 or older)",
   other: "Other",
 };
+
+/** True when the age rule of AC-R38 applies to every Capture at the Event (AC-R2.3). */
+export const asksAge = (kind: EventKind | string): boolean => kind === "college_fair";
+
+/**
+ * The college fair template (AC-R2.4b, PRD 9.1 template table): the purposes the Visitor_Form offers an adult, and the sentence
+ * added to the notice so visitors under 18 know what happens. Tags and the other templates are original task 41.
+ */
+export const COLLEGE_FAIR_TEMPLATE = {
+  purposes: ["follow_up", "admissions_updates"] as const,
+  noticeAddition:
+    "If you are under 18, we take only your name and the phone number or email address of your parent or guardian. " +
+    "We contact nobody about you until your parent or guardian agrees through their own link, and then only about admissions.",
+} as const;
 export const EVENT_NAME_MAX = 120;
 export const VENUE_MAX = 200;
 
@@ -55,9 +72,13 @@ export interface EventStore {
   create(workspaceId: string, actor: string, event: NewEvent): Promise<void>;
 }
 
-/** The notice for an Event: the Workspace text if it wrote one, else the standard text; the version names the exact words. */
-export function noticeFor(s: Pick<WorkspaceSettings, "consentNoticeDefault">): { text: string; version: string } {
-  const text = (s.consentNoticeDefault ?? "").trim() || STANDARD_NOTICE;
+/**
+ * The notice for an Event: the Workspace text if it wrote one, else the standard text, and for a college fair the template's
+ * sentence about under-18s after it. The version names the exact words.
+ */
+export function noticeFor(s: Pick<WorkspaceSettings, "consentNoticeDefault">, kind?: EventKind): { text: string; version: string } {
+  const base = (s.consentNoticeDefault ?? "").trim() || STANDARD_NOTICE;
+  const text = kind !== undefined && asksAge(kind) ? `${base} ${COLLEGE_FAIR_TEMPLATE.noticeAddition}` : base;
   return { text, version: `n1-${createHash("sha256").update(text, "utf8").digest("hex").slice(0, 12)}` };
 }
 
@@ -163,7 +184,7 @@ export async function createEventAction(
   const guard = requireGrievanceContact(settings);
   if (!guard.ok || !settings) return { ok: false, location: guard.ok ? WORKSPACE_SETTINGS_HREF : guard.href, message: guard.ok ? "Settings could not be loaded." : guard.reason };
   const id = (deps.newId ?? randomUUID)();
-  const notice = noticeFor(settings);
+  const notice = noticeFor(settings, parsed.value.kind);
   await deps.store.create(session.workspaceId, session.userId, {
     id,
     ...parsed.value,
@@ -213,6 +234,8 @@ export interface NewEventView {
   /** Shown above the form; when set the form is not offered. */
   blocked: { reason: string; href: string } | null;
   noticePreview: string;
+  /** What the college fair template adds to the notice (AC-R2.4b). */
+  collegeFairNote: string;
 }
 
 export function newEventView(role: Role, settings: WorkspaceSettings | null): NewEventView {
@@ -222,6 +245,7 @@ export function newEventView(role: Role, settings: WorkspaceSettings | null): Ne
     kinds: EVENT_KINDS.map((value) => ({ value, label: KIND_LABELS[value] })),
     blocked: guard.ok ? null : { reason: guard.reason, href: guard.href },
     noticePreview: noticeFor(settings ?? { consentNoticeDefault: null }).text,
+    collegeFairNote: `At a college fair the form first asks "Are you 18 or older?", and this is added to the notice: ${COLLEGE_FAIR_TEMPLATE.noticeAddition}`,
   };
 }
 

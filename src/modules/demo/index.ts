@@ -58,7 +58,7 @@ export interface DemoCopyPlan {
   events: DemoEventPlan[];
   /** Only the owner Demo_Persona's copy holds the stalled deal the Revival page shows. */
   stalledDeal: SeedStalledDeal | null;
-  /** The dashboard cases (CR1-R49.1): the owner's copy only, so the staff personas' copies are as before. */
+  /** The dashboard cases (CR1-R49.1): all in the owner's copy, the minor's in the admissions officer's (casesFor). */
   cases: SeedCase[];
   createdAt: string;
 }
@@ -76,13 +76,23 @@ export interface PlanDeps {
 export const randomSigningKeyId = (): string => `demo-${randomBytes(12).toString("hex")}`;
 
 /**
- * Events a persona sees in its copy. The admissions officer gets the `institutional` Event (AC-R13.2c). The owner also gets the
- * two Events of the dashboard cases (CR1-R49.1).
+ * Events a persona sees in its copy. The admissions officer gets the `institutional` Event (AC-R13.2c) and the college fair,
+ * where the age rule applies (CR1-R46.2). The owner also gets the two Events of the dashboard cases (CR1-R49.1).
  */
 export function eventKeysFor(persona: DemoPersona): string[] {
   if (persona === "owner") return ["expo", "earlier_expo", "open_house", "mumbai_expo", "college_fair"];
   if (persona === "booth_staff") return ["expo", "earlier_expo"];
-  return ["open_house"];
+  return ["open_house", "college_fair"];
+}
+
+/**
+ * The dashboard cases a persona's copy holds: all of them for the owner (CR1-R49.1); for the admissions officer only the minor
+ * at the college fair with his pending Guardian_Request, so "Admissions and minors rule" opens on him (CR1-R25.4, CR1-R46.2).
+ */
+export function casesFor(persona: DemoPersona, cases: readonly SeedCase[]): SeedCase[] {
+  if (persona === "owner") return [...cases];
+  if (persona === "admissions_officer") return cases.filter((c) => c.key === "minor_guardian");
+  return [];
 }
 
 export function planDemoCopy(persona: DemoPersona, ctx: Pick<WorkspaceContext, "clockOffsetDays">, deps: PlanDeps, seed?: Seed): DemoCopyPlan {
@@ -91,12 +101,13 @@ export function planDemoCopy(persona: DemoPersona, ctx: Pick<WorkspaceContext, "
   const newId = deps.newId ?? randomUUID;
   const workspaceId = newId();
   const s = seed ?? buildSeed(at);
-  const notice = noticeFor({ consentNoticeDefault: null });
   const wanted = eventKeysFor(persona);
   const events: DemoEventPlan[] = s.events
     .filter((e) => wanted.includes(e.key))
     .map((e) => {
       const id = newId();
+      // The college fair template adds its sentence about under-18s (AC-R2.4b).
+      const notice = noticeFor({ consentNoticeDefault: null }, e.kind);
       return { id, key: e.key, name: e.name, kind: e.kind, venue: e.venue, startsOn: e.startsOn, endsOn: e.endsOn, noticeText: notice.text, noticeVersion: notice.version, tokenHash: eventToken(deps.masterKey, workspaceId, id).hash, captures: e.captures };
     });
   return {
@@ -114,7 +125,7 @@ export function planDemoCopy(persona: DemoPersona, ctx: Pick<WorkspaceContext, "
     member: { userId: newId(), email: `${persona.replace("_", "-")}-${workspaceId.slice(0, 8)}@demo.test`, role: PERSONA_ROLES[persona], displayName: PERSONA_LABELS[persona] },
     events,
     stalledDeal: persona === "owner" ? s.stalledDeal : null,
-    cases: persona === "owner" ? s.cases : [],
+    cases: casesFor(persona, s.cases),
     createdAt: at.toISOString(),
   };
 }

@@ -1,5 +1,6 @@
 // Read-only database checks for the browser specs (tasks 11.3, 28.2). Uses ADMIN_DATABASE_URL, which the e2e job sets (a
 // throwaway service container), inside a READ ONLY transaction, so a spec can look at rows but never change them.
+import { createHash } from "node:crypto";
 import pg from "pg";
 
 /**
@@ -51,6 +52,30 @@ export async function readOnly(sql: string, params: unknown[] = []): Promise<Rec
     const r = await client.query(sql, params);
     await client.query("ROLLBACK");
     return r.rows as Record<string, unknown>[];
+  } finally {
+    await client.end();
+  }
+}
+
+/**
+ * Test seed for the minors spec only (CR-01 task 44.1, AC-R38.9): moves the Guardian_Request behind a guardian link 15 days
+ * into the past, so its 14 days have run out. Both times move together (expires_at = created_at + 14 days, migration 0032).
+ * Finds the request by the link token's SHA-256 hash, as resolve_public_token does. Returns the request id.
+ */
+export async function expireGuardianRequest(token: string): Promise<string> {
+  const url = process.env.ADMIN_DATABASE_URL;
+  if (!url) throw new Error("ADMIN_DATABASE_URL is not set; the e2e job sets it");
+  const client = new pg.Client({ connectionString: url });
+  await client.connect();
+  try {
+    const r = await client.query(
+      "UPDATE guardian_requests g SET created_at = g.created_at - interval '15 days', expires_at = g.expires_at - interval '15 days' " +
+        "FROM public_tokens t WHERE t.kind = 'guardian' AND t.token_hash = $1 AND g.id = t.target_id AND g.workspace_id = t.workspace_id AND g.status = 'pending' RETURNING g.id",
+      [createHash("sha256").update(token, "utf8").digest()],
+    );
+    const id = (r.rows[0] as { id?: string } | undefined)?.id;
+    if (!id) throw new Error("no pending guardian request has this link");
+    return id;
   } finally {
     await client.end();
   }

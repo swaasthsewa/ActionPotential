@@ -14,6 +14,8 @@ import {
   noticeFor,
   parseEvent,
   STANDARD_NOTICE,
+  asksAge,
+  COLLEGE_FAIR_TEMPLATE,
   validDate,
   type EventRow,
   type EventStore,
@@ -42,10 +44,30 @@ function fakeStore() {
   return { store, created };
 }
 
-test("only the four kinds are offered until the age rule ships (AC-R2.1b)", () => {
-  assert.deepEqual([...EVENT_KINDS], ["trade_show", "corporate", "institutional", "other"]);
-  assert.equal(parseEvent({ ...good, kind: "college_fair" }).ok, false);
+// AC-R2.1b ended when the age rule shipped (CR-01 task 44.1, AC-R2.3): college_fair is a kind now, on purpose.
+test("the college fair kind is offered now that the age rule ships, and other kinds are still refused (AC-R2.3, CR1-R46.1)", () => {
+  assert.deepEqual([...EVENT_KINDS], ["trade_show", "corporate", "institutional", "college_fair", "other"]);
+  const fair = parseEvent({ ...good, kind: "college_fair" });
+  assert.ok(fair.ok && fair.value.kind === "college_fair");
+  assert.equal(parseEvent({ ...good, kind: "school_fair" }).ok, false);
   assert.deepEqual(newEventView("owner", settings).kinds.map((k) => k.value), [...EVENT_KINDS]);
+  assert.match(newEventView("owner", settings).kinds.find((k) => k.value === "college_fair")?.label ?? "", /18 or older/);
+});
+
+test("the college fair template: its notice adds the under-18 sentence, with its own version (AC-R2.4b)", async () => {
+  const plain = noticeFor(settings);
+  const fair = noticeFor(settings, "college_fair");
+  assert.equal(fair.text, `${STANDARD_NOTICE} ${COLLEGE_FAIR_TEMPLATE.noticeAddition}`);
+  assert.notEqual(fair.version, plain.version);
+  assert.deepEqual(noticeFor(settings, "trade_show"), plain);
+  assert.deepEqual([...COLLEGE_FAIR_TEMPLATE.purposes], ["follow_up", "admissions_updates"]);
+  assert.match(newEventView("owner", settings).collegeFairNote, /Are you 18 or older\?/);
+  // createEventAction stores the template's notice with a college fair.
+  const { store, created } = fakeStore();
+  const r = await createEventAction({ store, settings: { get: async () => settings }, masterKey: KEY, newId: () => ID }, owner, { ...good, kind: "college_fair" });
+  assert.ok(r.ok);
+  assert.deepEqual([created[0]?.event.kind, created[0]?.event.noticeText, created[0]?.event.noticeVersion], ["college_fair", fair.text, fair.version]);
+  assert.ok(asksAge("college_fair") && !asksAge("institutional"));
 });
 
 test("parseEvent validates name, kind, venue and dates (AC-R2.1a)", () => {

@@ -55,9 +55,11 @@ test("the offset of the Clock moves the copy's dates", () => {
   assert.equal(plan.workspace.demoExpiresAt, "2026-12-05T09:00:00.000Z");
 });
 
-test("the admissions officer gets the institutional Event and the owner also holds the stalled deal (AC-R13.2c)", () => {
+test("the admissions officer gets the institutional Event and the college fair, and the owner also holds the stalled deal (AC-R13.2c, CR1-R46.2)", () => {
   const officer = planDemoCopy("admissions_officer", { clockOffsetDays: 0 }, planDeps());
-  assert.deepEqual(officer.events.map((e) => e.kind), ["institutional"]);
+  assert.deepEqual(officer.events.map((e) => e.kind), ["institutional", "college_fair"]);
+  // The college fair carries its template's notice (AC-R2.4b).
+  assert.match(officer.events.find((e) => e.kind === "college_fair")?.noticeText ?? "", /If you are under 18/);
   assert.deepEqual(eventKeysFor("booth_staff"), ["expo", "earlier_expo"]);
   assert.equal(officer.stalledDeal, null);
   const owner = planDemoCopy("owner", { clockOffsetDays: 0 }, planDeps());
@@ -65,7 +67,7 @@ test("the admissions officer gets the institutional Event and the owner also hol
   assert.ok(owner.events.some((e) => e.captures.some((c) => c.name === "Priya Nair")));
 });
 
-test("only the owner's copy holds the dashboard cases and their two Events; the staff copies are as before (CR1-R49.1)", () => {
+test("the owner's copy holds every dashboard case, the admissions officer's only the minor, booth staff none (CR1-R49.1, CR1-R46.2)", () => {
   const owner = planDemoCopy("owner", { clockOffsetDays: 0 }, planDeps());
   assert.deepEqual(owner.cases.map((c) => c.key), ["withdrawn_quoted", "minor_guardian", "won_deal", "owes_reply", "hot_capture"]);
   assert.deepEqual(owner.events.map((e) => e.key), ["expo", "earlier_expo", "open_house", "mumbai_expo", "college_fair"]);
@@ -75,12 +77,13 @@ test("only the owner's copy holds the dashboard cases and their two Events; the 
     const key = c.source.event;
     assert.ok(owner.events.some((e) => e.key === key), c.key);
   }
-  for (const persona of ["booth_staff", "admissions_officer"] as const) {
-    const plan = planDemoCopy(persona, { clockOffsetDays: 0 }, planDeps());
-    assert.deepEqual(plan.cases, []);
-    assert.deepEqual(plan.events.map((e) => e.key), eventKeysFor(persona));
-  }
-  assert.deepEqual(eventKeysFor("admissions_officer"), ["open_house"]);
+  const staff = planDemoCopy("booth_staff", { clockOffsetDays: 0 }, planDeps());
+  assert.deepEqual(staff.cases, []);
+  assert.deepEqual(staff.events.map((e) => e.key), eventKeysFor("booth_staff"));
+  const officer = planDemoCopy("admissions_officer", { clockOffsetDays: 0 }, planDeps());
+  assert.deepEqual(officer.cases.map((c) => c.key), ["minor_guardian"]);
+  assert.deepEqual(officer.events.map((e) => e.key), eventKeysFor("admissions_officer"));
+  assert.deepEqual(eventKeysFor("admissions_officer"), ["open_house", "college_fair"]);
 });
 
 test("the plan carries no payment details (AC-R49.6)", () => {

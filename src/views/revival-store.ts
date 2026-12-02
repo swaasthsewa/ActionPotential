@@ -91,20 +91,29 @@ export async function lastDraftTimes(client: TxClient, workspaceId: string, pers
 /**
  * CR1-R2: people.minor_flag and the clear_no of the person's newest inbound interaction (the same row the revival store reads).
  * clear_no stays null when there is no inbound interaction or it was not assessed; reviveChecks reads that as a clear no.
+ * CR1-R2.3: whether the person's newest Guardian_Request was confirmed (GUARDIAN_STATUS_SQL), for the minor check's reason.
  */
-export async function reviveFacts(client: TxClient, workspaceId: string, personId: string): Promise<{ minor: boolean; lastInboundClearNo: boolean | null } | null> {
+export async function reviveFacts(
+  client: TxClient,
+  workspaceId: string,
+  personId: string,
+): Promise<{ minor: boolean; lastInboundClearNo: boolean | null; guardianConfirmed: boolean } | null> {
   return withWorkspace(client, workspaceId, async (tx) => {
     const r = rowsOf(
       await tx.query(
         "SELECT p.minor_flag, (SELECT i.clear_no FROM interactions i WHERE i.person_id = p.id AND i.workspace_id = p.workspace_id AND i.direction = 'inbound' " +
-          "ORDER BY i.occurred_at DESC, i.id DESC LIMIT 1) AS last_clear_no FROM people p WHERE p.workspace_id = $1::uuid AND p.id = $2::uuid",
+          `ORDER BY i.occurred_at DESC, i.id DESC LIMIT 1) AS last_clear_no, ${GUARDIAN_STATUS_SQL} AS guardian_status FROM people p WHERE p.workspace_id = $1::uuid AND p.id = $2::uuid`,
         [workspaceId, personId],
       ),
     )[0];
     if (!r) return null;
-    return { minor: r.minor_flag !== false, lastInboundClearNo: typeof r.last_clear_no === "boolean" ? r.last_clear_no : null };
+    return { minor: r.minor_flag !== false, lastInboundClearNo: typeof r.last_clear_no === "boolean" ? r.last_clear_no : null, guardianConfirmed: r.guardian_status === "confirmed" };
   });
 }
+
+/** The stored status of the person `p`'s newest Guardian_Request (0032), or NULL. A confirmed one does not expire. */
+export const GUARDIAN_STATUS_SQL =
+  "(SELECT g.status FROM guardian_requests g WHERE g.workspace_id = p.workspace_id AND g.person_id = p.id ORDER BY g.created_at DESC, g.id DESC LIMIT 1)";
 
 /** The Postgres reads of ReviveDeps (CR1-R2, CR1-R36.3, CR1-R36.4). The Web process adds the engine, the gate and the context (src/web-data.ts). */
 export function createPgReviveReads(client: TxClient): Pick<ReviveDeps, "loadOpportunity" | "stallReason" | "personFacts" | "lastRevivedAt" | "whyNow" | "thread"> {
@@ -288,7 +297,8 @@ async function hasBasis(gate: ConsentGate, personId: string, channel: Channel, c
 /**
  * Everything /revival shows as the Deal_Autopsy (CR1-R35, CR1-R36, CR1-R37): the revival data, and for each person with a
  * stalled deal their status, organisation and withdrawal and the records behind the card. The Consent_Gate is asked
- * per channel for active adults only; the others are protected and are never offered a revival.
+ * per channel for active people; withdrawn, erased and minor people are protected and are never offered a revival. For a minor
+ * the gate allows a follow_up only under a guardian's receipt (AC-R38.7), so its answer says whether a guardian agreed.
  */
 export async function loadAutopsyData(client: TxClient, workspaceId: string): Promise<AutopsyData> {
   const base = await loadRevivalData(client, workspaceId);
@@ -301,7 +311,7 @@ export async function loadAutopsyData(client: TxClient, workspaceId: string): Pr
   const loaded = await withWorkspace(client, workspaceId, async (tx) => {
     const persons = rowsOf(
       await tx.query(
-        "SELECT p.id, p.display_name, p.status, p.minor_flag, o.name AS org, w.at AS withdrawn_at, w.actor AS withdrawn_actor, " +
+        `SELECT p.id, p.display_name, p.status, p.minor_flag, o.name AS org, w.at AS withdrawn_at, w.actor AS withdrawn_actor, ${GUARDIAN_STATUS_SQL} AS guardian_status, ` +
           "(SELECT i.clear_no FROM interactions i WHERE i.person_id = p.id AND i.workspace_id = p.workspace_id AND i.direction = 'inbound' ORDER BY i.occurred_at DESC, i.id DESC LIMIT 1) AS last_clear_no " +
           "FROM people p LEFT JOIN organisations o ON o.id = p.organisation_id AND o.workspace_id = p.workspace_id " +
           "LEFT JOIN LATERAL (SELECT e.at, e.actor FROM consent_events e JOIN consent_receipts r ON r.id = e.receipt_id AND r.workspace_id = e.workspace_id " +
@@ -337,6 +347,7 @@ export async function loadAutopsyData(client: TxClient, workspaceId: string): Pr
       organisation: r.org == null || text(r.org).trim() === "" ? null : text(r.org),
       status,
       minor: r.minor_flag !== false,
+      guardianConfirmed: r.guardian_status === "confirmed",
       withdrawnAt: isoOf(r.withdrawn_at),
       withdrawnByReceipt: text(r.withdrawn_actor).startsWith("person:"),
     };
@@ -356,15 +367,18 @@ export async function loadAutopsyData(client: TxClient, workspaceId: string): Pr
   for (const id of ids) {
     const p = people[id];
     const ev = loaded.evidence.get(id);
-    const askGate = p !== undefined && p.status === "active" && !p.minor;
+    const askGate = p !== undefined && p.status === "active";
+    const basis = {
+      whatsapp: askGate ? await hasBasis(gate, id, "whatsapp", base.ctx) : false,
+      email: askGate ? await hasBasis(gate, id, "email", base.ctx) : false,
+    };
+    // A guardian agreed when their request was confirmed and the gate still allows an admissions follow-up (not withdrawn).
+    if (p?.minor) p.guardianAgreed = p.guardianConfirmed === true && (basis.whatsapp || basis.email);
     records[id] = {
       interactions: ev?.interactions ?? [],
       whyNow: ev?.whyNow ?? NO_WHY_NOW,
       thread: ev?.thread ?? null,
-      basis: {
-        whatsapp: askGate ? await hasBasis(gate, id, "whatsapp", base.ctx) : false,
-        email: askGate ? await hasBasis(gate, id, "email", base.ctx) : false,
-      },
+      basis,
       basisMethods: { whatsapp: methodsOf.get(`${id}:whatsapp`) ?? [], email: methodsOf.get(`${id}:email`) ?? [] },
       lastInboundClearNo: clearNo.get(id) ?? null,
       latestDraft: draftOf.get(id) ?? null,

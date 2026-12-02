@@ -5,6 +5,9 @@
 // card_given for "they gave me their card for a follow-up", staff_verbal with the staff member and time for "they agreed
 // verbally to updates", and nothing for "not asked" (AC-R36.5). A card that was read keeps its photo until a member confirms
 // it on the card review screen (task 21.1); any other outcome drops the photo once read (AC-R29.5a).
+// At a college fair (CR-01 task 44.1; AC-R2.3, AC-R38.6, AC-R38.8) every capture carries the answer to "Are you 18 or older?".
+// A no applies the Visitor_Form's rule: only the name is kept (no contact, organisation, note, photo or basis), the person is
+// marked as under 18, and when staff typed the guardian's phone or email the Guardian_Request is made for them.
 import type { WorkspaceContext } from "../../platform/clock/index.ts";
 import type { Gateway } from "../../platform/ai-gateway/index.ts";
 import { sniff } from "../upload/index.ts";
@@ -13,6 +16,7 @@ import type { CardReading } from "../cards/reader.ts";
 import type { Channel } from "../consent/types.ts";
 import { normaliseEmail, normalisePhone } from "../identity/index.ts";
 import { validTiming } from "../../views/capture-timing.ts";
+import { parseGuardianContact, type GuardianContact } from "../guardian/index.ts";
 
 export const TAGS = ["hot", "warm", "cold"] as const;
 export type Tag = (typeof TAGS)[number];
@@ -40,6 +44,10 @@ export interface SyncInput {
   startedAt?: unknown;
   savedAt?: unknown;
   image: Uint8Array | null;
+  /** College fair only: "yes" (18 or older) or "no" (under 18); empty elsewhere (AC-R38.6). */
+  adult?: unknown;
+  /** College fair, under 18 only: the guardian's phone or email, if staff typed it. */
+  guardianContact?: unknown;
 }
 
 export interface NewCapture {
@@ -54,9 +62,17 @@ export interface NewCapture {
   savedAt: string | null;
   image: Uint8Array;
   imageType: "jpeg" | "png";
+  /** The age answer: true (18 or older), false (under 18), or null when it was not asked (not a college fair). */
+  adult: boolean | null;
+  /** The guardian's contact, normalised (E.164 or lowercase email); only for a minor. */
+  guardianContact: string | null;
 }
 
-export type SyncRefusal = { ok: false; code: "invalid" | "image_missing" | "image_too_large" | "heic" | "not_image" | "unknown_event"; message: string };
+export type SyncRefusal = {
+  ok: false;
+  code: "invalid" | "image_missing" | "image_too_large" | "heic" | "not_image" | "unknown_event" | "age" | "guardian";
+  message: string;
+};
 
 export const SYNC_MESSAGES: Record<SyncRefusal["code"], string> = {
   invalid: "This capture is missing its tag or its answer. Open it in the list and save it again.",
@@ -65,6 +81,8 @@ export const SYNC_MESSAGES: Record<SyncRefusal["code"], string> = {
   heic: "This photo is in HEIC format, which cannot be read here. Set the camera to JPEG (Most Compatible) and take it again.",
   not_image: "This file is not a JPEG or PNG photo.",
   unknown_event: "This event was not found in your workspace.",
+  age: 'At a college fair every capture needs the answer to "Are you 18 or older?". Capture the card again and answer it.',
+  guardian: "The guardian's contact is not a phone number with the country code or an email address. Capture the card again and correct it.",
 };
 
 /** Checks one synced capture. Content is sniffed; the declared type is ignored (AC-R29.3). */
@@ -81,7 +99,18 @@ export function validateSync(i: SyncInput, nowIso: string): { ok: true; capture:
   const at = typeof i.capturedAt === "string" ? new Date(i.capturedAt) : new Date(Number.NaN);
   // A phone clock may be off; a time that does not parse or lies in the future is replaced by the server's time.
   const capturedAt = Number.isNaN(at.getTime()) || at.toISOString() > nowIso ? nowIso : at.toISOString();
-  const note = typeof i.note === "string" && i.note.trim() !== "" ? i.note.trim().slice(0, 1000) : null;
+  const adult = i.adult === "yes" ? true : i.adult === "no" ? false : i.adult === undefined || i.adult === null || i.adult === "" ? null : undefined;
+  if (adult === undefined) return bad("invalid");
+  const rawContact = typeof i.guardianContact === "string" ? i.guardianContact.trim() : "";
+  let guardian: GuardianContact | null = null;
+  if (rawContact !== "") {
+    if (adult !== false) return bad("invalid");
+    guardian = parseGuardianContact(rawContact);
+    if (!guardian) return bad("guardian");
+  }
+  // A minor gets no basis and no note: only what the Guardian_Request needs is kept (AC-R38.2, AC-R38.6).
+  const minor = adult === false;
+  const note = !minor && typeof i.note === "string" && i.note.trim() !== "" ? i.note.trim().slice(0, 1000) : null;
   // The timing never refuses a capture: an implausible pair is dropped and the card is still stored (CR1-R43.2).
   const timing = validTiming(i.startedAt, i.savedAt);
   return {
@@ -90,20 +119,26 @@ export function validateSync(i: SyncInput, nowIso: string): { ok: true; capture:
       clientCaptureId: i.clientCaptureId,
       eventId: i.eventId,
       tag: i.tag as Tag,
-      agreement: i.agreement as Agreement,
+      agreement: minor ? "not_asked" : (i.agreement as Agreement),
       note,
       capturedAt,
       startedAt: timing?.startedAt ?? null,
       savedAt: timing?.savedAt ?? null,
       image: i.image,
       imageType: kind,
+      adult,
+      guardianContact: guardian ? guardian.value : null,
     },
   };
 }
 
 export interface CaptureStore {
   /** Inserts once per client id and enqueues capture_process in the same transaction; a repeat returns created: false. */
-  upsert(ws: string, memberId: string, c: NewCapture): Promise<{ id: string; created: boolean } | { unknownEvent: true }>;
+  /**
+   * At a college fair a capture without the age answer is refused (`needsAge`); at any other Event the answer and the guardian
+   * contact are dropped, as they are never asked there.
+   */
+  upsert(ws: string, memberId: string, c: NewCapture): Promise<{ id: string; created: boolean } | { unknownEvent: true } | { needsAge: true }>;
 }
 
 export async function syncCapture(store: CaptureStore, ws: string, memberId: string, i: SyncInput, nowIso: string): Promise<{ ok: true; id: string; duplicate: boolean } | SyncRefusal> {
@@ -111,6 +146,7 @@ export async function syncCapture(store: CaptureStore, ws: string, memberId: str
   if (!v.ok) return v;
   const r = await store.upsert(ws, memberId, v.capture);
   if ("unknownEvent" in r) return { ok: false, code: "unknown_event", message: SYNC_MESSAGES.unknown_event };
+  if ("needsAge" in r) return { ok: false, code: "age", message: SYNC_MESSAGES.age };
   return { ok: true, id: r.id, duplicate: !r.created };
 }
 
@@ -128,6 +164,12 @@ export interface StoredCapture {
   noticeVersion: string;
   /** The Event's name, for the follow-up draft. */
   eventName: string;
+  /** The Event, for a minor's Guardian_Request. */
+  eventId?: string | null;
+  /** The age answer at a college fair; null or absent elsewhere. Only `false` takes the minor path. */
+  adult?: boolean | null;
+  /** The guardian's contact staff typed for a minor, or null. */
+  guardianContact?: string | null;
 }
 
 export interface CardFields {
@@ -175,7 +217,24 @@ export interface ProcessDeps {
    * on /captures/[id] (task 21.1, AC-R4.5); without one the photo is dropped here (AC-R29.5a).
    */
   finish(ws: string, id: string, r: { status: "done" | "unreadable" | "not_a_card" | "failed"; fields: Record<string, unknown>; personId: string | null; simulated: boolean; card?: ExtractedCard | null }): Promise<void>;
+  /**
+   * A college fair capture of someone under 18 (AC-R38.6), as one transaction: the person with their name only and minor_flag
+   * set, their Guardian_Request when a contact was given, and the capture's outcome (photo, card and contact dropped). Returns
+   * the person id. Without it such a capture is never turned into a person.
+   */
+  recordMinor?(
+    ws: string,
+    m: { captureId: string; name: string; eventId: string | null; contact: GuardianContact | null; fields: Record<string, unknown>; simulated: boolean },
+    by: { actor: string; ctx: WorkspaceContext },
+  ): Promise<string>;
 }
+
+/** What the capture list says about a minor's capture (fields.guardian). */
+export const MINOR_CAPTURE_WORDS = {
+  link: "Under 18: only the name was kept. A guardian link was made: copy it from the person page and hand it over.",
+  no_contact: "Under 18: only the name was kept. Add the guardian's phone or email on the person page to make a guardian link.",
+  no_name: "Under 18: the name could not be read, so nothing was kept.",
+} as const;
 
 export function cardFields(card: ExtractedCard): CardFields {
   return {
@@ -214,6 +273,7 @@ export async function processCapture(deps: ProcessDeps, ws: string, id: string, 
     return status;
   }
   const f = cardFields(out.card);
+  if (c.adult === false) return processMinor(deps, ws, c, f.name, simulated, ctx);
   const fields: Record<string, unknown> = { ...f };
   let personId: string | null = null;
   // People are matched on the normalised forms (E.164 phone, lowercase email), as the Visitor_Form and the Identity_Resolver do;
@@ -232,6 +292,22 @@ export async function processCapture(deps: ProcessDeps, ws: string, id: string, 
     }
   }
   await deps.finish(ws, id, { status: "done", fields, personId, simulated, card: out.card });
+  return "done";
+}
+
+/**
+ * AC-R38.2, AC-R38.6: a college fair capture of someone under 18. Only the name is kept: no contact, organisation, title,
+ * note, basis or follow-up, and the photo is dropped (no card is kept for review). The person is marked as under 18, and the
+ * Guardian_Request is made when staff typed the guardian's contact.
+ */
+async function processMinor(deps: ProcessDeps, ws: string, c: StoredCapture, name: string | null, simulated: boolean, ctx: WorkspaceContext): Promise<string> {
+  if (!name || !deps.recordMinor) {
+    await deps.finish(ws, c.id, { status: "done", fields: { minor: true, guardian: MINOR_CAPTURE_WORDS.no_name }, personId: null, simulated, card: null });
+    return "done";
+  }
+  const contact = c.guardianContact ? parseGuardianContact(c.guardianContact) : null;
+  const fields = { name, minor: true, guardian: contact ? MINOR_CAPTURE_WORDS.link : MINOR_CAPTURE_WORDS.no_contact };
+  await deps.recordMinor(ws, { captureId: c.id, name, eventId: c.eventId ?? null, contact, fields, simulated }, { actor: c.capturedBy ?? "system", ctx });
   return "done";
 }
 

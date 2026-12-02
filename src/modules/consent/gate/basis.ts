@@ -27,6 +27,15 @@ export interface BasisRecorder {
    * event_updates (AC-R36.4); the caller (src/views/gate-test.ts) refuses outside a demo copy.
    */
   recordDemoReconsent(input: Common & { channel: Channel; capturedBy: string; note: string }, ctx: WorkspaceContext): Promise<SignedReceipt>;
+  /**
+   * AC-R38.4, AC-R38.5: a parent or guardian confirmed on their Guardian_Request link. consent, follow_up only (the request asks
+   * for admissions follow-ups and nothing else), method guardian_link, the request as evidence, and the guardian's name and
+   * relation as the receipt's `guardian` field (hashed like every personal field, AC-R37.12).
+   */
+  recordGuardianLink(
+    input: Common & { channel: Channel; requestId: string; guardian: { name: string; relation: string } },
+    ctx: WorkspaceContext,
+  ): Promise<SignedReceipt>;
   /** AC-R36.5: "not asked" records nothing. */
   recordNotAsked(): null;
   /** AC-R36.7: voluntary_provision, follow_up, limited to the conversation's channel and subject. */
@@ -42,7 +51,15 @@ export interface BasisRecorder {
 }
 
 export function createBasisRecorder(deps: { signer: ReceiptSigner; ledger: ConsentLedger; store: ConsentStore; system?: () => Date }): BasisRecorder {
-  type Recorded = Common & { purpose: ConsentPurpose; channel: Channel; basis: Basis; method: Method; capturedBy?: string; evidenceRef?: string };
+  type Recorded = Common & {
+    purpose: ConsentPurpose;
+    channel: Channel;
+    basis: Basis;
+    method: Method;
+    capturedBy?: string;
+    evidenceRef?: string;
+    guardian?: PersonalFields;
+  };
   function build(c: Recorded, actor: string, ctx: WorkspaceContext): { receipt: SignedReceipt; input: AppendInput } {
     if (!PURPOSES.includes(c.purpose)) throw new Error("unknown consent purpose");
     if (!CHANNELS.includes(c.channel)) throw new Error("unknown channel");
@@ -59,6 +76,7 @@ export function createBasisRecorder(deps: { signer: ReceiptSigner; ledger: Conse
         capturedBy: c.capturedBy ?? null,
         capturedAt: now(ctx, deps.system),
         evidenceRef: c.evidenceRef ?? null,
+        ...(c.guardian ? { guardian: c.guardian } : {}),
         personal: c.personal,
       },
       ctx,
@@ -96,6 +114,17 @@ export function createBasisRecorder(deps: { signer: ReceiptSigner; ledger: Conse
     recordDemoReconsent: async ({ note, ...input }, ctx) => {
       if (!note.trim()) throw new Error("a note is required");
       return record({ ...input, purpose: "follow_up", basis: "consent", method: "staff_verbal", evidenceRef: note.trim() }, staff(input.capturedBy), ctx);
+    },
+    recordGuardianLink: async ({ requestId, guardian, ...input }, ctx) => {
+      const name = guardian.name.trim();
+      const relation = guardian.relation.trim();
+      if (!requestId) throw new Error("the guardian request is required");
+      if (!name || !relation) throw new Error("the guardian's name and relation are required");
+      return record(
+        { ...input, purpose: "follow_up", basis: "consent", method: "guardian_link", evidenceRef: `guardian_request:${requestId}`, guardian: { name, relation } },
+        `guardian:${requestId}`,
+        ctx,
+      );
     },
     recordNotAsked: () => null,
     recordImportedConversation: async (input, ctx) =>

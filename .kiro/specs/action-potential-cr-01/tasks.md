@@ -516,17 +516,19 @@ Task numbers are unique but not in reading order: tasks 52 to 66 were added for 
 
 ### Phase H. Minors
 
-- [ ] 44. Minors and guardian requests
-  - [ ] 44.1 Deliver original task 42 (college fair kind, minor flag in the Consent_Gate, Guardian_Request link);
+- [x] 44. Minors and guardian requests
+  - Verified 2026-12-02: phase H gate on branch cr1/h-minors: unit 1834 of 1834 with Postgres (Property 12, 100 iterations), e2e 588 on three viewports (582 passed, 6 skipped by design), build, lint, typecheck and every check script.
+  - [x] 44.1 Deliver original task 42 (college fair kind, minor flag in the Consent_Gate, Guardian_Request link);
     migration 0027
     - _Requirements: CR1-R46.1, CR1-R2.3, AC-R12.9, AC-R38_
     - _Depends on: 2.1_
     - Done when the original task's tests pass.
-  - [ ] 44.2 Wire the "Minor protected" chip, the minor badge, the playground preset and the admissions persona
+  - [x] 44.2 Wire the "Minor protected" chip, the minor badge, the playground preset and the admissions persona
     - _Requirements: CR1-R46.2_
     - _Depends on: 44.1, 22.1, 37.5, 37.2_
     - Done when an e2e starts the admissions persona and sees the guardian request.
-- [ ] 45. Phase H gate
+- [x] 45. Phase H gate
+  - Verified 2026-12-02: phase H gate on branch cr1/h-minors: unit 1834 of 1834 with Postgres (Property 12, 100 iterations), e2e 588 on three viewports (582 passed, 6 skipped by design), build, lint, typecheck and every check script.
   - Done when the full local suite passes. Ticks: original 42.
 
 ### Phase I. Finish
