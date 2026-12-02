@@ -247,7 +247,7 @@ test("Expo Mode at a college fair: the age answer is required, and a minor's cap
     const fair = await fairEvent(s.client, w.ws);
     const expo = await fairEvent(s.client, w.ws, "trade_show");
     const store = createPgCaptureStore(s.client);
-    const base = { tag: "warm" as const, agreement: "not_asked" as const, note: null, capturedAt: systemNow().toISOString(), startedAt: null, savedAt: null, image: PNG, imageType: "png" as const };
+    const base = { tag: "warm" as const, agreement: "not_asked" as const, note: null, capturedAt: systemNow().toISOString(), startedAt: null, savedAt: null, image: PNG, imageType: "png" as const, source: "card_photo" as const, badge: null, audio: null, audioType: null };
     const id = () => randomUUID().replace(/-/g, "");
     assert.deepEqual(await store.upsert(w.ws, w.staff, { ...base, clientCaptureId: id(), eventId: fair, adult: null, guardianContact: null }), { needsAge: true });
     const other = await store.upsert(w.ws, w.staff, { ...base, clientCaptureId: id(), eventId: expo, adult: false, guardianContact: "+919999901058" });

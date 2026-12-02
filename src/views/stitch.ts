@@ -45,6 +45,8 @@ export interface FactRecord {
 
 export interface CardRecord {
   captureId: string;
+  /** How the card's details were taken (captures.source, CR-01 task 50.2). Absent reads as a card photo. */
+  source?: "card_photo" | "badge_qr";
   eventName: string | null;
   capturedAt: string;
   /** The read card with its regions while it is kept (null once confirmed, or for a card saved without a reading). */
@@ -202,6 +204,8 @@ export const SOURCE_KIND_LABELS: Record<StitchSourceKind, string> = {
   mail: "Mailbox thread",
   booth_receipt: "Signed receipt",
 };
+/** The card node's label when its details came from a badge QR code (AC-R3.6). */
+export const BADGE_QR_LABEL = "Badge QR";
 const ORDER: StitchSourceKind[] = ["card", "whatsapp", "mail", "booth_receipt"];
 
 export const METHOD_LABELS: Record<Method, string> = {
@@ -441,6 +445,7 @@ function factDrafts(rec: StitchRecord, at: Date): Draft[] {
   }
   if (rec.card) {
     const c = rec.card;
+    const badge = c.source === "badge_qr";
     for (const cf of CARD_FIELDS) {
       const got = cardFieldOf(c, cf.key);
       if (!got) continue;
@@ -449,18 +454,18 @@ function factDrafts(rec: StitchRecord, at: Date): Draft[] {
         kind: "card",
         order: order("card"),
         itemId: null,
-        traceFrom: `the ${cf.label.toLowerCase()} region of the card`,
+        traceFrom: badge ? `the ${cf.label.toLowerCase()} in the badge QR` : `the ${cf.label.toLowerCase()} region of the card`,
         label: cf.label,
         value: clip(got.value, 160),
-        pill: "Card region",
+        pill: badge ? BADGE_QR_LABEL : "Card region",
         pillTone: "plum",
         quote: clip(got.value, 300),
-        where: c.eventName ? `Card read at ${c.eventName}` : "Card read",
+        where: badge ? (c.eventName ? `Badge QR read at ${c.eventName}` : "Badge QR read") : c.eventName ? `Card read at ${c.eventName}` : "Card read",
         cardField: cf.id,
-        confidence: c.reviewedAt ? "Checked by a member" : confidenceText(got.field?.confidence ?? null),
-        status: c.reviewedAt ? "Confirmed by a member" : "Read from the card, not yet confirmed",
+        confidence: c.reviewedAt ? "Checked by a member" : badge ? "From the badge QR" : confidenceText(got.field?.confidence ?? null),
+        status: c.reviewedAt ? "Confirmed by a member" : badge ? "Read from the badge QR, not yet confirmed" : "Read from the card, not yet confirmed",
         simulated: c.simulated && !c.reviewedAt,
-        provenance: c.reviewedAt ? "Confirmed by a member on the card review" : provenanceText("card_extract", c.simulated ? "simulator" : null, c.simulated),
+        provenance: c.reviewedAt ? "Confirmed by a member on the card review" : badge ? "Read from the badge QR code (no model called)" : provenanceText("card_extract", c.simulated ? "simulator" : null, c.simulated),
       });
     }
   }
@@ -541,7 +546,15 @@ export function stitchView(rec: StitchRecord, viewer: StitchViewer): StitchView 
     if (kind === "card" && rec.card) {
       const f = rec.card.fields;
       const line = [f.name, f.title, f.organisation].filter((x) => typeof x === "string" && x.trim()).join(" · ");
-      nodes.push({ id: "src:card", kind, kindLabel: SOURCE_KIND_LABELS.card, label: rec.card.eventName ? `Card read at ${rec.card.eventName}` : `Card read on ${day(rec.card.capturedAt) ?? "an unknown date"}`, rawLine: clip(line || "A business card") });
+      const badge = rec.card.source === "badge_qr";
+      const read = badge ? "Badge QR read" : "Card read";
+      nodes.push({
+        id: "src:card",
+        kind,
+        kindLabel: badge ? BADGE_QR_LABEL : SOURCE_KIND_LABELS.card,
+        label: rec.card.eventName ? `${read} at ${rec.card.eventName}` : `${read} on ${day(rec.card.capturedAt) ?? "an unknown date"}`,
+        rawLine: clip(line || (badge ? "A badge QR code" : "A business card")),
+      });
     }
     if (kind === "whatsapp" || kind === "mail") {
       const item = firstItem(kind);

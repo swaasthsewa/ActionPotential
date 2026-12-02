@@ -154,8 +154,10 @@ test("Expo Mode at a college fair asks the age as one of three taps, and a minor
   await page.getByRole("button", { name: "Warm", exact: true }).click();
   await age.getByRole("button", { name: "Under 18" }).click();
   await expect(age.getByRole("button", { name: "Under 18" })).toHaveAttribute("aria-pressed", "true");
+  // AC-R38.8 (CR-01 task 50.3): the chip is disabled, and the reason is shown and linked to it.
   await expect(page.getByRole("button", { name: /Voice note/ })).toBeDisabled();
-  await expect(page.getByRole("button", { name: /Voice note/ })).toContainText("Not for under 18s");
+  await expect(page.getByRole("button", { name: /Voice note/ })).toHaveAccessibleDescription("Voice notes are not offered for under-18 visitors.");
+  await expect(page.getByText("Voice notes are not offered for under-18 visitors.")).toBeVisible();
   await expect(page.getByRole("group", { name: "How did they agree?" })).toHaveCount(0);
   await page.getByLabel("Step 3: guardian's phone or email (optional)").fill("+91 99999 01062");
   await checkPage(page);

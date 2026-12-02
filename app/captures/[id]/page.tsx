@@ -2,6 +2,8 @@
 // only. The photo is on the left and the fields on the right; focusing a field outlines where it was read. Confirm saves the
 // corrected fields and deletes the photo. Since CR-01 task 26.1 the card is the shared X-ray (components/cards/card-xray.tsx):
 // once the seven-day purge took the photo (CR1-R34.4) the card is drawn from what was read and can still be confirmed. UNVERIFIED under Next.js; the logic is captureReviewPage in src/views/card-review.ts.
+// A Badge QR capture (CR-01 task 50.2) has no photo: the card is drawn and each detail is marked "From the badge QR". A voice
+// note's text is the booth note, labelled Simulated when the speech Simulator made it (CR-01 task 50.3).
 // The booth note can be edited here after sync (CR-01 task 40.2; CR1-R15.2, CR-U08): a plain form posting to
 // /api/captures/[id]/note, which writes the note and one masked audit row. Its flash is a fixed ?note=<code> (capture-note.ts).
 import "../../../components/review-screens.css";
@@ -16,6 +18,7 @@ import { Simulated } from "../../../components/shell.tsx";
 import { CardXray } from "../../../components/cards/card-xray.tsx";
 import { PHOTO_PURGE_NOTE } from "../../../src/views/card-xray.ts";
 import { captureNoteFlash, MAX_NOTE_CHARS } from "../../../src/views/capture-note.ts";
+import { VOICE_WORDS } from "../../../src/modules/capture/voice-note.ts";
 
 export const dynamic = "force-dynamic";
 
@@ -59,8 +62,8 @@ export default async function CaptureReviewPage({
       ) : null}
       {view.state === "ready" ? (
         <>
-          <p className="app-muted">{PHOTO_PURGE_NOTE}</p>
-          <CardXray captureId={id} card={view.card} fields={{}} imageSrc={view.imageSrc} simulated={view.simulated} mode="review" />
+          {view.source === "badge_qr" ? null : <p className="app-muted">{PHOTO_PURGE_NOTE}</p>}
+          <CardXray captureId={id} card={view.card} fields={{}} imageSrc={view.imageSrc} simulated={view.simulated} mode="review" source={view.source} />
         </>
       ) : null}
       {view.state === "confirmed" ? (
@@ -79,7 +82,9 @@ export default async function CaptureReviewPage({
       ) : null}
       {loaded ? (
         <section id="capture-note" className="card pad stack capture-note" aria-labelledby="capture-note-h">
-          <h2 id="capture-note-h">Booth note</h2>
+          <h2 id="capture-note-h">Booth note {loaded.note !== null && loaded.noteSimulated ? <Simulated /> : null}</h2>
+          {loaded.voiceStatus && loaded.voiceStatus !== "done" ? <p className="small muted">{VOICE_WORDS[loaded.voiceStatus]}</p> : null}
+          {loaded.voiceStatus === "done" ? <p className="small muted">The voice note was turned into this text, and the recording was deleted.</p> : null}
           {noteFlash ? (
             <p className={noteFlash.tone === "error" ? "app-error" : "small"} role={noteFlash.tone === "error" ? "alert" : "status"}>
               {noteFlash.text}

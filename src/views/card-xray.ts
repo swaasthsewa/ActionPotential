@@ -3,7 +3,9 @@
 // While the photo is kept the reticle sits on the photo, on the read region (regionRect, a 0..1000 viewBox stretched over the
 // photo). Once the photo is gone (confirmed, or the seven-day purge) the card is drawn on a 400 x 230 viewBox from what was
 // read, and the reticle sits on the drawn line of the field. Text is SVG text nodes, never markup.
+// A Badge QR card (CR-01 task 50.2, AC-R3.6) is always drawn (no photo is kept), and each row reads "From the badge QR".
 import type { ExtractedCard } from "../modules/cards/index.ts";
+import type { CaptureSource } from "../modules/capture/index.ts";
 import { buildCardReview, regionRect } from "./card-review.ts";
 import { initials } from "./stitch-geometry.ts";
 
@@ -96,10 +98,17 @@ export function drawnCard(values: Record<string, string>): DrawnCard {
 
 const LABELS: Record<string, string> = Object.fromEntries(LINES.map((l) => [l.key, l.label]));
 
-/** The rows of the form or the read-only list: the reading's rows with confidence, or the saved fields without. */
-export function xrayRows(card: ExtractedCard | null, fields: Record<string, string>): XrayRow[] {
+/** Where a badge card's details came from, in place of a confidence. */
+export const FROM_BADGE = "From the badge QR";
+
+/** The rows of the form or the read-only list: the reading's rows with confidence (a badge's with its origin), or the saved fields without. */
+export function xrayRows(card: ExtractedCard | null, fields: Record<string, string>, source: CaptureSource = "card_photo"): XrayRow[] {
   if (card) {
-    return buildCardReview(card, "").rows.map((r) => ({ id: r.id, label: r.label, value: r.value, confidence: `${r.confidencePercent}% sure`, needsCheck: r.needsCheck }));
+    return buildCardReview(card, "").rows.map((r) =>
+      source === "badge_qr"
+        ? { id: r.id, label: r.label, value: r.value, confidence: FROM_BADGE, needsCheck: false }
+        : { id: r.id, label: r.label, value: r.value, confidence: `${r.confidencePercent}% sure`, needsCheck: r.needsCheck },
+    );
   }
   return LINES.flatMap((l) => {
     const v = typeof fields[l.key] === "string" ? fields[l.key]!.trim() : "";
@@ -119,7 +128,8 @@ export function reticleFor(target: string | null, opts: { photo: boolean; card: 
 }
 
 /** The caption under the card, in words (the reticle is aria-hidden). */
-export function xrayCaption(label: string | null, photo: boolean): string {
+export function xrayCaption(label: string | null, photo: boolean, source: CaptureSource = "card_photo"): string {
+  if (source === "badge_qr") return label ? `Outlined on the card: "${label}", from the badge QR.` : "Select a detail to see it on the card drawn from the badge QR.";
   if (photo) return label ? `Outlined on the photo: where "${label}" was read.` : "Select a detail to see where it was read on the photo.";
   return label ? `Outlined on the card: where "${label}" was read.` : "Select a detail to see where it was read on the card.";
 }
@@ -127,3 +137,5 @@ export function xrayCaption(label: string | null, photo: boolean): string {
 export const PHOTO_PURGE_NOTE = "Unconfirmed card photos are deleted after 7 days.";
 export const CONFIRM_NOTE = "The raw card photo is deleted on confirm.";
 export const CONFIRM_LABEL = "Confirm card and delete raw photo";
+export const BADGE_CONFIRM_NOTE = "No photo was kept: these details came from the badge QR.";
+export const BADGE_CONFIRM_LABEL = "Confirm card";

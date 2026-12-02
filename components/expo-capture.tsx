@@ -3,15 +3,24 @@
 // layout in CR-01 task 40.1 (CR1-R43.1, CR1-R43.2, CR1-R15.1, OD-T = A). Client component, one hand at 360 px:
 //   * top row: "Expo Mode · {event}" and the network pill, which follows navigator.onLine and the online and offline events.
 //     In a demo copy a tap on the pill toggles a simulated offline, which keeps every save in the IndexedDB queue;
-//   * Step 1 mode chips (Card photo; Badge QR and Voice note are "Coming soon" until phase J);
-//   * Step 2 Hot, Warm and Cold (48 px or more); Step 3 the optional note; the capture button (the camera);
+//   * Step 1 mode chips: Card photo, Badge QR and Voice note (CR-01 tasks 50.2 and 50.3, src/views/expo-modes.ts). A mode that
+//     cannot run on this phone or site is disabled with its reason;
+//   * Step 2 Hot, Warm and Cold (48 px or more); Step 3 the optional note (or the voice note); the capture button (the camera);
 //   * the queue card: "Sync now" and one pill per capture, "Queued offline" or "Synced once".
 // Still two taps: photo then tag, or tag then photo. The second tap saves the Capture to IndexedDB at once and shows "Saved",
 // online or offline. At a college fair (CR-01 task 44.1; AC-R2.3, AC-R3.7a, AC-R38.6, AC-R38.8) the age answer ("Are you 18
 // or older?") is a third tap in any order, and the third tap saves. For "Under 18" no agreement or note is taken (only the
-// name is kept), the guardian's phone or email may be typed instead, and Voice note stays off.
+// name is kept), the guardian's phone or email may be typed instead, and Voice note is disabled with its reason.
+// Badge QR (original task 47, AC-R3.6): the photo of the badge is decoded on the phone, with the native BarcodeDetector where
+// there is one and the jsqr decoder (Apache-2.0, loaded in the background so it is cached for offline use) otherwise. A vCard
+// or MECARD (src/modules/cards/badge-qr.ts) is queued as the code's text and no photo is sent; the server parses it again. A
+// code with only a link or text, or no code, keeps the photo path and says so.
+// Voice note (original task 48.2, AC-R3.3c): the microphone is asked for only when Record is tapped. MediaRecorder records up
+// to 60 seconds with a visible countdown, a Stop button and a "Recording" live status; the pulsing dot is a bounded animation
+// that the motion levels stop. The recording is queued with the capture (IndexedDB, 5 MB each and 40 MB in all) and sent with
+// it; the server turns it into the note and deletes it.
 // A sync loop then sends each waiting Capture to POST /api/captures with its client id, so a repeat is
-// harmless. A synced Capture keeps a small record here (no photo) so the queue can show "Synced once".
+// harmless. A synced Capture keeps a small record here (no photo, recording or badge text) so the queue can show "Synced once".
 // Timing (CR1-R43.2): started_at is when this screen opened or the previous capture was saved, saved_at is the save; both go
 // through the queue to the server, which keeps only a plausible pair. The button promises "under 10 seconds" only when the
 // measured median says so (src/views/capture-timing.ts).
@@ -23,6 +32,27 @@ import { systemNow } from "../src/platform/clock/index.ts";
 import { toast } from "../src/platform/ui/toast-bus.ts";
 import { captureButtonLabel, captureSeconds, parseDeviceTimings, pushDeviceTiming } from "../src/views/capture-timing.ts";
 import { HEIC_REFUSED, MAX_PHOTO_BYTES, NOT_A_PHOTO, PHOTO_TOO_LARGE, SCALED_JPEG_QUALITY, canvasSize, classifyPhoto, heicExports, heicOutcome } from "../src/views/heic.ts";
+import { BADGE_FALLBACK_WORDS, parseBadgeQr, type BadgeContact } from "../src/modules/cards/badge-qr.ts";
+import { MAX_VOICE_SECONDS } from "../src/modules/capture/voice-note.ts";
+import {
+  MIC_FAILED,
+  MODE_LABELS,
+  VOICE_NO_RECORDER,
+  activeMode,
+  audioFileName,
+  audioFits,
+  captureHint,
+  countdownText,
+  modeChips,
+  micRefusal,
+  qrCanvasSize,
+  recorderMime,
+  secondsLeft,
+  secondsText,
+  shutterLabel,
+  type CaptureMode,
+  type DeviceSupport,
+} from "../src/views/expo-modes.ts";
 
 type Tag = "hot" | "warm" | "cold";
 type Agreement = "not_asked" | "card_given" | "staff_verbal";
@@ -36,8 +66,15 @@ interface Queued {
   /** Missing on captures queued before CR-01 task 40.1; they sync with no timing. */
   startedAt?: string | null;
   savedAt?: string | null;
-  /** Dropped once the capture has synced. */
+  /** Dropped once the capture has synced. Absent for a badge capture, whose details come from its code. */
   image?: Blob;
+  /** Badge QR: the text of the badge's QR code (a vCard or MECARD). Dropped once synced. */
+  badge?: string;
+  /** Voice note: the recording and its length. Dropped once synced. */
+  audio?: Blob;
+  audioMs?: number;
+  /** The mode the capture was taken in; absent on captures queued before CR-01 phase J (Card photo). */
+  mode?: CaptureMode;
   error?: string;
   /** Set when the server stored it; the record stays (without its photo) to show "Synced once". */
   syncedAt?: string;
@@ -47,6 +84,17 @@ interface Queued {
   adult?: boolean | null;
   /** College fair, under 18 only: the guardian's phone or email, if typed. */
   guardianContact?: string;
+}
+
+/** What the capture button has taken: a photo, or a badge QR that held a contact card. */
+type Shot = { kind: "photo"; image: Blob } | { kind: "badge"; text: string; contact: BadgeContact };
+
+interface Recorder {
+  recorder: MediaRecorder;
+  stream: MediaStream;
+  chunks: Blob[];
+  started: number;
+  timer: number;
 }
 
 const AGREEMENTS: { value: Agreement; label: string }[] = [
@@ -59,11 +107,6 @@ const TAGS = Object.keys(TAG_LABELS) as Tag[];
 const AGE_QUESTION = "Are you 18 or older?";
 const AGE_LABELS = { adult: "18 or older", minor: "Under 18" } as const;
 const MINOR_LINE = "Under 18: only the name on the card is kept. No agreement, note or voice note is taken, and a guardian is asked first.";
-const MODES: { id: string; label: string; ready: boolean }[] = [
-  { id: "card_photo", label: "Card photo", ready: true },
-  { id: "badge_qr", label: "Badge QR", ready: false },
-  { id: "voice_note", label: "Voice note", ready: false },
-];
 const DB = "ap-expo";
 const STORE = "captures";
 const TIMINGS_KEY = "ap-expo-timings";
@@ -74,6 +117,7 @@ const SAVED_OFFLINE = "Saved offline on this phone";
 const BACK_ONLINE = "Back online. Queued captures synced once";
 const SWITCH_ONLINE = "Switch to online first to sync queued captures";
 const HEIC_WORKING = "Converting the HEIC photo to JPEG on this phone.";
+const QR_WORKING = "Reading the badge QR on this phone.";
 
 function openDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -105,7 +149,7 @@ const newId = (): string => {
   return Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
 };
 
-const waitingToSync = (q: Queued): boolean => !q.error && !q.syncedAt && q.image instanceof Blob;
+const waitingToSync = (q: Queued): boolean => !q.error && !q.syncedAt && (q.image instanceof Blob || typeof q.badge === "string");
 
 function toJpeg(c: HTMLCanvasElement, quality: number): Promise<Blob | null> {
   return new Promise((resolve) => c.toBlob((b) => resolve(b), "image/jpeg", quality));
@@ -164,6 +208,63 @@ async function fitPhoto(f: File): Promise<Blob> {
   }
 }
 
+// ---------- QR reading on the phone ----------
+
+interface NativeBarcodeDetector {
+  detect(source: ImageBitmap): Promise<{ rawValue?: unknown }[]>;
+}
+interface NativeBarcodeDetectorClass {
+  new (opts: { formats: string[] }): NativeBarcodeDetector;
+  getSupportedFormats?(): Promise<string[]>;
+}
+const nativeDetector = (): NativeBarcodeDetectorClass | undefined => (globalThis as { BarcodeDetector?: NativeBarcodeDetectorClass }).BarcodeDetector;
+
+/** The jsqr decoder, loaded once. Fetched in the background when the page opens, so the service worker keeps it for offline use. */
+let jsqr: Promise<typeof import("jsqr").default> | null = null;
+const loadJsqr = () => (jsqr ??= import("jsqr").then((m) => m.default));
+
+/** Reads one QR code from a photo on the phone, or null when none is found or the photo cannot be decoded here. */
+async function readQr(f: Blob): Promise<string | null> {
+  let bmp: ImageBitmap;
+  try {
+    bmp = await createImageBitmap(f);
+  } catch {
+    return null; // for example a HEIC photo this browser cannot decode: the photo path handles it
+  }
+  try {
+    const Native = nativeDetector();
+    if (Native) {
+      try {
+        const formats = Native.getSupportedFormats ? await Native.getSupportedFormats() : ["qr_code"];
+        if (formats.includes("qr_code")) {
+          const found = (await new Native({ formats: ["qr_code"] }).detect(bmp)).find((c) => typeof c.rawValue === "string" && c.rawValue !== "");
+          if (found) return found.rawValue as string;
+        }
+      } catch {
+        // The native detector failed on this photo: try the decoder below.
+      }
+    }
+    const size = qrCanvasSize(bmp.width, bmp.height);
+    const c = draw(bmp, size);
+    const ctx = c?.getContext("2d");
+    if (!c || !ctx) return null;
+    const pixels = ctx.getImageData(0, 0, c.width, c.height);
+    const decode = await loadJsqr();
+    return decode(pixels.data, pixels.width, pixels.height, { inversionAttempts: "attemptBoth" })?.data ?? null;
+  } finally {
+    bmp.close();
+  }
+}
+
+/** What this browser can do, read after hydration. */
+function readSupport(): DeviceSupport {
+  const canvas = typeof createImageBitmap === "function" && typeof document !== "undefined" && !!document.createElement("canvas").getContext;
+  return {
+    recorder: typeof MediaRecorder !== "undefined" && typeof navigator !== "undefined" && typeof navigator.mediaDevices?.getUserMedia === "function",
+    qr: canvas || nativeDetector() !== undefined,
+  };
+}
+
 export interface ExpoCaptureProps {
   eventId: string;
   eventName: string;
@@ -173,14 +274,16 @@ export interface ExpoCaptureProps {
   workspaceMedianSeconds: number | null;
   /** A college fair: every capture asks "Are you 18 or older?" (AC-R2.3, AC-R38.6). */
   askAge?: boolean;
+  /** The site can turn voice notes into text (voiceNotesAvailable in src/platform/ports/index.ts). */
+  voiceNotes?: boolean;
 }
 
-export function ExpoCapture({ eventId, eventName, demo, workspaceMedianSeconds, askAge = false }: ExpoCaptureProps) {
+export function ExpoCapture({ eventId, eventName, demo, workspaceMedianSeconds, askAge = false, voiceNotes = false }: ExpoCaptureProps) {
   const agreeKey = `ap-expo-agree:${eventId}`;
   const [online, setOnline] = useState(true);
   const [simOffline, setSimOffline] = useState(false);
   const [queue, setQueue] = useState<Queued[]>([]);
-  const [photo, setPhoto] = useState<Blob | null>(null);
+  const [shot, setShot] = useState<Shot | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
   const [agreement, setAgreement] = useState<Agreement>("not_asked");
   const [tag, setTag] = useState<Tag | null>(null);
@@ -189,15 +292,27 @@ export function ExpoCapture({ eventId, eventName, demo, workspaceMedianSeconds, 
   const [note, setNote] = useState("");
   const [saved, setSaved] = useState("");
   const [problem, setProblem] = useState("");
+  const [notice, setNotice] = useState("");
   const [working, setWorking] = useState("");
   const [sent, setSent] = useState(0);
   const [timings, setTimings] = useState<number[]>([]);
+  const [selected, setSelected] = useState<CaptureMode>("card_photo");
+  const [support, setSupport] = useState<DeviceSupport | null>(null);
+  const [recording, setRecording] = useState(false);
+  const [left, setLeft] = useState(MAX_VOICE_SECONDS);
+  const [voice, setVoice] = useState<{ blob: Blob; ms: number } | null>(null);
+  const [micProblem, setMicProblem] = useState("");
   const syncing = useRef(false);
   const simOfflineRef = useRef(false);
   const startedAt = useRef<Date>(systemNow());
   const fileRef = useRef<HTMLInputElement>(null);
+  const recRef = useRef<Recorder | null>(null);
 
   const offlineNow = (): boolean => simOfflineRef.current || !navigator.onLine;
+  const minorNow = askAge && adult === false;
+  const modeInput = { selected, minor: minorNow, support, voiceOffered: voiceNotes };
+  const mode = activeMode(modeInput);
+  const chips = modeChips(modeInput);
 
   const reload = useCallback(async () => {
     const mine = (await allQueued()).filter((q) => q.eventId === eventId).sort((a, b) => b.capturedAt.localeCompare(a.capturedAt));
@@ -226,8 +341,11 @@ export function ExpoCapture({ eventId, eventName, demo, workspaceMedianSeconds, 
         fd.set("savedAt", q.savedAt ?? "");
         fd.set("adult", q.adult === true ? "yes" : q.adult === false ? "no" : "");
         fd.set("guardianContact", q.adult === false ? (q.guardianContact ?? "") : "");
-        const image = q.image as Blob;
-        fd.set("image", image, image.type === "image/png" ? "card.png" : "card.jpg");
+        // A badge capture sends the code's text instead of the photo (AC-R3.6).
+        if (typeof q.badge === "string") fd.set("badgeText", q.badge);
+        else if (q.image instanceof Blob) fd.set("image", q.image, q.image.type === "image/png" ? "card.png" : "card.jpg");
+        // AC-R38.8: never a voice note for a minor, whatever was queued.
+        if (q.audio instanceof Blob && q.adult !== false) fd.set("audio", q.audio, audioFileName(q.audio.type));
         let res: Response;
         try {
           res = await fetch("/api/captures", { method: "POST", body: fd, credentials: "same-origin" });
@@ -236,7 +354,8 @@ export function ExpoCapture({ eventId, eventName, demo, workspaceMedianSeconds, 
         }
         const body = (await res.json().catch(() => ({}))) as { ok?: boolean; id?: string; message?: string };
         if (res.ok && body.ok) {
-          await putQueued({ ...q, image: undefined, syncedAt: systemNow().toISOString(), ...(typeof body.id === "string" ? { serverId: body.id } : {}) });
+          // The photo, the recording and the badge text leave the phone once the server has them.
+          await putQueued({ ...q, image: undefined, audio: undefined, badge: undefined, syncedAt: systemNow().toISOString(), ...(typeof body.id === "string" ? { serverId: body.id } : {}) });
           count += 1;
           setSent((n) => n + 1);
         } else if (res.status === 422 || res.status === 413) {
@@ -263,6 +382,10 @@ export function ExpoCapture({ eventId, eventName, demo, workspaceMedianSeconds, 
     if (last === "card_given" || last === "staff_verbal" || last === "not_asked") setAgreement(last);
     setTimings(parseDeviceTimings(localStorage.getItem(TIMINGS_KEY)));
     setOnline(navigator.onLine);
+    const found = readSupport();
+    setSupport(found);
+    // Fetch the QR decoder now, while online, so the service worker has it when the network drops.
+    if (found.qr && !nativeDetector()) void loadJsqr().catch(() => undefined);
     const up = () => {
       setOnline(true);
       void syncAfterReconnect();
@@ -294,6 +417,24 @@ export function ExpoCapture({ eventId, eventName, demo, workspaceMedianSeconds, 
     if (preview) URL.revokeObjectURL(preview);
   }, [preview]);
 
+  /** Stops the microphone; with `keep` false the recording is thrown away. */
+  const endRecording = useCallback((keep: boolean) => {
+    const r = recRef.current;
+    if (!r) return;
+    if (!keep) r.recorder.ondataavailable = null;
+    if (!keep) r.recorder.onstop = () => r.stream.getTracks().forEach((t) => t.stop());
+    window.clearInterval(r.timer);
+    if (r.recorder.state !== "inactive") r.recorder.stop();
+    else r.stream.getTracks().forEach((t) => t.stop());
+    if (!keep) {
+      recRef.current = null;
+      setRecording(false);
+    }
+  }, []);
+
+  // Leaving the page stops the microphone.
+  useEffect(() => () => endRecording(false), [endRecording]);
+
   function toggleSimulatedOffline() {
     const next = !simOfflineRef.current;
     simOfflineRef.current = next;
@@ -313,13 +454,37 @@ export function ExpoCapture({ eventId, eventName, demo, workspaceMedianSeconds, 
     else toast("The queued captures could not be sent right now. They stay on this phone.");
   }
 
-  /** True when the next tap completes the capture: a tag, a photo and, at a college fair, the age answer. */
-  const complete = (t: Tag | null, image: Blob | null, a: boolean | null): boolean => t !== null && image !== null && (!askAge || a !== null);
+  function clearShot() {
+    setShot(null);
+    setPreview(null);
+    setNotice("");
+    if (fileRef.current) fileRef.current.value = "";
+  }
 
-  async function saveCapture(t: Tag, image: Blob, a: boolean | null) {
+  function chooseMode(m: CaptureMode) {
+    if (m === selected) return;
+    // A badge reading belongs to Badge QR mode; a recording belongs to Voice note mode.
+    if (shot?.kind === "badge") clearShot();
+    if (m !== "voice_note") {
+      endRecording(false);
+      setVoice(null);
+      setMicProblem("");
+    }
+    setSaved("");
+    setProblem("");
+    setNotice("");
+    setSelected(m);
+  }
+
+  /** True when the next tap completes the capture: a tag, a photo or badge and, at a college fair, the age answer. */
+  const complete = (t: Tag | null, s: Shot | null, a: boolean | null): boolean => t !== null && s !== null && (!askAge || a !== null);
+
+  async function saveCapture(t: Tag, s: Shot, a: boolean | null) {
     const at = systemNow();
     const start = startedAt.current;
     const minor = askAge && a === false;
+    // AC-R38.8: a minor's capture never carries a voice note.
+    const audio = !minor && mode === "voice_note" && voice ? voice : null;
     const q: Queued = {
       id: newId(),
       eventId,
@@ -330,7 +495,10 @@ export function ExpoCapture({ eventId, eventName, demo, workspaceMedianSeconds, 
       capturedAt: at.toISOString(),
       startedAt: start.toISOString(),
       savedAt: at.toISOString(),
-      image,
+      // A badge that held no contact card is read from its photo, like a card photo.
+      mode: s.kind === "badge" ? "badge_qr" : mode === "badge_qr" ? "card_photo" : mode,
+      ...(s.kind === "badge" ? { badge: s.text } : { image: s.image }),
+      ...(audio ? { audio: audio.blob, audioMs: audio.ms } : {}),
       ...(askAge ? { adult: a, ...(minor && guardianContact.trim() !== "" ? { guardianContact: guardianContact.trim() } : {}) } : {}),
     };
     await putQueued(q);
@@ -341,23 +509,34 @@ export function ExpoCapture({ eventId, eventName, demo, workspaceMedianSeconds, 
     localStorage.setItem(TIMINGS_KEY, JSON.stringify(nextTimings));
     setTimings(nextTimings);
     const offline = offlineNow();
-    setSaved(`Saved: ${TAG_LABELS[t]}. ${offline ? "It will be sent when you are back online." : "Sending now."}`);
+    setSaved(`Saved: ${TAG_LABELS[t]}${audio ? ", with a voice note" : ""}. ${offline ? "It will be sent when you are back online." : "Sending now."}`);
     if (offline) toast(SAVED_OFFLINE);
-    setPhoto(null);
-    setPreview(null);
+    clearShot();
     setNote("");
     setTag(null);
+    setVoice(null);
     // Every visitor is asked again.
     setAdult(null);
     setGuardianContact("");
-    if (fileRef.current) fileRef.current.value = "";
     await reload();
     void sync();
+  }
+
+  /** The tag (and at a college fair the age) chosen first saves at once: the shot is the last tap. */
+  async function takeShot(s: Shot) {
+    setWorking("");
+    if (tag && complete(tag, s, adult)) {
+      await saveCapture(tag, s, adult);
+      return;
+    }
+    setShot(s);
+    setPreview(s.kind === "photo" ? URL.createObjectURL(s.image) : null);
   }
 
   async function onPhoto(e: React.ChangeEvent<HTMLInputElement>) {
     setSaved("");
     setProblem("");
+    setNotice("");
     const input = e.target;
     const f = input.files?.[0];
     if (!f) return;
@@ -369,6 +548,18 @@ export function ExpoCapture({ eventId, eventName, demo, workspaceMedianSeconds, 
     const head = new Uint8Array(await f.slice(0, 16).arrayBuffer());
     const kind = classifyPhoto({ type: f.type, name: f.name, head });
     if (kind === "other") return refuse(NOT_A_PHOTO);
+    if (mode === "badge_qr") {
+      // AC-R3.6: a vCard or MECARD in the code gives the details; anything else keeps the photo path.
+      setWorking(QR_WORKING);
+      const text = await readQr(f).catch(() => null);
+      const reading = text === null ? null : parseBadgeQr(text);
+      if (text !== null && reading?.kind === "contact") {
+        await takeShot({ kind: "badge", text, contact: reading.contact });
+        return;
+      }
+      setWorking("");
+      setNotice(reading && reading.kind !== "contact" ? BADGE_FALLBACK_WORDS[reading.kind] : BADGE_FALLBACK_WORDS.none);
+    }
     let image: Blob;
     if (kind === "heic") {
       setWorking(HEIC_WORKING);
@@ -382,34 +573,96 @@ export function ExpoCapture({ eventId, eventName, demo, workspaceMedianSeconds, 
         return refuse(PHOTO_TOO_LARGE);
       }
     }
-    setWorking("");
-    // A tag (and at a college fair the age) chosen first saves at once: the photo is the last tap.
-    if (tag && complete(tag, image, adult)) {
-      await saveCapture(tag, image, adult);
-      return;
-    }
-    setPhoto(image);
-    setPreview(URL.createObjectURL(image));
+    await takeShot({ kind: "photo", image });
   }
 
   function onTag(t: Tag) {
-    if (photo && complete(t, photo, adult)) {
-      void saveCapture(t, photo, adult);
+    if (shot && complete(t, shot, adult)) {
+      void saveCapture(t, shot, adult);
       return;
     }
     setSaved("");
-    // With the photo taken the tag is kept until the age is answered; without it a second tap clears the tag.
-    setTag((cur) => (cur === t && !photo ? null : t));
+    // With the shot taken the tag is kept until the age is answered; without it a second tap clears the tag.
+    setTag((cur) => (cur === t && !shot ? null : t));
   }
 
   /** The age answer at a college fair (AC-R38.6): one tap, counted in the three-tap limit. */
   function onAge(a: boolean) {
-    if (tag && photo && complete(tag, photo, a)) {
-      void saveCapture(tag, photo, a);
+    if (a === false) {
+      // AC-R38.8: no voice note for a minor, so a recording made for this visitor is thrown away.
+      endRecording(false);
+      setVoice(null);
+      setMicProblem("");
+    }
+    if (tag && shot && complete(tag, shot, a)) {
+      void saveCapture(tag, shot, a);
       return;
     }
     setSaved("");
     setAdult(a);
+  }
+
+  async function startRecording() {
+    setMicProblem("");
+    setSaved("");
+    if (recRef.current) return;
+    if (!readSupport().recorder) {
+      setMicProblem(VOICE_NO_RECORDER);
+      return;
+    }
+    let stream: MediaStream;
+    try {
+      // The permission request happens here, on the tap, and nowhere else.
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    } catch (err) {
+      setMicProblem(micRefusal(err instanceof Error ? err.name : ""));
+      return;
+    }
+    const mime = recorderMime((t) => MediaRecorder.isTypeSupported(t));
+    let recorder: MediaRecorder;
+    try {
+      recorder = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
+    } catch {
+      stream.getTracks().forEach((t) => t.stop());
+      setMicProblem(MIC_FAILED);
+      return;
+    }
+    const chunks: Blob[] = [];
+    const started = performance.now();
+    recorder.ondataavailable = (ev) => {
+      if (ev.data.size > 0) chunks.push(ev.data);
+    };
+    recorder.onstop = () => {
+      stream.getTracks().forEach((t) => t.stop());
+      recRef.current = null;
+      setRecording(false);
+      const ms = Math.min(MAX_VOICE_SECONDS * 1000, performance.now() - started);
+      void keepRecording(new Blob(chunks, { type: recorder.mimeType || mime || "audio/webm" }), ms);
+    };
+    const timer = window.setInterval(() => {
+      const elapsed = performance.now() - started;
+      setLeft(secondsLeft(elapsed));
+      // AC-R3.3c: a voice note is at most 60 seconds; the recorder stops itself.
+      if (elapsed >= MAX_VOICE_SECONDS * 1000 && recorder.state !== "inactive") {
+        window.clearInterval(timer);
+        recorder.stop();
+      }
+    }, 250);
+    recRef.current = { recorder, stream, chunks, started, timer };
+    setLeft(MAX_VOICE_SECONDS);
+    setVoice(null);
+    recorder.start(1000);
+    setRecording(true);
+  }
+
+  async function keepRecording(blob: Blob, ms: number) {
+    const queuedBytes = (await allQueued()).reduce((n, q) => n + (q.audio instanceof Blob && !q.syncedAt ? q.audio.size : 0), 0);
+    const fits = audioFits(queuedBytes, blob.size);
+    if (!fits.ok) {
+      setMicProblem(fits.message);
+      return;
+    }
+    setVoice({ blob, ms });
   }
 
   async function saveNote(q: Queued, text: string) {
@@ -426,20 +679,10 @@ export function ExpoCapture({ eventId, eventName, demo, workspaceMedianSeconds, 
     : `Offline. ${waiting} waiting to sync. They are kept on this phone and sent when you are back online.`;
   const pillText = isOnline ? "Online" : "Offline: saving on this phone";
   const pillClass = `pill ${isOnline ? "leaf" : "coral"} expo-net`;
-  const label = photo ? "Retake the photo" : captureButtonLabel(timings, workspaceMedianSeconds);
-  const minorNow = askAge && adult === false;
-  const missing = askAge
-    ? [tag ? null : "Hot, Warm or Cold", adult === null ? `${AGE_LABELS.adult} or ${AGE_LABELS.minor}` : null, photo ? null : "the photo"].filter((x): x is string => x !== null)
-    : [];
-  const hint = askAge
-    ? missing.length === 3
-      ? `Ask "${AGE_QUESTION}", choose Hot, Warm or Cold and take the photo, in any order. The third tap saves.`
-      : `Now ${missing.length === 1 ? "tap" : "choose"} ${missing.join(" and ")}${missing.length === 1 ? " and it saves at once." : "."}`
-    : photo
-      ? "Photo ready. Tap Hot, Warm or Cold to save it."
-      : tag
-        ? `${TAG_LABELS[tag]} is chosen. Take the photo and it saves at once.`
-        : "Choose Hot, Warm or Cold, then take the photo. Or take the photo first.";
+  const label = shutterLabel(mode, shot?.kind ?? null, captureButtonLabel(timings, workspaceMedianSeconds));
+  const hint = captureHint({ mode, askAge, tag, tagLabel: tag ? TAG_LABELS[tag] : null, shot: shot?.kind ?? null, adult, recording, ageQuestion: AGE_QUESTION, ageLabels: AGE_LABELS });
+  const reasons = chips.filter((c) => c.reason !== null);
+  const badgeShot = shot?.kind === "badge" ? shot.contact : null;
 
   return (
     <div className="expo">
@@ -464,19 +707,23 @@ export function ExpoCapture({ eventId, eventName, demo, workspaceMedianSeconds, 
           Step 1: choose capture mode
         </p>
         <div className="flex-wrap" role="group" aria-labelledby="expo-step1">
-          {MODES.map((m) =>
-            // AC-R38.8: no voice note for a minor, whatever the mode's own state.
-            m.ready && !(m.id === "voice_note" && minorNow) ? (
-              <button key={m.id} type="button" className="chip on" aria-pressed="true">
+          {chips.map((m) =>
+            m.ready ? (
+              <button key={m.id} type="button" className={`chip${m.pressed ? " on" : ""}`} aria-pressed={m.pressed} disabled={recording && m.id !== "voice_note"} onClick={() => chooseMode(m.id)}>
                 {m.label}
               </button>
             ) : (
-              <button key={m.id} type="button" className="chip expo-soon" disabled>
-                {m.label} <span className="expo-soon-note">{m.id === "voice_note" && minorNow ? "Not for under 18s" : "Coming soon"}</span>
+              <button key={m.id} type="button" className="chip expo-soon" disabled aria-describedby={`expo-mode-why-${m.id}`}>
+                {m.label} <span className="expo-soon-note">{m.note}</span>
               </button>
             ),
           )}
         </div>
+        {reasons.map((m) => (
+          <p key={m.id} id={`expo-mode-why-${m.id}`} className="small muted expo-mode-why">
+            {m.reason}
+          </p>
+        ))}
       </section>
 
       {askAge ? (
@@ -486,7 +733,7 @@ export function ExpoCapture({ eventId, eventName, demo, workspaceMedianSeconds, 
           </p>
           <div className="expo-tags expo-age" role="group" aria-labelledby="expo-age">
             {([true, false] as const).map((a) => (
-              <button key={String(a)} type="button" className={`expo-tag${adult === a ? " on" : ""}`} aria-pressed={adult === a} onClick={() => onAge(a)}>
+              <button key={String(a)} type="button" className={`expo-tag${adult === a ? " on" : ""}`} aria-pressed={adult === a} disabled={recording} onClick={() => onAge(a)}>
                 {a ? AGE_LABELS.adult : AGE_LABELS.minor}
               </button>
             ))}
@@ -501,7 +748,7 @@ export function ExpoCapture({ eventId, eventName, demo, workspaceMedianSeconds, 
         </p>
         <div className="expo-tags" role="group" aria-labelledby="expo-step2">
           {TAGS.map((t) => (
-            <button key={t} type="button" className={`expo-tag${tag === t ? " on" : ""}`} aria-pressed={tag === t} onClick={() => onTag(t)}>
+            <button key={t} type="button" className={`expo-tag${tag === t ? " on" : ""}`} aria-pressed={tag === t} disabled={recording} onClick={() => onTag(t)}>
               {TAG_LABELS[t]}
             </button>
           ))}
@@ -539,23 +786,87 @@ export function ExpoCapture({ eventId, eventName, demo, workspaceMedianSeconds, 
             ))}
           </fieldset>
 
-          <div className="field expo-step">
-            <label htmlFor="expo-note" className="expo-step-label">
-              Step 3: optional quick note
-            </label>
-            <input id="expo-note" type="text" value={note} maxLength={1000} placeholder="Optional quick note" onChange={(e) => setNote(e.target.value)} />
-          </div>
+          {mode === "voice_note" ? (
+            <section className="expo-step expo-voice" aria-labelledby="expo-voice-h">
+              <p id="expo-voice-h" className="expo-step-label">
+                Step 3: voice note (optional, up to {MAX_VOICE_SECONDS} seconds)
+              </p>
+              {/* One live region that stays mounted, so "Recording" and "Voice note ready" are announced when they appear. */}
+              <p className="expo-rec-status" role="status" aria-live="polite">
+                {recording ? (
+                  <>
+                    <span className="expo-rec-dot" aria-hidden="true" /> Recording
+                  </>
+                ) : voice ? (
+                  `Voice note ready: ${secondsText(voice.ms)}. It is sent with this capture, turned into text, and then deleted.`
+                ) : null}
+              </p>
+              {recording ? (
+                <div className="expo-rec">
+                  <p className="expo-rec-left" role="timer">
+                    {countdownText(left)}
+                  </p>
+                  <button type="button" className="btn primary expo-rec-stop" onClick={() => endRecording(true)}>
+                    Stop recording
+                  </button>
+                </div>
+              ) : voice ? (
+                <div className="expo-rec">
+                  <div className="flex-wrap">
+                    <button type="button" className="btn line sm" onClick={() => void startRecording()}>
+                      Record again
+                    </button>
+                    <button type="button" className="btn line sm" onClick={() => setVoice(null)}>
+                      Remove voice note
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <button type="button" className="btn line expo-rec-start" onClick={() => void startRecording()} aria-describedby="expo-voice-hint">
+                  Record a voice note
+                </button>
+              )}
+              <p id="expo-voice-hint" className="small muted">
+                The phone asks for the microphone only when you tap Record. The recording is deleted once it is turned into text.
+              </p>
+              {micProblem ? (
+                <p role="alert" className="app-error">
+                  {micProblem}
+                </p>
+              ) : null}
+            </section>
+          ) : (
+            <div className="field expo-step">
+              <label htmlFor="expo-note" className="expo-step-label">
+                Step 3: optional quick note
+              </label>
+              <input id="expo-note" type="text" value={note} maxLength={1000} placeholder="Optional quick note" onChange={(e) => setNote(e.target.value)} />
+            </div>
+          )}
         </>
       )}
 
-      {preview ? <img className="expo-preview" src={preview} alt="The card you just photographed" /> : null}
+      {preview ? <img className="expo-preview" src={preview} alt={mode === "badge_qr" ? "The badge you just photographed" : "The card you just photographed"} /> : null}
+      {badgeShot ? (
+        <div className="card pad expo-badge">
+          <p className="small">
+            <strong>From the badge QR</strong>
+          </p>
+          <p className="small">{[badgeShot.name, badgeShot.organisation].filter((x) => x !== null).join(" · ") || "A contact card"}</p>
+        </div>
+      ) : null}
       <label className="btn primary expo-shutter">
         <span>{label}</span>
-        <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/heic,image/heif,image/*" capture="environment" onChange={onPhoto} aria-describedby="expo-photo-hint" />
+        <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/heic,image/heif,image/*" capture="environment" disabled={recording} onChange={onPhoto} aria-describedby="expo-photo-hint" />
       </label>
       <p id="expo-photo-hint" className="small muted">
         {working || hint}
       </p>
+      {notice ? (
+        <p role="status" className="small expo-notice">
+          {notice}
+        </p>
+      ) : null}
       {problem ? (
         <p role="alert" className="app-error">
           {problem}
@@ -584,10 +895,13 @@ export function ExpoCapture({ eventId, eventName, demo, workspaceMedianSeconds, 
             {queue.map((q) => (
               <li key={q.id} className="card pad expo-item">
                 <div className="flex-between">
-                  <strong className="small">Card photo · {TAG_LABELS[q.tag]}</strong>
+                  <strong className="small">
+                    {MODE_LABELS[q.mode ?? "card_photo"]} · {TAG_LABELS[q.tag]}
+                  </strong>
                   {q.error ? <span className="pill coral">Refused</span> : q.syncedAt ? <span className="pill leaf">Synced once</span> : <span className="pill sun">Queued offline</span>}
                 </div>
                 <p className="small muted">{q.adult === false ? AGE_LABELS.minor : AGREEMENTS.find((a) => a.value === q.agreement)?.label}</p>
+                {q.audioMs !== undefined && q.adult !== false ? <p className="small muted">Voice note: {secondsText(q.audioMs)}{q.syncedAt ? ", sent to be turned into text" : ""}</p> : null}
                 {q.error ? (
                   <>
                     <p className="app-error">{q.error}</p>
@@ -600,7 +914,7 @@ export function ExpoCapture({ eventId, eventName, demo, workspaceMedianSeconds, 
                     {q.note ? <p className="small">Note: {q.note}</p> : null}
                     {q.serverId ? (
                       <a className="small" href={`/captures/${encodeURIComponent(q.serverId)}#capture-note`}>
-                        {q.note ? "Edit the note" : "Add a note"}
+                        {q.note || q.audioMs !== undefined ? "Edit the note" : "Add a note"}
                       </a>
                     ) : null}
                   </>
@@ -614,7 +928,7 @@ export function ExpoCapture({ eventId, eventName, demo, workspaceMedianSeconds, 
             ))}
           </ul>
         )}
-        <p className="small muted">Each capture is sent once, even when Sync now is tapped again. Photos leave this phone once synced.</p>
+        <p className="small muted">Each capture is sent once, even when Sync now is tapped again. Photos and voice notes leave this phone once synced.</p>
       </section>
     </div>
   );

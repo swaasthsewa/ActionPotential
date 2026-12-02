@@ -4,6 +4,7 @@
 // route's limit is refused (413), each with a plain reason. Caddy's request_body max_size is the second line (Caddyfile).
 
 import { SIZE_LIMITS } from "./index.ts";
+import { MAX_AUDIO_BYTES } from "../capture/voice-note.ts";
 
 export type ContentLengthCode = "length_required" | "length_invalid" | "too_large";
 
@@ -17,7 +18,8 @@ const MB = 1024 * KB;
  */
 export const UPLOAD_BODY_LIMITS = {
   imports: Math.max(SIZE_LIMITS.whatsapp, SIZE_LIMITS.mbox) + MB,
-  captures: SIZE_LIMITS.image + 64 * KB,
+  // A capture is a photo and, with a voice note, its recording (5 MB, CR-01 task 50.3).
+  captures: SIZE_LIMITS.image + MAX_AUDIO_BYTES + 64 * KB,
 } as const;
 
 export type ContentLengthCheck =

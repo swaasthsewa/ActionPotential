@@ -14,8 +14,8 @@
 	}
 	@captures path /api/captures
 	request_body @captures {
-		# 10 MB photo plus 64 KiB of form fields in the App.
-		max_size 11MiB
+		# 10 MB photo, 5 MB voice note and 64 KiB of form fields in the App.
+		max_size 16MiB
 	}
 	@consentVerify path /api/consent/verify
 	request_body @consentVerify {

@@ -8,7 +8,7 @@ import { copyProblem, BANNED_CLAIMS, BANNED_WORDS } from "../../src/platform/ai-
 import { BANNED_CLAIMS as SCRIPT_CLAIMS, BANNED_WORDS as SCRIPT_WORDS } from "../../scripts/check-copy.ts";
 import { SimulatorText } from "../../src/platform/simulators/index.ts";
 
-const PURPOSES = ["card_extract", "chat_extract", "email_extract", "signature_parse", "stall_reason", "revival_draft", "follow_up_draft", "note_summarise"];
+const PURPOSES = ["card_extract", "chat_extract", "email_extract", "signature_parse", "stall_reason", "revival_draft", "follow_up_draft", "note_summarise", "voice_transcribe"];
 const ROOT = "prompts";
 const ctx = { workspaceId: "11111111-1111-4111-8111-111111111111", clockOffsetDays: 0 };
 

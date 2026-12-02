@@ -1,6 +1,7 @@
 /* Expo Mode (/capture/[eventId]) and the post-event recap with the standee QR (/events/[id]).
    CR-01 tasks 40.1 and 40.2, Addendum 15.14 D6 (CR1-R43). Moved here from components/shell.css (task 21.2).
-   Tokens only, no raw colour values; no transitions, so the motion levels have nothing to stop. */
+   Tokens only, no raw colour values. One animation: the voice note's pulsing record dot (CR-01 task 50.3), bounded to three
+   pulses, one at the calm level, and stopped by the off level and reduced motion (styles/motion.css). */
 
 /* ─── Expo Mode: one hand at 360 px, no phone frame ─── */
 .app-page.expo-page {
@@ -58,6 +59,77 @@ button.expo-net {
 .expo-soon-note {
   font-size: 11px;
   font-weight: 700;
+}
+/* Why a mode chip is disabled (CR-01 task 50.1): one line per chip, linked to it by aria-describedby. */
+.expo-mode-why {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Badge QR (CR-01 task 50.2): what the code gave, before the tag saves it. */
+.card.pad.expo-badge {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  padding: 10px 12px;
+  border-color: var(--leaf);
+  overflow-wrap: anywhere;
+}
+.expo-notice {
+  margin: 0;
+  font-weight: 700;
+  color: var(--ink-2);
+}
+
+/* Voice note (CR-01 task 50.3): Record, then the "Recording" status, the countdown and Stop. */
+.expo-voice .expo-rec-start,
+.expo-voice .expo-rec-stop {
+  min-height: 48px;
+  width: 100%;
+}
+.expo-rec {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.expo-rec-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 1.5em;
+  margin: 0;
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+.expo-rec-dot {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--accent-deep);
+  /* Bounded (3 x 1.2 s): no motion runs longer than 5 seconds without a pause control (WCAG 2.2.2, CR1-R23.6). */
+  animation: ap-rec-pulse 1.2s ease-in-out 3;
+}
+:root[data-motion="calm"] .expo-rec-dot {
+  animation-iteration-count: 1;
+}
+@keyframes ap-rec-pulse {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.55;
+    transform: scale(0.8);
+  }
+}
+.expo-rec-left {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--type-size-lg);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
 }
 
 /* Step 2: Hot, Warm and Cold in one row of three, 48 px or taller. The chosen one takes the coral tint. */

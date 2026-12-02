@@ -6,6 +6,7 @@
   "type": "module",
   "description": "Turns past conversations (cards, WhatsApp, email) into one consented pipeline.",
   "dependencies": {
+    "jsqr": "^1.4.0",
     "next": "^15.1.0",
     "pg": "^8.13.0",
     "qrcode-generator": "^2.0.4",

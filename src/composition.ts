@@ -5,6 +5,7 @@ import type { Config } from "./platform/config/index.ts";
 import type { Handler } from "./platform/jobs/index.ts";
 import { selectPorts, type LiveAdapters, type Ports } from "./platform/ports/index.ts";
 import { createBedrockText, createBedrockVision, type BedrockOptions } from "./platform/ai-live/bedrock.ts";
+import { createTranscribeSpeech } from "./platform/ai-live/transcribe.ts";
 import { createS3Storage, ec2InstanceRoleCredentials, ecsTaskRoleCredentials, type S3Credentials, type S3Options } from "./platform/storage/s3.ts";
 import { createPipeline, type PipelineDeps } from "./modules/extract/pipeline/index.ts";
 import {
@@ -65,8 +66,12 @@ export function s3Factory(o: CompositionOptions): (() => ReturnType<typeof creat
   return () => createS3Storage({ bucket, region, credentials: credentials as S3Credentials | (() => Promise<S3Credentials>), ...o.s3 });
 }
 
-/** Bedrock factories for AI_MODE=live, or none when the region or credentials are missing (selectPorts then keeps the simulators). */
-export function bedrockFactories(o: AiSourceOptions): Pick<LiveAdapters, "text" | "vision"> {
+/**
+ * AWS factories for AI_MODE=live, or none when the region or credentials are missing (selectPorts then keeps the simulators).
+ * Speech is the Amazon Transcribe adapter, which refuses every call until it is set up (src/platform/ai-live/transcribe.ts), so
+ * live AI never answers a voice note with the Simulator.
+ */
+export function bedrockFactories(o: AiSourceOptions): Pick<LiveAdapters, "text" | "vision" | "speech"> {
   const region = o.config.get("AWS_REGION");
   const credentials: S3Options["credentials"] | undefined =
     credentialSource(o);
@@ -75,6 +80,7 @@ export function bedrockFactories(o: AiSourceOptions): Pick<LiveAdapters, "text" 
   return {
     text: () => createBedrockText({ region, credentials, ...rest, ...(textModelId ? { modelId: textModelId } : {}) }),
     vision: () => createBedrockVision({ region, credentials, ...rest, ...(visionModelId ? { modelId: visionModelId } : {}) }),
+    speech: () => createTranscribeSpeech(),
   };
 }
 

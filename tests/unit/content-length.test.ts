@@ -7,6 +7,7 @@ import { UPLOAD_BODY_LIMITS, checkContentLength, megabytes } from "../../src/mod
 import { SIZE_LIMITS } from "../../src/modules/upload/index.ts";
 import { IMPORT_KINDS } from "../../src/modules/imports/index.ts";
 import { MAX_IMAGE_BYTES } from "../../src/modules/capture/index.ts";
+import { MAX_AUDIO_BYTES } from "../../src/modules/capture/voice-note.ts";
 import { checkText } from "../../scripts/check-copy.ts";
 
 const MB = 1024 * 1024;
@@ -46,7 +47,7 @@ test("the route limits are the file limits plus framing room, and come from the 
   assert.equal(UPLOAD_BODY_LIMITS.imports, Math.max(...IMPORT_KINDS.map((k) => SIZE_LIMITS[k])) + MB);
   assert.equal(UPLOAD_BODY_LIMITS.imports, 201 * MB);
   assert.equal(SIZE_LIMITS.image, MAX_IMAGE_BYTES, "the capture route's photo limit and the upload limit agree");
-  assert.equal(UPLOAD_BODY_LIMITS.captures, MAX_IMAGE_BYTES + 64 * 1024);
+  assert.equal(UPLOAD_BODY_LIMITS.captures, MAX_IMAGE_BYTES + MAX_AUDIO_BYTES + 64 * 1024, "a photo, a voice note and the form fields (CR-01 task 50.3)");
 });
 
 test("megabytes rounds up, so the stated limit is never below the real one", () => {

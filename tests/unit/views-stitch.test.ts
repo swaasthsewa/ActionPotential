@@ -333,3 +333,16 @@ test("chat windows keep each text line's export line, continuation lines include
   assert.equal(lineOfQuote(w.text, w.rawRef, "Rs 500 for 2 pens"), 4);
   assert.equal(lineOfQuote(w.text, w.rawRef, "second line"), 3);
 });
+
+// CR-01 task 50.2 (original task 47, AC-R3.6): a card whose details came from a badge QR is labelled "Badge QR", never Simulated.
+test("a badge QR card is labelled Badge QR, read from the code with no model, and not Simulated", () => {
+  const badgeCard = { ...CARD, name: { ...CARD.name!, confidence: 1, regionId: "qr:name" } };
+  const v = stitchView(record({ card: { captureId: "cap1", source: "badge_qr", eventName: "Pune Book Fair", capturedAt: "2026-10-30T00:00:00.000Z", card: badgeCard, fields: { name: "Priya Nair" }, hasPhoto: false, simulated: false, reviewedAt: null } }), OWNER);
+  const node = v.sources.find((s) => s.kind === "card");
+  assert.deepEqual([node?.kindLabel, node?.label], ["Badge QR", "Badge QR read at Pune Book Fair"]);
+  const name = v.facts.find((f) => f.id === "card:title:0");
+  assert.deepEqual([name?.pill, name?.where, name?.confidence, name?.provenance, name?.simulated], ["Badge QR", "Badge QR read at Pune Book Fair", "From the badge QR", "Read from the badge QR code (no model called)", false]);
+  // A photographed card keeps its own labels.
+  const photo = stitchView(record(), OWNER);
+  assert.equal(photo.sources.find((s) => s.kind === "card")?.kindLabel, "Card read");
+});

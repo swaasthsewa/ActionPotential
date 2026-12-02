@@ -141,7 +141,7 @@ export async function loadStitch(client: TxClient, ws: string, personId: string)
 
     const c = rowsOf(
       await tx.query(
-        "SELECT c.id, c.fields, c.card, c.image IS NOT NULL AS has_photo, c.simulated, c.reviewed_at, c.captured_at, e.name AS event_name FROM captures c " +
+        "SELECT c.id, c.fields, c.card, c.image IS NOT NULL AS has_photo, c.simulated, c.reviewed_at, c.captured_at, c.source, e.name AS event_name FROM captures c " +
           "LEFT JOIN events e ON e.id = c.event_id AND e.workspace_id = c.workspace_id " +
           "WHERE c.workspace_id = $1::uuid AND c.person_id = ANY($2::uuid[]) AND c.status = 'done' ORDER BY c.captured_at DESC, c.id DESC LIMIT 1",
         [ws, joined],
@@ -150,6 +150,7 @@ export async function loadStitch(client: TxClient, ws: string, personId: string)
     const card: CardRecord | null = c
       ? {
           captureId: String(c.id),
+          source: c.source === "badge_qr" ? "badge_qr" : "card_photo",
           eventName: str(c.event_name),
           capturedAt: iso(c.captured_at),
           card: asCard(c.card),

@@ -5,10 +5,14 @@
 // hovered field, or to the Stitch_Board's active fact: its x, y, width and height change, and the 0.28 s ease is the .reticle
 // transition in styles/motion.css, so the off level and reduced motion move it at once. SVG attributes and classes only, because
 // the CSP forbids style attributes. Without script the form still posts and every value and confidence is listed.
+// A Badge QR card (CR-01 task 50.2) has no photo: it is drawn, each detail says "From the badge QR", and Confirm deletes nothing.
 import { useState } from "react";
 import type { ExtractedCard } from "../../src/modules/cards/index.ts";
+import type { CaptureSource } from "../../src/modules/capture/index.ts";
 import { MAX_FIELD_CHARS } from "../../src/views/card-review.ts";
 import {
+  BADGE_CONFIRM_LABEL,
+  BADGE_CONFIRM_NOTE,
   CONFIRM_LABEL,
   CONFIRM_NOTE,
   DRAWN_CARD,
@@ -38,14 +42,17 @@ export interface CardXrayProps {
   back?: string;
   /** A short line under the heading, for example when the card was confirmed. */
   note?: string | null;
+  /** How the card's details were taken; a badge QR card is drawn and marked "From the badge QR". */
+  source?: CaptureSource;
 }
 
-export function CardXray({ captureId, card, fields, imageSrc, simulated, mode, activeField = null, back, note }: CardXrayProps) {
+export function CardXray({ captureId, card, fields, imageSrc, simulated, mode, activeField = null, back, note, source = "card_photo" }: CardXrayProps) {
   const [focusId, setFocusId] = useState<string | null>(null);
   const [hoverId, setHoverId] = useState<string | null>(null);
   // The reticle keeps its last box while idle, so moving from one field to the next eases instead of jumping in.
   const [last, setLast] = useState<Rect | null>(null);
-  const rows = xrayRows(card, fields);
+  const rows = xrayRows(card, fields, source);
+  const badge = source === "badge_qr";
   const photo = imageSrc !== null;
   const drawn = drawnCard(cardValues(card, fields));
   const target = hoverId ?? focusId ?? activeField;
@@ -111,7 +118,7 @@ export function CardXray({ captureId, card, fields, imageSrc, simulated, mode, a
             )}
           </div>
           <figcaption className="app-muted" aria-live="polite">
-            {xrayCaption(label, photo)}
+            {xrayCaption(label, photo, source)}
           </figcaption>
         </figure>
 
@@ -143,9 +150,9 @@ export function CardXray({ captureId, card, fields, imageSrc, simulated, mode, a
                 </ul>
               </fieldset>
             ) : null}
-            <p className="auth-hint">Clear a box to remove that detail. {CONFIRM_NOTE}</p>
-            <button type="submit">{CONFIRM_LABEL}</button>
-            <p className="auth-hint">{PHOTO_PURGE_NOTE}</p>
+            <p className="auth-hint">Clear a box to remove that detail. {badge ? BADGE_CONFIRM_NOTE : CONFIRM_NOTE}</p>
+            <button type="submit">{badge ? BADGE_CONFIRM_LABEL : CONFIRM_LABEL}</button>
+            {badge ? null : <p className="auth-hint">{PHOTO_PURGE_NOTE}</p>}
           </form>
         ) : (
           <div className="cr-fields">

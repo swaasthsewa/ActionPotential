@@ -1,0 +1,13 @@
+{
+  "name": "hinglish-note",
+  "sources": [
+    {
+      "id": "transcript",
+      "text": "Rohan ji ko catalogue chahiye aur Monday tak quote bhej dunga"
+    }
+  ],
+  "output": {
+    "text": "Rohan ji ko catalogue chahiye, aur Monday tak quote bhej dunga.",
+    "language": "hi"
+  }
+}
