@@ -34,8 +34,11 @@ export interface BasisRecorder {
     input: Common & { channel: Channel; conversationRef: string; subject: string; capturedBy: string },
     ctx: WorkspaceContext,
   ): Promise<SignedReceipt>;
-  /** AC-R12.4a: a withdrawal of one purpose, as a new event on the person's newest receipt for it. */
-  recordWithdrawal(input: { personId: string; purpose: ConsentPurpose; actor: string }, ctx: WorkspaceContext): Promise<void>;
+  /**
+   * AC-R12.4a: a withdrawal of one purpose, as a new event on the person's newest receipt for it, or on `receiptId` when given
+   * (OD-B = A, "Withdraw this purpose" on one receipt). The receipt must be the person's and of that purpose.
+   */
+  recordWithdrawal(input: { personId: string; purpose: ConsentPurpose; actor: string; receiptId?: string }, ctx: WorkspaceContext): Promise<void>;
 }
 
 export function createBasisRecorder(deps: { signer: ReceiptSigner; ledger: ConsentLedger; store: ConsentStore; system?: () => Date }): BasisRecorder {
@@ -110,7 +113,10 @@ export function createBasisRecorder(deps: { signer: ReceiptSigner; ledger: Conse
       ),
     async recordWithdrawal(input, ctx) {
       const receipts = (await deps.store.receiptsForPerson(ctx.workspaceId, input.personId)).filter((r) => r.purpose === input.purpose);
-      const newest = [...receipts].sort((a, b) => (a.capturedAt < b.capturedAt ? 1 : a.capturedAt > b.capturedAt ? -1 : 0))[0];
+      const newest =
+        input.receiptId !== undefined
+          ? receipts.find((r) => r.id === input.receiptId)
+          : [...receipts].sort((a, b) => (a.capturedAt < b.capturedAt ? 1 : a.capturedAt > b.capturedAt ? -1 : 0))[0];
       if (!newest) throw new Error("no receipt to withdraw");
       await deps.ledger.append({ kind: "withdrawn", actor: input.actor, receiptId: newest.id, payloadDigest: newest.payloadDigest }, ctx);
     },

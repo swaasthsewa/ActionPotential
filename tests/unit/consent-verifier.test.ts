@@ -68,7 +68,7 @@ test("a break carries a reason, and malformed input is a break, not a throw", as
   exp.events[0].hash = "00";
   const r = verifyLedger(exp);
   assert.ok(!r.ok && r.reason.length > 0);
-  assert.deepEqual(verifyLedger({ events: [null] } as never), { ok: false, firstBreakSeq: 1, reason: "event is malformed" });
+  assert.deepEqual(verifyLedger({ events: [null] } as never), { ok: false, firstBreakSeq: 1, reason: "event is malformed", kind: "malformed", plain: "Seq 1 is not in the expected format." });
   assert.deepEqual(verifyLedger(null as never), { ok: true, keysTrusted: false });
 });
 

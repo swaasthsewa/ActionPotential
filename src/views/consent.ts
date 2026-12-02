@@ -7,14 +7,16 @@ import { createHash, createPublicKey } from "node:crypto";
 import { requireOwnerAction, requireOwnerPage, type Role } from "../platform/auth/roles.ts";
 import type { KeyService } from "../platform/keys/index.ts";
 import type { ConsentStore } from "../modules/consent/ledger/index.ts";
-import { verifyLedger, type LedgerExport, type LedgerExporter, type VerifyResult } from "../modules/consent/verifier/index.ts";
-import type { ConsentEvent, SignedReceipt } from "../modules/consent/types.ts";
+import { plainResult, verifyLedger, withReceiptFields, type LedgerExport, type LedgerExporter, type PlainVerifyResult, type VerifyBreak, type VerifyResult } from "../modules/consent/verifier/index.ts";
+import { checkpointView, type CheckpointView } from "../modules/consent/checkpoint/index.ts";
+import type { ConsentEvent, LedgerCheckpoint, SignedReceipt } from "../modules/consent/types.ts";
 import { CHANNEL_LABELS, PURPOSE_LABELS } from "./approvals.ts";
 
 export const OWNER_ONLY = "This page is for the owner of the workspace. Ask the owner to open it.";
 /** AC-R39.6 and AC-R41.4: the only description of what the consent features do. */
 export const WHAT_IT_DOES = "ActionPotential keeps signed records of what each person agreed to and lets them withdraw at any time. These are your business's own records; ActionPotential is not a registered consent manager under DPDP.";
-export const WHAT_A_CHECK_FINDS = "A check recomputes every link in the chain and every signature. It finds an event that was changed, reordered or removed from the middle. It cannot yet tell whether the newest events were removed.";
+export const WHAT_A_CHECK_FINDS =
+  "A check recomputes every link in the chain, every signature and every signed checkpoint. It finds an event that was changed, reordered or removed, including the newest events up to the latest checkpoint. Events recorded after the latest checkpoint are covered by the next one, written within the hour.";
 /** Uploaded exports larger than this are refused before they are read. */
 export const MAX_EXPORT_BYTES = 10 * 1024 * 1024;
 /** The page lists the newest events only; the export holds them all. */
@@ -29,11 +31,21 @@ export const BREAK_REASONS = {
   hash: "An event was changed after it was recorded.",
   receipt_missing: "The receipt for an event is missing.",
   digest: "A receipt does not match its event, so the receipt was changed.",
+  receipt_fields: "A receipt's signed fields, such as its purpose, were changed after it was signed.",
   key_missing: "The signing key for a receipt is missing.",
   signature: "A receipt's signature does not match, so the receipt was changed or signed with another key.",
+  checkpoint_malformed: "A checkpoint is not in the expected format.",
+  checkpoint_signature: "A checkpoint's signature does not match, so the checkpoint was changed or made with another key.",
+  checkpoint_truncated: "The chain is shorter than a signed checkpoint, so the newest events were removed.",
+  checkpoint_mismatch: "The chain differs from a signed checkpoint, so an event was changed and the chain recomputed.",
   other: "The ledger does not check out.",
 } as const;
 export type BreakCode = keyof typeof BREAK_REASONS;
+
+/** The fixed code for a verifier result. Results carry their kind; older reason strings map as before. */
+export function breakCodeOf(r: VerifyBreak): BreakCode {
+  return r.kind in BREAK_REASONS ? (r.kind as BreakCode) : breakCode(r.reason);
+}
 
 export function breakCode(reason: string): BreakCode {
   if (reason === "event is malformed") return "malformed";
@@ -54,6 +66,8 @@ export interface ConsentDeps {
   keys: KeyService;
   /** The Workspace's current signing key id (workspaces.signing_key_id). */
   signingKeyId: (workspaceId: string) => Promise<string | null>;
+  /** The latest Ledger_Checkpoint (loadLatestCheckpoint), for the checkpoint line and block on `/consent` (AC-R12.8). */
+  latestCheckpoint?: (workspaceId: string) => Promise<LedgerCheckpoint | null>;
 }
 
 export interface LedgerEventView {
@@ -87,6 +101,13 @@ export interface ConsentPageView {
   total: number;
   receipts: number;
   key: PublicKeyView | null;
+  /** The latest signed checkpoint, or null when none has been written yet (AC-R12.8). consentPageView always sets it. */
+  checkpoint?: CheckpointView | null;
+  /**
+   * The Tamper_Lab's copy of the workspace export (receipts carry their signed fields) and the answer for the clean copy, pinned to
+   * this workspace's keys (CR1-R39.5). Null without events. The copy lives only in the owner's browser; nothing is written.
+   */
+  lab?: { copy: LedgerExport; initial: PlainVerifyResult } | null;
 }
 
 const fmt = (iso: string): string => {
@@ -94,6 +115,9 @@ const fmt = (iso: string): string => {
   if (Number.isNaN(d.getTime())) return iso;
   return new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "UTC", hour12: false }).format(d) + " UTC";
 };
+
+/** An ISO time as "1 Dec 2026, 09:00 UTC", or the input when it is not a time. */
+export const formatUtc = fmt;
 
 export function fingerprint(pem: string): string {
   const der = createPublicKey(pem).export({ type: "spki", format: "der" });
@@ -107,7 +131,7 @@ export function publicKeyView(keys: KeyService, workspaceId: string, keyId: stri
 
 export function checkView(r: VerifyResult, source: "stored" | "upload_trusted" | "upload_other"): CheckView {
   if (!r.ok) {
-    return { ok: false, title: `Break found at event ${r.firstBreakSeq}`, message: BREAK_REASONS[breakCode(r.reason)] };
+    return { ok: false, title: `Break found at event ${r.firstBreakSeq}`, message: BREAK_REASONS[breakCodeOf(r)] };
   }
   if (source === "upload_other" || !r.keysTrusted) {
     return {
@@ -132,7 +156,7 @@ export function ledgerEvents(events: ConsentEvent[], receipts: SignedReceipt[], 
       const r = byId.get(e.receiptId);
       return {
         seq: e.seq,
-        what: e.kind === "granted" ? "Agreed" : "Withdrew",
+        what: e.kind === "granted" ? "Agreed" : e.kind === "erased" ? "Erased" : "Withdrew",
         purpose: r ? (PURPOSE_LABELS[r.purpose] ?? "Other") : "Unknown",
         channel: r ? (CHANNEL_LABELS[r.channel] ?? r.channel) : "Unknown",
         at: fmt(e.at),
@@ -143,18 +167,24 @@ export function ledgerEvents(events: ConsentEvent[], receipts: SignedReceipt[], 
 }
 
 export async function consentPageView(role: Role, workspaceId: string, deps: ConsentDeps): Promise<ConsentPageView> {
-  const blank = { stored: null, events: [], total: 0, receipts: 0, key: null };
+  const blank = { stored: null, events: [], total: 0, receipts: 0, key: null, checkpoint: null, lab: null };
   if (role !== "owner") return { state: "owner_only", sentence: OWNER_ONLY, ...blank };
   requireOwnerPage(role, "/consent");
-  let events: ConsentEvent[], receipts: SignedReceipt[], keyId: string | null;
+  let events: ConsentEvent[], receipts: SignedReceipt[], keyId: string | null, latest: LedgerCheckpoint | null;
   try {
-    [events, receipts, keyId] = await Promise.all([deps.store.allEvents(workspaceId), deps.store.allReceipts(workspaceId), deps.signingKeyId(workspaceId)]);
+    [events, receipts, keyId, latest] = await Promise.all([
+      deps.store.allEvents(workspaceId),
+      deps.store.allReceipts(workspaceId),
+      deps.signingKeyId(workspaceId),
+      deps.latestCheckpoint ? deps.latestCheckpoint(workspaceId) : Promise.resolve(null),
+    ]);
   } catch {
     return { state: "error", sentence: "The consent ledger could not be loaded. Nothing was changed. Try again in a moment.", ...blank };
   }
   const key = keyId ? publicKeyView(deps.keys, workspaceId, keyId) : null;
+  const checkpoint = checkpointView(latest, deps.keys);
   if (events.length === 0) {
-    return { state: "empty", sentence: "No one has agreed to anything yet. Events appear here when a visitor signs up at your booth or a basis is recorded.", ...blank, key };
+    return { state: "empty", sentence: "No one has agreed to anything yet. Events appear here when a visitor signs up at your booth or a basis is recorded.", ...blank, key, checkpoint };
   }
   // The stored ledger is checked against keys derived here, never keys read from the data.
   const snapshot = await deps.exporter.export({ workspaceId });
@@ -164,7 +194,9 @@ export async function consentPageView(role: Role, workspaceId: string, deps: Con
   const sentence = result.ok
     ? `Your ledger holds ${n} consent ${n === 1 ? "event" : "events"} for ${receipts.length} ${receipts.length === 1 ? "receipt" : "receipts"}. The check on this page found no break.`
     : `Your ledger holds ${n} consent ${n === 1 ? "event" : "events"}. The check on this page found a break at event ${result.firstBreakSeq}.`;
-  return { state: "ready", sentence, stored, events: ledgerEvents(events, receipts), total: n, receipts: receipts.length, key };
+  const copy = withReceiptFields(snapshot, receipts);
+  const lab = { copy, initial: plainResult(verifyLedger(copy, { trustedPublicKeys: snapshot.publicKeys })) };
+  return { state: "ready", sentence, stored, events: ledgerEvents(events, receipts), total: n, receipts: receipts.length, key, checkpoint, lab };
 }
 
 export interface ExportResult {
@@ -205,17 +237,44 @@ export function checkUpload(role: Role, workspaceId: string, keys: KeyService, f
   }
   if (!data || typeof data !== "object" || !Array.isArray(data.events)) return { code: "not_json" };
   const scope = data.workspaceId === workspaceId ? "this" : "other";
-  let opts = {};
-  if (scope === "this") {
-    const ids = new Set<string>();
-    for (const r of Array.isArray(data.receipts) ? data.receipts : []) if (r && typeof r.keyId === "string" && r.keyId.length <= 64) ids.add(r.keyId);
-    const trusted: Record<string, string> = {};
-    for (const id of ids) trusted[id] = keys.publicKey(workspaceId, id).export({ type: "spki", format: "pem" }).toString();
-    opts = { trustedPublicKeys: trusted };
-  }
-  const r = verifyLedger(data, opts);
-  return r.ok ? { code: "ok", scope } : { code: "break", scope, seq: r.firstBreakSeq, reason: breakCode(r.reason) };
+  const r = verifyLedger(data, verifyOptionsFor(data, workspaceId, keys));
+  return r.ok ? { code: "ok", scope } : { code: "break", scope, seq: r.firstBreakSeq, reason: breakCodeOf(r) };
 }
+
+/**
+ * A copy for this workspace is checked against the keys derived here for every key id its receipts and checkpoints name, so a
+ * re-signed copy fails. A copy for another workspace can only be checked against the keys it carries.
+ */
+function verifyOptionsFor(data: LedgerExport, workspaceId: string, keys: KeyService): { trustedPublicKeys?: Record<string, string> } {
+  if (data.workspaceId !== workspaceId) return {};
+  const ids = new Set<string>();
+  const named = [...(Array.isArray(data.receipts) ? data.receipts : []), ...(Array.isArray(data.checkpoints) ? data.checkpoints : [])];
+  for (const r of named) if (r && typeof r.keyId === "string" && r.keyId.length > 0 && r.keyId.length <= 64) ids.add(r.keyId);
+  const trusted: Record<string, string> = {};
+  for (const id of ids) trusted[id] = keys.publicKey(workspaceId, id).export({ type: "spki", format: "pem" }).toString();
+  return { trustedPublicKeys: trusted };
+}
+
+export type PostedCopyResult = { status: 200; body: PlainVerifyResult } | { status: 400 | 403 | 413; body: { ok: false; brokenAt: null; reason: string } };
+
+/**
+ * POST /api/consent/verify with a JSON body (CR1-R39.2, CR1-R39.3, CR1-P8): checks an edited exported copy, checkpoints included,
+ * and answers `{ ok, brokenAt, reason }` in plain words. Owner only, like the page. Reads nothing stored and writes nothing.
+ */
+export function verifyPostedCopy(role: Role, workspaceId: string, keys: KeyService, text: string, size: number): PostedCopyResult {
+  const refuse = (status: 400 | 403 | 413, reason: string): PostedCopyResult => ({ status, body: { ok: false, brokenAt: null, reason } });
+  if (role !== "owner") return refuse(403, OWNER_ONLY);
+  if (size > MAX_EXPORT_BYTES) return refuse(413, UPLOAD_ERRORS.too_big);
+  let data: LedgerExport;
+  try {
+    data = JSON.parse(text) as LedgerExport;
+  } catch {
+    return refuse(400, "The copy is not valid JSON, so it was not checked.");
+  }
+  if (!data || typeof data !== "object" || !Array.isArray(data.events)) return refuse(400, UPLOAD_ERRORS.not_json);
+  return { status: 200, body: plainResult(verifyLedger(data, verifyOptionsFor(data, workspaceId, keys))) };
+}
+
 
 export function uploadLocation(c: UploadCheck): string {
   const q = new URLSearchParams({ check: c.code });

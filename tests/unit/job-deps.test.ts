@@ -6,7 +6,7 @@ import { compose } from "../../src/composition.ts";
 import { runProcesses } from "../../src/processes.ts";
 import { parseEnv } from "../../src/platform/config/index.ts";
 import { QUEUES } from "../../src/modules/extract/pipeline/index.ts";
-import { DEMO_CLEANUP_QUEUE, REVIVAL_QUEUE } from "../../src/modules/scheduler-jobs/index.ts";
+import { DEMO_CLEANUP_QUEUE, LEDGER_CHECKPOINT_QUEUE, REVIVAL_QUEUE } from "../../src/modules/scheduler-jobs/index.ts";
 import { runJob, type ClaimedJob } from "../../src/platform/jobs/index.ts";
 import type { StoragePort } from "../../src/platform/ports/index.ts";
 
@@ -50,8 +50,9 @@ const job = (queue: string, payload: Record<string, unknown> = {}): ClaimedJob =
 test("start-up composes every queue without a live gateway", () => {
   const c = composed(fakeClient().client);
   for (const q of [QUEUES.extract, QUEUES.resolve, QUEUES.basis, REVIVAL_QUEUE, DEMO_CLEANUP_QUEUE]) assert.equal(typeof c.handlers[q], "function", q);
-  // Daily revival, hourly demo cleanup and the daily card photo purge (CR1-R34.4).
-  assert.equal(c.schedules.length, 3);
+  assert.equal(typeof c.handlers[LEDGER_CHECKPOINT_QUEUE], "function");
+  // Daily revival, hourly demo cleanup, the daily card photo purge (CR1-R34.4) and the hourly ledger checkpoint (AC-R32.7).
+  assert.equal(c.schedules.length, 4);
 });
 
 test("the stand-in gateway fails each run with a retryable error that is not a GatewayError", async () => {
@@ -164,5 +165,5 @@ test("both loops start with the composed handlers and the listed workspace ids",
   });
   assert.ok(seen.length >= 1);
   const enq = f.sql.filter((s) => s.includes("INSERT INTO jobs")).length;
-  assert.equal(enq, 3, "one enqueue per schedule for the listed workspace (revival, demo cleanup, card photo purge)");
+  assert.equal(enq, 4, "one enqueue per schedule for the listed workspace (revival, demo cleanup, card photo purge, ledger checkpoint)");
 });

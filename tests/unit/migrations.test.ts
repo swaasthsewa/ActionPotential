@@ -35,9 +35,13 @@ test("the app role has no BYPASSRLS and the definer functions are narrow", () =>
   // Plus list_workspace_ids (0013, ids only).
   // Plus demo_create_user and the purge_demo_workspace replacement (0017).
   // Plus the purge_demo_workspace replacement that adds opportunity_stage_history (0022).
-  assert.equal((all.match(/SECURITY DEFINER/g) ?? []).length, 21);
+  // Plus erase_person (0025, owned by ap_eraser) and the purge_demo_workspace replacement that adds erasure_requests (0026).
+  assert.equal((all.match(/SECURITY DEFINER/g) ?? []).length, 23);
   assert.match(all, /CREATE OR REPLACE FUNCTION claim_job[\s\S]*?locked_until/);
-  assert.doesNotMatch(all, /GRANT[^;]*(UPDATE|DELETE)[^;]* ON (audit_log|consent_receipts|consent_events|ledger_checkpoints)\b/);
+  // The only UPDATE any role holds on an append-only table is the erasure exception of AC-R26.3: two columns, to ap_eraser.
+  const erasureGrant = "GRANT SELECT, UPDATE (guardian, field_salts) ON consent_receipts TO ap_eraser;";
+  assert.equal(all.split(erasureGrant).length - 1, 1);
+  assert.doesNotMatch(all.replace(erasureGrant, ""), /GRANT[^;]*(UPDATE|DELETE)[^;]* ON (audit_log|consent_receipts|consent_events|ledger_checkpoints)\b/);
 });
 
 test("the design's columns and uniques are present", () => {

@@ -400,7 +400,11 @@ export interface WithdrawalResult {
 }
 
 export interface WithdrawalService {
-  withdraw(input: { personId: string; purpose: ConsentPurpose | "all"; actor: string }, ctx: WorkspaceContext): Promise<WithdrawalResult>;
+  /**
+   * `receiptId` (OD-B = A, "Withdraw this purpose"): record the withdrawal on that receipt, which must be the person's and of
+   * `purpose`. The Consent_Gate still treats it as a withdrawal of the purpose on every channel, the safe side.
+   */
+  withdraw(input: { personId: string; purpose: ConsentPurpose | "all"; actor: string; receiptId?: string }, ctx: WorkspaceContext): Promise<WithdrawalResult>;
 }
 
 /**
@@ -412,16 +416,20 @@ export function createWithdrawalService(deps: WithdrawalDeps): WithdrawalService
     async withdraw(input, ctx) {
       if (!input?.personId) throw new Error("a person is required");
       if (input.purpose !== "all" && !PURPOSES.includes(input.purpose)) throw new Error("unknown consent purpose");
+      if (input.receiptId !== undefined && input.purpose === "all") throw new Error("a receipt withdrawal names its purpose");
       return deps.tx.run(ctx.workspaceId, async () => {
         const at = now(ctx, deps.system);
         const receipts = await deps.consent.receiptsForPerson(ctx.workspaceId, input.personId);
+        if (input.receiptId !== undefined && !receipts.some((r) => r.id === input.receiptId && r.purpose === input.purpose)) {
+          throw new Error("that receipt is not this person's receipt for the purpose");
+        }
         const held = new Set(receipts.map((r) => r.purpose));
         const targets = input.purpose === "all" ? PURPOSES.filter((p) => held.has(p)) : [input.purpose];
         const withdrawn: ConsentPurpose[] = [];
         for (const purpose of targets) {
           // A purpose with no receipt has nothing to record, but its drafts are still blocked below.
           if (!held.has(purpose)) continue;
-          await deps.recorder.recordWithdrawal({ personId: input.personId, purpose, actor: input.actor }, ctx);
+          await deps.recorder.recordWithdrawal({ personId: input.personId, purpose, actor: input.actor, ...(input.receiptId !== undefined ? { receiptId: input.receiptId } : {}) }, ctx);
           withdrawn.push(purpose);
         }
         const reason = withdrawnReason(at);
@@ -461,7 +469,7 @@ export function createWithdrawalService(deps: WithdrawalDeps): WithdrawalService
             action: "person.withdraw",
             entity: "person",
             entityId: input.personId,
-            after: { purpose: input.purpose, withdrawn, blocked_drafts: blockedDraftIds, handed_over_drafts: handedOverDraftIds },
+            after: { purpose: input.purpose, ...(input.receiptId !== undefined ? { receipt: input.receiptId } : {}), withdrawn, blocked_drafts: blockedDraftIds, handed_over_drafts: handedOverDraftIds },
           },
           ctx,
         );

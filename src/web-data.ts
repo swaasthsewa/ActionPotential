@@ -224,11 +224,14 @@ export async function consentDeps(): Promise<ConsentDeps> {
   const client = await workspaceClient();
   const store = createPgConsentStore(client);
   const keys = createKeyService(masterKey());
+  // Checkpoints go into the export and the stored check (original task 33.1, AC-R12.8).
+  const checkpoints = createPgCheckpointStore(client);
   return {
     store,
     keys,
-    exporter: createLedgerExporter({ store, keys }),
+    exporter: createLedgerExporter({ store, keys, checkpoints }),
     signingKeyId: async (ws) => (await loadBusiness(client, ws))?.signingKeyId ?? null,
+    latestCheckpoint: (ws) => checkpoints.latest(ws),
   };
 }
 
@@ -267,6 +270,13 @@ export async function publicDeps(): Promise<{ visitor: VisitorDeps; receipt: Rec
         tx: tx.runner,
         audit: createPgAuditWriter(tx.client),
       }),
+      // The passport's holder line and live record card (CR1-R41.1, CR1-R41.3): salted-hash matching and the stored-ledger check.
+      holder: createPgHolderStore(tx.client),
+      chainCheck: async (ws) => {
+        const r = await createLedgerVerifier({ store: consent, keys, checkpoints: createPgCheckpointStore(tx.client) }).verifyStored({ workspaceId: ws });
+        return r.ok ? { ok: true, brokenAt: null } : { ok: false, brokenAt: r.firstBreakSeq };
+      },
+      isDemoCopy: (ws) => readIsDemoCopy(tx.client, ws),
     },
   };
 }
@@ -318,8 +328,8 @@ export async function demoActionDeps(session: SessionInfo): Promise<DemoActionDe
     receipt: pub.receipt,
     drafts: await webDraftService(session.memberId),
     consent,
-    exporter: createLedgerExporter({ store: consent, keys }),
-    verifier: createLedgerVerifier({ store: consent, keys }),
+    exporter: createLedgerExporter({ store: consent, keys, checkpoints: createPgCheckpointStore(client) }),
+    verifier: createLedgerVerifier({ store: consent, keys, checkpoints: createPgCheckpointStore(client) }),
     boothToken: async (ctx) => {
       const id = await demoBoothEvent(client, ctx.workspaceId);
       if (!id) throw new Error("the demo copy has no trade show event");
@@ -336,3 +346,51 @@ import { createPgCaptureStore, listCaptures as readCaptures } from "./modules/ca
 
 export const captureStore = async () => createPgCaptureStore((await workspaceTx()).client);
 export const listCaptures = async (ws: string, eventId: string) => readCaptures(await workspaceClient(), ws, eventId);
+
+// ---------- checkpoints, export and erasure (original tasks 33 and 35; CR1-R40.1, CR1-R42) ----------
+
+import { createPgCheckpointStore, loadLatestCheckpoint } from "./modules/consent/checkpoint/pg-store.ts";
+import { createCheckpointWriter } from "./modules/consent/checkpoint/index.ts";
+import { createErasureService, type ErasureService, type OpenErasureRequest } from "./modules/erasure/index.ts";
+import { createPgErasureStore, openErasureRequests as readOpenErasureRequests } from "./modules/erasure/pg-store.ts";
+import type { ReceiptErasureDeps } from "./views/erasure.ts";
+import { createPgHolderStore } from "./views/holder-store.ts";
+import type { LedgerCheckpoint } from "./modules/consent/types.ts";
+
+/** The latest signed Ledger_Checkpoint, for `/consent` (AC-R12.8). Null before the first one. */
+export const latestCheckpoint = async (workspaceId: string): Promise<LedgerCheckpoint | null> => loadLatestCheckpoint(await workspaceClient(), workspaceId);
+
+/** Open erasure requests for Today and `/admin` (CR1-R42.4), oldest due first. */
+export const openErasureRequests = async (workspaceId: string): Promise<OpenErasureRequest[]> => readOpenErasureRequests(await workspaceClient(), workspaceId);
+
+/**
+ * The ErasureService on one createPgTx client: erase_person, the `erased` events, the request completion and the new checkpoint
+ * share one workspace transaction. Keys are derived from CONSENT_MASTER_KEY, as for receipts.
+ */
+export async function erasureService(): Promise<ErasureService> {
+  const tx = await workspaceTx();
+  const keys = createKeyService(masterKey());
+  return createErasureService({
+    tx: tx.runner,
+    store: createPgErasureStore(tx.client),
+    ledger: createLedger({ store: createPgConsentStore(tx.client) }),
+    checkpoints: createCheckpointWriter({ store: createPgCheckpointStore(tx.client), keys }),
+    isDemoCopy: (ws) => readIsDemoCopy(tx.client, ws),
+  });
+}
+
+/** Deps for the receipt page's export and erase routes. No session: the receipt token is the only credential. */
+export async function receiptErasureDeps(): Promise<ReceiptErasureDeps & { isDemoCopy(workspaceId: string): Promise<boolean> }> {
+  // The token resolver of publicDeps, the only user of the unscoped client (tests/unit/web-store-tenancy.test.ts).
+  const { receipt } = await publicDeps();
+  const tx = await workspaceTx();
+  return {
+    resolver: receipt.resolver,
+    receiptById: (ws, id) => receiptById(tx.client, ws, id),
+    business: (ws) => loadBusiness(tx.client, ws),
+    service: await erasureService(),
+    consent: createPgConsentStore(tx.client),
+    holder: createPgHolderStore(tx.client),
+    isDemoCopy: (ws) => readIsDemoCopy(tx.client, ws),
+  };
+}

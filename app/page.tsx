@@ -1,8 +1,13 @@
 // / is Today (task 39; CR-01 task 21.2, CR1-R29.1 to CR1-R29.3, page spec D2 "Header" and "KPI row"). UNVERIFIED: Next.js is
 // not installed here. The logic is in src/views/today.ts; the reads are in src/views/today-store.ts.
 import "../styles/pages/today.css";
+import "../styles/pages/trust.css";
 import { logFailure } from "../src/web-log.ts";
-import { isDemoCopy, loadToday, sessionOrRedirect } from "../src/web-data.ts";
+import { isDemoCopy, loadToday, openErasureRequests, sessionOrRedirect } from "../src/web-data.ts";
+import { erasureRequestViews, erasureResultText, type ErasureRequestView } from "../src/views/erasure.ts";
+import { systemNow } from "../src/platform/clock/index.ts";
+import { ErasureRequests } from "../components/trust/erasure-requests.tsx";
+import { NoticeToast } from "../components/stitch/notice-toast.tsx";
 import { todayDashboardView } from "../src/views/today.ts";
 import { demoActionsFor, demoErrorText } from "../src/views/demo.ts";
 import { Simulated } from "../components/shell.tsx";
@@ -10,7 +15,7 @@ import { CopyBriefButton } from "../components/today/copy-brief.tsx";
 
 export const dynamic = "force-dynamic";
 
-export default async function TodayPage({ searchParams }: { searchParams?: Promise<{ demo_error?: string }> }) {
+export default async function TodayPage({ searchParams }: { searchParams?: Promise<{ demo_error?: string; erasure?: string; error?: string }> }) {
   const session = await sessionOrRedirect();
   const q = (await searchParams) ?? {};
   let demo = false;
@@ -27,6 +32,17 @@ export default async function TodayPage({ searchParams }: { searchParams?: Promi
     view = todayDashboardView({ ok: false });
   }
   const demoError = demoErrorText(q.demo_error);
+  // CR1-R42.4: the owner's open erasure requests, and the fixed words for /?erasure= and /?error= after "Complete erasure".
+  let erasures: ErasureRequestView[] | null = null;
+  if (session.role === "owner") {
+    try {
+      erasures = erasureRequestViews(await openErasureRequests(session.workspaceId), systemNow());
+    } catch (e) {
+      logFailure("/ erasure requests", e);
+    }
+  }
+  const erasureDone = erasureResultText(q.erasure);
+  const erasureError = erasureResultText(q.error);
   return (
     <main className="ap-wrap today-page">
       <header className="today-head">
@@ -52,6 +68,18 @@ export default async function TodayPage({ searchParams }: { searchParams?: Promi
           </div>
         ) : null}
       </header>
+
+      {erasureDone ? (
+        <p className="app-status" role="status">
+          {erasureDone}
+        </p>
+      ) : null}
+      {erasureError ? (
+        <p className="app-error" role="alert">
+          {erasureError}
+        </p>
+      ) : null}
+      <NoticeToast message={erasureDone ? "Erasure complete" : null} />
 
       {view.state === "error" ? (
         <p className="app-error" role="alert">
@@ -121,6 +149,8 @@ export default async function TodayPage({ searchParams }: { searchParams?: Promi
           ) : null}
         </section>
       ) : null}
+
+      {session.role === "owner" && (erasures === null || erasures.length > 0) ? <ErasureRequests requests={erasures} headingLevel={2} className="card pad today-erasure" /> : null}
 
       {demo ? (
         <section id="demo-actions" aria-labelledby="demo-actions-h" className="card pad today-demo">

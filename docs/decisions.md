@@ -1154,3 +1154,38 @@ Full options, pros, cons and impact are in `PRD/ActionPotential-prd-addendum-01.
   - Price facts with quotes were added for the priced deals.
   - Two e2e counts changed with the seed: 8 ledger events for 7 receipts, and 7 people.
 - **Recommended later:** an index on `consent_receipts (workspace_id, person_id)`, because consent reads scan the table.
+
+## 2026-12-02 | CR-01 phases D (category story) and E (trust)
+
+**Phase D:**
+- **Stitch Board:**
+  - one node per source kind, with at most 8 facts, each keeping its exact location;
+  - the first fact is active on first render, so the source line shows without script;
+  - pulses are bounded (twice at full, once at calm), and every looping animation finishes within 5 seconds (WCAG 2.2.2), checked by `motion-css.test.ts`.
+- **Gate test (demo only):** "block" withdraws each live purpose one at a time, so the person stays visible. "Restore" records a demo-only staff_verbal follow-up consent.
+- **Unstitch:** only the newest merge touching a person can be undone. Anchors' identities are written last, so an undo returns each identity to its owner.
+- **Card photos:** unconfirmed photos are purged after 7 days on the workspace clock. A confirmed card is drawn from its saved fields.
+- **Deal Autopsy:**
+  - user text (reason, stall code, style) never grounds a number;
+  - drafts store their evidence sources in `evidence_refs.sources`, so Approve and Edit re-check numbers on the server, and drafts without stored sources fail closed;
+  - chips are radio inputs and the server resolves chip ids itself;
+  - minors and withdrawn or erased people move to the protected list.
+- **Client islands:** `tests/unit/client-imports.test.ts` fails when a `"use client"` island reaches server-only code.
+
+**Phase E:**
+- **Checkpoints:** each checkpoint signs workspace, seq, head hash, time and key id with the workspace key. One checkpoint per head (unique index). The hourly job writes nothing when the head has not moved.
+- **Verifier:** gives plain reasons with a `kind`. Events newer than the latest checkpoint cannot be shown to be missing, and the page says so.
+- **Erasure:**
+  - `erase_person` is a `SECURITY DEFINER` function owned by a no-login role `ap_eraser`. The append-only trigger allows it only to null `guardian` and `field_salts` on receipts, under a transaction-local flag naming the workspace.
+  - The app appends one `erased` event per receipt and a checkpoint in the same transaction.
+  - Shared source items are kept.
+  - Merged people are erased together.
+- **OD-K = A:** a demo copy erases at once from the receipt page; otherwise an `erasure_requests` row is due in 30 days, and the owner completes it from Today or `/consent`.
+- **OD-B = A:** "Withdraw this purpose" limits the withdrawal to one receipt of the link.
+- **Holder export (N-07):** limited to the link's receipts, their events, the values matched against the receipts' salted hashes, the ledger head and checkpoint, and a pointer to the grievance contact. Facts and interactions are in the owner export only.
+- **`/trust`:**
+  - public, with no database;
+  - the sample ledger is built in memory with a fixed sample key;
+  - `POST /api/trust/verify` pins the sample public keys, caps the body at 256 KB and allows 20 per minute per IP;
+  - `/verify` redirects to `/trust#verify`.
+- **Tamper lab:** the lab's copy carries the receipts' signed fields, so a changed purpose is caught by recomputing the digest. The downloadable export is unchanged.
