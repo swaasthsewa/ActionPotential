@@ -207,6 +207,7 @@ const draftFor = (ws: string, person: string, over: Partial<Draft> = {}): Draft 
   approvedBy: null,
   handedOverAt: null,
   createdAt: new Date().toISOString(),
+  simulated: false,
   ...over,
 });
 

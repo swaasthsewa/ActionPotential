@@ -119,74 +119,74 @@ Task numbers are unique but not in reading order: tasks 52 to 66 were added for 
 
 ### Phase B. Visual system
 
-- [ ] 12. Tokens and fonts
-  - [ ] 12.1 Write every token of Addendum 15.2 into `styles/tokens.json` and `styles/tokens.css` for light, dark,
+- [x] 12. Tokens and fonts
+  - [x] 12.1 Write every token of Addendum 15.2 into `styles/tokens.json` and `styles/tokens.css` for light, dark,
     kiroween and system; keep the old names as aliases; add `--on-plum`
     - _Requirements: CR1-R17.1 to CR1-R17.3, AC-R34.1, AC-R34.3_
     - _Depends on: —_
     - Done when `tests/unit/theme.test.ts` checks that the two files agree with each other and with the Addendum table.
-  - [ ] 12.2 Extend `check:contrast` to every opaque pair and the translucent pairs composited over `--surface` and
+  - [x] 12.2 Extend `check:contrast` to every opaque pair and the translucent pairs composited over `--surface` and
     `--bg`
     - _Requirements: CR1-R17.4, AC-R34.5_
     - _Depends on: 12.1_
     - Done when `npm run check:contrast` passes in all four themes.
-  - [ ] 12.3 Self-host Baloo 2 and Nunito (WOFF2, OFL) in `public/fonts/`; add `@font-face`; list them in
+  - [x] 12.3 Self-host Baloo 2 and Nunito (WOFF2, OFL) in `public/fonts/`; add `@font-face`; list them in
     `THIRD_PARTY_NOTICES.md`
     - _Requirements: CR1-R17.5_
     - _Depends on: 12.1_
     - Done when `check:licences` passes and an e2e shows no request to a third-party host.
-- [ ] 13. Base, component, shell and motion styles
-  - [ ] 13.1 Write `styles/base.css` and `styles/components.css` (page wrap, cards and tints, seam card and line,
+- [x] 13. Base, component, shell and motion styles
+  - [x] 13.1 Write `styles/base.css` and `styles/components.css` (page wrap, cards and tints, seam card and line,
     kicker, pills, buttons, chips, fields, grids, legal strip, *Simulated* tag, toast, modal, badge tones); move
     `app/auth.css`, `components/public.css` and `components/review-screens.css` onto the tokens
     - _Requirements: CR1-R18.1, CR1-R18.2, CR1-R18.5_
     - _Depends on: 12.1_
     - Done when the a11y e2e passes and a unit check finds no raw colour values in components.
-  - [ ] 13.2 Write `styles/motion.css` with the full, calm and off rules (two valid off rules; smooth scrolling gated;
+  - [x] 13.2 Write `styles/motion.css` with the full, calm and off rules (two valid off rules; smooth scrolling gated;
     arrow markers at off)
     - _Requirements: CR1-R23.1 to CR1-R23.4, CR1-P4, AC-R34.8_
     - _Depends on: 13.1_
     - Done when an e2e shows `document.getAnimations()` empty at off and under emulated reduced motion with no choice.
-- [ ] 14. Theme and motion switches before first paint
-  - [ ] 14.1 Extend `init-script.ts` with `ap-motion`, `data-motion-chosen` and `data-sandbox`; update the script hash
+- [x] 14. Theme and motion switches before first paint
+  - [x] 14.1 Extend `init-script.ts` with `ap-motion`, `data-motion-chosen` and `data-sandbox`; update the script hash
     test
     - _Requirements: CR1-R20.2, CR1-R21.1, CR1-R21.2, AC-R34.4, AC-R34.7_
     - _Depends on: 12.1_
     - Done when the unit tests cover every stored and unstored case.
-  - [ ] 14.2 Add the theme switch (Light, Dark, Kiroween, System) and the motion switch (Full, Calm, Off) islands; the
+  - [x] 14.2 Add the theme switch (Light, Dark, Kiroween, System) and the motion switch (Full, Calm, Off) islands; the
     `aptheme` event; apply `.seam` and `.spark-live` (Timeline connectors, merge pairs, live sync, new ledger events)
     - _Requirements: CR1-R20.1, CR1-R20.3, CR1-R20.4, CR1-R21.1, AC-R34.2, AC-R34.3_
     - _Depends on: 14.1, 13.1_
     - Done when an e2e shows the choice persisting across reloads, applied before first paint, in every theme.
-- [ ] 15. Shell
-  - [ ] 15.1 Build `TopBar` (bolt mark, name, *Simulated demo* tag, member or showcase nav, switches, skip link) and
+- [x] 15. Shell
+  - [x] 15.1 Build `TopBar` (bolt mark, name, *Simulated demo* tag, member or showcase nav, switches, skip link) and
     `LegalStrip`; render them in `app/layout.tsx`
     - _Requirements: CR1-R19.1 to CR1-R19.4, CR1-R22.1, CR1-R22.2_
     - _Depends on: 14.2_
     - Done when the e2e at 1440, 360 and 320 px shows the bar wrapping below 980 px with no horizontal scroll.
-  - [ ] 15.2 Build `Toast` (event bus) and `Modal` (`<dialog>`)
+  - [x] 15.2 Build `Toast` (event bus) and `Modal` (`<dialog>`)
     - _Requirements: CR1-R18.3, CR1-R18.4_
     - _Depends on: 13.1_
     - Done when unit and e2e tests cover focus return, Esc and the live region.
-  - [ ] 15.3 Add the parallax island (CSSOM `--px` and `--py`, rAF, full and 640 px only)
+  - [x] 15.3 Add the parallax island (CSSOM `--px` and `--py`, rAF, full and 640 px only)
     - _Requirements: CR1-R23.1_
     - _Depends on: 14.2_
     - Done when a unit test covers the gate conditions.
-- [ ] 16. Badges, owner-only and error pages, *Simulated* labels
-  - [ ] 16.1 `StatusBadge` with six original icons and pill tones on every status
+- [x] 16. Badges, owner-only and error pages, *Simulated* labels
+  - [x] 16.1 `StatusBadge` with six original icons and pill tones on every status
     - _Requirements: CR1-R12.1, CR1-R12.2, AC-R34.12_
     - _Depends on: 13.1_
     - Done when the badge-map unit test passes and an e2e finds a badge with an icon on each listed page.
-  - [ ] 16.2 Owner-only refusal on owner pages; `app/error.tsx`, `app/not-found.tsx`; neutral root and public loading
+  - [x] 16.2 Owner-only refusal on owner pages; `app/error.tsx`, `app/not-found.tsx`; neutral root and public loading
     states
     - _Requirements: CR1-R13.1, CR1-R13.2, AC-R35.2, AC-R34.11_
     - _Depends on: 15.1_
     - Done when the e2e passes as a staff persona and the unit tests of the error views pass.
-  - [ ] 16.3 Migration 0021 (`simulated` flags); set the flags from the port; render `<Simulated />`
+  - [x] 16.3 Migration 0021 (`simulated` flags); set the flags from the port; render `<Simulated />`
     - _Requirements: CR1-R14.1, CR1-R14.2, AC-R34.15_
     - _Depends on: 13.1_
     - Done when an e2e in a demo copy finds the label on every AI-made value.
-- [ ] 17. Phase B gate
+- [x] 17. Phase B gate
   - Done when the full local suite passes, including axe in four themes. Ticks: original 10.1, 10.2, 11.2, and 46.
 
 ### Phase C. Dashboards

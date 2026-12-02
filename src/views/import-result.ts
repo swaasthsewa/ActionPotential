@@ -11,6 +11,8 @@ export interface ResultFact {
   value: string;
   quote: string;
   confidence: string;
+  /** A Simulator port wrote the fact (facts.simulated, CR1-R14.1). */
+  simulated?: boolean;
 }
 
 export const FACT_GROUPS: { kind: string; label: string }[] = [
@@ -26,13 +28,25 @@ export const FACT_GROUPS: { kind: string; label: string }[] = [
 export interface ImportResultView {
   sentence: string | null;
   /** One row per distinct value; a value found in several windows or threads keeps every quote (up to 5) as its Evidence. */
-  groups: { label: string; facts: { value: string; quotes: string[]; confidence: string; low: boolean }[] }[];
+  groups: { label: string; facts: ResultFactRow[] }[];
   mailbox: { kept: number; threads: number; skipped: { label: string; count: number }[]; oweReply: { subject: string; from: string; lastAt: string | null }[] } | null;
   chat: { messages: number; counterpart: string | null; from: string | null; to: string | null } | null;
   /** AC-R5.8: who promised what and by when; overdue when the date is before today's date from the Clock. */
-  promises: { what: string; who: string; due: string; overdue: boolean; quote: string }[];
+  promises: { what: string; who: string; due: string; overdue: boolean; quote: string; simulated: boolean }[];
   /** AC-R36.7: the import_existing_conversation Basis recorded from this import, with the reasons for anyone left out. */
   basis: { sentence: string; skipped: string[] } | null;
+}
+
+/**
+ * One distinct value. `simulated`: at least one of the facts merged into it was written by a Simulator, so it shows the
+ * *Simulated* tag (CR1-R14.2, AC-R34.15).
+ */
+export interface ResultFactRow {
+  value: string;
+  quotes: string[];
+  confidence: string;
+  low: boolean;
+  simulated: boolean;
 }
 
 export interface PromiseInput {
@@ -51,6 +65,7 @@ function promiseRows(p: PromiseInput | undefined): ImportResultView["promises"] 
     due: l.due ?? "No date given",
     overdue: isOverdue(l.due, p.today),
     quote: l.quote,
+    simulated: l.simulated === true,
   }));
 }
 
@@ -75,10 +90,11 @@ const s = (v: unknown): string | null => (typeof v === "string" && v.length > 0 
 export function importResultView(source: string, status: string, counts: Record<string, unknown>, facts: ResultFact[], promises?: PromiseInput): ImportResultView {
   const RANK: Record<string, number> = { high: 3, medium: 2, low: 1 };
   const merged = (kind: string) => {
-    const byValue = new Map<string, { value: string; quotes: string[]; confidence: string; low: boolean }>();
+    const byValue = new Map<string, ResultFactRow>();
     for (const f of facts.filter((x) => x.kind === kind)) {
       const key = f.value.trim().toLowerCase();
-      const row = byValue.get(key) ?? { value: f.value, quotes: [], confidence: f.confidence, low: true };
+      const row = byValue.get(key) ?? { value: f.value, quotes: [], confidence: f.confidence, low: true, simulated: false };
+      if (f.simulated === true) row.simulated = true;
       if (!row.quotes.includes(f.quote) && row.quotes.length < 5) row.quotes.push(f.quote);
       if ((RANK[f.confidence] ?? 0) > (RANK[row.confidence] ?? 0)) row.confidence = f.confidence;
       row.low = row.confidence === "low";

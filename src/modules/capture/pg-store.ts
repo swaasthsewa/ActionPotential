@@ -16,7 +16,7 @@ import { createDraftService } from "../drafts/index.ts";
 import { createPgDraftStore } from "../drafts/pg-store.ts";
 import { createPgPersonDirectory } from "../identity/pg-store.ts";
 import { newToken } from "../../platform/security/tokens.ts";
-import { GatewayError } from "../../platform/ai-gateway/index.ts";
+import { GatewayError, runWithOrigin } from "../../platform/ai-gateway/index.ts";
 import type { CardReader } from "../cards/reader.ts";
 import type { ExtractedCard } from "../cards/index.ts";
 import { now } from "../../platform/clock/index.ts";
@@ -198,7 +198,7 @@ export async function confirmCardReview(
 
 export interface CaptureJobOptions {
   client: TxClient;
-  gateway: Pick<Gateway, "run">;
+  gateway: Pick<Gateway, "run" | "runTagged">;
   masterKey: string;
   /** The Card_Reader: Bedrock vision when live, the Vision Simulator (labelled Simulated) in Sandbox_Mode. */
   reader: CardReader;
@@ -239,14 +239,17 @@ export function captureHandlers(o: CaptureJobOptions): Record<string, Handler> {
       ...(f.organisation ? [{ id: "fact:organisation", text: f.organisation }] : []),
     ];
     let out: { body: string; evidence_refs: string[] };
+    let textSimulated: boolean;
     try {
-      out = await o.gateway.run("follow_up_draft", { sources }, ctx);
+      ({ output: out, simulated: textSimulated } = await runWithOrigin<{ body: string; evidence_refs: string[] }>(o.gateway, "follow_up_draft", { sources }, ctx));
     } catch (e) {
       // A refused or unusable draft leaves the capture read; budget and provider failures retry the job.
       if (e instanceof GatewayError && e.code !== "budget" && e.code !== "provider") return "No follow-up drafted: the draft did not pass its checks.";
       throw e;
     }
-    const draft = await drafts.create({ personId: f.personId, purpose: "follow_up", channel: f.channel, body: out.body, subject: `Following up from ${f.eventName}`, evidenceRefs: out.evidence_refs }, ctx);
+    // Simulated when either port was a Simulator: the vision port that read the card or the text port that wrote the draft.
+    const simulated = f.simulated || textSimulated;
+    const draft = await drafts.create({ personId: f.personId, purpose: "follow_up", channel: f.channel, body: out.body, subject: `Following up from ${f.eventName}`, evidenceRefs: out.evidence_refs, simulated }, ctx);
     return draft.status === "waiting" ? "Follow-up drafted: waiting on the Approval desk." : "Follow-up drafted but blocked by the consent check.";
   };
   const deps: ProcessDeps = {

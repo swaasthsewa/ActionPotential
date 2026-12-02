@@ -75,7 +75,7 @@ test("confirm, edit and reject change the Fact, close the item, audit the change
     assert.deepEqual(rows.jobs.map((j) => j.queue), ["pipeline_resolve", "pipeline_resolve"]);
 
     // A retried extract job does not overwrite a reviewed Fact.
-    await createPgFactStore(client).save([{ id: String(rows.facts[1].id).replace(/-/g, ""), workspaceId: ws, importId: "imp-a", kind: "phone", value: "+91 99999 01234", quote: "+91 99999 01234", sourceId: "s2", confidence: "low" }]);
+    await createPgFactStore(client).save([{ id: String(rows.facts[1].id).replace(/-/g, ""), workspaceId: ws, importId: "imp-a", kind: "phone", value: "+91 99999 01234", quote: "+91 99999 01234", sourceId: "s2", confidence: "low", simulated: false }]);
     const after = await asRole(pool, "ap_app", ws, (q) => q("SELECT status, value #>> '{}' AS v FROM facts WHERE id = $1::uuid", [rows.facts[1].id]));
     assert.deepEqual([after.rows[0].status, after.rows[0].v], ["confirmed", "+91 99999 01235"]);
 

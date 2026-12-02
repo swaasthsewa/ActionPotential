@@ -1,0 +1,439 @@
+/* chrome.css: AP Visual System v1, the shell chrome (PRD Addendum 01 sections 15.3 and 15.5; CR1-R18.2 to CR1-R18.5,
+   CR1-R19, CR1-R20.1, CR1-R21.1, CR1-R22). The top bar with the skip link, brand, nav and switches; the page clearance; the
+   legal strip; the toast; the modal. Tokens only. Every button and link here is at least 44 px high. The few transitions
+   and the toast slide-in are stopped at the off motion level and under reduced motion by the two off rules in
+   styles/motion.css, which cover every element. */
+
+/* ─── Clearance under the fixed bar ───
+   .ap-wrap, .app-page and .auth-page start 96 px down (130 px below 980 px), which clears a one-row bar (two rows below
+   980 px). The bar is often taller: the nav row, the Simulated demo tag, or switches that wrap on a phone. components/shell/
+   bar-clearance.tsx measures it into --ap-bar-h; .ap-main adds whatever the page padding does not already clear, keeping
+   --ap-bar-gap between the bar and the page. Until the island runs, --ap-bar-est is a close guess for each layout. */
+:root {
+  --ap-page-pad: 96px;
+  --ap-bar-gap: 24px;
+  --ap-bar-est: 69px;
+  /* Focused or linked-to content never lands under the bar (WCAG 2.4.11). */
+  scroll-padding-top: calc(var(--ap-bar-h, var(--ap-bar-est)) + 8px);
+}
+.ap-main {
+  padding-top: max(0px, calc(var(--ap-bar-h, var(--ap-bar-est)) + var(--ap-bar-gap) - var(--ap-page-pad)));
+}
+/* The skip link moves focus here; the region itself is not a control, so it shows no ring. */
+.ap-main:focus,
+.ap-main:focus-visible {
+  outline: none;
+}
+
+/* ─── Top bar ─── */
+.ap-topbar {
+  position: fixed;
+  inset: 0 0 auto 0;
+  z-index: 90;
+  background: var(--nav-bg);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  border-bottom: 1px solid var(--line);
+}
+.ap-topbar-in {
+  width: min(var(--layout-wrap), 94vw);
+  min-height: var(--layout-bar-height);
+  margin-inline: auto;
+  padding: 8px 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+/* Skip link: visually hidden until it has focus, then a plum pill over the bar's left end. */
+.ap-skip {
+  position: absolute;
+  top: 12px;
+  left: 3vw;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--layout-target);
+  padding: 0 18px;
+  border-radius: var(--radius-pill);
+  background: var(--plum-bar);
+  color: var(--on-plum);
+  font-weight: 800;
+  text-decoration: none;
+  box-shadow: var(--shadow-lg);
+}
+.ap-skip:not(:focus) {
+  width: 1px;
+  height: 1px;
+  min-height: 0;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.ap-skip:hover {
+  color: var(--on-plum);
+}
+
+/* Brand: the bolt mark, the name, then the Simulated demo tag. The row wraps the tag under the name at 320 px. */
+.ap-brand-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 8px;
+  min-width: 0;
+  flex-shrink: 0;
+}
+.ap-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: var(--layout-target);
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-size: 18px;
+  font-weight: 800;
+  line-height: 1;
+  text-decoration: none;
+  white-space: nowrap;
+  border-radius: var(--r-sm);
+}
+.ap-brand:hover {
+  color: var(--ink);
+}
+.ap-brand-mark {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: 1.5px solid var(--accent);
+  border-radius: var(--r-sm);
+  background: var(--accent-bg);
+  color: var(--accent-deep);
+}
+.ap-brand-mark svg {
+  display: block;
+}
+/* The tag is a button that opens "About this demo"; the button gives it a 44 px target around the small pill. */
+.ap-sim-button {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--layout-target);
+  padding: 0 2px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: none;
+  color: inherit;
+}
+.ap-sim-button:hover .sim-tag {
+  border-color: var(--accent);
+  color: var(--ink);
+}
+
+/* Nav: horizontal pills on their own row (see below). Where they do not fit (below about 900 px) they scroll sideways inside
+   the nav, with no scroll bar, so the page never scrolls sideways. The list padding leaves room for the focus ring, which
+   the scrolling box would otherwise clip. */
+.ap-nav {
+  min-width: 0;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+.ap-nav::-webkit-scrollbar {
+  display: none;
+}
+.ap-nav-list {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: max-content;
+  margin: 0;
+  padding: 5px;
+  list-style: none;
+}
+.ap-nav-form {
+  display: flex;
+  margin: 0;
+}
+.ap-nav-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--layout-target);
+  padding: 0 13px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: none;
+  color: var(--ink-2);
+  font-family: var(--font-body);
+  font-size: 13.5px;
+  font-weight: 800;
+  line-height: 1.2;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.18s var(--ease-out), color 0.18s var(--ease-out);
+}
+.ap-nav-link:hover {
+  background: var(--plum-bg);
+  color: var(--ink);
+}
+.ap-nav-link[aria-current="page"] {
+  background: var(--accent-bg);
+  color: var(--accent-deep);
+}
+.ap-nav-cta {
+  margin-inline-start: 6px;
+  white-space: nowrap;
+}
+
+/* Switches: segmented controls. Each button is a full 44 px target inside the 3 px track. */
+.ap-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  flex-shrink: 0;
+  max-width: 100%;
+  margin-inline-start: auto;
+}
+.ap-seg {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-pill);
+  background: var(--bg-2);
+}
+.ap-seg-btn {
+  min-height: var(--layout-target);
+  min-width: var(--layout-target);
+  padding: 0 11px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: none;
+  color: var(--ink-2);
+  font-family: var(--font-body);
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1;
+  white-space: nowrap;
+  transition: background-color 0.16s var(--ease-out), color 0.16s var(--ease-out);
+}
+.ap-seg-btn:hover {
+  color: var(--ink);
+}
+.ap-seg-btn[aria-pressed="true"] {
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow-sm);
+}
+
+/* The nav takes its own row under the brand and the switches. Addendum 15.3 asks for this below 980 px. It applies at 980 px
+   and wider too, because neither nav fits beside the brand and the switches in the 1240 px row: the owner's member nav is
+   about 860 px wide, the switches about 420 px and the brand with its tag about 300 px. In one row the nav would scroll,
+   and its hidden scroll bar would hide Sign out or "Try the demo" from mouse users. Without a nav the bar is one 68 px row.
+   The nav reaches 5 px past the row on each side, so its links line up with the brand and their focus ring is not clipped. */
+:root:has(.ap-topbar-has-nav) {
+  --ap-bar-est: 121px;
+}
+.ap-topbar-has-nav .ap-topbar-in {
+  flex-wrap: wrap;
+  row-gap: 0;
+  padding-bottom: 0;
+}
+.ap-topbar-has-nav .ap-nav {
+  order: 3;
+  flex: 1 0 calc(100% + 10px);
+  margin-inline: -5px;
+  border-top: 1px solid var(--line);
+}
+
+/* Below 980 px the brand and the switches share a row only when both fit (Addendum 15.3). */
+@media (max-width: 980px) {
+  :root {
+    --ap-page-pad: 130px;
+  }
+  .ap-topbar-in {
+    flex-wrap: wrap;
+    row-gap: 0;
+  }
+  .ap-brand-row {
+    flex: 1 1 auto;
+  }
+}
+
+/* Below 640 px the switches wrap under the brand and the bar is three or four rows high. Kept fixed, it would cover a third
+   of a phone screen and hide what has focus, so it sits at the top of the page and scrolls away with it. */
+@media (max-width: 639.98px) {
+  :root {
+    --ap-bar-est: 176px;
+    scroll-padding-top: 0;
+  }
+  :root:has(.ap-topbar-has-nav) {
+    --ap-bar-est: 228px;
+  }
+  .ap-topbar {
+    position: absolute;
+  }
+  /* The switches take the whole row and wrap inside it, so the two groups never push the page wider than the viewport. */
+  .ap-controls {
+    flex: 1 1 100%;
+    min-width: 0;
+    justify-content: flex-start;
+    margin-inline-start: 0;
+    padding-bottom: 4px;
+  }
+  .ap-seg {
+    flex-wrap: wrap;
+    max-width: 100%;
+  }
+}
+
+/* ─── Legal strip: the foot of every page ─── */
+.ap-legal {
+  width: min(var(--layout-wrap), 94vw);
+  margin: 0 auto 24px;
+}
+.ap-legal-in {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 18px;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--bg-2);
+  color: var(--ink-2);
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 1.5;
+}
+.ap-legal-text {
+  flex: 1 1 22rem;
+  min-width: 0;
+  margin: 0;
+}
+.ap-legal-text strong {
+  color: var(--ink);
+}
+/* The pill wraps at 320 px instead of pushing the page sideways. */
+.ap-legal-pill {
+  white-space: normal;
+}
+
+/* ─── Toast: bottom centre, one message at a time ─── */
+.ap-toast-region {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  z-index: 120;
+  width: max-content;
+  max-width: 90vw;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+.ap-toast {
+  margin: 0;
+  padding: 12px 22px;
+  border: 1.5px solid var(--plum-bar);
+  border-radius: var(--radius-pill);
+  background: var(--plum-bar);
+  color: var(--on-plum);
+  font-size: 13.5px;
+  font-weight: 800;
+  line-height: 1.4;
+  text-align: center;
+  overflow-wrap: anywhere;
+  box-shadow: var(--shadow-lg);
+  pointer-events: auto;
+  animation: ap-toast-in 0.3s var(--ease-bounce) both;
+}
+/* The plum bar is close to --bg in the dark themes, so the toast keeps a --line-2 edge there. */
+:root[data-theme="dark"] .ap-toast,
+:root[data-theme="kiroween"] .ap-toast {
+  border-color: var(--line-2);
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme="system"] .ap-toast {
+    border-color: var(--line-2);
+  }
+}
+@keyframes ap-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(90px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* ─── Modal: native <dialog>, a blurred veil, a 560 px panel ───
+   The dialog has no padding, so a click on the dialog element itself is a click on the veil (it closes the modal); the
+   panel scrolls inside, so a click on its scroll bar is not. */
+.ap-modal {
+  width: min(560px, 95vw);
+  max-width: 95vw;
+  max-height: 85vh;
+  padding: 0;
+  overflow: hidden;
+  border: 1.5px solid var(--line-2);
+  border-radius: var(--r-xl);
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow-lg);
+}
+/* Without color-mix() the veil is the blur alone. */
+.ap-modal::backdrop {
+  background: transparent;
+  background: color-mix(in srgb, var(--plum-bar) 55%, transparent);
+  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(4px);
+}
+.ap-modal-panel {
+  max-height: calc(85vh - 3px);
+  overflow-y: auto;
+  padding: 24px;
+}
+.ap-modal-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+.ap-modal-title {
+  min-width: 0;
+  padding-top: 10px;
+  font-size: var(--type-h3);
+}
+.ap-modal-close {
+  flex: none;
+}
+.ap-modal-body {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+@media (max-width: 480px) {
+  .ap-modal-panel {
+    padding: 18px;
+  }
+}
+
+/* ─── Print: the fixed parts would repeat on every sheet ─── */
+@media print {
+  .ap-topbar,
+  .ap-toast-region {
+    display: none;
+  }
+  .ap-main {
+    padding-top: 0;
+  }
+}

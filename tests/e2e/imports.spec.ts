@@ -54,7 +54,8 @@ test("a WhatsApp chat asks who you are, then shows people, prices and promises w
   await expect(page.getByRole("region", { name: "Prices quoted" }).locator("li.app-card")).toHaveCount(3);
   await expect(page.getByRole("region", { name: "Promises" }).locator("li.app-card")).toHaveCount(2);
   await expect(page.getByRole("region", { name: "Organisations" }).getByRole("paragraph").filter({ hasText: /^Kapoor Public School$/ })).toBeVisible();
-  await expect(page.getByText("Simulated").first()).toBeVisible();
+  // Scoped to the page: in a demo copy the top bar also shows a "Simulated demo" tag.
+  await expect(page.locator("main").getByText("Simulated").first()).toBeVisible();
   // Every fact shows the words it came from.
   const first = page.getByRole("region", { name: "Prices quoted" }).locator("details").first();
   await first.locator("summary").click();

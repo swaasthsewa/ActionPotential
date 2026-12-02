@@ -1,32 +1,61 @@
-/* Docs_Pages under /docs (task 10.4). Tokens only. Wide content (code, tables) scrolls inside its own box, so the page never
-   scrolls sideways at 320 px. External file: the CSP forbids style attributes. */
+/* Docs_Pages under /docs (task 10.4); restyled onto AP Visual System v1 in CR-01 task 13.1. Tokens only. Wide content (code,
+   tables) scrolls inside its own box, so the page never scrolls sideways at 320 px. External file: the CSP forbids style
+   attributes. A doc page reads as one column on the wide page wrap. */
 .doc-page a {
-  color: var(--color-accent);
+  color: var(--accent-deep);
+  font-weight: 700;
 }
 .doc-nav-link,
 .doc-index-link {
   display: inline-flex;
   align-items: center;
-  min-height: 44px;
+  min-height: var(--layout-target);
+}
+.doc-index-link {
+  text-decoration: none;
+}
+.doc-index-link:hover {
+  text-decoration: underline;
 }
 .doc-body {
+  max-width: var(--layout-column);
   overflow-wrap: anywhere;
 }
+.doc-body > * {
+  margin-block: 0;
+}
+.doc-body > * + * {
+  margin-block-start: var(--space-4);
+}
 .doc-body h2 {
-  font-size: var(--type-size-lg);
-  margin: var(--space-8) 0 var(--space-2);
+  font-size: var(--type-h2);
+  margin: var(--space-10) 0 var(--space-2);
 }
 .doc-body h3,
 .doc-body h4,
 .doc-body h5,
 .doc-body h6 {
-  font-size: var(--type-size-base);
+  font-size: var(--type-h3);
   margin: var(--space-6) 0 var(--space-2);
+}
+.doc-body h5,
+.doc-body h6 {
+  font-family: var(--font-body);
+  font-size: var(--type-size-base);
+  font-weight: 800;
+}
+.doc-body ul,
+.doc-body ol {
+  padding-left: 1.4em;
 }
 .doc-body li + li {
   margin-top: var(--space-1);
 }
 .doc-body code {
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: var(--bg-2);
+  color: var(--ink);
   font-family: var(--font-mono);
   font-size: var(--type-size-sm);
 }
@@ -34,17 +63,21 @@
 .doc-table {
   max-width: 100%;
   overflow-x: auto;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  background: var(--color-surface);
+  border: 1.5px solid var(--line);
+  border-radius: var(--r);
+  background: var(--surface);
 }
 .doc-code {
-  padding: var(--space-3);
+  padding: 14px 16px;
   overflow-wrap: normal;
+}
+.doc-body .doc-code code {
+  padding: 0;
+  background: none;
 }
 .doc-code:focus-visible,
 .doc-table:focus-visible {
-  outline: 3px solid var(--color-focus);
+  outline: 3px solid var(--accent-deep);
   outline-offset: 2px;
 }
 .doc-table {
@@ -57,19 +90,25 @@
 .doc-table th,
 .doc-table td {
   padding: var(--space-2) var(--space-3);
-  border-bottom: 1px solid var(--color-border);
+  border-bottom: 1px solid var(--line);
   text-align: left;
   vertical-align: top;
   overflow-wrap: normal;
 }
-.doc-align-center {
+.doc-table th {
+  background: var(--bg-2);
+  font-weight: 800;
+}
+.doc-table .doc-align-center {
   text-align: center;
 }
-.doc-align-right {
+.doc-table .doc-align-right {
   text-align: right;
 }
 .doc-body blockquote {
   margin: var(--space-4) 0;
-  padding-left: var(--space-4);
-  border-left: 4px solid var(--color-border);
+  padding: 10px 14px;
+  border-left: 4px solid var(--line-2);
+  border-radius: 0 var(--r-sm) var(--r-sm) 0;
+  background: var(--bg-2);
 }

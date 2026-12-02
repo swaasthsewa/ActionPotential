@@ -1,30 +1,46 @@
-// Root layout (task 11.1, minimal). UNVERIFIED: Next.js is not installed here.
+// Root layout (tasks 11.1, 15.1). UNVERIFIED: Next.js is not installed here.
 // Applies the remembered theme before first paint with an inline script that carries the per-request nonce from middleware.ts (AC-R34).
 // Reading headers() makes every page dynamic, which the nonce needs anyway.
 import type { ReactNode } from "react";
 import { headers } from "next/headers";
+// Style layers, in order: tokens (generated), base, components, motion, chrome (shell), then the page styles.
 import "../styles/tokens.css";
+import "../styles/base.css";
+import "../styles/components.css";
+import "../styles/motion.css";
+import "../styles/chrome.css";
 import "./auth.css";
 import "../components/shell.css";
 import "../components/public.css";
 import { INIT_SCRIPT } from "../src/platform/theme/init-script.ts";
-import { AppNav } from "../components/app-nav.tsx";
-import { showsNav } from "../components/nav-model.ts";
+import { TopBar } from "../components/shell/top-bar.tsx";
+import { LegalStrip } from "../components/shell/legal-strip.tsx";
+import { Toaster } from "../components/shell/toast.tsx";
+import { ParallaxDriver } from "../components/shell/parallax-driver.tsx";
+import { MAIN_ID } from "../src/platform/ui/bar.ts";
 
 export const metadata = { title: "ActionPotential", manifest: "/manifest.webmanifest" };
 
+// The shell (task 15.1, CR1-R19, CR1-R22): the top bar, the page, the legal strip, then the toast region and the parallax
+// island. Pages render their own <main>, so the skip link target #main is a focusable div around them (one main landmark).
+// The init script changes data-theme and data-motion on <html> before React hydrates, so <html> skips the attribute check.
 export default async function RootLayout({ children }: { children: ReactNode }) {
   const h = await headers();
   const nonce = h.get("x-nonce") ?? undefined;
   const path = h.get("x-ap-path");
   return (
-    <html lang="en" data-theme="system">
+    <html lang="en" data-theme="system" suppressHydrationWarning>
       <head>
         <script nonce={nonce} dangerouslySetInnerHTML={{ __html: INIT_SCRIPT }} />
       </head>
       <body>
-        {showsNav(path) && path ? <AppNav path={path} /> : null}
-        <div id="main">{children}</div>
+        <TopBar path={path} />
+        <div id={MAIN_ID} className="ap-main" tabIndex={-1}>
+          {children}
+        </div>
+        <LegalStrip path={path} />
+        <Toaster />
+        <ParallaxDriver />
       </body>
     </html>
   );

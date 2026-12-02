@@ -41,7 +41,8 @@ test("the golden demo path, AC-R46.1 to AC-R46.10 in order", async ({ page, cont
         await expect(card.locator("details")).toContainText(/\S{3,}/);
       }
     }
-    await expect(page.getByText("Simulated").first()).toBeVisible();
+    // Scoped to the page: in a demo copy the top bar also shows a "Simulated demo" tag.
+    await expect(page.locator("main").getByText("Simulated").first()).toBeVisible();
     await a11y(page);
   });
 
@@ -207,5 +208,5 @@ test("AC-R46.7 words: the Revival sentence, a WhatsApp revive and a hand-over sh
   await settled(page);
   await page.locator("main li.app-card").getByRole("button", { name: "Approve" }).click();
   await settled(page);
-  await expect(page.locator("main li.app-card").getByText("Simulated")).toBeVisible({ timeout: 5_000 });
+  await expect(page.locator("main li.app-card .sim-tag").first()).toBeVisible({ timeout: 5_000 });
 });

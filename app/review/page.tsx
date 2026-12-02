@@ -6,6 +6,7 @@ import { dataPool, sessionOrRedirect } from "../../src/web-data.ts";
 import { createPgTx } from "../../src/platform/tenancy/pg-tx.ts";
 import { loadAcceptAllRecords, loadDuplicateRecords, loadReviewRecords } from "../../src/views/review-store.ts";
 import { MAX_VALUE_CHARS, reviewDoneMessage, reviewErrorMessage, reviewPageView } from "../../src/views/review.ts";
+import { Simulated, StatusBadge } from "../../components/shell.tsx";
 
 export const dynamic = "force-dynamic";
 
@@ -79,10 +80,13 @@ export default async function ReviewPage({ searchParams }: { searchParams?: Prom
             {view.rows.map((r) => (
               <li key={r.id} className="app-card">
                 <h3>{r.reasonLabel}</h3>
+                <p>
+                  <StatusBadge kind={r.badge} />
+                </p>
                 <p>{r.detail}</p>
                 {r.fact ? (
                   <p>
-                    {r.fact.label}: {r.fact.value} ({r.fact.trusted ? "treated as true" : "not treated as true until you confirm it"})
+                    {r.fact.label}: {r.fact.value} ({r.fact.trusted ? "treated as true" : "not treated as true until you confirm it"}) {r.fact.simulated ? <Simulated /> : null}
                   </p>
                 ) : null}
                 {r.evidence ? (
@@ -137,9 +141,12 @@ export default async function ReviewPage({ searchParams }: { searchParams?: Prom
             {view.duplicates.map((d) => (
               <li key={d.proposalId} className="app-card">
                 <h3>{d.reasonLabel}</h3>
+                <p>
+                  <StatusBadge kind={d.badge} />
+                </p>
                 <p>{d.detail}</p>
                 <p className="app-muted">Evidence: {d.evidence}</p>
-                <div className="review-pair">
+                <div className="review-pair seam-rail seam">
                   {d.people.map((p, i) => (
                     <div key={i}>
                       <p>

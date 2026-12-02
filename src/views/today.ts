@@ -19,6 +19,8 @@ export interface PersonRaw {
   lastDirection: "inbound" | "outbound" | null;
   /** Promise dates (ISO) of open promises by the user. */
   promiseDueDates: string[];
+  /** Some of those promises were read by a Simulator port (facts.simulated, CR1-R14.1). */
+  promisesSimulated?: boolean;
   /** Times (ISO) the person was tagged hot at an Event (captures with tag hot), within the hot window (CR1-R5.2). */
   hotEventTimes: string[];
   /** ISO time of the person's newest Draft that was not skipped or blocked, or null. See revivedAfter. */
@@ -39,6 +41,8 @@ export function revivedAfter(draftAt: string | null, since: string | null): stri
 export interface OpportunityRaw {
   opportunities: Opportunity[];
   stallReasons: Record<string, string | null>;
+  /** Opportunity ids whose stored stall reason a Simulator port read (opportunities.stall_reason_simulated, CR1-R14.1). */
+  stallSimulated?: ReadonlySet<string>;
   ctx: WorkspaceContext & { stallWindowDays: number };
 }
 
@@ -64,8 +68,11 @@ export function personFacts(people: PersonRaw[], o: OpportunityRaw, system?: () 
         hasFollowUpBasis: p.hasFollowUpBasis,
         awaitingMyReply: p.lastDirection === "inbound",
         promiseDueDates: p.promiseDueDates,
+        promisesSimulated: p.promisesSimulated === true,
         hotEventTimes: p.hotEventTimes,
-        opportunity: opp ? { stalled: stalled.has(opp.id), revivalScore: score(opp, reason, at).score, stallReason: reason } : null,
+        opportunity: opp
+          ? { stalled: stalled.has(opp.id), revivalScore: score(opp, reason, at).score, stallReason: reason, stallReasonSimulated: o.stallSimulated?.has(opp.id) === true }
+          : null,
         saidNo: opp?.lastMessageClearNo ?? false,
         isMinor: p.minor,
         lastRevivedAt: revivedAfter(p.lastDraftAt, opp?.lastInteractionAt ?? null),

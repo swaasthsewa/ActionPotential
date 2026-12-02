@@ -12,7 +12,7 @@ const rec = (over: Partial<ReviewRecord> = {}): ReviewRecord => ({
 test("a low-confidence Fact is not treated as true and shows its Evidence and import", () => {
   const v = reviewRow(rec());
   assert.equal(v.reasonLabel, "Not sure about this detail");
-  assert.deepEqual(v.fact, { label: "Phone number", value: "+9198", trusted: false });
+  assert.deepEqual(v.fact, { label: "Phone number", value: "+9198", trusted: false, simulated: false });
   assert.equal(v.evidence, "call me on 98");
   assert.equal(v.importLabel, "WhatsApp chat");
   assert.equal(v.importHref, `/imports/${IMP}`);

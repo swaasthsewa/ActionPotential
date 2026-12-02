@@ -67,7 +67,7 @@ test("a person's Timeline lists every item newest first, each with its Evidence"
 
   // An unknown person is a not-found page, not someone else's data.
   await page.goto("/people/00000000-0000-4000-8000-000000000000");
-  await expect(page.getByText("This page could not be found.")).toBeVisible();
+  await expect(page.getByText("This page does not exist.")).toBeVisible();
 });
 
 test("the Pipeline_Board groups people by stage, each with a next action and its reason", async ({ page }) => {

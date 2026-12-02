@@ -32,7 +32,12 @@ export function showsNav(path: string | null): boolean {
   return !["/c/", "/capture/", "/api/", "/_next/"].some((p) => path.startsWith(p));
 }
 
+/** A link is current on its own path and below it (`/people` on `/people/abc`). `/` is current on `/` only. */
+export function isCurrentPath(href: string, path: string): boolean {
+  return href === "/" ? path === "/" : path === href || path.startsWith(`${href}/`);
+}
+
 export function navLinks(role: Role, path: string): NavLink[] {
   const links = role === "owner" ? [...MEMBER_LINKS, ...OWNER_LINKS] : MEMBER_LINKS;
-  return links.map((l) => ({ ...l, current: l.href === "/" ? path === "/" : path === l.href || path.startsWith(`${l.href}/`) }));
+  return links.map((l) => ({ ...l, current: isCurrentPath(l.href, path) }));
 }

@@ -2,7 +2,7 @@
 import { logFailure } from "../../src/web-log.ts";
 import { workspaceClient, sessionOrRedirect } from "../../src/web-data.ts";
 import { loadApprovals, workspaceSandbox } from "../../src/views/approvals-store.ts";
-import { Simulated } from "../../components/shell.tsx";
+import { Simulated, StatusBadge } from "../../components/shell.tsx";
 import { approvalErrorMessage, approvalsPageView } from "../../src/views/approvals.ts";
 
 export const dynamic = "force-dynamic";
@@ -44,7 +44,9 @@ export default async function ApprovalsPage({ searchParams }: { searchParams?: P
             <h2>
               {r.person}: {r.purposeLabel} by {r.channelLabel}
             </h2>
-            <p className="app-status">{r.statusWord}</p>
+            <p className="app-status">
+              <StatusBadge kind={r.badge} />
+            </p>
             <p>{r.gateResult}</p>
             {r.blockedReason ? (
               <p className="app-error" role="alert">
@@ -52,6 +54,11 @@ export default async function ApprovalsPage({ searchParams }: { searchParams?: P
               </p>
             ) : null}
             {r.subject ? <p>Subject: {r.subject}</p> : null}
+            {r.text !== null && r.simulated ? (
+              <p className="app-muted">
+                <Simulated /> A Simulator wrote this draft.
+              </p>
+            ) : null}
             {r.text !== null ? <pre className="app-draft">{r.text}</pre> : null}
             {r.footer ? <p className="app-footer-text">{r.footer}</p> : null}
             {r.evidence.length > 0 ? (

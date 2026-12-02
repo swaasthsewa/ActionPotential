@@ -17,7 +17,7 @@ export const toReviewRecord = (r: Row): ReviewRecord => ({
   importSource: str(r.import_source),
   reason: String(r.reason),
   detail: String(r.detail),
-  fact: r.fact_kind == null ? null : { kind: String(r.fact_kind), value: String(r.fact_value ?? ""), quote: str(r.fact_quote), confidence: str(r.fact_confidence), status: str(r.fact_status) },
+  fact: r.fact_kind == null ? null : { kind: String(r.fact_kind), value: String(r.fact_value ?? ""), quote: str(r.fact_quote), confidence: str(r.fact_confidence), status: str(r.fact_status), simulated: r.fact_simulated === true },
 });
 
 /**
@@ -31,7 +31,7 @@ export async function loadReviewRecords(client: TxClient, workspaceId: string): 
     rowsOf(
       await tx.query(
         "SELECT ri.id, ri.import_ref, ri.reason, ri.detail, im.source AS import_source, " +
-          "f.kind AS fact_kind, f.value #>> '{}' AS fact_value, f.quote AS fact_quote, f.confidence_label AS fact_confidence, f.status AS fact_status " +
+          "f.kind AS fact_kind, f.value #>> '{}' AS fact_value, f.quote AS fact_quote, f.confidence_label AS fact_confidence, f.status AS fact_status, f.simulated AS fact_simulated " +
           "FROM review_items ri " +
           "LEFT JOIN imports im ON im.id::text = ri.import_ref AND im.workspace_id = ri.workspace_id " +
           "LEFT JOIN facts f ON f.id = ri.fact_id AND f.workspace_id = ri.workspace_id " +

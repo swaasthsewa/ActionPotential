@@ -28,6 +28,7 @@ const draft: Draft = {
   id: "33333333-3333-4333-8333-333333333333", workspaceId: WS, personId: PID, channel: "email", purpose: "follow_up",
   body: "Hi", subject: "Re: hello", evidenceRefs: ["e1"], status: "blocked", blockedReason: "Withdrawn", approvedBy: null, handedOverAt: null,
   createdAt: "2026-12-01T00:00:00.000Z",
+  simulated: false,
 };
 const CTX = { workspaceId: WS, clockOffsetDays: 0 };
 const BLOCK = { actor: "person:test", ctx: CTX, action: "draft.block" as const };
@@ -125,7 +126,7 @@ test("opportunity store converts paise to rupees and updates by id", async () =>
   );
   const store = createPgOpportunityStore(client);
   const [o] = await store.listOpen(WS);
-  assert.deepEqual(o, { id: "o1", personId: PID, stage: "quoted", lastActivityAt: "2026-10-01T00:00:00.000Z", valueQuoted: 12500, stallReason: null, revivalScore: 72.5 });
+  assert.deepEqual(o, { id: "o1", personId: PID, stage: "quoted", lastActivityAt: "2026-10-01T00:00:00.000Z", valueQuoted: 12500, stallReason: null, stallReasonSimulated: false, revivalScore: 72.5 });
   assert.deepEqual(body(log)[0].params, [WS, ["new", "contacted", "quoted", "negotiating"]]);
   await assert.rejects(store.saveAssessment(WS, "o1", { stallReason: "budget", revivalScore: 50 }), /opportunity not found/);
 });

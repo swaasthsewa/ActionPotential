@@ -1,14 +1,17 @@
 // /settings (task 11.3), owner only. UNVERIFIED: Next.js is not installed here. The logic is in src/views/settings.ts.
-import { redirect } from "next/navigation";
 import { sessionOrRedirect, settingsStore } from "../../src/web-data.ts";
+import { ownerOnlyView } from "../../src/views/error-pages.ts";
+import { OwnerOnly } from "../../components/owner-only.tsx";
 import { settingsErrorText, settingsView } from "../../src/views/settings.ts";
-import { Field, LegalBanner, PageSummary } from "../../components/shell.tsx";
+import { Field, PageSummary } from "../../components/shell.tsx";
 
 export const dynamic = "force-dynamic";
 
 export default async function SettingsPage({ searchParams }: { searchParams?: Promise<{ error?: string; saved?: string }> }) {
   const session = await sessionOrRedirect();
-  if (session.role !== "owner") redirect("/?error=owner-only");
+  // CR1-R13.1: a staff member sees the refusal here, not a redirect with a hidden error.
+  const refused = ownerOnlyView(session.role, "/settings");
+  if (refused) return <OwnerOnly title="Settings" view={refused} />;
   const q = (await searchParams) ?? {};
   const view = settingsView(session.role, await (await settingsStore()).get(session.workspaceId));
   return (
@@ -43,7 +46,6 @@ export default async function SettingsPage({ searchParams }: { searchParams?: Pr
           <button type="submit" className="app-button">Create MCP key</button>
         </form>
       </section>
-      <LegalBanner />
     </main>
   );
 }

@@ -22,7 +22,7 @@ function fake(reply: (sql: string, params: unknown[]) => unknown = () => ({ rows
 const body = (log: Call[]): Call[] => log.filter((c) => !/^(BEGIN|COMMIT|ROLLBACK)$/.test(c.sql) && !c.sql.includes("set_config"));
 
 const FACT_ID = "0123456789abcdef0123456789abcdef";
-const fact: StoredFact = { id: FACT_ID, workspaceId: WS, importId: "imp1", kind: "email", value: "asha@example.com", quote: "asha@example.com", sourceId: "s1", confidence: "medium" };
+const fact: StoredFact = { id: FACT_ID, workspaceId: WS, importId: "imp1", kind: "email", value: "asha@example.com", quote: "asha@example.com", sourceId: "s1", confidence: "medium", simulated: false };
 const item: ReviewItem = { id: "fedcba9876543210fedcba9876543210", workspaceId: WS, importId: "imp1", reason: "low_confidence", detail: "Check it", sourceId: "s2", factId: FACT_ID };
 
 test("save upserts by id inside the workspace, limits the conflict update to that workspace, and binds every value", async () => {
@@ -30,9 +30,9 @@ test("save upserts by id inside the workspace, limits the conflict update to tha
   await createPgFactStore(client).save([fact, { ...fact, id: "f".repeat(32), confidence: "low" }]);
   const writes = body(log);
   assert.equal(writes.length, 2);
-  assert.match(writes[0].sql, /^INSERT INTO facts \(id, workspace_id, import_ref, kind, value, quote, source_ref, confidence_label\)/);
+  assert.match(writes[0].sql, /^INSERT INTO facts \(id, workspace_id, import_ref, kind, value, quote, source_ref, confidence_label, simulated\)/);
   assert.match(writes[0].sql, /ON CONFLICT \(id\) DO UPDATE SET[\s\S]*WHERE facts\.workspace_id = EXCLUDED\.workspace_id AND facts\.status = 'proposed'/);
-  assert.deepEqual(writes[0].params, [FACT_ID, WS, "imp1", "email", JSON.stringify("asha@example.com"), "asha@example.com", "s1", "medium"]);
+  assert.deepEqual(writes[0].params, [FACT_ID, WS, "imp1", "email", JSON.stringify("asha@example.com"), "asha@example.com", "s1", "medium", false]);
   assert.ok(log.some((c) => c.sql.includes("set_config") && c.params[0] === WS));
   assert.deepEqual(log.map((c) => c.sql).filter((s) => s === "COMMIT" || s === "ROLLBACK"), ["COMMIT"]);
   for (const c of writes) assert.ok(!c.sql.includes("asha@example.com"));

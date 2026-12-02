@@ -1,7 +1,7 @@
 // /events (task 15.1, AC-R2.6). UNVERIFIED: Next.js is not installed here. The logic is in src/views/events.ts.
 import { sessionOrRedirect, eventStore, settingsStore } from "../../src/web-data.ts";
 import { eventsListView } from "../../src/views/events.ts";
-import { LegalBanner, PageSummary, StateBlock } from "../../components/shell.tsx";
+import { PageSummary, StateBlock } from "../../components/shell.tsx";
 import { emptyState } from "../../components/shell-model.ts";
 
 export const dynamic = "force-dynamic";
@@ -36,7 +36,6 @@ export default async function EventsPage() {
           ))}
         </ul>
       )}
-      <LegalBanner />
     </main>
   );
 }

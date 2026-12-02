@@ -49,10 +49,8 @@ export async function loadPersonFacts(client: TxClient, ws: string, onlyPersonId
     const out: PersonRaw[] = [];
     for (const r of rows) {
       const promises = rowsOf(
-        await tx.query("SELECT value #>> '{}' AS v FROM facts WHERE workspace_id = $1::uuid AND person_id = $2::uuid AND kind = 'promise_due' AND status <> 'rejected'", [ws, r.id]),
-      )
-        .map((x) => String(x.v))
-        .filter((v) => ISO_DATE.test(v) && !Number.isNaN(new Date(v).getTime()));
+        await tx.query("SELECT value #>> '{}' AS v, simulated FROM facts WHERE workspace_id = $1::uuid AND person_id = $2::uuid AND kind = 'promise_due' AND status <> 'rejected'", [ws, r.id]),
+      ).filter((x) => ISO_DATE.test(String(x.v)) && !Number.isNaN(new Date(String(x.v)).getTime()));
       out.push({
         personId: String(r.id),
         status: r.status as PersonRaw["status"],
@@ -60,7 +58,8 @@ export async function loadPersonFacts(client: TxClient, ws: string, onlyPersonId
         withdrawnAt: r.withdrawn_at == null ? null : iso(r.withdrawn_at),
         hasFollowUpBasis: false,
         lastDirection: r.last_dir === "inbound" || r.last_dir === "outbound" ? r.last_dir : null,
-        promiseDueDates: promises,
+        promiseDueDates: promises.map((x) => String(x.v)),
+        promisesSimulated: promises.some((x) => x.simulated === true),
         hotEventTimes: [],
         lastDraftAt: null,
       });
@@ -84,8 +83,12 @@ export async function loadPersonFacts(client: TxClient, ws: string, onlyPersonId
   }
   const opportunities = await createPgRevivalStore(client).listOpen(ws);
   const stallReasons: Record<string, string | null> = {};
-  for (const s of await createPgOpportunityStore(client).listOpen(ws)) stallReasons[s.id] = s.stallReason;
-  return { raw, facts: personFacts(raw, { opportunities, stallReasons, ctx }), opportunities };
+  const stallSimulated = new Set<string>();
+  for (const s of await createPgOpportunityStore(client).listOpen(ws)) {
+    stallReasons[s.id] = s.stallReason;
+    if (s.stallReasonSimulated) stallSimulated.add(s.id);
+  }
+  return { raw, facts: personFacts(raw, { opportunities, stallReasons, stallSimulated, ctx }), opportunities };
 }
 
 /**

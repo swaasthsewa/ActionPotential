@@ -31,6 +31,8 @@ export interface Draft {
   approvedBy: string | null;
   handedOverAt: string | null;
   createdAt: string;
+  /** True when a Simulator port wrote the text (CR1-R14.1). Edits keep it: the draft still started as sample text. */
+  simulated: boolean;
 }
 
 /** Audit_Log actions of a Draft (CR1-R3.1, AC-R26.5), named `<entity>.<verb>` like the other audit rows. */
@@ -82,6 +84,8 @@ export interface DraftInput {
   body: string;
   subject?: string;
   evidenceRefs?: string[];
+  /** Set by the caller from the AI port that wrote `body` (runWithOrigin); false for text a person wrote (CR1-R14.1). */
+  simulated?: boolean;
 }
 
 export type ApprovalResult = { ok: true; draft: Draft } | { ok: false; draft: Draft; reason: string };
@@ -247,6 +251,7 @@ export function createDraftService(deps: DraftDeps): DraftService {
         approvedBy: null,
         handedOverAt: null,
         createdAt: now(ctx, deps.system).toISOString(),
+        simulated: input.simulated === true,
       };
       await deps.store.insert(draft, by("draft.create", ctx));
       return draft;

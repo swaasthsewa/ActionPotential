@@ -137,7 +137,9 @@ async function loadStalledDeal(tx: TxClient, app: TxClient, plan: DemoCopyPlan, 
     ]);
   }
   await tx.query(
-    "INSERT INTO opportunities (workspace_id, person_id, organisation_id, stage, value_minor, currency, last_activity_at, stall_reason) VALUES ($1::uuid, $2::uuid, $3::uuid, $4, $5, 'INR', $6::timestamptz, $7)",
+    // The seeded reason is the reading the Simulator gives for this history (tests/unit/simulator-stall-reason.test.ts), so it is
+    // labelled Simulated like one (CR1-R14.1).
+    "INSERT INTO opportunities (workspace_id, person_id, organisation_id, stage, value_minor, currency, last_activity_at, stall_reason, stall_reason_simulated) VALUES ($1::uuid, $2::uuid, $3::uuid, $4, $5, 'INR', $6::timestamptz, $7, true)",
     [ws, person, org, d.stage, d.valueQuoted * 100, d.lastInteractionAt, d.stallReason],
   );
   const consent = createPgConsentStore(app);
