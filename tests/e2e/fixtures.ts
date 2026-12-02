@@ -56,10 +56,10 @@ export async function createBoothEventAsOwner(page: Page): Promise<{ formPath: s
   await signIn(page, email, password);
   await page.waitForURL((u) => u.pathname === "/");
 
-  await page.goto("/settings");
+  await page.goto("/admin?tab=workspace");
   await page.locator("input[name=grievanceContact]").fill("grievance@example.com");
   await page.getByRole("button", { name: "Save settings" }).click();
-  await page.waitForURL(/\/settings\?saved=1/);
+  await page.waitForURL(/\/admin\?tab=workspace&saved=1/);
 
   await page.goto("/events/new");
   await page.locator("input[name=name]").fill("E2E trade show");

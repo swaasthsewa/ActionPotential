@@ -1,7 +1,7 @@
 // View-model for /imports/new (task 18.3, AC-R29.1, AC-R29.8, AC-R34.11). Pure: no I/O, no React.
 // It tells the user what can be imported, the size limits and the data-responsibility notice, and maps the fixed error codes
 // that POST /api/imports redirects with. Business cards come in through Expo Mode on an event, not here.
-import { requireGrievanceContact, type WorkspaceSettings } from "./settings.ts";
+import { GRIEVANCE_REQUIRED, requireGrievanceContact, type WorkspaceSettings } from "./settings.ts";
 import { EXPORT_HELP } from "./import-flows.ts";
 import { RESPONSIBILITY_NOTICE, SIZE_LIMITS, type UploadKind } from "../modules/upload/index.ts";
 import type { StartResult } from "../modules/imports/index.ts";
@@ -71,7 +71,7 @@ export const IMPORT_ERRORS: Readonly<Record<ImportErrorCode, string>> = {
   zip64_unsupported: "This .zip format is not supported. Export the chat again as a .txt file.",
   unknown_file: "The file was not found. Send it again.",
   unreadable: "The file could not be read. Nothing was imported.",
-  grievance: "Add a grievance contact in Settings before you add your first event or import.",
+  grievance: GRIEVANCE_REQUIRED,
   unavailable: "The file could not be imported right now. Nothing was stored. Try again in a moment.",
 };
 

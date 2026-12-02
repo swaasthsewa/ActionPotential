@@ -105,7 +105,7 @@ test("booth staff and the admissions officer are staff: no owner pages, visitor 
   const nav = page.getByRole("navigation", { name: "Main" });
   await expect(nav.getByRole("link", { name: "Today" })).toBeVisible();
   await expect(nav.getByRole("link", { name: "Consent" })).toHaveCount(0);
-  await expect(nav.getByRole("link", { name: "Settings" })).toHaveCount(0);
+  await expect(nav.getByRole("link", { name: "Admin" })).toHaveCount(0);
   const actions = page.getByRole("region", { name: "Demo actions" });
   await expect(actions.getByRole("button", { name: "Simulate a visitor consenting at the booth" })).toBeVisible();
   await expect(actions.getByRole("button", { name: "Tamper with the ledger" })).toHaveCount(0);

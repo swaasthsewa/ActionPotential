@@ -16,7 +16,8 @@ import { formatWhen, type WithdrawalService } from "../modules/drafts/index.ts";
 import type { EventRow } from "./events.ts";
 import { givenOnReceipts, linkReceipts, type GivenValues, type HolderCandidates, type HolderStore } from "./holder.ts";
 
-export type TokenKind = "visitor_form" | "receipt";
+/** "invite" is the /admin member invite (CR-01 task 52.2), resolved through the same lookup as the consent tokens. */
+export type TokenKind = "visitor_form" | "receipt" | "invite";
 
 export interface PublicResolver {
   /** Wraps resolve_public_token(hash, kind): the workspace id and target id, or null for an unknown or expired token. */

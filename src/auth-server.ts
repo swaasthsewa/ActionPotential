@@ -46,6 +46,11 @@ export async function demoAuthDeps(): Promise<{ auth: PgClient["client"]; limite
   return { auth: (await getPg()).client, limiter: demoLimiter };
 }
 
+/** The ap_web_login client for the invite definers (invite_create_account, accept_invite; CR-01 task 52.2). */
+export async function authLoginClient(): Promise<PgClient["client"]> {
+  return (await getPg()).client;
+}
+
 /** Reads the posted form into plain fields; only the three known keys are taken. */
 export async function readForm(req: Request): Promise<AuthForm> {
   const data = await req.formData();

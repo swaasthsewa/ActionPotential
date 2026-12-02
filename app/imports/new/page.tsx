@@ -23,7 +23,7 @@ export default async function NewImportPage({ searchParams }: { searchParams?: P
       ) : null}
       {view.blocked ? (
         <p role="alert" className="app-error">
-          {view.blocked.reason} <a href={view.blocked.href}>Open Settings</a>
+          {view.blocked.reason} <a href={view.blocked.href}>Open workspace settings</a>
         </p>
       ) : (
         <form method="post" action="/api/imports" encType="multipart/form-data" className="auth-form">

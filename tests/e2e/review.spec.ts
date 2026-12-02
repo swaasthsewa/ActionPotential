@@ -45,10 +45,10 @@ function mbox(): string {
 
 async function importMailbox(page: Page): Promise<string> {
   await newOwner(page);
-  await open(page, "/settings");
+  await open(page, "/admin?tab=workspace");
   await page.locator("input[name=grievanceContact]").fill("grievance@example.com");
   await page.getByRole("button", { name: "Save settings" }).click();
-  await page.waitForURL(/\/settings\?saved=1/);
+  await page.waitForURL(/\/admin\?tab=workspace&saved=1/);
   await open(page, "/imports/new");
   await page.locator("input[name=kind][value=mbox]").check();
   await page.locator("input[name=file]").setInputFiles({ name: "review.mbox", mimeType: "text/plain", buffer: Buffer.from(mbox()) });

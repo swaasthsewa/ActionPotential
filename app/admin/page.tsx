@@ -1,0 +1,86 @@
+// /admin (CR-01 tasks 52.1 and 52.2; CR1-R51.1, CR1-R51.2, CR1-R13.1, Addendum OD-W and 16.2): the owner's workspace admin, in
+// the dashboard design. UNVERIFIED: Next.js is not installed here. Staff see the owner-only refusal on this page. The header is
+// the "Admin" kicker and one sentence about the workspace; the tabs are server-rendered links (?tab=) with aria-current, and
+// only the chosen tab is rendered. Workspace and Members and roles are built here; Integrations, AI usage, Data and privacy
+// and Audit log come from components/admin/*-tab.tsx; Plan and usage waits for the operator console (phase M, CR1-R59).
+// Logic: src/views/admin.ts, src/views/settings.ts and src/views/admin-members.ts. Styles: styles/pages/admin.css.
+import "../../styles/pages/admin.css";
+import { logFailure } from "../../src/web-log.ts";
+import { membersStore, sessionOrRedirect } from "../../src/web-data.ts";
+import { ownerOnlyView } from "../../src/views/error-pages.ts";
+import { PLAN_PLACEHOLDER, adminHeadline, adminTab, adminTabLinks, flatQuery, type AdminSummary, type AdminTabId } from "../../src/views/admin.ts";
+import { OwnerOnly } from "../../components/owner-only.tsx";
+import { WorkspaceTab } from "../../components/admin/workspace-tab.tsx";
+import { MembersTab } from "../../components/admin/members-tab.tsx";
+import { IntegrationsTab } from "../../components/admin/integrations-tab.tsx";
+import { AiUsageTab } from "../../components/admin/ai-usage-tab.tsx";
+import { PrivacyTab } from "../../components/admin/privacy-tab.tsx";
+import { AuditTab } from "../../components/admin/audit-tab.tsx";
+import type { AdminTabProps } from "../../components/admin/tab-props.ts";
+
+export const dynamic = "force-dynamic";
+
+function TabPanel({ tab, props }: { tab: AdminTabId; props: AdminTabProps }) {
+  switch (tab) {
+    case "workspace":
+      return <WorkspaceTab {...props} />;
+    case "members":
+      return <MembersTab {...props} />;
+    case "integrations":
+      return <IntegrationsTab {...props} />;
+    case "ai":
+      return <AiUsageTab {...props} />;
+    case "privacy":
+      return <PrivacyTab {...props} />;
+    case "audit":
+      return <AuditTab {...props} />;
+    case "plan":
+      return (
+        <section className="admin-section" aria-labelledby="admin-plan-h">
+          <h2 id="admin-plan-h">Plan and usage</h2>
+          <p className="card pad-lg tint-bg2">{PLAN_PLACEHOLDER}</p>
+        </section>
+      );
+  }
+}
+
+export default async function AdminPage({ searchParams }: { searchParams?: Promise<Record<string, string | string[] | undefined>> }) {
+  const session = await sessionOrRedirect();
+  // CR1-R13.1: a staff member sees the refusal here, before anything of the workspace is read.
+  const refused = ownerOnlyView(session.role, "/admin");
+  if (refused) return <OwnerOnly title="Admin" view={refused} />;
+  const query = flatQuery(await searchParams);
+  const tab = adminTab(query.tab);
+  let summary: AdminSummary | null = null;
+  try {
+    summary = await (await membersStore()).summary(session.workspaceId);
+  } catch (e) {
+    logFailure("/admin summary", e);
+  }
+  return (
+    <main className="ap-wrap admin-page">
+      <header className="admin-head">
+        {/* The kicker sits inside the h1, so the heading names the page before the sentence (AC-R34.9), as on Today. */}
+        <h1 className="admin-title">
+          <span className="kicker">Admin</span>
+          <span className="visually-hidden">: </span>
+          <span className="admin-sentence">{adminHeadline(summary)}</span>
+        </h1>
+      </header>
+      <nav className="admin-tabs" aria-label="Admin sections">
+        <ul className="admin-tabs-track">
+          {adminTabLinks(tab).map((t) => (
+            <li key={t.id}>
+              <a className="admin-tab" href={t.href} aria-current={t.current ? "page" : undefined}>
+                {t.label}
+              </a>
+            </li>
+          ))}
+        </ul>
+      </nav>
+      <div className="admin-panel" data-tab={tab}>
+        <TabPanel tab={tab} props={{ session, query }} />
+      </div>
+    </main>
+  );
+}

@@ -1,4 +1,5 @@
-// View-model and actions for /settings (task 11.3, AC-R14.1a, AC-R14.2, AC-R14.5, AC-R26.5). Pure: no I/O, no React.
+// View-model and actions for the workspace settings (task 11.3, AC-R14.1a, AC-R14.2, AC-R14.5, AC-R26.5), shown on the
+// Workspace tab of /admin since CR-01 task 52.1 (CR1-R51.1; /settings redirects there). Pure: no I/O, no React.
 // UNVERIFIED under Next.js. Owner only; every change is written to the Audit_Log with the old and new values.
 import { requireOwnerPage, RoleError, type Role } from "../platform/auth/roles.ts";
 
@@ -8,7 +9,10 @@ export const MAX_STALL_DAYS = 365;
 export const NAME_MAX = 120;
 export const CONTACT_MAX = 200;
 export const NOTICE_MAX = 2000;
-export const GRIEVANCE_REQUIRED = "Add a grievance contact in Settings before you add your first event or import.";
+/** Where the workspace settings live (CR1-R51.1). Redirects and links go here; /settings itself redirects to it. */
+export const WORKSPACE_SETTINGS_HREF = "/admin?tab=workspace";
+export const OWNER_PAGE = "/admin";
+export const GRIEVANCE_REQUIRED = "Add a grievance contact in Admin, on the Workspace tab, before you add your first event or import.";
 
 export interface WorkspaceSettings {
   name: string;
@@ -50,7 +54,7 @@ export function validTimezone(tz: string): boolean {
 }
 
 export function settingsView(role: Role, s: WorkspaceSettings | null): SettingsPageView {
-  requireOwnerPage(role, "/settings");
+  requireOwnerPage(role, OWNER_PAGE);
   if (!s) return { state: "error", sentence: "Settings could not be loaded.", fields: [], needsGrievance: null };
   return {
     state: "ready",
@@ -86,7 +90,7 @@ export interface SettingsInput {
   timezone?: string;
 }
 
-/** Short codes carried in /settings?error=; the page maps them to these fixed words, so a link cannot show arbitrary text. */
+/** Short codes carried in /admin?tab=workspace&error=; the page maps them to these fixed words, so a link cannot show arbitrary text. */
 export const SETTINGS_ERRORS: Record<string, string> = {
   name: `Enter a workspace name of up to ${NAME_MAX} characters.`,
   contact: "Enter a grievance contact.",
@@ -131,24 +135,24 @@ export async function saveSettings(
   input: SettingsInput,
 ): Promise<SettingsResult> {
   try {
-    requireOwnerPage(session.role, "/settings");
+    requireOwnerPage(session.role, OWNER_PAGE);
   } catch (e) {
     // The page shows the owner-only refusal to a staff member (CR1-R13.1).
-    if (e instanceof RoleError) return { ok: false, location: "/settings", message: e.message };
+    if (e instanceof RoleError) return { ok: false, location: OWNER_PAGE, message: e.message };
     throw e;
   }
   const parsed = parseSettings(input);
-  if (!parsed.ok) return { ok: false, location: `/settings?error=${parsed.code}`, message: parsed.error };
+  if (!parsed.ok) return { ok: false, location: `${WORKSPACE_SETTINGS_HREF}&error=${parsed.code}`, message: parsed.error };
   const before = await store.get(session.workspaceId);
-  if (!before) return { ok: false, location: "/settings?error=unavailable", message: "Settings could not be loaded." };
+  if (!before) return { ok: false, location: `${WORKSPACE_SETTINGS_HREF}&error=unavailable`, message: "Settings could not be loaded." };
   const changed = (Object.keys(parsed.value) as (keyof WorkspaceSettings)[]).some((k) => parsed.value[k] !== before[k]);
   if (changed) await store.update(session.workspaceId, session.userId, before, parsed.value);
-  return { ok: true, location: "/settings?saved=1", message: changed ? "Saved." : "Nothing changed." };
+  return { ok: true, location: `${WORKSPACE_SETTINGS_HREF}&saved=1`, message: changed ? "Saved." : "Nothing changed." };
 }
 
 /** Guard for the first Event or Import (AC-R14.5): refuses until a grievance contact is set and asks for it. */
 export type GrievanceGuard = { ok: true } | { ok: false; reason: string; href: string };
 export function requireGrievanceContact(s: Pick<WorkspaceSettings, "grievanceContact"> | null): GrievanceGuard {
   if (s && s.grievanceContact && s.grievanceContact.trim() !== "") return { ok: true };
-  return { ok: false, reason: GRIEVANCE_REQUIRED, href: "/settings" };
+  return { ok: false, reason: GRIEVANCE_REQUIRED, href: WORKSPACE_SETTINGS_HREF };
 }

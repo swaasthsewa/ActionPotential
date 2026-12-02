@@ -1,7 +1,7 @@
 // MCP_Server (AC-R19.1 to AC-R19.9). Transport-free: `call` takes an MCP_Key, a tool name and arguments, and returns a result.
 // Every tool calls the same module action the UI calls, through ports bound to one Workspace's RLS transaction by `deps.scope`
 // (AC-R19.4). The server holds read and draft rights only: it has no port that approves, hands over, sends, withdraws or deletes.
-import { verifyMcpKey, type McpKeyStore } from "../src/modules/mcp-key/index.ts";
+import { checkMcpKey, type McpKeyStore } from "../src/modules/mcp-key/index.ts";
 import { todaySummary, type TodayStore } from "../src/modules/today/index.ts";
 import { searchPeople, type PeopleSearchStore } from "../src/modules/people/search.ts";
 import { PURPOSES, CHANNELS, type DraftService, type PersonDirectory } from "../src/modules/drafts/index.ts";
@@ -15,8 +15,10 @@ export type ToolName = (typeof TOOL_NAMES)[number];
 
 export const SIMULATED_LABEL = "Simulated";
 export const APP_CLICK_REFUSAL = "The action is a click in the App. This server can read and draft, and it never approves, hands over, sends, withdraws on someone's behalf or deletes.";
-export const NO_KEY_MESSAGE = "No MCP key was given. Create one on the Settings page and pass it with the call.";
-export const BAD_KEY_MESSAGE = "This MCP key is not recognised. It may be wrong, or a newer key may have replaced it. Create a new key on the Settings page.";
+export const NO_KEY_MESSAGE = "No MCP key was given. The workspace owner creates one on the Admin page, Integrations tab; pass it with the call.";
+export const BAD_KEY_MESSAGE = "This MCP key is not recognised. It may be wrong, or a newer key may have replaced it. The workspace owner can create a new key on the Admin page, Integrations tab.";
+/** The refusal for a key the owner revoked (original task 34, AC-R19.3). */
+export const REVOKED_KEY_MESSAGE = "This MCP key was revoked by the workspace owner. Ask them for a new key.";
 
 export interface TimelineEntry {
   at: string;
@@ -200,8 +202,8 @@ export function createMcpServer(deps: McpDeps): McpServer {
   return {
     async call(key, tool, args) {
       if (typeof key !== "string" || key === "") return { ok: false, kind: "auth", message: NO_KEY_MESSAGE };
-      const who = await verifyMcpKey(deps.keys, key);
-      if (!who) return { ok: false, kind: "auth", message: BAD_KEY_MESSAGE };
+      const who = await checkMcpKey(deps.keys, key);
+      if (!who.ok) return { ok: false, kind: "auth", message: who.reason === "revoked" ? REVOKED_KEY_MESSAGE : BAD_KEY_MESSAGE };
       if (!(TOOL_NAMES as readonly string[]).includes(tool)) {
         if (WRITE_VERB.test(tool)) return { ok: false, kind: "refused", message: APP_CLICK_REFUSAL };
         return { ok: false, kind: "unknown_tool", message: `Unknown tool. The tools are: ${TOOL_NAMES.join(", ")}.` };

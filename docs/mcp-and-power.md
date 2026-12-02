@@ -27,9 +27,11 @@ A withdrawn or erased person comes back as a status only. In Sandbox_Mode, value
 
 ### The MCP key
 
-1. As the owner, open Settings and press "Create MCP key".
+1. As the owner, open Admin, then the Integrations tab, and press "Create key".
 2. Copy the key at once. It starts with `apmcp_`, is shown once, and cannot be shown again. Only its SHA-256 hash is stored.
 3. Creating a new key stops the old one working. Each creation writes one audit entry, without the key.
+4. "Revoke" on the same tab stops a key at once. The server then refuses it with: "This MCP key was revoked by the
+   workspace owner. Ask them for a new key." Each revoke writes one audit entry, without the key.
 
 ### The server process
 
@@ -60,8 +62,8 @@ messages for my approval."
   only where a test database is configured.
 - The server needs a direct connection to the App's database, so it runs on a machine that can reach Postgres, not over
   the public site.
-- A key gives read and draft access to the whole workspace. There are no narrower scopes and no revoke button yet; create
-  a new key to stop the old one.
+- A key gives read and draft access to the whole workspace. There are no narrower scopes. The tab does not record when a
+  key was last used.
 - Drafts made through the server pass the consent check but not the AI draft check, because the assistant writes them.
 - `.kiro/settings/mcp.json` in the repository configures build-time servers (a read-only Postgres, a browser, fetch and
   GitHub), not this server. The fetch server is the Python `mcp-server-fetch` started with `uvx` (install

@@ -23,7 +23,7 @@ export default async function NewEventPage({ searchParams }: { searchParams?: Pr
       {errorText ? <p role="alert" className="app-error">{errorText}</p> : null}
       {view.blocked ? (
         <p role="alert" className="app-error">
-          {view.blocked.reason} <a href={view.blocked.href}>Open Settings</a>
+          {view.blocked.reason} <a href={view.blocked.href}>Open workspace settings</a>
         </p>
       ) : (
         <form method="post" action="/api/events" className="auth-form">

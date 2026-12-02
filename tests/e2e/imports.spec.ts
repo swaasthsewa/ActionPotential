@@ -13,10 +13,10 @@ test.describe.configure({ timeout: 120_000 });
 
 async function ownerWithGrievance(page: Page): Promise<void> {
   await newOwner(page);
-  await page.goto("/settings");
+  await page.goto("/admin?tab=workspace");
   await page.locator("input[name=grievanceContact]").fill("grievance@example.com");
   await page.getByRole("button", { name: "Save settings" }).click();
-  await page.waitForURL(/\/settings\?saved=1/);
+  await page.waitForURL(/\/admin\?tab=workspace&saved=1/);
 }
 
 async function send(page: Page, kind: "whatsapp" | "mbox", name: string, body: string): Promise<void> {
@@ -98,10 +98,10 @@ test("a group chat is refused and nothing is imported", async ({ page }) => {
 test("a file of the wrong kind is refused with the reason, and imports need a grievance contact first", async ({ page }) => {
   await newOwner(page);
   await page.goto("/imports/new");
-  await expect(page.locator("main [role=alert]")).toContainText("Add a grievance contact in Settings");
+  await expect(page.locator("main [role=alert]")).toContainText("Add a grievance contact in Admin, on the Workspace tab");
   await expect(page.getByRole("button", { name: "Send the file" })).toHaveCount(0);
 
-  await page.goto("/settings");
+  await page.goto("/admin?tab=workspace");
   await page.locator("input[name=grievanceContact]").fill("grievance@example.com");
   await page.getByRole("button", { name: "Save settings" }).click();
   await page.waitForURL(/saved=1/);

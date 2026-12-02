@@ -70,7 +70,8 @@ test("saving as the owner updates the store with before and after values", async
   const { store, calls } = fakeStore(base);
   const r = await saveSettings(store, owner, good);
   assert.equal(r.ok, true);
-  assert.equal(r.location, "/settings?saved=1");
+  // CR1-R51.1: the settings live on the Workspace tab of /admin.
+  assert.equal(r.location, "/admin?tab=workspace&saved=1");
   assert.equal(calls.length, 1);
   assert.equal(calls[0].actor, "u1");
   assert.equal(calls[0].before.grievanceContact, null);
@@ -88,14 +89,15 @@ test("staff cannot save and invalid input writes nothing", async () => {
   const { store, calls } = fakeStore(base);
   const staff = await saveSettings(store, { ...owner, role: "staff" }, good);
   assert.equal(staff.ok, false);
+  assert.equal(staff.location, "/admin", "staff go to /admin, which shows the owner-only refusal");
   const bad = await saveSettings(store, owner, { ...good, grievanceContact: "" });
   assert.equal(bad.ok, false);
-  assert.match(bad.location, /^\/settings\?error=/);
+  assert.match(bad.location, /^\/admin\?tab=workspace&error=contact$/);
   assert.equal(calls.length, 0);
 });
 
 test("the grievance guard refuses until a contact is set", () => {
-  assert.deepEqual(requireGrievanceContact(base), { ok: false, reason: GRIEVANCE_REQUIRED, href: "/settings" });
+  assert.deepEqual(requireGrievanceContact(base), { ok: false, reason: GRIEVANCE_REQUIRED, href: "/admin?tab=workspace" });
   assert.equal(requireGrievanceContact(null).ok, false);
   assert.equal(requireGrievanceContact({ grievanceContact: "  " }).ok, false);
   assert.equal(requireGrievanceContact({ grievanceContact: "help@example.org" }).ok, true);

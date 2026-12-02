@@ -13,8 +13,8 @@ Source: `.kiro/specs/action-potential-cr-01/tasks.md`.
 
 | Checkboxes | Ticked | Open | Total |
 |---|---|---|---|
-| Parent tasks | 35 | 31 | 66 |
-| Sub-tasks | 55 | 45 | 100 |
+| Parent tasks | 37 | 29 | 66 |
+| Sub-tasks | 59 | 41 | 100 |
 
 | Task | Title | Status | Note |
 |---|---|---|---|
@@ -53,8 +53,8 @@ Source: `.kiro/specs/action-potential-cr-01/tasks.md`.
 | 33 | Export and erasure | Done | Verified 2026-12-02: phase E gate on branch cr1/e-trust (PR #39): unit 1519 of 1519, e2e 387 (one trust spec timeout fixed and rerun), build, lint, typecheck and every check script. |
 | 34 | Passport | Done | Verified 2026-12-02: phase E gate on branch cr1/e-trust (PR #39): unit 1519 of 1519, e2e 387 (one trust spec timeout fixed and rerun), build, lint, typecheck and every check script. |
 | 35 | Phase E gate | Done | Verified 2026-12-02: phase E gate on branch cr1/e-trust (PR #39): unit 1519 of 1519, e2e 387 (one trust spec timeout fixed and rerun), build, lint, typecheck and every check script. |
-| 52 | `/admin` for owners | Open |  |
-| 53 | Phase E2 gate | Open |  |
+| 52 | `/admin` for owners | Done | Verified 2026-12-02: phase E2 gate on branch cr1/e2-admin: unit 1599 of 1599 with Postgres, e2e 416 on three viewports (admin locators fixed and rerun 66 of 66), build, lint, typecheck and every check script. |
+| 53 | Phase E2 gate | Done | Verified 2026-12-02: phase E2 gate on branch cr1/e2-admin: unit 1599 of 1599 with Postgres, e2e 416 on three viewports (admin locators fixed and rerun 66 of 66), build, lint, typecheck and every check script. |
 | 36 | Sample_Data build | Open |  |
 | 37 | Public routes and showcase | Open |  |
 | 38 | Judge_Tour | Open |  |
@@ -91,7 +91,7 @@ Source: `.kiro/specs/action-potential/tasks.md`.
 
 | Checkboxes | Ticked | Open | Total |
 |---|---|---|---|
-| Parent tasks | 24 | 34 | 58 |
+| Parent tasks | 26 | 32 | 58 |
 | Sub-tasks | 89 | 28 | 117 |
 
 | Task | Title | Status | Note |
@@ -129,11 +129,11 @@ Source: `.kiro/specs/action-potential/tasks.md`.
 | 31 | [GP] Checkpoint - after the release gate (hour 40) | Open | Remaining: task 30 is not ticked and the full suite has not run against the deployed build. Tick when tasks 30 |
 | 32 | [GP] Complete the submission | Open | Reopened 2026-12-02 (PRD Addendum 01 section 9): AC-R48.3 needs the gallery in three themes. Fixed by CR-01 task 47.1 (CR-U06, phase I). |
 | 33 | [Post-GP] Add ledger checkpoints | Done | Verified 2026-12-02 (CR-01 phase E, local gate: unit 1519 of 1519 with Postgres, e2e 387 on three viewports, build, all checks): delivered by CR-01 task 31.1. Signed checkpoints hourly and after each erasure; verifier d… |
-| 34 | [Post-GP] Revoke the MCP key | Open | Remaining: not started. The MCP_Key can be created (`src/modules/mcp-key`, task 26.1) but there is no revoke |
+| 34 | [Post-GP] Revoke the MCP key | Done | Remaining: not started. The MCP_Key can be created (`src/modules/mcp-key`, task 26.1) but there is no revoke |
 | 35 | [Post-GP] Add export and erasure | Done | Verified 2026-12-02 (CR-01 phase E, local gate: unit 1519 of 1519 with Postgres, e2e 387 on three viewports, build, all checks): delivered by CR-01 task 33.1. `erase_person()` definer (migration 0025) keeps receipt sign… |
 | 36 | [Post-GP] Add retention | Open | Remaining: tick 36.1 and 36.2. |
 | 37 | [Post-GP] Add card batch upload | Open | Remaining: tick 37.1 and 37.2. |
-| 38 | [Post-GP] Add member invites | Open | Remaining: not started. No `invites` table (migration 0011 notes invites as post golden path), no invite route |
+| 38 | [Post-GP] Add member invites | Done | Remaining: not started. No `invites` table (migration 0011 notes invites as post golden path), no invite route |
 | 39 | [Post-GP] Add the Today page | Done |  |
 | 40 | [Post-GP] Add Approval_Desk keyboard shortcuts | Open | Remaining: not started. No J, K, A, E or S key handling; Approval_Desk (16.5) is itself not built. |
 | 41 | [Post-GP] Add Event templates | Open | Remaining: not started. No Event templates; `src/views/events*.ts` has Event kinds but no templates. Needs 15.1 |

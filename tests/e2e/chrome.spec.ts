@@ -106,7 +106,8 @@ test("a signed-in member gets the member nav with the current page and Sign out"
   const nav = page.getByRole("navigation", { name: "Main" });
   await expect(nav.getByRole("link", { name: "Today" })).toHaveAttribute("aria-current", "page");
   await expect(nav.getByRole("link", { name: "People" })).not.toHaveAttribute("aria-current", /.*/);
-  await expect(nav.getByRole("link", { name: "Settings" })).toBeVisible();
+  await expect(nav.getByRole("link", { name: "Admin" })).toBeVisible();
+  await expect(nav.getByRole("link", { name: "Settings" })).toHaveCount(0);
   await expect(nav.getByRole("button", { name: "Sign out" })).toHaveCount(1);
   await expectNavRow(page, nav);
 

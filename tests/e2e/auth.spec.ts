@@ -16,7 +16,7 @@ test("a wrong password stays on the sign-in page with an error", async ({ page }
 });
 
 test("a page that needs a session sends a signed-out visitor to sign-in", async ({ page }) => {
-  await page.goto("/settings");
+  await page.goto("/admin");
   await expect(page).toHaveURL(/\/signin/);
 });
 

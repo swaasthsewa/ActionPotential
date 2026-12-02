@@ -52,11 +52,11 @@ test("each stored motion level is applied before first paint on /signin and on a
 
   await page.evaluate(() => localStorage.removeItem("ap-motion"));
   await newOwner(page);
-  await open(page, "/settings");
+  await open(page, "/admin");
   for (const level of LEVELS) {
     await storeMotion(page, level);
     const state = await motionState(page);
-    expect(state.motion, `/settings at ${level}`).toBe(level);
+    expect(state.motion, `/admin at ${level}`).toBe(level);
     expect(state.chosen).toBe(true);
     expect(state.sweep).toBe(SWEEP_STEP[level]);
   }
@@ -75,9 +75,9 @@ test("CR1-P4: at off no animation or transition runs after hovering a button", a
   expect(await animationsAfterHover(page), "/signin at off").toBe(0);
 
   await newOwner(page);
-  await open(page, "/settings");
+  await open(page, "/admin");
   expect((await motionState(page)).motion).toBe("off");
-  expect(await animationsAfterHover(page), "/settings at off").toBe(0);
+  expect(await animationsAfterHover(page), "/admin at off").toBe(0);
 });
 
 test("CR1-P4: under reduced motion with nothing stored the level is off and no animation or transition runs", async ({ page }) => {
@@ -88,9 +88,9 @@ test("CR1-P4: under reduced motion with nothing stored the level is off and no a
   expect(await animationsAfterHover(page), "/signin under reduced motion").toBe(0);
 
   await newOwner(page);
-  await open(page, "/settings");
+  await open(page, "/admin");
   expect((await motionState(page)).motion).toBe("off");
-  expect(await animationsAfterHover(page), "/settings under reduced motion").toBe(0);
+  expect(await animationsAfterHover(page), "/admin under reduced motion").toBe(0);
 });
 
 test("a stored full level wins over reduced motion, because the user chose it", async ({ page }) => {
