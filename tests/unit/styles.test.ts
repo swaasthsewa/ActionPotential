@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { securityHeaders } from "../../src/platform/security/headers.ts";
+import { toPosix } from "./posix-path.ts";
 
 interface Rule {
   kind: "rule";
@@ -105,7 +106,7 @@ function atBlocks(nodes: Node[]): AtBlock[] {
 function cssFiles(dir: string): string[] {
   return readdirSync(dir, { recursive: true, withFileTypes: true })
     .filter((d) => d.isFile() && d.name.endsWith(".css"))
-    .map((d) => join(d.parentPath, d.name))
+    .map((d) => toPosix(join(d.parentPath, d.name)))
     .sort();
 }
 

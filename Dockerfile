@@ -1,12 +1,22 @@
+# syntax=docker/dockerfile:1.7
 # Multi-target image for web, worker and scheduler (task 12.2). Build for the ARM64 host:
 #   docker buildx build --platform linux/arm64 --target web -t <registry>/actionpotential/web:<tag> .
-# UNVERIFIED: written without Docker or the npm registry.
 FROM node:22-bookworm-slim AS build
 WORKDIR /app
 ENV NEXT_TELEMETRY_DISABLED=1
-# Use `npm ci` once package-lock.json is committed.
-COPY package.json package-lock.json* ./
-RUN npm install --no-audit --no-fund
+# npm retries a dropped registry connection instead of failing the whole build (ECONNRESET on slow or flaky networks, and
+# under ARM64 emulation on an x86 laptop), and waits longer for a slow response.
+ENV npm_config_fetch_retries=6 \
+    npm_config_fetch_retry_mintimeout=20000 \
+    npm_config_fetch_retry_maxtimeout=120000 \
+    npm_config_fetch_timeout=600000 \
+    npm_config_audit=false \
+    npm_config_fund=false \
+    npm_config_update_notifier=false
+COPY package.json package-lock.json ./
+# A clean install of exactly the committed lock file (CR-O02). The npm cache lives in a BuildKit cache mount, so a rerun after a
+# network failure, and the worker and scheduler targets after the web one, reuse the packages already downloaded.
+RUN --mount=type=cache,target=/root/.npm,sharing=locked npm ci --prefer-offline
 COPY . .
 RUN npm run build
 RUN npm prune --omit=dev

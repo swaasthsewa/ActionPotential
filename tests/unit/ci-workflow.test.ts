@@ -52,12 +52,24 @@ test("ci runs on pull requests to main, on push to main and by hand", () => {
   assert.equal("schedule" in ci.on, false);
 });
 
-test("the jobs are checks, unit, infra, build and e2e", () => {
-  assert.deepEqual(Object.keys(ci.jobs).sort(), ["build", "checks", "e2e", "infra", "unit"]);
+test("the jobs are checks, unit, unit-windows, docker, infra, build and e2e", () => {
+  assert.deepEqual(Object.keys(ci.jobs).sort(), ["build", "checks", "docker", "e2e", "infra", "unit", "unit-windows"]);
+});
+
+test("unit-windows runs npm test on windows-latest", () => {
+  const j = job("unit-windows") as Job & { "runs-on"?: string };
+  assert.equal(j["runs-on"], "windows-latest");
+  assert.ok(hasRun(j, "npm test"));
+});
+
+test("docker builds the Dockerfile without pushing", () => {
+  const build = job("docker").steps.find((s) => s.uses?.startsWith("docker/build-push-action@"));
+  assert.ok(build, "docker job uses docker/build-push-action");
+  assert.equal(build.with?.push, false);
 });
 
 test("only e2e is limited to manual runs and pushes to main; the others run on every pull request", () => {
-  for (const id of ["checks", "unit", "infra", "build"]) assert.equal(job(id).if, undefined, `${id} must run on pull requests`);
+  for (const id of ["checks", "unit", "unit-windows", "docker", "infra", "build"]) assert.equal(job(id).if, undefined, `${id} must run on pull requests`);
   const cond = job("e2e").if ?? "";
   assert.match(cond, /github\.event_name == 'workflow_dispatch'/);
   assert.match(cond, /github\.event_name == 'push' && github\.ref == 'refs\/heads\/main'/);
@@ -66,6 +78,7 @@ test("only e2e is limited to manual runs and pushes to main; the others run on e
 
 test("every job installs with npm ci and the setup-node npm cache", () => {
   for (const [id, j] of Object.entries(ci.jobs)) {
+    if (id === "docker") continue; // builds inside the image (npm ci in the Dockerfile); no Node on the runner
     const setup = j.steps.find((s) => s.uses?.startsWith("actions/setup-node@"));
     assert.ok(setup, `${id} sets up Node`);
     assert.equal(setup.with?.["node-version"], 22, `${id} uses Node 22`);
