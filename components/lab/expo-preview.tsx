@@ -101,7 +101,7 @@ export function ExpoPreview({ data }: { data: ExpoPreviewData }) {
           </button>
         </div>
         <p id={`${id}-soon`} className="klab-soon muted">
-          Coming soon: Badge QR and Voice note are not built yet.
+          This preview shows Card photo only. Badge QR and Voice note work in Expo Mode on a phone.
         </p>
       </div>
 

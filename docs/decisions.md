@@ -1313,3 +1313,28 @@ Full options, pros, cons and impact are in `PRD/ActionPotential-prd-addendum-01.
 - Kabir Mehta's quote now has a price fact, so Quoted value counts it.
 - The daily revival job reads only active adults.
 - The Stitch Board shows a guardian-confirmed minor as follow-up allowed, with no revival or marketing.
+
+## 2026-12-02 | CR-01 phase J (extra capture modes), branch cr1/j-capture-modes
+
+**Badge QR (original task 47, AC-R3.6):**
+- `src/modules/cards/badge-qr.ts` parses vCard (2.1, 3.0, 4.0) and MECARD. The phone reads the code with `BarcodeDetector`, or `jsqr` where the browser has none, and sends the code's text instead of the photo.
+- The server parses the text again and trusts only its own result. A code that holds only a link, or no contact, keeps the photo path and says so.
+- A badge capture keeps no photo and makes no AI call. Migration 0033 adds `captures.source` and `captures.badge`; the capture job clears `badge` once the card is stored.
+
+**Voice notes (original task 48, AC-R3.3c, AC-R28.1b, AC-R28.6b, AC-R38.8):**
+- `AiSpeechPort` with a live adapter and the Speech Simulator; `prompts/voice_transcribe/` with schema, budget, fixtures and a red-team set of 6 cases.
+- A MediaRecorder note of up to 60 seconds, at most 5 MB, sent with the capture. The `capture_voice` Worker job transcribes it, runs `voice_transcribe` under the Gateway guard, appends the text to the typed note and deletes the recording in a `finally`, whatever the outcome. A voice note is tried once, because the recording is gone afterwards.
+- A minor at a college fair gets no voice note: the chip is disabled with its reason, the sync drops any recording, and a check constraint forbids audio on a capture with `adult = false`.
+- Text from the Simulator is labelled *Simulated* (`captures.note_simulated`). Outside Sandbox_Mode in production, the Simulator never answers, and the chip is disabled.
+- Audit action `capture.voice_note` holds the status, the character count and the language, never the text.
+- Caddy and the App body limit for `/api/captures` grow by 5 MB for the recording.
+
+**Live speech to text: which adapter**
+- **A. Amazon Transcribe batch now.** Needs an S3 PUT, a job poller, a second S3 delete and an IAM grant. Pro: real voice notes on the live site. Con: none of it can be tested in this sandbox; about a day of work; a failure would leave audio in S3, which breaks AC-R28.6b.
+- **B. Adapter that refuses with "not set up" (chosen).** Pro: honest, tested, and the demo works in Sandbox_Mode through the Simulator. Con: no voice notes on a live, non-sandbox site until A is built.
+- **C. Send audio to a Bedrock model.** Con: the App's Bedrock adapter sends text and images only; audio input would be a new, untested path with its own model choice. Rejected for now.
+- **Recommendation: B for the hackathon**, then A after the owner sets up the IAM grant. Parked in `docs/parked.md`.
+
+**Also:**
+- The `/lab` phone preview now says it shows Card photo only, instead of "Coming soon"; `docs/expo-mode.md` describes both modes.
+- No new SECURITY DEFINER function (count stays 33).
