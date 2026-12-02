@@ -208,6 +208,8 @@ import {
   receiptById,
 } from "./views/public-store.ts";
 import type { ReceiptDeps, VisitorDeps } from "./views/public-consent.ts";
+import type { GuardianPageDeps } from "./views/guardian.ts";
+import { createPgGuardianStore, guardianPerson } from "./modules/guardian/pg-store.ts";
 
 /**
  * Deps for /c/e/[eventToken] and /c/r/[receiptToken]. No session: the token is the only credential, resolved through
@@ -238,7 +240,7 @@ export async function consentDeps(): Promise<ConsentDeps> {
   };
 }
 
-export async function publicDeps(): Promise<{ visitor: VisitorDeps; receipt: ReceiptDeps }> {
+export async function publicDeps(): Promise<{ visitor: VisitorDeps; receipt: ReceiptDeps; guardian: GuardianPageDeps }> {
   // The resolver calls resolve_public_token (a definer function) before any workspace is known: the one unscoped use.
   const client = await unscopedClient();
   const tx = await workspaceTx();
@@ -248,13 +250,29 @@ export async function publicDeps(): Promise<{ visitor: VisitorDeps; receipt: Rec
   const recorderFor = (signingKeyId: string) => createBasisRecorder({ signer: createReceiptSigner({ keys, signingKeyId }), ledger, store: consent });
   const resolver = createPgPublicResolver(client);
   const loadEvent = createPgEventContextLoader(tx.client);
+  // Guardian_Requests (CR1-R46.1): the college fair form's under-18 path and the guardian page /c/g/[token].
+  const guardians = createPgGuardianStore(tx.client, { masterKey: masterKey() });
   return {
+    guardian: {
+      resolver,
+      store: guardians,
+      business: (ws) => loadBusiness(tx.client, ws),
+      loadEvent,
+      person: (ws, id) => guardianPerson(tx.client, ws, id),
+      recorderFor,
+      receipt: (ws, id) => receiptById(tx.client, ws, id),
+      issueReceiptToken: (ws, receiptId, hash) => issueReceiptToken(tx.client, ws, receiptId, hash),
+      tx: tx.runner,
+      baseUrl: appBaseUrl(),
+      masterKey: masterKey(),
+    },
     visitor: {
       resolver,
       loadEvent,
       people: createPgPersonWriter(tx.client),
       recorderFor,
       issueReceiptToken: (ws, receiptId, hash) => issueReceiptToken(tx.client, ws, receiptId, hash),
+      guardian: guardians,
       tx: tx.runner,
       powSecret: masterKey(),
       nowMs: () => systemNow().getTime(),

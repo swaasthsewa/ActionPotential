@@ -108,8 +108,8 @@ test("an unknown, short or wrong-kind token gives the invalid view and stores no
 test("a submit with ticked purposes creates the person and one receipt per ticked purpose and contact, and returns a receipt token (AC-R12.5, AC-R36.1)", async () => {
   const { b, visitor, people } = setup();
   const r = await submitVisitor(visitor, EVENT_TOKEN, filled({ ticked: ["follow_up", "marketing_email"] }));
-  assert.ok(r.ok);
-  if (!r.ok) return;
+  assert.ok(r.ok && r.kind === "receipt");
+  if (!r.ok || r.kind !== "receipt") return;
   assert.equal(people.size, 1);
   const receipts = await b.store.allReceipts(WS);
   // follow_up on email and whatsapp (both contacts given) plus marketing_email on email.
@@ -186,8 +186,8 @@ test("a failure part-way through stores no receipt (one transaction)", async () 
 async function submitted(ticked: string[], over: Record<string, unknown> = {}) {
   const s = setup();
   const r = await submitVisitor(s.visitor, EVENT_TOKEN, filled({ ticked, ...over }));
-  assert.ok(r.ok);
-  if (!r.ok) throw new Error("submit failed");
+  assert.ok(r.ok && r.kind === "receipt");
+  if (!r.ok || r.kind !== "receipt") throw new Error("submit failed");
   return { ...s, token: r.receiptToken };
 }
 
@@ -216,8 +216,8 @@ test("the receipt page shows nothing of another submission or person (AC-R37.10)
   const a = await submitVisitor(s.visitor, EVENT_TOKEN, filled({ ticked: ["follow_up"], email: "a@example.com", phone: "" }));
   const c1 = issueChallenge(POW_KEY, NOW + 1);
   const bb = await submitVisitor(s.visitor, EVENT_TOKEN, filled({ ticked: ["event_updates"], email: "b@example.com", phone: "", powChallenge: c1, powNonce: solve(c1) }));
-  assert.ok(a.ok && bb.ok);
-  if (!a.ok || !bb.ok) return;
+  assert.ok(a.ok && bb.ok && a.kind === "receipt" && bb.kind === "receipt");
+  if (!a.ok || !bb.ok || a.kind !== "receipt" || bb.kind !== "receipt") return;
   const va = await receiptPageView(s.receipt, a.receiptToken);
   assert.deepEqual(va.items.map((i) => i.purpose), ["follow_up"]);
   const vb = await receiptPageView(s.receipt, bb.receiptToken);

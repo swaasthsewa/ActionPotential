@@ -9,7 +9,7 @@ import type { WorkspaceContext } from "../platform/clock/index.ts";
 export const PERSONA_HINTS: Record<DemoPersona, string> = {
   owner: "Sees everything: imports, the consent ledger, settings and the demo actions.",
   booth_staff: "Captures cards at the expo booth in Expo Mode. No owner pages.",
-  admissions_officer: "Runs a college open house (an institutional event). No owner pages.",
+  admissions_officer: "Runs a college open house and a college fair, where students under 18 need a guardian's consent first. No owner pages.",
 };
 
 export interface DemoPageView {

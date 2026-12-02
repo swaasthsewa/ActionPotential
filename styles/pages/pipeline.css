@@ -451,3 +451,19 @@
   box-shadow: var(--shadow-lg);
   opacity: 0.92;
 }
+
+/* "Minor protected" chip (CR1-R46.2): everyone marked as under 18, with the guardian request's status, deal or not. */
+.pipeline-minors {
+  margin-block: var(--space-4);
+}
+.pipeline-minor-list {
+  display: grid;
+  gap: var(--space-2);
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.pipeline-minor-list li {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}

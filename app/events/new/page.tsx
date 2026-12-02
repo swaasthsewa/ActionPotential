@@ -50,6 +50,7 @@ export default async function NewEventPage({ searchParams }: { searchParams?: Pr
             <h2>What visitors are told</h2>
             <p>{view.noticePreview}</p>
             <p className="app-muted">Change this wording in Settings. It is saved with the event.</p>
+            <p className="app-muted">{view.collegeFairNote}</p>
           </section>
           <button type="submit" className="app-button">Create event</button>
         </form>

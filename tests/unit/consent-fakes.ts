@@ -23,7 +23,9 @@ export function mulberry32(a: number) {
   };
 }
 
-export function memoryStore(opts: { yieldInHead?: boolean } = {}) {
+export function memoryStore(opts: { yieldInHead?: boolean; minors?: Iterable<string> } = {}) {
+  /** People marked as under 18 (people.minor_flag), for the Consent_Gate's minor rule. Tests may add to it. */
+  const minors = new Set<string>(opts.minors ?? []);
   const events = new Map<string, ConsentEvent[]>();
   const receipts = new Map<string, SignedReceipt[]>();
   const tails = new Map<string, Promise<unknown>>();
@@ -62,8 +64,9 @@ export function memoryStore(opts: { yieldInHead?: boolean } = {}) {
     allReceipts: async (ws) => structuredClone(list(receipts, ws)),
     receiptsForPerson: async (ws, p) => structuredClone(list(receipts, ws).filter((r) => r.personId === p)),
     eventsForReceipts: async (ws, ids) => structuredClone(list(events, ws).filter((e) => ids.includes(e.receiptId))),
+    isMinor: async (_ws, p) => minors.has(p),
   };
-  return { store, events, receipts };
+  return { store, events, receipts, minors };
 }
 
 export function build(opts: { seed?: number; yieldInHead?: boolean; at?: string } = {}) {

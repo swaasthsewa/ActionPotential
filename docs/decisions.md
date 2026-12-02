@@ -1268,3 +1268,22 @@ Full options, pros, cons and impact are in `PRD/ActionPotential-prd-addendum-01.
 - `ai_usage_calls` (migration 0031) holds one row per day, purpose and model, with call and token counts.
 - Token counts are safe log keys.
 - Cost comes from `AI_COST_PER_1K_INPUT_INR` and `AI_COST_PER_1K_OUTPUT_INR`, always 0 for the Simulators.
+
+## 2026-12-02 | CR-01 phase H (minors and guardian consent), branch cr1/h-minors
+
+- **Gate:**
+  - every minor is refused revival, guardian or not;
+  - every purpose other than `follow_up` is refused;
+  - a follow-up is allowed only under a live `guardian_link` receipt on that channel; the student's own receipts never count;
+  - a minor flag of any value other than false counts as a minor, and an error is a refusal.
+- **Guardian receipt:** it covers `follow_up` only, the narrowest purpose (AC-R38.5 while OWNER DECISION 5 is open). The guardian's name and relation sit on the receipt only as a salted hash. The values live on the `guardian_requests` row, which erasure nulls.
+- **Guardian link:**
+  - the token is an HMAC of the request id, so staff can copy the same link again; only its hash is stored;
+  - the request row holds the 14-day expiry, so an expired link says why and is marked `expired`;
+  - a trigger allows only pending → confirmed or expired, and there is at most one pending request per person.
+- **Age question:** its own step on the visitor form. In Expo Mode it is a third tap, which saves. A minor gets no agreement, note, photo or basis.
+- **College fair template:** an adult is offered `follow_up` and `admissions_updates`, and the notice gains a sentence about under-18s.
+- **Demo:** the admissions copy holds the college fair and Aarav Patel with a pending request. The "Admissions and minors rule" persona opens his guardian card.
+- **Parked:**
+  - hand-over of a guardian-approved follow-up needs the guardian's contact as the target;
+  - the Stitch Board still says no follow-up for every minor, which is stricter than the gate.

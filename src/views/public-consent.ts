@@ -1,6 +1,10 @@
 // Public consent pages: the Visitor_Form at /c/e/[eventToken] and the Receipt_Page with withdrawal at /c/r/[receiptToken]
 // (tasks 15.2 and 15.3; AC-R12.3, AC-R12.4a, AC-R12.4c, AC-R12.5, AC-R12.5b, AC-R36.1, AC-R36.2, AC-R37.10, AC-R37.11, AC-R30.1,
-// AC-R25.4, AC-R41.3). Pure: ports in, view-models out. UNVERIFIED under Next.js and Postgres.
+// AC-R25.4, AC-R41.3; CR-01 task 44.1: AC-R2.3, AC-R38.1, AC-R38.2, AC-R38.3). Pure: ports in, view-models out.
+// At a college fair the form first asks "Are you 18 or older?" (asked as its own step, a plain GET, so it works without script).
+// A yes gives the usual form with the college fair purposes. A no gives a form that records only what the Guardian_Request
+// needs: the student's name and their guardian's phone or email. No purpose is offered, the person is marked as under 18, and
+// the student lands on the guardian link to forward (src/views/guardian.ts).
 // Tokens are resolved through resolve_public_token (the `resolve` port); everything after that runs under the workspace's RLS.
 // Nothing here is shown to anyone but the holder of the token, and the Receipt_Page only reads that person's own receipts.
 import { randomUUID } from "node:crypto";
@@ -13,11 +17,15 @@ import type { ConsentStore } from "../modules/consent/ledger/index.ts";
 import type { Channel, ConsentEvent, ConsentPurpose, Method, SignedReceipt } from "../modules/consent/types.ts";
 import { normaliseEmail, normalisePhone } from "../modules/identity/index.ts";
 import { formatWhen, type WithdrawalService } from "../modules/drafts/index.ts";
-import type { EventRow } from "./events.ts";
+import { asksAge, COLLEGE_FAIR_TEMPLATE, type EventRow } from "./events.ts";
+import { GUARDIAN_CONTACT_MAX, parseGuardianContact, type GuardianStore } from "../modules/guardian/index.ts";
 import { givenOnReceipts, linkReceipts, type GivenValues, type HolderCandidates, type HolderStore } from "./holder.ts";
 
-/** "invite" is the /admin member invite (CR-01 task 52.2), resolved through the same lookup as the consent tokens. */
-export type TokenKind = "visitor_form" | "receipt" | "invite";
+/**
+ * "invite" is the /admin member invite (CR-01 task 52.2) and "guardian" the Guardian_Request link (CR-01 task 44.1), resolved
+ * through the same lookup as the consent tokens.
+ */
+export type TokenKind = "visitor_form" | "receipt" | "invite" | "guardian";
 
 export interface PublicResolver {
   /** Wraps resolve_public_token(hash, kind): the workspace id and target id, or null for an unknown or expired token. */
@@ -39,11 +47,14 @@ export const PURPOSE_WORDS: Record<ConsentPurpose, string> = {
   admissions_updates: "Send you updates about admissions",
 };
 export const CHANNEL_WORDS: Record<Channel, string> = { email: "email", whatsapp: "WhatsApp" };
+/** What a guardian's receipt covers (AC-R38.4, AC-R38.5), on the receipt page of a guardian_link receipt. */
+export const GUARDIAN_PURPOSE_WORDS = "Follow up with you about admissions for the student you agreed for, and nothing else";
 export const METHOD_WORDS: Record<Method, string> = {
   self_qr: "You ticked the box yourself on the sign-up form",
   card_given: "You gave us your card",
   staff_verbal: "You told a member of our staff",
   import_existing_conversation: "It came from a conversation you already had with us",
+  guardian_link: "A parent or guardian agreed on their own link",
 };
 
 export const GENERIC_REJECTION = "The form could not be sent. Check your details and try again.";
@@ -61,8 +72,18 @@ export interface Offer {
   channel: Channel | null;
 }
 
-/** Each box starts unticked (AC-R36.2). admissions_updates is offered for school or college events only. */
+/**
+ * Each box starts unticked (AC-R36.2). admissions_updates is offered for school or college events only. A college fair offers
+ * its template's purposes (follow_up and admissions_updates), and only to a visitor who said they are 18 or older.
+ */
 export function offersFor(kind: EventRow["kind"]): Offer[] {
+  if (kind === "college_fair") {
+    const fair: Record<(typeof COLLEGE_FAIR_TEMPLATE.purposes)[number], Offer> = {
+      follow_up: { id: "follow_up", purpose: "follow_up", label: "Follow up with me about what we talked about", channel: null },
+      admissions_updates: { id: "admissions_updates", purpose: "admissions_updates", label: "Send me updates about admissions", channel: null },
+    };
+    return COLLEGE_FAIR_TEMPLATE.purposes.map((p) => fair[p]);
+  }
   const offers: Offer[] = [
     { id: "follow_up", purpose: "follow_up", label: "Follow up with me about what we talked about", channel: null },
     { id: "event_updates", purpose: "event_updates", label: "Send me updates about this event", channel: null },
@@ -99,13 +120,25 @@ export interface VisitorDeps {
   recorderFor(signingKeyId: string): Pick<BasisRecorder, "recordSelfQr">;
   /** Stores the receipt token's hash (kind `receipt`, target = the first receipt id). */
   issueReceiptToken(workspaceId: string, receiptId: string, tokenHash: Buffer): Promise<void>;
+  /**
+   * A college fair visitor under 18 (AC-R38.2): the person and their Guardian_Request. Without it such a submit stores nothing
+   * and is refused as unavailable.
+   */
+  guardian?: Pick<GuardianStore, "createMinor">;
   tx: TxRunner;
   powSecret: string;
   nowMs: () => number;
 }
 
+/** The age step of a college fair (AC-R38.1): not asked, waiting for the answer, or answered. */
+export type AgeStep = "none" | "ask" | "adult" | "minor";
+export const AGE_QUESTION = "Are you 18 or older?";
+export const AGE_ANSWERS = { adult: "Yes, I am 18 or older", minor: "No, I am under 18" } as const;
+
 export interface VisitorFormView {
   state: "ready" | "invalid";
+  /** "ask": show only the age question; "minor": the guardian form; "adult" or "none": the usual form. */
+  age: AgeStep;
   message: string;
   businessName: string;
   eventName: string;
@@ -119,6 +152,7 @@ export interface VisitorFormView {
 
 const INVALID_FORM: VisitorFormView = {
   state: "invalid",
+  age: "none",
   message: INVALID_LINK,
   businessName: "",
   eventName: "",
@@ -137,18 +171,36 @@ async function eventFor(deps: Pick<VisitorDeps, "resolver" | "loadEvent">, token
   return ec ? { workspaceId: hit.workspaceId, ec } : null;
 }
 
-export async function visitorFormView(deps: VisitorDeps, token: string): Promise<VisitorFormView> {
+/** The age step from the page's `?age=` (a college fair only); anything else asks the question again. */
+export function ageStepOf(kind: EventRow["kind"], answer: string | undefined): AgeStep {
+  if (!asksAge(kind)) return "none";
+  return answer === "adult" || answer === "minor" ? answer : "ask";
+}
+
+const FORM_MESSAGES: Record<AgeStep, string> = {
+  none: "Tell us who you are and tick only what you are happy with. Nothing is ticked for you.",
+  adult: "Tell us who you are and tick only what you are happy with. Nothing is ticked for you.",
+  ask: "Before anything else, tell us your age group. If you are under 18, we ask a parent or guardian first.",
+  minor:
+    "Because you are under 18, we take only your name and the phone number or email address of your parent or guardian. " +
+    "Nothing else is recorded, and nobody contacts you until they agree.",
+};
+
+export async function visitorFormView(deps: VisitorDeps, token: string, opts: { age?: string } = {}): Promise<VisitorFormView> {
   const found = await eventFor(deps, token);
   if (!found) return INVALID_FORM;
   const { event, business } = found.ec;
+  const age = ageStepOf(event.kind, opts.age);
   return {
     state: "ready",
-    message: "Tell us who you are and tick only what you are happy with. Nothing is ticked for you.",
+    age,
+    message: FORM_MESSAGES[age],
     businessName: business.name,
     eventName: event.name,
     noticeText: event.noticeText,
     grievanceContact: business.grievanceContact,
-    offers: offersFor(event.kind),
+    // No purpose for a minor (AC-R38.2), and none before the age is answered.
+    offers: age === "ask" || age === "minor" ? [] : offersFor(event.kind),
     challenge: issueChallenge(deps.powSecret, deps.nowMs()),
     legal: "Not legal advice.",
   };
@@ -165,6 +217,10 @@ export interface VisitorInput {
   powNonce?: string;
   /** Offer ids whose boxes were ticked. */
   ticked?: string[];
+  /** College fair only: "adult" or "minor", the answer to "Are you 18 or older?" (AC-R38.1). */
+  age?: string;
+  /** College fair, under 18 only: the guardian's phone or email (AC-R38.2). */
+  guardianContact?: string;
 }
 
 /** Short codes for rejected submits. The redirect carries the code, never the text, so a link cannot show arbitrary words on the page. */
@@ -180,13 +236,21 @@ export const FORM_ERRORS: Record<string, string> = {
   needemail: "Add your email address to tick that box.",
   needphone: "Add your phone number to tick that box.",
   tick: "Tick at least one box so that we know what you agreed to.",
+  age: "Answer whether you are 18 or older before you send the form.",
+  guardian: "Enter the phone number (with the country code) or the email address of your parent or guardian.",
   unavailable: "The form could not be sent right now. Try again.",
 };
 
 /** The fixed words for a ?error= code, or null when the code is unknown. */
 export const formErrorText = (code: string | undefined): string | null => (code && Object.hasOwn(FORM_ERRORS, code) ? FORM_ERRORS[code] : null);
 
-export type VisitorResult = { ok: true; receiptToken: string; receiptCount: number } | { ok: false; error: string; code: string; status: 400 | 404 };
+/**
+ * A receipt for an adult, or for a college fair visitor under 18 the Guardian_Request's link token (no receipt, AC-R38.2).
+ */
+export type VisitorResult =
+  | { ok: true; kind: "receipt"; receiptToken: string; receiptCount: number }
+  | { ok: true; kind: "guardian"; guardianToken: string; personId: string }
+  | { ok: false; error: string; code: string; status: 400 | 404 };
 
 export async function submitVisitor(deps: VisitorDeps, token: string, input: VisitorInput): Promise<VisitorResult> {
   const found = await eventFor(deps, token);
@@ -198,6 +262,12 @@ export async function submitVisitor(deps: VisitorDeps, token: string, input: Vis
     return { ok: false, error: FORM_ERRORS.pow, code: "pow", status: 400 };
   }
   const name = (input.name ?? "").trim();
+  // AC-R2.3, AC-R38.1: at a college fair the age answer is required, and a no takes the guardian path.
+  const fair = asksAge(ec.event.kind);
+  const age = fair ? input.age : undefined;
+  if (fair && age !== "adult" && age !== "minor") return { ok: false, error: FORM_ERRORS.age, code: "age", status: 400 };
+  if (!fair && input.age !== undefined && input.age !== "") return { ok: false, error: GENERIC_REJECTION, code: "rejected", status: 400 };
+  if (age === "minor") return submitMinor(deps, workspaceId, ec, name, input);
   const organisation = (input.organisation ?? "").trim();
   const rawPhone = (input.phone ?? "").trim();
   const rawEmail = (input.email ?? "").trim();
@@ -242,8 +312,28 @@ export async function submitVisitor(deps: VisitorDeps, token: string, input: Vis
     await deps.issueReceiptToken(workspaceId, made[0].id, hash);
     return made;
   });
-  return { ok: true, receiptToken, receiptCount: receipts.length };
+  return { ok: true, kind: "receipt", receiptToken, receiptCount: receipts.length };
 }
+
+/**
+ * AC-R38.2: a college fair visitor who said they are under 18. Only the name and the guardian's phone or email are taken; a
+ * ticked box, an organisation or the student's own contact is refused, so nothing beyond the Guardian_Request is ever stored.
+ * The person (minor_flag set), the request and its token are written in one transaction.
+ */
+async function submitMinor(deps: VisitorDeps, workspaceId: string, ec: EventContext, name: string, input: VisitorInput): Promise<VisitorResult> {
+  const extra = [input.phone, input.email, input.organisation].some((v) => (v ?? "").trim() !== "") || (input.ticked ?? []).length > 0;
+  if (extra) return { ok: false, error: GENERIC_REJECTION, code: "rejected", status: 400 };
+  if (name === "" || name.length > FIELD_MAX) return { ok: false, error: FORM_ERRORS.name, code: "name", status: 400 };
+  const contact = parseGuardianContact(input.guardianContact);
+  if (!contact) return { ok: false, error: FORM_ERRORS.guardian, code: "guardian", status: 400 };
+  if (!deps.guardian) return { ok: false, error: FORM_ERRORS.unavailable, code: "unavailable", status: 400 };
+  const guardian = deps.guardian;
+  const made = await deps.tx.run(workspaceId, () => guardian.createMinor(workspaceId, { name, eventId: ec.event.id, contact }, ec.business.ctx));
+  return { ok: true, kind: "guardian", guardianToken: made.token, personId: made.personId };
+}
+
+/** The longest guardian contact the form takes (the input's maxLength). */
+export const GUARDIAN_FIELD_MAX = GUARDIAN_CONTACT_MAX;
 
 /* ---------------------------------------------------------------- Receipt_Page */
 
@@ -429,7 +519,7 @@ export function buildReceiptPage(i: ReceiptPageInput): ReceiptPageView {
     const lastWithdrawal = events.filter((e) => e.kind === "withdrawn" && samePurpose.has(e.receiptId)).sort((a, b) => b.seq - a.seq)[0];
     items.push({
       purpose,
-      words: PURPOSE_WORDS[purpose] ?? purpose,
+      words: earliest.method === "guardian_link" ? GUARDIAN_PURPOSE_WORDS : (PURPOSE_WORDS[purpose] ?? purpose),
       channels: [...new Set(group.map((r) => CHANNEL_WORDS[r.channel] ?? r.channel))].join(" and "),
       when: formatWhen(new Date(earliest.capturedAt)),
       where,

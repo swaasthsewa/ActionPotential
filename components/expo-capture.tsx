@@ -7,7 +7,10 @@
 //   * Step 2 Hot, Warm and Cold (48 px or more); Step 3 the optional note; the capture button (the camera);
 //   * the queue card: "Sync now" and one pill per capture, "Queued offline" or "Synced once".
 // Still two taps: photo then tag, or tag then photo. The second tap saves the Capture to IndexedDB at once and shows "Saved",
-// online or offline; a sync loop then sends each waiting Capture to POST /api/captures with its client id, so a repeat is
+// online or offline. At a college fair (CR-01 task 44.1; AC-R2.3, AC-R3.7a, AC-R38.6, AC-R38.8) the age answer ("Are you 18
+// or older?") is a third tap in any order, and the third tap saves. For "Under 18" no agreement or note is taken (only the
+// name is kept), the guardian's phone or email may be typed instead, and Voice note stays off.
+// A sync loop then sends each waiting Capture to POST /api/captures with its client id, so a repeat is
 // harmless. A synced Capture keeps a small record here (no photo) so the queue can show "Synced once".
 // Timing (CR1-R43.2): started_at is when this screen opened or the previous capture was saved, saved_at is the save; both go
 // through the queue to the server, which keeps only a plausible pair. The button promises "under 10 seconds" only when the
@@ -40,6 +43,10 @@ interface Queued {
   syncedAt?: string;
   /** The server's capture id, for the review page where the note can still be edited. */
   serverId?: string;
+  /** College fair only: the age answer (true: 18 or older). Absent elsewhere. */
+  adult?: boolean | null;
+  /** College fair, under 18 only: the guardian's phone or email, if typed. */
+  guardianContact?: string;
 }
 
 const AGREEMENTS: { value: Agreement; label: string }[] = [
@@ -49,6 +56,9 @@ const AGREEMENTS: { value: Agreement; label: string }[] = [
 ];
 const TAG_LABELS: Record<Tag, string> = { hot: "Hot", warm: "Warm", cold: "Cold" };
 const TAGS = Object.keys(TAG_LABELS) as Tag[];
+const AGE_QUESTION = "Are you 18 or older?";
+const AGE_LABELS = { adult: "18 or older", minor: "Under 18" } as const;
+const MINOR_LINE = "Under 18: only the name on the card is kept. No agreement, note or voice note is taken, and a guardian is asked first.";
 const MODES: { id: string; label: string; ready: boolean }[] = [
   { id: "card_photo", label: "Card photo", ready: true },
   { id: "badge_qr", label: "Badge QR", ready: false },
@@ -161,9 +171,11 @@ export interface ExpoCaptureProps {
   demo: boolean;
   /** The workspace's median over its last 20 timed captures, for a phone with no timing of its own yet (CR1-R43.2). */
   workspaceMedianSeconds: number | null;
+  /** A college fair: every capture asks "Are you 18 or older?" (AC-R2.3, AC-R38.6). */
+  askAge?: boolean;
 }
 
-export function ExpoCapture({ eventId, eventName, demo, workspaceMedianSeconds }: ExpoCaptureProps) {
+export function ExpoCapture({ eventId, eventName, demo, workspaceMedianSeconds, askAge = false }: ExpoCaptureProps) {
   const agreeKey = `ap-expo-agree:${eventId}`;
   const [online, setOnline] = useState(true);
   const [simOffline, setSimOffline] = useState(false);
@@ -172,6 +184,8 @@ export function ExpoCapture({ eventId, eventName, demo, workspaceMedianSeconds }
   const [preview, setPreview] = useState<string | null>(null);
   const [agreement, setAgreement] = useState<Agreement>("not_asked");
   const [tag, setTag] = useState<Tag | null>(null);
+  const [adult, setAdult] = useState<boolean | null>(null);
+  const [guardianContact, setGuardianContact] = useState("");
   const [note, setNote] = useState("");
   const [saved, setSaved] = useState("");
   const [problem, setProblem] = useState("");
@@ -210,6 +224,8 @@ export function ExpoCapture({ eventId, eventName, demo, workspaceMedianSeconds }
         fd.set("capturedAt", q.capturedAt);
         fd.set("startedAt", q.startedAt ?? "");
         fd.set("savedAt", q.savedAt ?? "");
+        fd.set("adult", q.adult === true ? "yes" : q.adult === false ? "no" : "");
+        fd.set("guardianContact", q.adult === false ? (q.guardianContact ?? "") : "");
         const image = q.image as Blob;
         fd.set("image", image, image.type === "image/png" ? "card.png" : "card.jpg");
         let res: Response;
@@ -297,24 +313,30 @@ export function ExpoCapture({ eventId, eventName, demo, workspaceMedianSeconds }
     else toast("The queued captures could not be sent right now. They stay on this phone.");
   }
 
-  async function saveCapture(t: Tag, image: Blob) {
+  /** True when the next tap completes the capture: a tag, a photo and, at a college fair, the age answer. */
+  const complete = (t: Tag | null, image: Blob | null, a: boolean | null): boolean => t !== null && image !== null && (!askAge || a !== null);
+
+  async function saveCapture(t: Tag, image: Blob, a: boolean | null) {
     const at = systemNow();
     const start = startedAt.current;
+    const minor = askAge && a === false;
     const q: Queued = {
       id: newId(),
       eventId,
       tag: t,
-      agreement,
-      note: note.trim(),
+      // A minor gets no basis and no note (AC-R38.2): only the name on the card is kept.
+      agreement: minor ? "not_asked" : agreement,
+      note: minor ? "" : note.trim(),
       capturedAt: at.toISOString(),
       startedAt: start.toISOString(),
       savedAt: at.toISOString(),
       image,
+      ...(askAge ? { adult: a, ...(minor && guardianContact.trim() !== "" ? { guardianContact: guardianContact.trim() } : {}) } : {}),
     };
     await putQueued(q);
     // The next capture's clock starts right after this save (CR1-R43.2).
     startedAt.current = systemNow();
-    localStorage.setItem(agreeKey, agreement);
+    if (!minor) localStorage.setItem(agreeKey, agreement);
     const nextTimings = pushDeviceTiming(timings, captureSeconds(q.startedAt, q.savedAt));
     localStorage.setItem(TIMINGS_KEY, JSON.stringify(nextTimings));
     setTimings(nextTimings);
@@ -325,6 +347,9 @@ export function ExpoCapture({ eventId, eventName, demo, workspaceMedianSeconds }
     setPreview(null);
     setNote("");
     setTag(null);
+    // Every visitor is asked again.
+    setAdult(null);
+    setGuardianContact("");
     if (fileRef.current) fileRef.current.value = "";
     await reload();
     void sync();
@@ -358,9 +383,9 @@ export function ExpoCapture({ eventId, eventName, demo, workspaceMedianSeconds }
       }
     }
     setWorking("");
-    // A tag chosen first saves at once: the photo is the second tap.
-    if (tag) {
-      await saveCapture(tag, image);
+    // A tag (and at a college fair the age) chosen first saves at once: the photo is the last tap.
+    if (tag && complete(tag, image, adult)) {
+      await saveCapture(tag, image, adult);
       return;
     }
     setPhoto(image);
@@ -368,12 +393,23 @@ export function ExpoCapture({ eventId, eventName, demo, workspaceMedianSeconds }
   }
 
   function onTag(t: Tag) {
-    if (photo) {
-      void saveCapture(t, photo);
+    if (photo && complete(t, photo, adult)) {
+      void saveCapture(t, photo, adult);
       return;
     }
     setSaved("");
-    setTag((cur) => (cur === t ? null : t));
+    // With the photo taken the tag is kept until the age is answered; without it a second tap clears the tag.
+    setTag((cur) => (cur === t && !photo ? null : t));
+  }
+
+  /** The age answer at a college fair (AC-R38.6): one tap, counted in the three-tap limit. */
+  function onAge(a: boolean) {
+    if (tag && photo && complete(tag, photo, a)) {
+      void saveCapture(tag, photo, a);
+      return;
+    }
+    setSaved("");
+    setAdult(a);
   }
 
   async function saveNote(q: Queued, text: string) {
@@ -391,11 +427,19 @@ export function ExpoCapture({ eventId, eventName, demo, workspaceMedianSeconds }
   const pillText = isOnline ? "Online" : "Offline: saving on this phone";
   const pillClass = `pill ${isOnline ? "leaf" : "coral"} expo-net`;
   const label = photo ? "Retake the photo" : captureButtonLabel(timings, workspaceMedianSeconds);
-  const hint = photo
-    ? "Photo ready. Tap Hot, Warm or Cold to save it."
-    : tag
-      ? `${TAG_LABELS[tag]} is chosen. Take the photo and it saves at once.`
-      : "Choose Hot, Warm or Cold, then take the photo. Or take the photo first.";
+  const minorNow = askAge && adult === false;
+  const missing = askAge
+    ? [tag ? null : "Hot, Warm or Cold", adult === null ? `${AGE_LABELS.adult} or ${AGE_LABELS.minor}` : null, photo ? null : "the photo"].filter((x): x is string => x !== null)
+    : [];
+  const hint = askAge
+    ? missing.length === 3
+      ? `Ask "${AGE_QUESTION}", choose Hot, Warm or Cold and take the photo, in any order. The third tap saves.`
+      : `Now ${missing.length === 1 ? "tap" : "choose"} ${missing.join(" and ")}${missing.length === 1 ? " and it saves at once." : "."}`
+    : photo
+      ? "Photo ready. Tap Hot, Warm or Cold to save it."
+      : tag
+        ? `${TAG_LABELS[tag]} is chosen. Take the photo and it saves at once.`
+        : "Choose Hot, Warm or Cold, then take the photo. Or take the photo first.";
 
   return (
     <div className="expo">
@@ -421,18 +465,35 @@ export function ExpoCapture({ eventId, eventName, demo, workspaceMedianSeconds }
         </p>
         <div className="flex-wrap" role="group" aria-labelledby="expo-step1">
           {MODES.map((m) =>
-            m.ready ? (
+            // AC-R38.8: no voice note for a minor, whatever the mode's own state.
+            m.ready && !(m.id === "voice_note" && minorNow) ? (
               <button key={m.id} type="button" className="chip on" aria-pressed="true">
                 {m.label}
               </button>
             ) : (
               <button key={m.id} type="button" className="chip expo-soon" disabled>
-                {m.label} <span className="expo-soon-note">Coming soon</span>
+                {m.label} <span className="expo-soon-note">{m.id === "voice_note" && minorNow ? "Not for under 18s" : "Coming soon"}</span>
               </button>
             ),
           )}
         </div>
       </section>
+
+      {askAge ? (
+        <section className="expo-step" aria-labelledby="expo-age">
+          <p id="expo-age" className="expo-step-label">
+            Ask: {AGE_QUESTION}
+          </p>
+          <div className="expo-tags expo-age" role="group" aria-labelledby="expo-age">
+            {([true, false] as const).map((a) => (
+              <button key={String(a)} type="button" className={`expo-tag${adult === a ? " on" : ""}`} aria-pressed={adult === a} onClick={() => onAge(a)}>
+                {a ? AGE_LABELS.adult : AGE_LABELS.minor}
+              </button>
+            ))}
+          </div>
+          {minorNow ? <p className="small muted">{MINOR_LINE}</p> : null}
+        </section>
+      ) : null}
 
       <section className="expo-step" aria-labelledby="expo-step2">
         <p id="expo-step2" className="expo-step-label">
@@ -447,22 +508,45 @@ export function ExpoCapture({ eventId, eventName, demo, workspaceMedianSeconds }
         </div>
       </section>
 
-      <fieldset className="expo-agree">
-        <legend>How did they agree?</legend>
-        {AGREEMENTS.map((a) => (
-          <label key={a.value} className="public-tick">
-            <input type="radio" name="agreement" value={a.value} checked={agreement === a.value} onChange={() => setAgreement(a.value)} />
-            {a.label}
+      {minorNow ? (
+        <div className="field expo-step">
+          <label htmlFor="expo-guardian" className="expo-step-label">
+            Step 3: guardian&apos;s phone or email (optional)
           </label>
-        ))}
-      </fieldset>
+          <input
+            id="expo-guardian"
+            type="text"
+            value={guardianContact}
+            maxLength={254}
+            autoComplete="off"
+            placeholder="+91 phone or email the student gives"
+            aria-describedby="expo-guardian-hint"
+            onChange={(e) => setGuardianContact(e.target.value)}
+          />
+          <p id="expo-guardian-hint" className="small muted">
+            With it, a guardian link is made. The App sends nothing: copy the link from the person page and hand it over.
+          </p>
+        </div>
+      ) : (
+        <>
+          <fieldset className="expo-agree">
+            <legend>How did they agree?</legend>
+            {AGREEMENTS.map((a) => (
+              <label key={a.value} className="public-tick">
+                <input type="radio" name="agreement" value={a.value} checked={agreement === a.value} onChange={() => setAgreement(a.value)} />
+                {a.label}
+              </label>
+            ))}
+          </fieldset>
 
-      <div className="field expo-step">
-        <label htmlFor="expo-note" className="expo-step-label">
-          Step 3: optional quick note
-        </label>
-        <input id="expo-note" type="text" value={note} maxLength={1000} placeholder="Optional quick note" onChange={(e) => setNote(e.target.value)} />
-      </div>
+          <div className="field expo-step">
+            <label htmlFor="expo-note" className="expo-step-label">
+              Step 3: optional quick note
+            </label>
+            <input id="expo-note" type="text" value={note} maxLength={1000} placeholder="Optional quick note" onChange={(e) => setNote(e.target.value)} />
+          </div>
+        </>
+      )}
 
       {preview ? <img className="expo-preview" src={preview} alt="The card you just photographed" /> : null}
       <label className="btn primary expo-shutter">
@@ -503,7 +587,7 @@ export function ExpoCapture({ eventId, eventName, demo, workspaceMedianSeconds }
                   <strong className="small">Card photo · {TAG_LABELS[q.tag]}</strong>
                   {q.error ? <span className="pill coral">Refused</span> : q.syncedAt ? <span className="pill leaf">Synced once</span> : <span className="pill sun">Queued offline</span>}
                 </div>
-                <p className="small muted">{AGREEMENTS.find((a) => a.value === q.agreement)?.label}</p>
+                <p className="small muted">{q.adult === false ? AGE_LABELS.minor : AGREEMENTS.find((a) => a.value === q.agreement)?.label}</p>
                 {q.error ? (
                   <>
                     <p className="app-error">{q.error}</p>

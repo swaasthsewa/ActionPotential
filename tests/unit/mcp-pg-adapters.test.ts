@@ -133,7 +133,7 @@ test("the ports hold read and draft rights only (AC-R19.2, AC-R19.8)", async () 
   const no = (p: Promise<unknown>) => assert.rejects(p, new RegExp(READ_ONLY_MESSAGE));
   const keys = lookupOnlyKeys({ resolve: async () => null, replace: async () => ({ replaced: false }) });
   await no(keys.replace(WS, "x", Buffer.alloc(32)));
-  const consent = readOnlyConsent({ withLock: async () => 1 as never, allEvents: async () => [], allReceipts: async () => [], receiptsForPerson: async () => [], eventsForReceipts: async () => [] });
+  const consent = readOnlyConsent({ withLock: async () => 1 as never, allEvents: async () => [], allReceipts: async () => [], receiptsForPerson: async () => [], eventsForReceipts: async () => [], isMinor: async () => false });
   await no(consent.withLock(WS, async () => 1));
   const dir = readOnlyDirectory({ get: async () => null, setStatus: async () => undefined });
   await no(dir.setStatus(WS, ACTIVE, "withdrawn", { actor: "mcp", ctx: { workspaceId: WS, clockOffsetDays: 0 } }));

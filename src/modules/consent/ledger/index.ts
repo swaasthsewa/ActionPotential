@@ -22,6 +22,11 @@ export interface ConsentStore {
   allReceipts(workspaceId: string): Promise<SignedReceipt[]>;
   receiptsForPerson(workspaceId: string, personId: string): Promise<SignedReceipt[]>;
   eventsForReceipts(workspaceId: string, receiptIds: string[]): Promise<ConsentEvent[]>;
+  /**
+   * True when the person is marked as under 18 (people.minor_flag), for the Consent_Gate's minor rule (AC-R38.7, AC-P11). Any
+   * flag value but false must answer true. An unknown person may answer false: they hold no receipt, so the gate refuses them.
+   */
+  isMinor(workspaceId: string, personId: string): Promise<boolean>;
 }
 
 /** Fixed genesis value per workspace (AC-R37.6). */

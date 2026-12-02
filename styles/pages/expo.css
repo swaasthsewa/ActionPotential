@@ -90,6 +90,11 @@ button.expo-net {
   color: var(--accent-deep);
 }
 
+/* College fair age step (AC-R38.6): "18 or older" and "Under 18" in one row of two, the same buttons as the tags. */
+.expo-tags.expo-age {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
 /* How did they agree (AC-R3.7a): one 44 px row per answer (.public-tick). */
 .expo-agree {
   display: grid;

@@ -33,14 +33,14 @@ test("the launch card: three persona sign-ins with their pages; founder first an
     [
       ["Enter as founder", true, "owner", "/", "/api/auth/demo"],
       ["Expo booth staff (one-hand app)", false, "booth_staff", "expo", "/api/auth/demo"],
-      ["Admissions and minors rule", false, "admissions_officer", "/revival", "/api/auth/demo"],
+      ["Admissions and minors rule", false, "admissions_officer", "minor", "/api/auth/demo"],
     ],
   );
   for (const x of b) {
     assert.ok((DEMO_PERSONAS as readonly string[]).includes(x.start.persona));
     assert.ok(parseDemoNext(x.start.next), x.label);
   }
-  assert.match(visitor.launch.note, /the guardian flow comes next/);
+  assert.match(visitor.launch.note, /Admissions opens a student under 18 and the guardian link/);
 });
 
 test("with the demo switched off the launch card says so and offers no button", () => {

@@ -9,8 +9,10 @@ import { checkPublicRoute, createRateLimiter, ipKeyOf, type RateLimiter } from "
  * "/c/e/" and "/c/r/" are the pages (tasks 15.2, 15.3) and "/api/c/e/" and "/api/c/r/" their POST routes; the others are older names kept.
  * "/invite/" and "/api/invite/" are the invite accept page and its POST route (CR-01 task 52.2, original task 38): the person
  * opening the link is not a member yet, and each invite token gets its own small bucket, as a receipt token does.
+ * "/c/g/" and "/api/c/g/" are the guardian page and its POST route (CR-01 task 44.1, AC-R38.3): a guardian is not a member, and
+ * each guardian token gets its own small bucket too.
  */
-export const PUBLIC_PREFIXES = ["/v/", "/r/", "/w/", "/c/e/", "/c/r/", "/api/c/e/", "/api/c/r/", "/invite/", "/api/invite/"] as const;
+export const PUBLIC_PREFIXES = ["/v/", "/r/", "/w/", "/c/e/", "/c/r/", "/c/g/", "/api/c/e/", "/api/c/r/", "/api/c/g/", "/invite/", "/api/invite/"] as const;
 
 /**
  * Booth routes: the token is printed on a poster and shared by every visitor, so it cannot have its own small bucket (one script

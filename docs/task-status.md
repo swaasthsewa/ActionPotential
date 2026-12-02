@@ -13,8 +13,8 @@ Source: `.kiro/specs/action-potential-cr-01/tasks.md`.
 
 | Checkboxes | Ticked | Open | Total |
 |---|---|---|---|
-| Parent tasks | 45 | 21 | 66 |
-| Sub-tasks | 75 | 25 | 100 |
+| Parent tasks | 47 | 19 | 66 |
+| Sub-tasks | 77 | 23 | 100 |
 
 | Task | Title | Status | Note |
 |---|---|---|---|
@@ -64,8 +64,8 @@ Source: `.kiro/specs/action-potential-cr-01/tasks.md`.
 | 41 | Redeploy and owner checks | Open |  |
 | 42 | Kiro Lab | Done | Verified 2026-12-02: phase G gate on branch cr1/g-expo-lab: unit 1792 of 1792 with Postgres, e2e 568 on three viewports (562 passed, 6 skipped by design; the lab alert locator fixed and rerun 21 of 21), build, lint, typ… |
 | 43 | Phase G gate | Done | Verified 2026-12-02: phase G gate on branch cr1/g-expo-lab: unit 1792 of 1792 with Postgres, e2e 568 on three viewports (562 passed, 6 skipped by design; the lab alert locator fixed and rerun 21 of 21), build, lint, typ… |
-| 44 | Minors and guardian requests | Open |  |
-| 45 | Phase H gate | Open |  |
+| 44 | Minors and guardian requests | Done | Verified 2026-12-02: phase H gate on branch cr1/h-minors: unit 1834 of 1834 with Postgres (Property 12, 100 iterations), e2e 588 on three viewports (582 passed, 6 skipped by design), build, lint, typecheck and every che… |
+| 45 | Phase H gate | Done | Verified 2026-12-02: phase H gate on branch cr1/h-minors: unit 1834 of 1834 with Postgres (Property 12, 100 iterations), e2e 588 on three viewports (582 passed, 6 skipped by design), build, lint, typecheck and every che… |
 | 46 | Command palette | Open |  |
 | 47 | Gallery | Open |  |
 | 48 | CI, demo-path assertions, docs and dates | Open |  |
@@ -91,8 +91,8 @@ Source: `.kiro/specs/action-potential/tasks.md`.
 
 | Checkboxes | Ticked | Open | Total |
 |---|---|---|---|
-| Parent tasks | 27 | 31 | 58 |
-| Sub-tasks | 90 | 27 | 117 |
+| Parent tasks | 28 | 30 | 58 |
+| Sub-tasks | 93 | 24 | 117 |
 
 | Task | Title | Status | Note |
 |---|---|---|---|
@@ -137,7 +137,7 @@ Source: `.kiro/specs/action-potential/tasks.md`.
 | 39 | [Post-GP] Add the Today page | Done |  |
 | 40 | [Post-GP] Add Approval_Desk keyboard shortcuts | Open | Remaining: not started. No J, K, A, E or S key handling; Approval_Desk (16.5) is itself not built. |
 | 41 | [Post-GP] Add Event templates | Open | Remaining: not started. No Event templates; `src/views/events*.ts` has Event kinds but no templates. Needs 15.1 |
-| 42 | [Post-GP] Add the college fair kind, minors and guardian flow | Open | Remaining: tick 42.1 to 42.3. |
+| 42 | [Post-GP] Add the college fair kind, minors and guardian flow | Done | Remaining: tick 42.1 to 42.3. |
 | 43 | [Post-GP] Add "Move 30 days forward" | Open | Remaining: not started. No Demo_Action writing `clock_offset_days`. The Clock reads it in `src/platform/clock`, |
 | 44 | [Post-GP] Add the public `/verify` page | Done | Verified 2026-12-02 (CR-01 phase E, local gate: unit 1519 of 1519 with Postgres, e2e 387 on three viewports, build, all checks): delivered by CR-01 task 31.2. Public `/trust` page with the verifier at `/trust#verify`; `… |
 | 45 | [Post-GP] Add the receipt PDF | Open | Remaining: not started. No receipt PDF. The public receipt page `/c/r/[receiptToken]` is HTML only. |

@@ -71,6 +71,8 @@ function memoryStores(signingKeyId: string) {
     allReceipts: async () => structuredClone(receipts),
     receiptsForPerson: async (_ws, personId) => structuredClone(receipts.filter((r) => r.personId === personId)),
     eventsForReceipts: async (_ws, ids) => structuredClone(events.filter((e) => ids.includes(e.receiptId))),
+    // The sample's two people (SAMPLE_HOLDER and SAMPLE_OTHER) are adults; it has no minor.
+    isMinor: async () => false,
   };
   const checkpointStore: CheckpointStore = {
     withLock: (_ws, fn) =>

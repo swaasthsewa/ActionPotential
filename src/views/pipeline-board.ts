@@ -25,6 +25,7 @@ import { formatInr, rupeeAmountsIn } from "./money.ts";
 import { quoteBacksValue, type PriceEvidence } from "./today.ts";
 import { moveErrorMessage, movedNotice } from "./stage-move.ts";
 import { ACTION_LABELS } from "./people.ts";
+import { GUARDIAN_STATUS_WORDS, type GuardianStatus } from "../modules/guardian/index.ts";
 
 // ---- Filters (CR1-R30.2, CR1-R30.3) ----
 
@@ -137,6 +138,51 @@ export function dealBadge(p: { status: "active" | "withdrawn" | "erased"; minor:
   return p.basisValid ? "consent_valid" : "no_basis";
 }
 
+/** The "Minor · guardian request" detail (CR1-R46.2): pending, confirmed or expired, or "no link yet" before the first request. */
+export const guardianDetail = (s: GuardianStatus | null): string => (s ? GUARDIAN_STATUS_WORDS[s] : "no link yet");
+
+// ---- People marked as under 18 (CR1-R46.2) ----
+
+/** A person with people.minor_flag, deal or not, for the "Minor protected" chip. */
+export interface BoardMinorInput {
+  personId: string;
+  name: string;
+  status: "active" | "withdrawn" | "erased";
+  guardian: GuardianStatus | null;
+}
+
+export interface MinorListView {
+  title: string;
+  sentence: string;
+  items: { key: string; title: string; href: string | null; badgeDetail: string; reason: string }[];
+}
+
+/**
+ * The "Minor protected" chip lists every person marked as under 18, with or without a deal, under the deal cards. Names follow
+ * OD-P = A, as on the cards. An erased person is left out: nothing about them is shown.
+ */
+export function minorListView(minors: readonly BoardMinorInput[], viewer: BoardViewer): MinorListView {
+  const items = minors
+    .filter((m) => m.status !== "erased")
+    .map((m) => {
+      const shown = protectedDisplay({ status: m.status, minor: true }, viewer);
+      const named = shown.showName;
+      return {
+        key: m.personId,
+        title: named ? (clean(m.name) ?? "Unnamed contact") : PROTECTED_TITLE,
+        href: named && UUID.test(m.personId) ? `/people/${m.personId}#guardian` : null,
+        badgeDetail: guardianDetail(m.guardian),
+        reason: shown.reason ? PROTECTED_REASONS[shown.reason] : PROTECTED_REASONS.minor,
+      };
+    })
+    .sort((a, b) => a.title.localeCompare(b.title) || a.key.localeCompare(b.key));
+  return {
+    title: "People marked as under 18",
+    sentence: items.length === 0 ? "Nobody is marked as under 18." : `${plural(items.length, "person is", "people are")} marked as under 18. Nobody contacts them until a guardian agrees.`,
+    items,
+  };
+}
+
 // ---- Deal cards (CR1-R31.3) ----
 
 export type CaptureTag = "hot" | "warm" | "cold";
@@ -168,6 +214,8 @@ export interface BoardDealInput {
   tag: CaptureTag | null;
   /** The person is active and the Consent_Gate allows a follow_up Draft on WhatsApp or email (moveStage's own rule). */
   basisValid: boolean;
+  /** For a minor: the status of their newest Guardian_Request, or null when none was made (CR1-R46.2). */
+  guardian?: GuardianStatus | null;
   /** The Next_Action_Engine's facts for the person (loadPersonFacts). */
   facts: NextActionFacts;
   evidence: BoardEvidence[];
@@ -190,6 +238,8 @@ export interface DealCardView {
   /** "Organisation · Event", either part when known. */
   context: string | null;
   badge: BadgeKind;
+  /** The badge's detail: for "Minor · guardian request", the request's status (CR1-R46.2); otherwise null. */
+  badgeDetail: string | null;
   /** "₹88,000", or null when nothing was quoted. */
   amount: string | null;
   /** The quote that states the amount, shown under it. */
@@ -238,7 +288,8 @@ export function dealCard(d: BoardDealInput, column: BoardColumnId, viewer: Board
   const action = `/api/opportunities/${encodeURIComponent(d.id)}/move`;
   const move = d.basisValid && d.status === "active" ? { action, targets: moveTargets(d.stage).map((stage) => ({ stage, label: STAGE_LABELS[stage] })) } : null;
   const inspect = move ? null : { href: viewer.role === "owner" ? "/consent" : (personPath ?? "/people"), label: "Inspect rule" };
-  const base = { id: d.id, personId: d.personId, stage: d.stage, column, badge, protectedReason: reason, move, inspect, quotedMinor: countedValue(d) };
+  const badgeDetail = badge === "minor_guardian" ? guardianDetail(d.guardian ?? null) : null;
+  const base = { id: d.id, personId: d.personId, stage: d.stage, column, badge, badgeDetail, protectedReason: reason, move, inspect, quotedMinor: countedValue(d) };
   if (!shown.showName) {
     return {
       ...base,
@@ -389,9 +440,11 @@ export interface PipelineBoardView {
   notice: string | null;
   /** A refused move, from the fixed table (role alert). */
   error: string | null;
+  /** The people marked as under 18, shown while the "Minor protected" chip is pressed (CR1-R46.2); null otherwise. */
+  minors: MinorListView | null;
 }
 
-export type BoardLoad = { ok: true; ctx: WorkspaceContext; deals: BoardDealInput[]; stalled: ReadonlySet<string> } | { ok: false };
+export type BoardLoad = { ok: true; ctx: WorkspaceContext; deals: BoardDealInput[]; stalled: ReadonlySet<string>; minors?: BoardMinorInput[] } | { ok: false };
 
 export interface BoardNotice {
   moved?: string;
@@ -430,6 +483,7 @@ export function pipelineBoardView(load: BoardLoad, filters: BoardFilters, viewer
     shown: 0,
     noMatch: null,
     error: moveErrorMessage(notice.error),
+    minors: load.ok && filters.chip === "minor" ? minorListView(load.minors ?? [], viewer) : null,
   };
   if (!load.ok) return { ...shell, state: "error", sentence: "Your pipeline could not be loaded", action: { label: "Try again", href: back }, notice: null };
 

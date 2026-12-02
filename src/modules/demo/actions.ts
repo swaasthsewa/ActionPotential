@@ -78,6 +78,8 @@ export async function simulateVisitorConsent(deps: DemoActionDeps, ctx: Workspac
   const challenge = issueChallenge(deps.powSecret, deps.nowMs());
   const form = await submitVisitor(deps.visitor, token, { ...DEMO_VISITOR, website: "", powChallenge: challenge, powNonce: solvePow(challenge), ticked: ["follow_up"] });
   if (!form.ok) return { ok: false, message: form.error };
+  // The demo booth is a trade show (demoBoothEvent), so the form always records a receipt.
+  if (form.kind !== "receipt") return { ok: false, message: "The demo booth asked for a guardian instead of recording a receipt." };
   const found = await deps.visitor.resolver.resolve("receipt", hashToken(form.receiptToken));
   if (!found) return { ok: false, message: "The receipt could not be found after it was made." };
   const first = await deps.receipt.receiptById(found.workspaceId, found.targetId);

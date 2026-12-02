@@ -8,6 +8,7 @@ import { notFound } from "next/navigation";
 import { eventStore, isDemoCopy, sessionOrRedirect, workspaceCaptureMedian } from "../../../src/web-data.ts";
 import { logFailure } from "../../../src/web-log.ts";
 import { ExpoCapture } from "../../../components/expo-capture.tsx";
+import { asksAge } from "../../../src/views/events.ts";
 
 export const dynamic = "force-dynamic";
 
@@ -32,7 +33,7 @@ export default async function CapturePage({ params }: { params: Promise<{ eventI
   ]);
   return (
     <main className="app-page expo-page">
-      <ExpoCapture eventId={eventId} eventName={row.name} demo={demo} workspaceMedianSeconds={median} />
+      <ExpoCapture eventId={eventId} eventName={row.name} demo={demo} workspaceMedianSeconds={median} askAge={asksAge(row.kind)} />
       <p className="small">
         <a href={`/events/${eventId}`}>Captures, recap and booth QR for this event</a>
       </p>

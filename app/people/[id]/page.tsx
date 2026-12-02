@@ -4,11 +4,17 @@
 // Order: the D3 header, the Stitch_Board with its lens panel (?lens=sales|audit, kept in the URL), the card X-ray when the
 // person has a card, then the Timeline with its Evidence. A person who withdrew or was erased shows the status alone (AC-R12.4a).
 // Notices and refusals arrive as fixed codes (?unstitched=1, ?gate=, ?card=confirmed, ?error=) mapped to fixed text here.
+// A person marked as under 18 also gets the guardian card (#guardian, CR-01 task 44.1; AC-R12.9, AC-R38.3, CR1-R46.2): the
+// "Minor · guardian request" badge with the request's status, the link to copy and hand over, and the form that makes one
+// (?guardian=created, ?guardian_error=<code>). The App sends nothing.
 import "../../../styles/pages/person.css";
 import "../../../components/review-screens.css";
 import { logFailure } from "../../../src/web-log.ts";
 import { notFound } from "next/navigation";
-import { consentDeps, isDemoCopy, workspaceClient, sessionOrRedirect } from "../../../src/web-data.ts";
+import { appBaseUrl, consentDeps, isDemoCopy, masterKey, workspaceClient, sessionOrRedirect } from "../../../src/web-data.ts";
+import { loadGuardianSection } from "../../../src/views/guardian-store.ts";
+import { guardianCreateErrorText, type GuardianSectionView } from "../../../src/views/guardian.ts";
+import { CopyGuardianLink } from "../../../components/guardian/copy-guardian-link.tsx";
 import { loadPersonDetail } from "../../../src/views/people-store.ts";
 import { personDetailView } from "../../../src/views/people.ts";
 import { loadStitch, loadStitchAudit } from "../../../src/views/stitch-store.ts";
@@ -82,6 +88,16 @@ export default async function PersonPage({ params, searchParams }: { params: Pro
     }
   }
 
+  let guardian: GuardianSectionView | null = null;
+  if (view.state === "ready") {
+    try {
+      guardian = await loadGuardianSection(await workspaceClient(), session.workspaceId, id, { masterKey: masterKey(), baseUrl: appBaseUrl() });
+    } catch (e) {
+      logFailure("/people/[id] guardian", e);
+    }
+  }
+  const guardianError = guardianCreateErrorText(one(sp.guardian_error));
+
   const error = unstitchErrorMessage(one(sp.error)) ?? gateTestErrorMessage(one(sp.error)) ?? cardReviewErrorMessage(one(sp.error));
   const notice = error ? null : (unstitchedNotice(one(sp.unstitched)) ?? gateTestNotice(one(sp.gate)) ?? (one(sp.card) === "confirmed" ? CARD_CONFIRMED : null));
 
@@ -95,7 +111,7 @@ export default async function PersonPage({ params, searchParams }: { params: Pro
           <p className="person-tags">
             <span className={`pill ${stitch.basis.tone}`}>{stitch.basis.label}</span>
             {stitch.simulated ? <Simulated /> : null}
-            {card ? <StatusBadge kind={card.consentBadge} /> : null}
+            {guardian ? <StatusBadge kind="minor_guardian" detail={guardian.badgeDetail} /> : card ? <StatusBadge kind={card.consentBadge} /> : null}
           </p>
           <h1>{stitch.title}</h1>
           <p className="person-summary">{stitch.summary}</p>
@@ -141,6 +157,42 @@ export default async function PersonPage({ params, searchParams }: { params: Pro
         <p className="app-error" role="alert">
           The evidence view could not be loaded right now. The Timeline below is complete.
         </p>
+      ) : null}
+
+      {guardian ? (
+        <section id="guardian" className="card pad person-guardian" aria-labelledby="guardian-h">
+          <h2 id="guardian-h">Guardian consent</h2>
+          <p>
+            <StatusBadge kind="minor_guardian" detail={guardian.badgeDetail} />
+          </p>
+          <p>{guardian.line}</p>
+          {one(sp.guardian) === "created" ? <p role="status">Guardian link made. Copy it and hand it over from your own app.</p> : null}
+          {guardianError ? (
+            <p role="alert" className="app-error">
+              {guardianError}
+            </p>
+          ) : null}
+          {guardian.link ? (
+            <>
+              <p>
+                <code>{guardian.link}</code>
+              </p>
+              <CopyGuardianLink link={guardian.link} />
+            </>
+          ) : null}
+          {guardian.contact ? <p className="small muted">Guardian&apos;s contact, given by the student: {guardian.contact}</p> : null}
+          {guardian.form ? (
+            <form method="post" action={guardian.form.action} className="auth-form">
+              <div className="field">
+                <label htmlFor="guardian-contact">{guardian.form.field}</label>
+                <input id="guardian-contact" name="guardian_contact" required maxLength={254} autoComplete="off" />
+              </div>
+              <button type="submit" className="btn line sm">
+                {guardian.form.label}
+              </button>
+            </form>
+          ) : null}
+        </section>
       ) : null}
 
       {stitch && rec ? <StitchBoard view={stitch} lens={lens} audit={audit} xray={xrayOf(rec)} /> : null}

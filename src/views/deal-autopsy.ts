@@ -11,7 +11,7 @@ import type { Role } from "../platform/auth/roles.ts";
 import type { Channel } from "../modules/consent/types.ts";
 import type { SourceItem } from "../platform/ai-gateway/index.ts";
 import { detectStalled, STALL_REASONS, type Opportunity, type StallReason } from "../modules/revival/index.ts";
-import { REVIVE_CHECK_PENDING, reviveChecks, type ReviveCheck, type ReviveCheckId } from "../modules/revival/checks.ts";
+import { firstRefusal, REVIVE_CHECK_PENDING, reviveChecks, type ReviveCheck, type ReviveCheckId } from "../modules/revival/checks.ts";
 import { lastQuote, whyNowChips, type WhyNowChip, type WhyNowRecords } from "../modules/revival/why-now.ts";
 import { DEFAULT_UTC_OFFSET_MINUTES } from "../modules/next-action/step.ts";
 import { PROTECTED_REASONS, PROTECTED_TITLE, protectedDisplay } from "./pipeline-board.ts";
@@ -45,6 +45,13 @@ export interface AutopsyPerson {
   organisation: string | null;
   status: "active" | "withdrawn" | "erased";
   minor: boolean;
+  /** For a minor: their newest Guardian_Request was confirmed (0032). Absent reads as false. */
+  guardianConfirmed?: boolean;
+  /**
+   * For a minor: the request was confirmed and its receipt is still live (the Consent_Gate allows an admissions follow-up).
+   * Set by the store from the gate's answers. Absent reads as false.
+   */
+  guardianAgreed?: boolean;
   /** ISO time of their newest `withdrawn` consent event, or null. */
   withdrawnAt: string | null;
   /** That withdrawal was made by the person on their receipt link (actor `person:<id>`). */
@@ -132,7 +139,7 @@ export function preflightView(checks: readonly ReviveCheck[], channel: Channel):
     const state = stateOf(c);
     return { id: c.id, state, label: PREFLIGHT_LABELS[c.id][state], reason: c.reason, acIds: PREFLIGHT_AC_IDS[c.id] };
   });
-  const first = items.find((i) => i.state === "fail");
+  const first = firstRefusal(items.map((i) => ({ ...i, ok: i.state !== "fail" })));
   return { channel, items, blocked: first !== undefined, firstFailure: first?.reason ?? null };
 }
 
@@ -255,7 +262,7 @@ export function autopsyCard(row: RevivalRowView, opp: Opportunity, person: Autop
   const deal = { lastMessageClearNo: records.lastInboundClearNo, stallReason: reasonOf(data.stallReasons[opp.id]) };
   const strip = (channel: Channel): PreflightView =>
     preflightView(
-      reviveChecks({ hasFollowUpBasis: records.basis[channel], minor: person?.minor !== false, lastRevivedAt: draft?.createdAt ?? null }, deal, {
+      reviveChecks({ hasFollowUpBasis: records.basis[channel], minor: person?.minor !== false, guardianAgreed: person?.guardianAgreed === true, lastRevivedAt: draft?.createdAt ?? null }, deal, {
         at,
         draft: draft ? { body: draft.text, sources: draft.sources ?? [] } : null,
       }),
@@ -328,6 +335,8 @@ export interface ProtectedView {
 }
 
 export const MINOR_REASON = "Marked as under 18. A guardian's consent is needed first.";
+/** Once a guardian's receipt exists (AC-R38.4): it covers admissions follow-ups only, so the deal stays protected (AC-R38.5). */
+export const MINOR_GUARDIAN_REASON = "Marked as under 18. Their guardian agreed to admissions follow-ups only, so no revival is drafted.";
 
 const daysAgo = (n: number): string => (n <= 0 ? "today" : n === 1 ? "1 day ago" : `${n} days ago`);
 
@@ -338,7 +347,7 @@ export function protectedReason(p: AutopsyPerson, at: Date): string {
     const when = Number.isNaN(t) ? "" : ` ${daysAgo(Math.floor((at.getTime() - t) / DAY_MS))}`;
     return p.withdrawnByReceipt ? `Withdrew their consent on the receipt link${when}.` : `Withdrew their consent${when}.`;
   }
-  return MINOR_REASON;
+  return p.guardianAgreed === true ? MINOR_GUARDIAN_REASON : MINOR_REASON;
 }
 
 export const protectedSummary = (n: number): string => `${n} stalled ${n === 1 ? "contact" : "contacts"} stopped by the Consent Gate`;

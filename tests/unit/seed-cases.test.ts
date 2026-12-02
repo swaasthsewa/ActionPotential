@@ -107,14 +107,21 @@ test("only reserved, distinct contact data: example.com addresses, +91 99999 0xx
   const seen = new Set<string>();
   for (const c of s.cases) {
     const p = c.person;
-    assert.match(p.email, /^[a-z0-9.]+@[a-z0-9-]+\.example\.com$/, p.email);
-    assert.match(p.phone, /^\+91 99999 0\d{4}$/, p.phone);
-    for (const v of [p.name, p.email, p.phone]) {
+    // CR1-R46.1, AC-R38.2: a minor's own contact is never recorded; their guardian's contact is, on the Guardian_Request.
+    if (c.minor) {
+      assert.deepEqual([p.email, p.phone], [null, null]);
+      assert.match(c.guardian?.contact ?? "", /^[a-z0-9.]+@[a-z0-9-]+\.example\.com$/);
+    }
+    const email = c.minor ? (c.guardian?.contact ?? "") : (p.email ?? "");
+    const phone = c.minor ? null : (p.phone ?? "");
+    assert.match(email, /^[a-z0-9.]+@[a-z0-9-]+\.example\.com$/, email);
+    if (phone !== null) assert.match(phone, /^\+91 99999 0\d{4}$/, phone);
+    for (const v of [p.name, email, ...(phone === null ? [] : [phone])]) {
       assert.ok(![...taken].some((t) => t.includes(v)), `${v} is used elsewhere in the seed`);
       assert.ok(!seen.has(v), `${v} is used by two cases`);
       seen.add(v);
     }
-    assert.ok(!s.chat.text.includes(p.email) && !s.chat.text.includes(p.phone) && !s.chat.text.includes(p.name), `${p.name} is not in the sample chat`);
+    assert.ok(!s.chat.text.includes(email) && !(phone !== null && s.chat.text.includes(phone)) && !s.chat.text.includes(p.name), `${p.name} is not in the sample chat`);
     if (c.capture?.card) assert.deepEqual([c.capture.card.name, c.capture.card.email, c.capture.card.phone], [p.name, p.email, p.phone]);
   }
   assert.deepEqual(scanText("seed/cases.json", JSON.stringify(s.cases)), []);
@@ -139,14 +146,15 @@ test("withdrawn person: a quoted deal of Rs 65,000 that is stalled, read by the 
   assert.equal((await stallReason(gateway, asOpportunity(c), CTX)).reason, c.deal?.stallReason);
 });
 
-test("minor: Aarav Patel, 17, at the BrightFuture College Fair (institutional), with the booth form note and no basis", () => {
+test("minor: Aarav Patel, under 18, at the BrightFuture College Fair (a college fair), with the booth form note, no basis and a guardian contact (CR1-R46.1)", () => {
   const s = buildSeed(AT);
   const c = caseOf("minor_guardian");
   assert.equal(c.minor, true);
   assert.equal(c.source.kind, "booth_form");
   const fair = s.events.find((e) => e.key === (c.source.kind === "booth_form" ? c.source.event : ""));
-  assert.deepEqual([fair?.name, fair?.kind], ["BrightFuture College Fair", "institutional"]);
-  assert.deepEqual(c.history.map((h) => h.summary), ["Age 17 declared on the booth form"]);
+  assert.deepEqual([fair?.name, fair?.kind], ["BrightFuture College Fair", "college_fair"]);
+  assert.deepEqual([c.person.email, c.person.phone, c.guardian?.contact], [null, null, "kavita.patel@patel-family.example.com"]);
+  assert.deepEqual(c.history.map((h) => h.summary), ["Answered under 18 on the booth form"]);
   assert.equal(c.deal, null);
   assert.equal(c.capture, undefined);
 });

@@ -73,6 +73,7 @@ export function readOnlyConsent(store: ConsentStore): ConsentStore {
     allReceipts: (ws) => store.allReceipts(ws),
     receiptsForPerson: (ws, p) => store.receiptsForPerson(ws, p),
     eventsForReceipts: (ws, ids) => store.eventsForReceipts(ws, ids),
+    isMinor: (ws, p) => store.isMinor(ws, p),
   };
 }
 
