@@ -344,6 +344,7 @@ Task numbers are unique but not in reading order: tasks 52 to 66 were added for 
 ### Phase E. Trust
 
 - [x] 31. Checkpoints and `/verify`
+  - Verified 2026-12-02: phase E gate on branch cr1/e-trust (PR #39): unit 1519 of 1519, e2e 387 (one trust spec timeout fixed and rerun), build, lint, typecheck and every check script.
   - [x] 31.1 Deliver original task 33 (signed checkpoints hourly and after each erasure; shown on `/consent`)
     - _Requirements: CR1-R40.1, AC-R12.8, AC-P8b_
     - _Depends on: 1.1_
@@ -353,12 +354,14 @@ Task numbers are unique but not in reading order: tasks 52 to 66 were added for 
     - _Depends on: 31.1, 34.1_
     - Done when the original task's tests pass.
 - [x] 32. Tamper_Lab
+  - Verified 2026-12-02: phase E gate on branch cr1/e-trust (PR #39): unit 1519 of 1519, e2e 387 (one trust spec timeout fixed and rerun), build, lint, typecheck and every check script.
   - [x] 32.1 Chain track, status banner, sweep by Motion_Level, tamper controls, reset; posts to
     `/api/consent/verify`
     - _Requirements: CR1-R39.1 to CR1-R39.5, CR1-P6, CR1-P8, AC-R13.5, AC-P8_
     - _Depends on: 31.1, 13.2_
     - Done when e2e tests break the chain by purpose and by deletion, and a Postgres test shows the ledger unchanged.
 - [x] 33. Export and erasure
+  - Verified 2026-12-02: phase E gate on branch cr1/e-trust (PR #39): unit 1519 of 1519, e2e 387 (one trust spec timeout fixed and rerun), build, lint, typecheck and every check script.
   - [x] 33.1 Deliver original task 35 (owner export and erasure)
     - _Requirements: CR1-R42.1, AC-R12.7, AC-R40.4 to AC-R40.8_
     - _Depends on: 31.1_
@@ -369,12 +372,14 @@ Task numbers are unique but not in reading order: tasks 52 to 66 were added for 
     - _Depends on: 33.1, 21.2_
     - Done when e2e tests cover both paths and the chain still verifies after an erasure.
 - [x] 34. Passport
+  - Verified 2026-12-02: phase E gate on branch cr1/e-trust (PR #39): unit 1519 of 1519, e2e 387 (one trust spec timeout fixed and rerun), build, lint, typecheck and every check script.
   - [x] 34.1 Receipt page as the wallet card and live record card (D5); per-purpose withdrawal (OD-B = A); keep
     AC-R12.3 and AC-R37.10 elements
     - _Requirements: CR1-R41.1 to CR1-R41.5, AC-R12.3, AC-R12.4, AC-P9_
     - _Depends on: 13.1, 3.1_
     - Done when the public-consent e2e passes with the new layout, and withdrawal blocks a waiting draft.
 - [x] 35. Phase E gate
+  - Verified 2026-12-02: phase E gate on branch cr1/e-trust (PR #39): unit 1519 of 1519, e2e 387 (one trust spec timeout fixed and rerun), build, lint, typecheck and every check script.
   - Done when the full local suite passes. Ticks: original 33, 35, 44.
 
 ### Phase E2. Workspace admin

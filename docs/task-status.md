@@ -13,8 +13,8 @@ Source: `.kiro/specs/action-potential-cr-01/tasks.md`.
 
 | Checkboxes | Ticked | Open | Total |
 |---|---|---|---|
-| Parent tasks | 30 | 36 | 66 |
-| Sub-tasks | 49 | 51 | 100 |
+| Parent tasks | 35 | 31 | 66 |
+| Sub-tasks | 55 | 45 | 100 |
 
 | Task | Title | Status | Note |
 |---|---|---|---|
@@ -48,11 +48,11 @@ Source: `.kiro/specs/action-potential-cr-01/tasks.md`.
 | 28 | Deal_Autopsy | Done | Verified 2026-12-02: phase D gate on branch cr1/d-story (PR #38): unit 1443 of 1443, e2e 357 (desktop fixes rerun), build, lint, typecheck and every check script. |
 | 29 | Approval Desk | Done | Verified 2026-12-02: phase D gate on branch cr1/d-story (PR #38): unit 1443 of 1443, e2e 357 (desktop fixes rerun), build, lint, typecheck and every check script. |
 | 30 | Phase D gate | Done | Verified 2026-12-02: phase D gate on branch cr1/d-story (PR #38): unit 1443 of 1443, e2e 357 (desktop fixes rerun), build, lint, typecheck and every check script. |
-| 31 | Checkpoints and `/verify` | Open |  |
-| 32 | Tamper_Lab | Open |  |
-| 33 | Export and erasure | Open |  |
-| 34 | Passport | Open |  |
-| 35 | Phase E gate | Open |  |
+| 31 | Checkpoints and `/verify` | Done | Verified 2026-12-02: phase E gate on branch cr1/e-trust (PR #39): unit 1519 of 1519, e2e 387 (one trust spec timeout fixed and rerun), build, lint, typecheck and every check script. |
+| 32 | Tamper_Lab | Done | Verified 2026-12-02: phase E gate on branch cr1/e-trust (PR #39): unit 1519 of 1519, e2e 387 (one trust spec timeout fixed and rerun), build, lint, typecheck and every check script. |
+| 33 | Export and erasure | Done | Verified 2026-12-02: phase E gate on branch cr1/e-trust (PR #39): unit 1519 of 1519, e2e 387 (one trust spec timeout fixed and rerun), build, lint, typecheck and every check script. |
+| 34 | Passport | Done | Verified 2026-12-02: phase E gate on branch cr1/e-trust (PR #39): unit 1519 of 1519, e2e 387 (one trust spec timeout fixed and rerun), build, lint, typecheck and every check script. |
+| 35 | Phase E gate | Done | Verified 2026-12-02: phase E gate on branch cr1/e-trust (PR #39): unit 1519 of 1519, e2e 387 (one trust spec timeout fixed and rerun), build, lint, typecheck and every check script. |
 | 52 | `/admin` for owners | Open |  |
 | 53 | Phase E2 gate | Open |  |
 | 36 | Sample_Data build | Open |  |
@@ -91,8 +91,8 @@ Source: `.kiro/specs/action-potential/tasks.md`.
 
 | Checkboxes | Ticked | Open | Total |
 |---|---|---|---|
-| Parent tasks | 21 | 37 | 58 |
-| Sub-tasks | 84 | 33 | 117 |
+| Parent tasks | 24 | 34 | 58 |
+| Sub-tasks | 89 | 28 | 117 |
 
 | Task | Title | Status | Note |
 |---|---|---|---|
@@ -128,9 +128,9 @@ Source: `.kiro/specs/action-potential/tasks.md`.
 | 30 | [GP] Run the GP release gate | Open (1 of 2 sub-tasks done) | Remaining: tick 30.1 and 30.2. |
 | 31 | [GP] Checkpoint - after the release gate (hour 40) | Open | Remaining: task 30 is not ticked and the full suite has not run against the deployed build. Tick when tasks 30 |
 | 32 | [GP] Complete the submission | Open | Reopened 2026-12-02 (PRD Addendum 01 section 9): AC-R48.3 needs the gallery in three themes. Fixed by CR-01 task 47.1 (CR-U06, phase I). |
-| 33 | [Post-GP] Add ledger checkpoints | Open | Remaining: tick 33.1 and 33.2. |
+| 33 | [Post-GP] Add ledger checkpoints | Done | Verified 2026-12-02 (CR-01 phase E, local gate: unit 1519 of 1519 with Postgres, e2e 387 on three viewports, build, all checks): delivered by CR-01 task 31.1. Signed checkpoints hourly and after each erasure; verifier d… |
 | 34 | [Post-GP] Revoke the MCP key | Open | Remaining: not started. The MCP_Key can be created (`src/modules/mcp-key`, task 26.1) but there is no revoke |
-| 35 | [Post-GP] Add export and erasure | Open | Remaining: tick 35.1 to 35.3. |
+| 35 | [Post-GP] Add export and erasure | Done | Verified 2026-12-02 (CR-01 phase E, local gate: unit 1519 of 1519 with Postgres, e2e 387 on three viewports, build, all checks): delivered by CR-01 task 33.1. `erase_person()` definer (migration 0025) keeps receipt sign… |
 | 36 | [Post-GP] Add retention | Open | Remaining: tick 36.1 and 36.2. |
 | 37 | [Post-GP] Add card batch upload | Open | Remaining: tick 37.1 and 37.2. |
 | 38 | [Post-GP] Add member invites | Open | Remaining: not started. No `invites` table (migration 0011 notes invites as post golden path), no invite route |
@@ -139,7 +139,7 @@ Source: `.kiro/specs/action-potential/tasks.md`.
 | 41 | [Post-GP] Add Event templates | Open | Remaining: not started. No Event templates; `src/views/events*.ts` has Event kinds but no templates. Needs 15.1 |
 | 42 | [Post-GP] Add the college fair kind, minors and guardian flow | Open | Remaining: tick 42.1 to 42.3. |
 | 43 | [Post-GP] Add "Move 30 days forward" | Open | Remaining: not started. No Demo_Action writing `clock_offset_days`. The Clock reads it in `src/platform/clock`, |
-| 44 | [Post-GP] Add the public `/verify` page | Open | Remaining: not started. No public `/verify` page. The verifier exists in `src/modules/consent/verifier`, but no |
+| 44 | [Post-GP] Add the public `/verify` page | Done | Verified 2026-12-02 (CR-01 phase E, local gate: unit 1519 of 1519 with Postgres, e2e 387 on three viewports, build, all checks): delivered by CR-01 task 31.2. Public `/trust` page with the verifier at `/trust#verify`; `… |
 | 45 | [Post-GP] Add the receipt PDF | Open | Remaining: not started. No receipt PDF. The public receipt page `/c/r/[receiptToken]` is HTML only. |
 | 46 | [Post-GP] Add the three-level motion setting | Done | Verified 2026-12-02 (CR-01, local gate: unit with Postgres, e2e on three viewports, build, all checks): delivered by CR-01 phase B (CR1-R21, CR1-R23). Full, calm and off in the top bar, applied before first paint; |
 | 47 | [Post-GP] Add badge QR reading | Open | Remaining: not started. No QR reading, no vCard or MECARD parsing. Needs 21.2. |
