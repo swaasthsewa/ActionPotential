@@ -135,6 +135,20 @@ export function describeError(e: unknown): string {
   return masked.slice(0, MAX_ERROR_CHARS);
 }
 
+/**
+ * A short code for a failure, stored in jobs.error_code for the operator console's Jobs tab (CR1-R54.2), which shows codes
+ * and never message text. A SQLSTATE becomes `pg_<code>`, a Node error code (ECONNRESET, ERR_...) is kept in lower case, a
+ * named error class (TypeError, DemoCopyNotDue) gives its name, and anything else is `error`. The column's check allows
+ * letters, digits and underscores only (migration 0035).
+ */
+export function errorCode(e: unknown): string {
+  const code = typeof e === "object" && e !== null ? (e as { code?: unknown }).code : undefined;
+  if (typeof code === "string" && /^(?=.*\d)[0-9A-Z]{5}$/.test(code)) return `pg_${code.toLowerCase()}`;
+  if (typeof code === "string" && /^[A-Z][A-Z0-9_]{1,62}$/.test(code)) return code.toLowerCase();
+  const name = e instanceof Error ? e.name : "";
+  return name !== "Error" && /^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(name) ? name : "error";
+}
+
 /** Starts the renewal timer if configured. The returned function stops it and waits for a renewal still in flight. */
 function startRenewal(job: ClaimedJob, deps: RunDeps): () => Promise<void> {
   const { scheduler, renewClient } = deps;
@@ -194,17 +208,18 @@ export async function runJob(client: TxClient, job: ClaimedJob, deps: RunDeps): 
   }
   try {
     if (failure === undefined) {
-      if (!(await book("UPDATE jobs SET status = 'done', last_error = NULL WHERE id = $1 AND lease_token = $2 RETURNING id", [job.id]))) return lost();
+      if (!(await book("UPDATE jobs SET status = 'done', last_error = NULL, error_code = NULL WHERE id = $1 AND lease_token = $2 RETURNING id", [job.id]))) return lost();
       return "done";
     }
     const reason = describeError(failure);
+    const code = errorCode(failure);
     if (job.attempts >= max) {
-      if (!(await book("UPDATE jobs SET status = 'failed', last_error = $2 WHERE id = $1 AND lease_token = $3 RETURNING id", [job.id, reason]))) return lost();
+      if (!(await book("UPDATE jobs SET status = 'failed', last_error = $2, error_code = $3 WHERE id = $1 AND lease_token = $4 RETURNING id", [job.id, reason, code]))) return lost();
       return "failed";
     }
     const runAfter = new Date(deps.now().getTime() + backoffMs(job.attempts, deps.backoff));
-    const sql = "UPDATE jobs SET status = 'queued', run_after = $2::timestamptz, last_error = $3 WHERE id = $1 AND lease_token = $4 RETURNING id";
-    if (!(await book(sql, [job.id, runAfter.toISOString(), reason]))) return lost();
+    const sql = "UPDATE jobs SET status = 'queued', run_after = $2::timestamptz, last_error = $3, error_code = $4 WHERE id = $1 AND lease_token = $5 RETURNING id";
+    if (!(await book(sql, [job.id, runAfter.toISOString(), reason, code]))) return lost();
     return "retry";
   } catch (e) {
     deps.onError?.(job, e);

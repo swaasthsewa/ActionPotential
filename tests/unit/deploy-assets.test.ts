@@ -29,7 +29,7 @@ test("the manifest has unique names, the right path, and marks every secret as S
   assert.equal(manifest.path, "/actionpotential");
   const names = manifest.parameters.map((p) => p.name);
   assert.equal(new Set(names).size, names.length);
-  const secretNames = ["DATABASE_URL", "DATABASE_MIGRATION_URL", "AUTH_DATABASE_URL", "AUTH_SECRET", "CONSENT_MASTER_KEY", "MCP_KEY_PEPPER", "AI_TEXT_API_KEY", "AI_VISION_API_KEY", "AI_SPEECH_API_KEY"];
+  const secretNames = ["DATABASE_URL", "DATABASE_MIGRATION_URL", "AUTH_DATABASE_URL", "AUTH_SECRET", "CONSENT_MASTER_KEY", "MCP_KEY_PEPPER", "AI_TEXT_API_KEY", "AI_VISION_API_KEY", "AI_SPEECH_API_KEY", "OPS_DATABASE_URL", "OPS_TOTP_KEY"];
   for (const n of secretNames) assert.equal(manifest.parameters.find((p) => p.name === n)?.secret, true, `${n} must be secret`);
 });
 

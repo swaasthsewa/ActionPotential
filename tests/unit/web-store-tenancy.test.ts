@@ -27,7 +27,8 @@ test("no Web file calls the removed dataClient()", () => {
   assert.deepEqual(offenders.map((f) => rel(ROOT, f)), []);
 });
 
-// The health probe keeps its own small pool for `SELECT 1` only, so a stuck product pool cannot hide a reachable database.
+// The health probe keeps its own small pool for `SELECT 1` and the heartbeats (a platform table, no workspace), so a stuck
+// product pool cannot hide a reachable database.
 const OWN_POOL_ALLOWED = new Set(["app/api/health/route.ts"]);
 
 test("no Web file opens its own Postgres pool (except the health probe's SELECT 1)", () => {

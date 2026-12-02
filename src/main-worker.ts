@@ -4,6 +4,8 @@
 // Job dependencies come from src/job-deps.ts. The AI Gateway comes from src/live-gateway.ts: all prompts/ purposes, the Postgres daily
 // token budget and the text port compose selects (Simulator, or Bedrock when AI_MODE=live).
 import { fileURLToPath } from "node:url";
+import { randomUUID } from "node:crypto";
+import { hostname } from "node:os";
 import { createPgClient } from "./pg-client.ts";
 import { createPgTx } from "./platform/tenancy/pg-tx.ts";
 import type { TxClient } from "./platform/tenancy/index.ts";
@@ -23,6 +25,8 @@ import { loadPurpose } from "./platform/ai-gateway/load-purpose.ts";
 import { createSqlBudgetStore } from "./platform/ai-gateway/budget-store.ts";
 import { abortableSleep, abortOnSignals } from "./worker.ts";
 import { isMain } from "./platform/entry/index.ts";
+import { instanceId } from "./platform/heartbeat/index.ts";
+import { createPgHeartbeatStore } from "./platform/heartbeat/pg-store.ts";
 
 const HOUR_MS = 3_600_000;
 
@@ -94,6 +98,8 @@ export async function main(config: Config = loadConfig()): Promise<void> {
       sleep: abortableSleep,
       signal: controller.signal,
       purgeSessionsEveryMs: HOUR_MS,
+      // The worker and scheduler heartbeats (CR1-R54.1), one instance id per process start, on the autocommitting pool.
+      heartbeat: { store: createPgHeartbeatStore(pg.client), instance: instanceId(hostname(), randomUUID()), commit: config.get("APP_COMMIT") },
       onError: (what, e, workspaceId) => log.log("error", `${what} error`, { workspaceId, error: e instanceof Error ? e.message : String(e) }),
     });
   } finally {

@@ -1,5 +1,6 @@
 # Runs on the EC2 host in /opt/actionpotential. Environment comes from SSM Parameter Store: scripts/deploy/load-env.sh writes
 # /opt/actionpotential/.env (mode 600) from /actionpotential/* before every start. IMAGE_TAG and REGISTRY are set by the deploy script.
+# APP_COMMIT passes the image tag (the short git sha) into web, worker and scheduler for their heartbeats (CR1-R54.1).
 x-logging: &logging
   driver: awslogs
   options:
@@ -32,6 +33,8 @@ services:
     image: ${REGISTRY:-local}/actionpotential/web:${IMAGE_TAG:-latest}
     restart: unless-stopped
     env_file: .env
+    environment:
+      APP_COMMIT: ${IMAGE_TAG:-unknown}
     # Loopback only, for the host health metric. Public traffic goes through caddy.
     ports:
       - "127.0.0.1:3000:3000"
@@ -44,6 +47,7 @@ services:
     env_file: .env
     environment:
       AP_CREDENTIALS_SOURCE: ec2
+      APP_COMMIT: ${IMAGE_TAG:-unknown}
     mem_limit: 512m
     logging: *logging
 
@@ -53,6 +57,7 @@ services:
     env_file: .env
     environment:
       AP_CREDENTIALS_SOURCE: ec2
+      APP_COMMIT: ${IMAGE_TAG:-unknown}
     mem_limit: 256m
     logging: *logging
 

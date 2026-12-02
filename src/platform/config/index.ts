@@ -1,10 +1,15 @@
 // Config_Module (AC-R27.1, AC-R27.3, AC-R33.3, AC-R49.5): the only reader of process.env.
 // Zod is not installed yet, so parseEnv is a small dependency-free validator behind the final interface.
 // Swap the body for a Zod schema after npm install (see docs/decisions.md).
+// Middleware imports this module in the edge runtime, so it has no node: imports; cidr.ts is pure for the same reason.
+import { parseCidrList } from "../../ops/cidr.ts";
+
 export interface EnvShape {
   NODE_ENV: "development" | "test" | "production";
   APP_BASE_URL: string;
   SANDBOX_MODE: boolean;
+  /** The deployed commit (the image tag, set by docker-compose.yml from IMAGE_TAG). Written with each heartbeat. Default "unknown". */
+  APP_COMMIT: string;
   DATABASE_URL: string;
   DATABASE_MIGRATION_URL: string | undefined;
   /** Connection string for the Web process's auth pool, as role ap_web_login. Required by the Web process, unused by the Worker. */
@@ -26,6 +31,14 @@ export interface EnvShape {
   MCP_KEY_PEPPER: string | undefined;
   /** The sales and pricing contact shown on /pricing (CR1-R52.5). Optional: without it the page says the contact is not set. */
   PUBLIC_CONTACT_EMAIL: string | undefined;
+  /** Operator console pool, as role ap_ops (CR1-R53.6). Optional: without it (or the two keys below) the console is off. */
+  OPS_DATABASE_URL: string | undefined;
+  /** Operator emails allowed to sign in to /ops (CR1-R53.1), trimmed and lower case. Empty when unset. */
+  OPS_ALLOWED_EMAILS: readonly string[];
+  /** Source addresses and CIDR ranges allowed to open /ops (CR1-R53.1). Empty when unset, which allows every address. */
+  OPS_ALLOWED_CIDRS: readonly string[];
+  /** AES-256-GCM key for the operators' TOTP secrets (CR1-R53.3): 32 bytes in base64. Secret: never logged. */
+  OPS_TOTP_KEY: string | undefined;
 }
 
 export interface Config {
@@ -86,8 +99,31 @@ export function parseEnv(env: Env): Config {
     if (v !== undefined && (v.length > 254 || !/^[^\s@<>"'?&#]+@[^\s@<>"'?&#]+\.[a-z]{2,}$/i.test(v))) problems.push(`${k} must be an email address`);
     return v;
   };
+  // An optional URL: undefined when unset, a problem when set but not a URL.
+  const optionalUrl = (k: string): string | undefined => {
+    const v = val(k);
+    if (v === undefined) return v;
+    try {
+      new URL(v);
+    } catch {
+      problems.push(`${k} must be a URL`);
+    }
+    return v;
+  };
+  // A comma-separated list; empty entries are dropped. Problems name the key only, never the value.
+  const list = (k: string): string[] => (val(k) ?? "").split(",").map((e) => e.trim()).filter((e) => e !== "");
+  const opsEmails = list("OPS_ALLOWED_EMAILS").map((e) => e.replace(/[A-Z]/g, (c) => c.toLowerCase()));
+  if (opsEmails.some((e) => e.length > 254 || !/^[^\s@<>"',;]+@[^\s@<>"',;]+\.[a-z]{2,}$/.test(e))) problems.push("OPS_ALLOWED_EMAILS must be a comma-separated list of email addresses");
+  const opsCidrs = list("OPS_ALLOWED_CIDRS");
+  if (parseCidrList(opsCidrs) === null) problems.push("OPS_ALLOWED_CIDRS must be a comma-separated list of IPv4 or IPv6 addresses or CIDR ranges");
+  // 32 bytes in canonical base64 (openssl rand -base64 32): 43 characters, the last carrying 2 zero bits, then one "=".
+  const opsTotpKey = val("OPS_TOTP_KEY")?.trim();
+  if (opsTotpKey !== undefined && !/^[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]=$/.test(opsTotpKey)) problems.push("OPS_TOTP_KEY must be 32 bytes in base64 (openssl rand -base64 32)");
 
   const nodeEnv = oneOf("NODE_ENV", ["development", "test", "production"] as const);
+  // A git sha or image tag: the process_heartbeats.commit check (migration 0034) accepts these characters only.
+  const commit = val("APP_COMMIT")?.trim() ?? "unknown";
+  if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(commit)) problems.push("APP_COMMIT must be a commit id or image tag (letters, digits, dot, dash, underscore)");
   const budgetRaw = val("AI_DAILY_TOKEN_BUDGET");
   const budget = budgetRaw === undefined ? 100_000 : Number(budgetRaw);
   if (!Number.isInteger(budget) || budget < 0) problems.push("AI_DAILY_TOKEN_BUDGET must be a non-negative integer");
@@ -104,6 +140,7 @@ export function parseEnv(env: Env): Config {
     NODE_ENV: nodeEnv,
     APP_BASE_URL: url("APP_BASE_URL"),
     SANDBOX_MODE: bool("SANDBOX_MODE", true),
+    APP_COMMIT: commit,
     DATABASE_URL: url("DATABASE_URL"),
     DATABASE_MIGRATION_URL: val("DATABASE_MIGRATION_URL"),
     AUTH_DATABASE_URL: val("AUTH_DATABASE_URL"),
@@ -121,6 +158,10 @@ export function parseEnv(env: Env): Config {
     DEMO_ENABLED: bool("DEMO_ENABLED", false),
     MCP_KEY_PEPPER: val("MCP_KEY_PEPPER"),
     PUBLIC_CONTACT_EMAIL: email("PUBLIC_CONTACT_EMAIL"),
+    OPS_DATABASE_URL: optionalUrl("OPS_DATABASE_URL"),
+    OPS_ALLOWED_EMAILS: opsEmails,
+    OPS_ALLOWED_CIDRS: opsCidrs,
+    OPS_TOTP_KEY: opsTotpKey,
   };
   if (problems.length) throw new ConfigError(problems);
   return { get: (key) => shape[key] };
@@ -129,6 +170,14 @@ export function parseEnv(env: Env): Config {
 /** The per-model AI cost rates for the Gateway and the card reader (CR-A01), in rupees per 1,000 tokens. */
 export function aiCostRates(config: Config): { inputPer1kInr: number; outputPer1kInr: number } {
   return { inputPer1kInr: config.get("AI_COST_PER_1K_INPUT_INR"), outputPer1kInr: config.get("AI_COST_PER_1K_OUTPUT_INR") };
+}
+
+/**
+ * The operator console (/ops, CR1-R53) is on only when its pool, at least one allowed email and the TOTP key are all set.
+ * Otherwise the zone answers as if it did not exist. OPS_ALLOWED_CIDRS is optional and does not switch the console on.
+ */
+export function opsEnabled(config: Config): boolean {
+  return config.get("OPS_DATABASE_URL") !== undefined && config.get("OPS_ALLOWED_EMAILS").length > 0 && config.get("OPS_TOTP_KEY") !== undefined;
 }
 
 /** The Web process signs people in through the ap_web_login pool, so it cannot run without AUTH_DATABASE_URL (the Worker does not need it). */

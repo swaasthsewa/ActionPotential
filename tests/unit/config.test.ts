@@ -43,7 +43,7 @@ test("the Web process refuses to start without AUTH_DATABASE_URL", () => {
 
 test(".env.example lists every variable the schema reads", () => {
   const example = readFileSync(".env.example", "utf8");
-  const keys = ["NODE_ENV", "APP_BASE_URL", "SANDBOX_MODE", "DATABASE_URL", "DATABASE_MIGRATION_URL", "AUTH_DATABASE_URL", "AUTH_SECRET", "CONSENT_MASTER_KEY", "AWS_REGION", "S3_BUCKET", "AI_MODE", "AI_TEXT_API_KEY", "AI_VISION_API_KEY", "AI_SPEECH_API_KEY", "AI_DAILY_TOKEN_BUDGET", "DEMO_ENABLED", "MCP_KEY_PEPPER", "PUBLIC_CONTACT_EMAIL"];
+  const keys = ["NODE_ENV", "APP_BASE_URL", "SANDBOX_MODE", "DATABASE_URL", "DATABASE_MIGRATION_URL", "AUTH_DATABASE_URL", "AUTH_SECRET", "CONSENT_MASTER_KEY", "AWS_REGION", "S3_BUCKET", "AI_MODE", "AI_TEXT_API_KEY", "AI_VISION_API_KEY", "AI_SPEECH_API_KEY", "AI_DAILY_TOKEN_BUDGET", "DEMO_ENABLED", "MCP_KEY_PEPPER", "PUBLIC_CONTACT_EMAIL", "OPS_DATABASE_URL", "OPS_ALLOWED_EMAILS", "OPS_ALLOWED_CIDRS", "OPS_TOTP_KEY"];
   for (const k of keys) assert.match(example, new RegExp(`^${k}=`, "m"));
 });
 

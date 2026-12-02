@@ -41,12 +41,14 @@ test("the app role has no BYPASSRLS and the definer functions are narrow", () =>
   // (ap_web_login only), member_emails (the set workspace only) and the purge_demo_workspace replacement that adds invites.
   // 0031 replaces purge_demo_workspace again (ai_usage_calls added). 0032 (CR1-R46.1) replaces erase_person (it also redacts
   // the Guardian_Requests) and purge_demo_workspace (guardian_requests first): no new definer.
-  assert.equal((all.match(/SECURITY DEFINER/g) ?? []).length, 33);
+  // Plus, in 0035 (CR1-R53.6, CR1-P9), the seven operator functions owned by ap_ops_definer and run by ap_ops only:
+  // ops_workspace_summary, ops_usage, ops_ai_usage, ops_storage_bytes, ops_job_stats, ops_demo_stats, ops_queue_demo_purge.
+  assert.equal((all.match(/SECURITY DEFINER/g) ?? []).length, 40);
   assert.match(all, /CREATE OR REPLACE FUNCTION claim_job[\s\S]*?locked_until/);
   // The only UPDATE any role holds on an append-only table is the erasure exception of AC-R26.3: two columns, to ap_eraser.
   const erasureGrant = "GRANT SELECT, UPDATE (guardian, field_salts) ON consent_receipts TO ap_eraser;";
   assert.equal(all.split(erasureGrant).length - 1, 1);
-  assert.doesNotMatch(all.replace(erasureGrant, ""), /GRANT[^;]*(UPDATE|DELETE)[^;]* ON (audit_log|consent_receipts|consent_events|ledger_checkpoints)\b/);
+  assert.doesNotMatch(all.replace(erasureGrant, ""), /GRANT[^;]*(UPDATE|DELETE)[^;]* ON (audit_log|consent_receipts|consent_events|ledger_checkpoints|ops_audit)\b/);
 });
 
 test("the design's columns and uniques are present", () => {
