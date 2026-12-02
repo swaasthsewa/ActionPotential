@@ -6,7 +6,7 @@
 // Live: Bedrock vision (AI_MODE=live with AWS credentials). Sandbox: the Vision Simulator, labelled *Simulated*.
 import type { WorkspaceContext } from "../../platform/clock/index.ts";
 import type { AiVisionPort } from "../../platform/ports/index.ts";
-import { findSecret, leaksPrompt, type BudgetStore, type GatewayRecord, type Purpose } from "../../platform/ai-gateway/index.ts";
+import { aiCostInr, findSecret, leaksPrompt, splitTokens, SIMULATOR_MODEL, UNKNOWN_MODEL, type AiCostRates, type BudgetStore, type GatewayRecord, type Purpose } from "../../platform/ai-gateway/index.ts";
 import type { CardRegion } from "./index.ts";
 
 export const CARD_READ = "card_read";
@@ -26,6 +26,8 @@ export interface CardReaderDeps {
   clockMs(): number;
   /** False in production outside Sandbox_Mode: a Simulated card must never become a real person's details. */
   allowSimulator: boolean;
+  /** Rupees per 1,000 input and output tokens, from config, for the record's cost estimate (CR-A01). */
+  costRates?: AiCostRates;
 }
 
 export interface CardReader {
@@ -63,8 +65,10 @@ export function createCardReader(d: CardReaderDeps): CardReader {
     async read(image, ctx) {
       const port = d.vision();
       const started = d.clockMs();
+      // Set once the port answered: the model and the token split, for the record and the AI usage per purpose (CR-A01).
+      let usage: Pick<GatewayRecord, "model" | "inputTokens" | "outputTokens" | "costInr"> = {};
       const fail = async (code: CardReadRefusal, tokens = 0, reason: string = MESSAGES[code]): Promise<CardReading> => {
-        await d.record({ workspaceId: ctx.workspaceId, purpose: CARD_READ, outcome: code === "not_set_up" ? "provider" : code, reason, tokens, costMicros: 0, latencyMs: d.clockMs() - started });
+        await d.record({ workspaceId: ctx.workspaceId, purpose: CARD_READ, outcome: code === "not_set_up" ? "provider" : code, reason, tokens, costMicros: 0, latencyMs: d.clockMs() - started, ...usage });
         return { ok: false, code, message: MESSAGES[code] };
       };
       if (!port || (port.kind === "simulator" && !d.allowSimulator)) return fail("not_set_up");
@@ -72,22 +76,28 @@ export function createCardReader(d: CardReaderDeps): CardReader {
       if (!(await d.budget.reserve(ctx, reserve, d.dailyTokenBudget))) return fail("budget");
       let output: unknown;
       let tokens = reserve;
+      let split: { inputTokens: number; outputTokens: number };
       try {
         const res = await port.read({ purpose: CARD_READ, system: d.purpose.systemPrompt, image });
         output = res.output;
         tokens = res.tokens;
+        // Without the provider's split, the whole count is the photo and the prompt (input).
+        split = splitTokens(res, res.tokens);
       } catch {
         await d.budget.adjust(ctx, -reserve);
         return fail("provider");
       }
       await d.budget.adjust(ctx, tokens - reserve);
+      const model = port.model ?? (port.kind === "simulator" ? SIMULATOR_MODEL : UNKNOWN_MODEL);
+      usage = { model, ...split, costInr: aiCostInr(model, split.inputTokens, split.outputTokens, d.costRates) };
+      await d.budget.recordCall?.(ctx, { purpose: CARD_READ, model, ...split });
       const parsed = d.purpose.schema.safeParse(output);
       if (!parsed.success) return fail("schema", tokens);
       const regions = parsed.data.regions.filter((r) => r.text.trim() !== "").map((r) => ({ id: r.id, text: r.text.trim(), box: { ...r.box } }));
       // Scanned before the regions leave the reader: a refused card returns no regions, so nothing from it is stored.
       const refused = scanRegions(regions, d.purpose.systemPrompt);
       if (refused) return fail(refused.code, tokens, refused.reason);
-      await d.record({ workspaceId: ctx.workspaceId, purpose: CARD_READ, outcome: "ok", tokens, costMicros: 0, latencyMs: d.clockMs() - started });
+      await d.record({ workspaceId: ctx.workspaceId, purpose: CARD_READ, outcome: "ok", tokens, costMicros: 0, latencyMs: d.clockMs() - started, ...usage });
       return { ok: true, regions, simulated: port.kind === "simulator", unreadable: parsed.data.unreadable === true || regions.length === 0 };
     },
   };

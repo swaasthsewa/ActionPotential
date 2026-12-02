@@ -2,6 +2,8 @@
 // only. The photo is on the left and the fields on the right; focusing a field outlines where it was read. Confirm saves the
 // corrected fields and deletes the photo. Since CR-01 task 26.1 the card is the shared X-ray (components/cards/card-xray.tsx):
 // once the seven-day purge took the photo (CR1-R34.4) the card is drawn from what was read and can still be confirmed. UNVERIFIED under Next.js; the logic is captureReviewPage in src/views/card-review.ts.
+// The booth note can be edited here after sync (CR-01 task 40.2; CR1-R15.2, CR-U08): a plain form posting to
+// /api/captures/[id]/note, which writes the note and one masked audit row. Its flash is a fixed ?note=<code> (capture-note.ts).
 import "../../../components/review-screens.css";
 import { Fragment } from "react";
 import { notFound } from "next/navigation";
@@ -13,6 +15,7 @@ import { logFailure } from "../../../src/web-log.ts";
 import { Simulated } from "../../../components/shell.tsx";
 import { CardXray } from "../../../components/cards/card-xray.tsx";
 import { PHOTO_PURGE_NOTE } from "../../../src/views/card-xray.ts";
+import { captureNoteFlash, MAX_NOTE_CHARS } from "../../../src/views/capture-note.ts";
 
 export const dynamic = "force-dynamic";
 
@@ -23,13 +26,14 @@ export default async function CaptureReviewPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams?: Promise<{ error?: string | string[] }>;
+  searchParams?: Promise<{ error?: string | string[]; note?: string | string[] }>;
 }) {
   const session = await sessionOrRedirect();
   const { id } = await params;
   if (!UUID.test(id)) notFound();
   const q = await searchParams;
   const flash = cardReviewErrorMessage(Array.isArray(q?.error) ? q?.error[0] : q?.error);
+  const noteFlash = captureNoteFlash(Array.isArray(q?.note) ? q?.note[0] : q?.note);
   let loaded: Awaited<ReturnType<typeof loadCaptureForReview>> | undefined;
   try {
     loaded = await loadCaptureForReview(createPgTx(await dataPool()).client, session.workspaceId, id);
@@ -72,6 +76,30 @@ export default async function CaptureReviewPage({
         ) : (
           <p>No details were kept for this card.</p>
         )
+      ) : null}
+      {loaded ? (
+        <section id="capture-note" className="card pad stack capture-note" aria-labelledby="capture-note-h">
+          <h2 id="capture-note-h">Booth note</h2>
+          {noteFlash ? (
+            <p className={noteFlash.tone === "error" ? "app-error" : "small"} role={noteFlash.tone === "error" ? "alert" : "status"}>
+              {noteFlash.text}
+            </p>
+          ) : null}
+          <form method="post" action={`/api/captures/${id}/note`} className="stack">
+            <div className="field">
+              <label htmlFor="capture-note-text">Note for this card</label>
+              <textarea id="capture-note-text" name="note" rows={3} maxLength={MAX_NOTE_CHARS} defaultValue={loaded.note ?? ""} aria-describedby="capture-note-hint" />
+            </div>
+            <p id="capture-note-hint" className="small muted">
+              Only your team sees this note. Clear it and save to remove it. The change is recorded in the audit log without the note itself.
+            </p>
+            <div>
+              <button type="submit" className="btn line">
+                Save note
+              </button>
+            </div>
+          </form>
+        </section>
       ) : null}
       {view.backHref ? (
         <p>

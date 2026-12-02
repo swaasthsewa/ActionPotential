@@ -13,6 +13,9 @@ export interface AiTextRequest {
 export interface AiTextResponse {
   output: unknown;
   tokens: number;
+  /** The split of `tokens` the provider reported (CR-A01). Absent: the Gateway estimates the input and counts the rest as output. */
+  inputTokens?: number;
+  outputTokens?: number;
 }
 export interface AiTextPort {
   readonly kind: "simulator" | "live";
@@ -28,6 +31,8 @@ export interface AiVisionRequest {
 }
 export interface AiVisionPort {
   readonly kind: "simulator" | "live";
+  /** The model that answers, for the AI usage per model (CR-A01): a Bedrock model id, or "simulator". Absent reads as unknown. */
+  readonly model?: string;
   read(req: AiVisionRequest): Promise<AiTextResponse>;
 }
 

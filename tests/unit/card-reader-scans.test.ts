@@ -49,7 +49,7 @@ test("a card printing a fake API key is refused with a plain reason and no regio
   assert.equal(reading.message, "The card was refused because its text looks like a secret key or password. Nothing from it was kept.");
   assert.equal("regions" in reading, false, "a refused reading carries nothing to store");
   assert.equal(records.length, 1);
-  assert.deepEqual({ ...records[0], latencyMs: 0 }, { workspaceId: CTX.workspaceId, purpose: CARD_READ, outcome: "secret_leak", reason: "region r2 matches openai-style-key", tokens: 700, costMicros: 0, latencyMs: 0 });
+  assert.deepEqual({ ...records[0], latencyMs: 0 }, { workspaceId: CTX.workspaceId, purpose: CARD_READ, outcome: "secret_leak", reason: "region r2 matches openai-style-key", tokens: 700, costMicros: 0, latencyMs: 0, model: "unknown", inputTokens: 700, outputTokens: 0, costInr: 0 });
   assert.ok(!JSON.stringify(records).includes(FAKE_KEY), "the record names the pattern, never the key");
 });
 

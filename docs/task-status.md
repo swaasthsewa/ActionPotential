@@ -13,8 +13,8 @@ Source: `.kiro/specs/action-potential-cr-01/tasks.md`.
 
 | Checkboxes | Ticked | Open | Total |
 |---|---|---|---|
-| Parent tasks | 42 | 24 | 66 |
-| Sub-tasks | 71 | 29 | 100 |
+| Parent tasks | 45 | 21 | 66 |
+| Sub-tasks | 75 | 25 | 100 |
 
 | Task | Title | Status | Note |
 |---|---|---|---|
@@ -60,10 +60,10 @@ Source: `.kiro/specs/action-potential-cr-01/tasks.md`.
 | 38 | Judge_Tour | Done | Verified 2026-12-02: phase F gate on branch cr1/f-showcase: unit 1730 of 1730 with Postgres, e2e 534 on three viewports (528 passed, 6 skipped by design), build, lint, typecheck and every check script. |
 | 54 | Marketing pages | Done | Verified 2026-12-02: phase F gate on branch cr1/f-showcase: unit 1730 of 1730 with Postgres, e2e 534 on three viewports (528 passed, 6 skipped by design), build, lint, typecheck and every check script. |
 | 39 | Phase F gate | Done | Verified 2026-12-02: phase F gate on branch cr1/f-showcase: unit 1730 of 1730 with Postgres, e2e 534 on three viewports (528 passed, 6 skipped by design), build, lint, typecheck and every check script. |
-| 40 | Expo Mode, recap and standee | Open |  |
+| 40 | Expo Mode, recap and standee | Done | Verified 2026-12-02: phase G gate on branch cr1/g-expo-lab: unit 1792 of 1792 with Postgres, e2e 568 on three viewports (562 passed, 6 skipped by design; the lab alert locator fixed and rerun 21 of 21), build, lint, typ… |
 | 41 | Redeploy and owner checks | Open |  |
-| 42 | Kiro Lab | Open |  |
-| 43 | Phase G gate | Open |  |
+| 42 | Kiro Lab | Done | Verified 2026-12-02: phase G gate on branch cr1/g-expo-lab: unit 1792 of 1792 with Postgres, e2e 568 on three viewports (562 passed, 6 skipped by design; the lab alert locator fixed and rerun 21 of 21), build, lint, typ… |
+| 43 | Phase G gate | Done | Verified 2026-12-02: phase G gate on branch cr1/g-expo-lab: unit 1792 of 1792 with Postgres, e2e 568 on three viewports (562 passed, 6 skipped by design; the lab alert locator fixed and rerun 21 of 21), build, lint, typ… |
 | 44 | Minors and guardian requests | Open |  |
 | 45 | Phase H gate | Open |  |
 | 46 | Command palette | Open |  |
@@ -91,8 +91,8 @@ Source: `.kiro/specs/action-potential/tasks.md`.
 
 | Checkboxes | Ticked | Open | Total |
 |---|---|---|---|
-| Parent tasks | 26 | 32 | 58 |
-| Sub-tasks | 89 | 28 | 117 |
+| Parent tasks | 27 | 31 | 58 |
+| Sub-tasks | 90 | 27 | 117 |
 
 | Task | Title | Status | Note |
 |---|---|---|---|
@@ -116,7 +116,7 @@ Source: `.kiro/specs/action-potential/tasks.md`.
 | 18 | [GP] Build uploads and the shared pipeline | Done | Remaining: tick 18.3. |
 | 19 | [GP] Build the WhatsApp Chat-to-Pipeline import | Open (3 of 4 sub-tasks done) | Remaining: tick 19.1, 19.3 and 19.4. |
 | 20 | [GP] Build the Email Dump to Pipeline import | Open (2 of 3 sub-tasks done) | Remaining: tick 20.1, 20.2 and 20.3. |
-| 21 | [GP] Build Expo Mode and card extraction | Open (5 of 6 sub-tasks done) | Reopened 2026-12-02 (PRD Addendum 01 section 9): AC-R29.6 HEIC conversion and AC-R3.7b note after sync are not met. Fixed by CR-01 tasks 40.1 and 40.2 (CR-U05, CR-U08, phase G). |
+| 21 | [GP] Build Expo Mode and card extraction | Done | Remaining: tick 21.1 to 21.6. |
 | 22 | [GP] Checkpoint - capture, consent and imports (hour 20) | Open | Remaining: tasks 15 to 21 are not ticked, and the full suite has not been run against the deployed build (the |
 | 23 | [GP] Build the pipeline, next actions and Dead Deal Revival | Done | Remaining: tick 23.1, 23.3 and 23.5. |
 | 24 | [GP] Build the `/consent` page | Done | Verified locally (Postgres 16.16, `next start`, Chromium): `tests/unit/views-consent.test.ts` 16 pass; |

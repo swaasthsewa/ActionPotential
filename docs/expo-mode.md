@@ -45,8 +45,10 @@ Open Expo Mode from the event page ("Open Expo Mode"). Owner and staff can both 
    - "Not asked" (the default): nothing is recorded, and there is no basis to contact them yet.
    - "They gave me their card for a follow-up": a follow-up receipt (method "card given").
    - "They agreed verbally to updates": an event-updates receipt that names the staff member and the time.
-2. Take the photo of the card, then tap Hot, Warm or Cold. The capture is saved on the phone at once. A note (up to 1000
-   characters) can be added or changed while the capture waits to be sent.
+2. Take the photo of the card ("Capture"), then tap Hot, Warm or Cold; or tap the tag first and then take the photo. The
+   second tap saves the capture on the phone at once. Type the optional quick note (up to 1000 characters) before that
+   tap; it can still be changed while the capture waits to be sent, and on the card review page after it is sent.
+   The mode chips Badge QR and Voice note say "Coming soon": only Card photo works today.
 3. Captures are sent when the phone is online: on load, when the network comes back, every 15 seconds and after each
    save. The same capture sent twice is stored once.
 4. The Worker reads the card, creates or finds the person when the card has a name and an email or phone, records the
@@ -55,13 +57,27 @@ Open Expo Mode from the event page ("Open Expo Mode"). Owner and staff can both 
 5. The event page then lists the captured cards with their fields, and an event summary names the gaps, for example
    "2 people were not asked, so there is no basis to contact them yet."
 6. Open a captured card to check its fields next to the photo on `/captures/<id>`. Fields read with low confidence are
-   marked "needs check". Confirming saves your corrections and deletes the photo.
+   marked "needs check". Confirming saves your corrections and deletes the photo. The booth note can be edited there at
+   any time; the audit log records that it changed, not what it says.
+7. The event page's "Post-event recap" shows the median capture time (from opening Expo Mode, or the previous save, to
+   the save), the cards captured, and the visitor QR self-consent share: the people who filled in the booth form
+   themselves, out of everyone reached at the event (those people plus the people read from cards). Each says "Not
+   measured yet" until there is data. "Copy visitor link" copies the booth form address, never a visitor's receipt link.
+   The standee QR beside it is the same booth code, black on white, to show on a tablet or a lock screen.
+
+The network pill at the top follows the phone's connection: "Online", or "Offline: saving on this phone". In a demo copy,
+tapping it simulates offline, so captures stay in the queue until you tap it again. The queue card lists each capture with
+"Queued offline" or "Synced once". The capture button reads "Capture in under 10 seconds" only when the median of the last
+20 timed captures (this phone's own, or the workspace's when the phone has none) is under 10 seconds.
 
 ## Limits
 
 - **Offline:** Expo Mode keeps captures in the phone's browser storage and works without a network, but only after the page
   was opened once on that phone while online. Clearing the browser's site data deletes captures that were not sent.
-- **Photos:** JPEG or PNG. HEIC photos are refused. A photo over 10 MB is scaled down on the phone before it is saved.
+- **Photos:** JPEG or PNG. A HEIC photo is converted to JPEG on the phone when its browser can decode HEIC (not yet checked
+  on a real iPhone); otherwise Expo Mode asks for a JPEG photo. A photo over 10 MB is scaled down on the phone before it is saved.
+- **Capture times** come from the phone's clock. A start and save more than 10 minutes apart, or in the wrong order, are
+  not counted.
 - **Photo retention:** a card that was read keeps its photo until a member confirms it on the card review screen. A card
   that could not be read, or is not a business card, has its photo deleted once processed.
 - **Card reading is simulated** in Sandbox_Mode: a fixed reader picks one of six synthetic cards from the photo, so a real
@@ -77,7 +93,7 @@ Open Expo Mode from the event page ("Open Expo Mode"). Owner and staff can both 
 | What you see | What to do |
 |---|---|
 | "Add a grievance contact in Admin, on the Workspace tab…" | Open Admin, Workspace, and save the contact, then add the event. |
-| "This photo is in HEIC format…" | Set the camera to JPEG ("Most Compatible" on iPhone) and take it again. |
+| "Use a JPEG photo…" | This browser cannot read HEIC. Set the camera to JPEG ("Most Compatible" on iPhone) and take it again. |
 | "Offline. N waiting to sync…" | Nothing is lost. The captures are sent when the phone is back online. |
 | "You are signed out…" | Sign in again. The captures stay on the phone and are sent after sign-in. |
 | "Refused" next to a capture | The server refused that photo with the reason shown. Remove it from the phone and take it again. |

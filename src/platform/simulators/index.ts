@@ -27,12 +27,16 @@ export class SimulatorText implements AiTextPort {
       : req.purpose === "revival_draft" ? simulateRevival(req.data)
       : req.purpose === "stall_reason" ? simulateStallReason(req.data)
       : { facts: [] };
-    return { output, tokens: Math.ceil((req.system.length + req.data.length) / 4) };
+    // The count is derived from the input alone, so it is all input tokens (CR-A01): a Simulator writes no paid output.
+    const tokens = Math.ceil((req.system.length + req.data.length) / 4);
+    return { output, tokens, inputTokens: tokens, outputTokens: 0 };
   }
 }
 
 export class SimulatorVision implements AiVisionPort {
   readonly kind = "simulator" as const;
+  /** For the AI usage per model (CR-A01): no model was called. */
+  readonly model = "simulator";
   private readonly fixtures: Fixtures;
   constructor(fixtures: Fixtures = {}) {
     this.fixtures = fixtures;
@@ -40,7 +44,8 @@ export class SimulatorVision implements AiVisionPort {
   /** card_read without a fixture: one of the synthetic cards in cards.ts, picked by the photo's hash. */
   async read(req: AiVisionRequest): Promise<AiTextResponse> {
     const output = req.purpose in this.fixtures ? this.fixtures[req.purpose] : req.purpose === "card_read" ? { regions: simulatedCardRegions(req.image) } : { facts: [] };
-    return { output, tokens: Math.ceil(req.image.length / 100) + 1 };
+    const tokens = Math.ceil(req.image.length / 100) + 1;
+    return { output, tokens, inputTokens: tokens, outputTokens: 0 };
   }
 }
 

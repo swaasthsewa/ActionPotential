@@ -1,12 +1,13 @@
 // /admin AI usage and budget tab (CR-01 task 52.4; CR1-R51.2, OD-W tab 4). Server component. Tokens per UTC day for the last
-// 14 days against AI_DAILY_TOKEN_BUDGET, as a bar list (one row a day, the bar width a class step, the number), and "Items
-// made": facts per AI purpose and drafts, until ai_usage records a purpose (CR-A01). Under AI_MODE=simulator the tab says the
+// 14 days against AI_DAILY_TOKEN_BUDGET, as a bar list (one row a day, the bar width a class step, the number), "Tokens per
+// purpose" (ai_usage_calls, CR-A01: input and output tokens, calls and an estimated cost per purpose and model), and "Items
+// made": facts per AI purpose and drafts. Under AI_MODE=simulator the tab says the
 // Simulators use no paid tokens. The page has already checked that the session is the owner. Logic in
 // src/views/admin-ai-usage.ts, reads in src/views/ai-usage-store.ts; styles in styles/pages/admin-tabs.css.
 import "../../styles/pages/admin-tabs.css";
 import { logFailure } from "../../src/web-log.ts";
 import { workspaceClient } from "../../src/web-data.ts";
-import { loadConfig } from "../../src/platform/config/index.ts";
+import { aiCostRates, loadConfig } from "../../src/platform/config/index.ts";
 import { systemNow } from "../../src/platform/clock/index.ts";
 import { loadAiUsage } from "../../src/views/ai-usage-store.ts";
 import { aiUsageView, usageWindow, USAGE_DAYS, type AiUsageView } from "../../src/views/admin-ai-usage.ts";
@@ -17,7 +18,7 @@ async function load(workspaceId: string): Promise<AiUsageView | null> {
     const config = loadConfig();
     const at = systemNow();
     const record = await loadAiUsage(await workspaceClient(), workspaceId, usageWindow(at));
-    return aiUsageView(record, config.get("AI_DAILY_TOKEN_BUDGET"), config.get("AI_MODE"), at);
+    return aiUsageView(record, config.get("AI_DAILY_TOKEN_BUDGET"), config.get("AI_MODE"), at, aiCostRates(config));
   } catch (e) {
     logFailure("/admin ai usage", e);
     return null;
@@ -79,6 +80,55 @@ export async function AiUsageTab({ session }: AdminTabProps) {
           ))}
         </ol>
         <p className="small muted">{view.purposeNote}</p>
+      </section>
+
+      <section className="card pad-lg stack" aria-labelledby="ai-split-h">
+        <h2 id="ai-split-h">Tokens per purpose</h2>
+        <p className="small muted">Input and output tokens per AI purpose and model in the last {USAGE_DAYS} days, as the provider reported them.</p>
+        {view.splitEmpty ? (
+          <p>{view.splitEmpty}</p>
+        ) : (
+          <div className="atab-table-wrap">
+            <table className="atab-table">
+              <caption className="visually-hidden">Tokens per AI purpose and model, most tokens first</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Purpose</th>
+                  <th scope="col">Model</th>
+                  <th scope="col">Calls</th>
+                  <th scope="col">Input tokens</th>
+                  <th scope="col">Output tokens</th>
+                  <th scope="col">Estimated cost</th>
+                </tr>
+              </thead>
+              <tbody>
+                {view.split.map((r) => (
+                  <tr key={r.key} data-purpose={r.key}>
+                    <th scope="row" data-label="Purpose">
+                      {r.label}
+                    </th>
+                    <td data-label="Model" className="mono">
+                      {r.model}
+                    </td>
+                    <td data-label="Calls" className="mono">
+                      {r.calls}
+                    </td>
+                    <td data-label="Input tokens" className="mono">
+                      {r.input}
+                    </td>
+                    <td data-label="Output tokens" className="mono">
+                      {r.output}
+                    </td>
+                    <td data-label="Estimated cost" className="mono">
+                      {r.cost}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        <p className="small muted">{view.costNote}</p>
       </section>
 
       <section className="card pad-lg stack" aria-labelledby="ai-items-h">

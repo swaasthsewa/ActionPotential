@@ -1,0 +1,429 @@
+/* lab.css: the public Kiro Lab page /lab (CR-01 task 42; CR1-R45, Addendum 15.14 D6). Imported by app/lab/page.tsx.
+   Layout only on top of the design system: .ap-wrap, .card, .pad, .pad-lg, .tint-bg2, .seam-card, .pill, .btn, .chip, .field,
+   .kicker, .sim-tag, .kpi and the grids (styles/components.css and styles/base.css). Classes are prefixed klab- so they never
+   meet the Tamper_Lab's lab- classes on /trust. Tokens only, no raw colours, and no transitions or animations here: the
+   button lift is in styles/motion.css, so the off motion level stops it. Nothing may be wider than the viewport at 320 px:
+   grid tracks are minmax(0, ...), code and paths wrap anywhere, the tables stack as cards below 720 px, and the JSON answer
+   scrolls inside its own box. */
+
+/* ─── Page flow ─── */
+.klab-page > * {
+  margin-block: 0;
+}
+.klab-page > * + * {
+  margin-block-start: var(--space-8);
+}
+:is(.klab-head, .klab-head-text, .klab-section, .klab-section-head, .klab-spec, .klab-privacy, .klab-phone, .klab-step, .klab-queue, .klab-queue-item, .klab-item, .klab-preview) > * {
+  margin-block: 0;
+}
+.klab-page :is(p, li, h1, h2, h3, td, th, dd, dt) {
+  overflow-wrap: anywhere;
+}
+.klab-page code {
+  overflow-wrap: anywhere;
+  font-size: 0.92em;
+}
+
+/* ─── Header ─── */
+.klab-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-4) var(--space-6);
+}
+.klab-head-text {
+  display: grid;
+  gap: var(--space-3);
+  flex: 1 1 30rem;
+  min-width: 0;
+  max-width: 60rem;
+}
+.klab-head-text .kicker {
+  margin-bottom: 0;
+}
+.klab-lede {
+  max-width: 68ch;
+  color: var(--ink-2);
+  font-size: 16.5px;
+  font-weight: 600;
+}
+.klab-jump {
+  margin-top: var(--space-4);
+}
+
+/* ─── Sections ─── */
+.klab-section {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+}
+.klab-section-head {
+  display: grid;
+  gap: var(--space-2);
+}
+.klab-section-head .kicker {
+  margin-bottom: 0;
+}
+.klab-section-head p {
+  max-width: 72ch;
+  color: var(--ink-2);
+}
+.klab-top {
+  align-items: start;
+}
+.klab-top > * {
+  min-width: 0;
+}
+
+/* ─── Specs ─── */
+.klab-specs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
+  gap: var(--space-4);
+}
+.klab-spec {
+  display: grid;
+  gap: var(--space-3);
+  align-content: start;
+}
+.klab-kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr));
+  gap: var(--space-3);
+}
+.klab-kpis .kpi-value {
+  font-size: clamp(22px, 2.6vw, 28px);
+  overflow-wrap: anywhere;
+}
+.klab-flow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: klab-flow;
+}
+.klab-flow li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  counter-increment: klab-flow;
+}
+.klab-flow li::before {
+  content: counter(klab-flow) ".";
+  font-weight: 800;
+  color: var(--accent-deep);
+}
+.klab-files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.klab-files a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-family: var(--font-mono);
+  font-size: var(--type-size-sm);
+  font-weight: 700;
+}
+
+/* ─── Lists of items: steering, agents, skills, tools ─── */
+.klab-items {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.klab-item {
+  display: grid;
+  gap: var(--space-2);
+  align-content: start;
+}
+.klab-item-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+.klab-item-head a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-family: var(--font-mono);
+  font-weight: 800;
+}
+.klab-tools {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+  gap: var(--space-2) var(--space-4);
+  margin: 0;
+}
+.klab-tools > div {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  padding-block: var(--space-2);
+  border-bottom: 1px solid var(--line);
+}
+.klab-tools dt {
+  font-family: var(--font-mono);
+  font-weight: 800;
+}
+.klab-tools dd {
+  margin: 0;
+  color: var(--ink-2);
+}
+
+/* ─── Tables: hooks and build-time servers; cards below 720 px ─── */
+.klab-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--type-size-sm);
+}
+.klab-table th,
+.klab-table td {
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--line);
+  text-align: start;
+  vertical-align: top;
+}
+.klab-table thead th {
+  color: var(--ink-2);
+  font-weight: 800;
+  white-space: nowrap;
+}
+.klab-table tbody th {
+  font-weight: 800;
+}
+.klab-table tbody th a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+.klab-table td a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+@media (max-width: 720px) {
+  .klab-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .klab-table,
+  .klab-table tbody,
+  .klab-table tr,
+  .klab-table th,
+  .klab-table td {
+    display: block;
+    width: 100%;
+  }
+  .klab-table tbody {
+    display: grid;
+    gap: var(--space-3);
+  }
+  .klab-table tr {
+    padding: var(--space-3);
+    border: 1px solid var(--line-2);
+    border-radius: var(--r);
+    background: var(--surface);
+  }
+  .klab-table th,
+  .klab-table td {
+    padding: var(--space-1) 0;
+    border-bottom: 0;
+  }
+  .klab-table tbody :is(th, td)::before {
+    content: attr(data-label);
+    display: block;
+    color: var(--ink-2);
+    font-size: var(--type-size-xs);
+    font-weight: 800;
+  }
+}
+
+/* ─── The Kiro privacy check ─── */
+.klab-privacy {
+  display: grid;
+  gap: var(--space-4);
+  align-content: start;
+}
+.klab-privacy-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+.klab-privacy-head > div {
+  flex: 1 1 18rem;
+  min-width: 0;
+}
+.klab-privacy-head .kicker {
+  display: block;
+}
+.klab-prompt {
+  font-style: italic;
+}
+.klab-summary {
+  font-weight: 700;
+}
+.klab-json {
+  max-height: 32rem;
+  margin: 0;
+  padding: 14px;
+  overflow: auto;
+  background: var(--bg-2);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r);
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: pre;
+}
+
+/* ─── The phone-frame Expo preview ─── */
+.klab-preview {
+  display: grid;
+  gap: var(--space-3);
+  justify-items: center;
+  align-content: start;
+}
+.klab-phone {
+  display: grid;
+  gap: 12px;
+  width: min(370px, 100%);
+  padding: 16px;
+  background: var(--bg);
+  border: 6px solid var(--plum-bar);
+  border-radius: 36px;
+  box-shadow: var(--shadow-lg);
+}
+.klab-notch {
+  justify-self: center;
+  width: 110px;
+  height: 16px;
+  margin-bottom: 4px;
+  background: var(--plum-bar);
+  border-radius: var(--radius-pill);
+}
+.klab-phone-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+.klab-phone-title {
+  font-size: 15px;
+  font-weight: 800;
+}
+.klab-net {
+  min-height: 44px;
+  padding-inline: 14px;
+  border: 0;
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1.2;
+  white-space: normal;
+  text-align: start;
+}
+.klab-step {
+  display: grid;
+  gap: var(--space-2);
+}
+.klab-step-label {
+  color: var(--ink-2);
+  font-size: var(--type-size-sm);
+  font-weight: 800;
+}
+.klab-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.klab-soon {
+  font-size: var(--type-size-xs);
+  font-weight: 700;
+}
+.klab-tag-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.klab-tag-btn {
+  min-height: 48px;
+  padding: 0 var(--space-2);
+  border: 2px solid var(--line-2);
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 900;
+  cursor: pointer;
+}
+.klab-tag-btn[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent-bg);
+  color: var(--accent-deep);
+}
+.klab-tag-btn:hover,
+.klab-tag-btn:focus-visible {
+  border-color: var(--accent);
+}
+.klab-capture {
+  width: 100%;
+}
+.klab-queue {
+  display: grid;
+  gap: var(--space-2);
+  background: var(--bg-2);
+}
+.klab-queue-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+.klab-queue-list {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.klab-queue-item.card.pad {
+  display: grid;
+  gap: 4px;
+  padding: 10px 12px;
+}
+.klab-queue-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+.klab-status {
+  min-height: 1.5em;
+  font-size: var(--type-size-sm);
+  font-weight: 700;
+}

@@ -1092,7 +1092,7 @@ Conventions (AC-R15.2):
       people, identities, facts, interactions and source items need the import pipeline, a start-import path and
       Postgres.
 
-- [ ] 21. [GP] Build Expo Mode and card extraction
+- [x] 21. [GP] Build Expo Mode and card extraction
     - Verified 2026-12-01 on branch feat/gp-complete: the Done-when is met locally (Postgres 16.16, `next start` and the Worker, Chromium): 1029 unit tests with AP_TEST_DATABASE_URL and 189 Playwright tests across desktop-1440, mobile-360 and narrow-320 pass, with every CI check script. Not CI-verified.
     - Remaining: tick 21.1 to 21.6.
   - [x] 21.1 [GP] Implement the Card_Extractor and card review
@@ -1114,7 +1114,7 @@ Conventions (AC-R15.2):
       `card_extract`. The capture review list on `/events/[id]` is the review screen in use. Unit tests in
       `card-reader-revival.test.ts`. Not verified against live Bedrock.
 
-  - [ ] 21.2 [GP] Build the Expo_Mode installable view
+  - [x] 21.2 [GP] Build the Expo_Mode installable view
       - Verified 2026-12-01 on branch feat/gp-complete: the Done-when is met locally (Postgres 16.16, `next start` and the Worker, Chromium): 1029 unit tests with AP_TEST_DATABASE_URL and 189 Playwright tests across desktop-1440, mobile-360 and narrow-320 pass, with every CI check script. Not CI-verified.
     - `/capture/[eventId]`: web app manifest, service worker, IndexedDB Offline_Queue surviving a browser restart; photo
       stored locally at once; HEIC converted to JPEG in the browser or a request for JPEG or PNG; tag hot, warm or
@@ -1135,7 +1135,7 @@ Conventions (AC-R15.2):
       HEIC refused with a request for JPEG, photos over 10 MB scaled in the browser. `/sw.js` (service worker) and
       `/manifest.webmanifest`. e2e `tests/e2e/expo.spec.ts` passes locally at 1440, 360 and 320 px: Saved in under
       one second, a capture in under 10 seconds, axe in four themes. Not CI-verified.
-    - Reopened 2026-12-02 (PRD Addendum 01 section 9): AC-R29.6 HEIC conversion and AC-R3.7b note after sync are not met. Fixed by CR-01 tasks 40.1 and 40.2 (CR-U05, CR-U08, phase G).
+    - Verified 2026-12-02 (CR-01 phase G): HEIC photos are converted in the browser when they decode (CR-U05), and the note can be edited after sync with an audit row (CR-U08); `tests/e2e/expo.spec.ts`, `tests/e2e/expo-recap.spec.ts`.
 
   - [x] 21.3 [GP] Implement capture sync and after-sync processing
       - Verified 2026-12-01 on branch feat/gp-complete: the Done-when is met locally (Postgres 16.16, `next start` and the Worker, Chromium): 1029 unit tests with AP_TEST_DATABASE_URL and 189 Playwright tests across desktop-1440, mobile-360 and narrow-320 pass, with every CI check script. Not CI-verified.

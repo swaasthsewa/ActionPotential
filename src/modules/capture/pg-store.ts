@@ -39,10 +39,10 @@ export function createPgCaptureStore(client: TxClient): CaptureStore {
         if (!ev) return { unknownEvent: true as const };
         const inserted = rowsOf(
           await tx.query(
-            `INSERT INTO captures (workspace_id, event_id, client_capture_id, captured_by, captured_at, tag, agreement, note, image, image_type)
-             VALUES ($1::uuid, $2::uuid, $3, $4::uuid, $5::timestamptz, $6, $7, $8, $9, $10)
+            `INSERT INTO captures (workspace_id, event_id, client_capture_id, captured_by, captured_at, tag, agreement, note, image, image_type, started_at, saved_at)
+             VALUES ($1::uuid, $2::uuid, $3, $4::uuid, $5::timestamptz, $6, $7, $8, $9, $10, $11::timestamptz, $12::timestamptz)
              ON CONFLICT (workspace_id, client_capture_id) DO NOTHING RETURNING id`,
-            [ws, c.eventId, c.clientCaptureId, memberId, c.capturedAt, c.tag, c.agreement, c.note, Buffer.from(c.image), c.imageType],
+            [ws, c.eventId, c.clientCaptureId, memberId, c.capturedAt, c.tag, c.agreement, c.note, Buffer.from(c.image), c.imageType, c.startedAt, c.savedAt],
           ),
         )[0];
         if (!inserted) {
@@ -119,6 +119,8 @@ export interface CaptureReviewRow {
   hasImage: boolean;
   simulated: boolean;
   reviewedAt: string | null;
+  /** The booth note, editable after sync (CR1-R15.2). */
+  note: string | null;
 }
 
 /** One capture for the card review screen. The photo bytes are not read here; the image route serves them. */
@@ -126,7 +128,7 @@ export async function loadCaptureForReview(client: TxClient, ws: string, id: str
   return withWorkspace(client, ws, async (tx) => {
     const r = rowsOf(
       await tx.query(
-        "SELECT c.id, c.event_id, e.name AS event_name, c.status, c.fields, c.card, c.image IS NOT NULL AS has_image, c.simulated, c.reviewed_at " +
+        "SELECT c.id, c.event_id, e.name AS event_name, c.status, c.fields, c.card, c.image IS NOT NULL AS has_image, c.simulated, c.reviewed_at, c.note " +
           "FROM captures c JOIN events e ON e.id = c.event_id AND e.workspace_id = c.workspace_id WHERE c.workspace_id = $1::uuid AND c.id = $2::uuid",
         [ws, id],
       ),
@@ -145,7 +147,39 @@ export async function loadCaptureForReview(client: TxClient, ws: string, id: str
       hasImage: r.has_image === true,
       simulated: r.simulated === true,
       reviewedAt: r.reviewed_at == null ? null : iso(r.reviewed_at),
+      note: r.note == null ? null : String(r.note),
     };
+  });
+}
+
+/**
+ * A member edits a capture's booth note after it synced (CR1-R15.2, CR-U08, AC-R3.7b). The note and one audit row
+ * `capture.note_edit` are written in one transaction. The audit row says only whether a note was there before and after and
+ * its new length: the note can hold personal details, so its text never reaches the audit log. "same" writes nothing.
+ */
+export async function updateCaptureNote(
+  client: TxClient,
+  ctx: { workspaceId: string; clockOffsetDays: number },
+  id: string,
+  memberId: string,
+  note: string | null,
+): Promise<"done" | "same" | "gone"> {
+  const ws = ctx.workspaceId;
+  return withWorkspace(client, ws, async (tx) => {
+    const r = rowsOf(await tx.query("SELECT note FROM captures WHERE workspace_id = $1::uuid AND id = $2::uuid FOR UPDATE", [ws, id]))[0];
+    if (!r) return "gone";
+    const before = r.note == null ? null : String(r.note);
+    if (before === note) return "same";
+    await tx.query("UPDATE captures SET note = $3 WHERE workspace_id = $1::uuid AND id = $2::uuid", [ws, id, note]);
+    await recordAudit(tx, ctx, {
+      actor: memberId,
+      action: "capture.note_edit",
+      entity: "capture",
+      entityId: id,
+      before: { had_note: before !== null },
+      after: { has_note: note !== null, characters: note === null ? 0 : note.length },
+    });
+    return "done";
   });
 }
 

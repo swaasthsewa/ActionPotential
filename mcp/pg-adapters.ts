@@ -279,27 +279,32 @@ export async function buildMcpScope(client: TxClient, ws: string, opts: Pick<Mcp
 
 /** The MCP_Server's deps over Postgres: the key lookup outside any workspace, and one workspace transaction per tool call. */
 export function createPgMcpDeps(opts: McpPgOptions): McpDeps {
+  return { keys: lookupOnlyKeys(createPgMcpKeyStore(opts.lookup)), scope: createPgMcpScope(opts) };
+}
+
+/**
+ * The scope binder alone: one workspace transaction per tool call, with every port of buildMcpScope. createPgMcpDeps pairs it
+ * with the key lookup; the Kiro Lab run (src/views/lab-sandbox-store.ts) pairs it with its sandbox's own key, so the same tool
+ * code answers in both.
+ */
+export function createPgMcpScope(opts: Pick<McpPgOptions, "pool" | "masterKey" | "appBaseUrl" | "sandboxMode">): McpDeps["scope"] {
   const tx = createPgTx(opts.pool);
-  const keys = lookupOnlyKeys(createPgMcpKeyStore(opts.lookup));
-  return {
-    keys,
-    scope: (ws, fn) => {
-      // A port still running when the tool has settled (a Promise.all sibling of a failed read) must not reach the connection after
-      // the ROLLBACK or after it is back in the pool, so the call's client closes as soon as the tool settles.
-      let open = true;
-      const closed = (): Promise<never> => Promise.reject(new Error(SCOPE_CLOSED_MESSAGE));
-      const guarded: TxClient = {
-        query: (sql, params) => (open ? tx.client.query(sql, params) : closed()),
-        scoped: (w, f) => (open ? tx.client.scoped!(w, () => f(guarded)) : closed()),
-      };
-      return tx.runner.run(ws, async () => {
-        try {
-          return await fn(await buildMcpScope(guarded, ws, opts));
-        } finally {
-          open = false;
-        }
-      });
-    },
+  return (ws, fn) => {
+    // A port still running when the tool has settled (a Promise.all sibling of a failed read) must not reach the connection after
+    // the ROLLBACK or after it is back in the pool, so the call's client closes as soon as the tool settles.
+    let open = true;
+    const closed = (): Promise<never> => Promise.reject(new Error(SCOPE_CLOSED_MESSAGE));
+    const guarded: TxClient = {
+      query: (sql, params) => (open ? tx.client.query(sql, params) : closed()),
+      scoped: (w, f) => (open ? tx.client.scoped!(w, () => f(guarded)) : closed()),
+    };
+    return tx.runner.run(ws, async () => {
+      try {
+        return await fn(await buildMcpScope(guarded, ws, opts));
+      } finally {
+        open = false;
+      }
+    });
   };
 }
 

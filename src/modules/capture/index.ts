@@ -12,6 +12,7 @@ import { extractCard, type ExtractedCard } from "../cards/index.ts";
 import type { CardReading } from "../cards/reader.ts";
 import type { Channel } from "../consent/types.ts";
 import { normaliseEmail, normalisePhone } from "../identity/index.ts";
+import { validTiming } from "../../views/capture-timing.ts";
 
 export const TAGS = ["hot", "warm", "cold"] as const;
 export type Tag = (typeof TAGS)[number];
@@ -35,6 +36,9 @@ export interface SyncInput {
   agreement: unknown;
   note: unknown;
   capturedAt: unknown;
+  /** When the phone's capture screen opened or its previous capture was saved, and when it saved this one (CR1-R43.2). */
+  startedAt?: unknown;
+  savedAt?: unknown;
   image: Uint8Array | null;
 }
 
@@ -45,6 +49,9 @@ export interface NewCapture {
   agreement: Agreement;
   note: string | null;
   capturedAt: string;
+  /** Both set or both null: a pair that is missing, backwards or over 10 minutes apart is stored as no timing. */
+  startedAt: string | null;
+  savedAt: string | null;
   image: Uint8Array;
   imageType: "jpeg" | "png";
 }
@@ -75,7 +82,23 @@ export function validateSync(i: SyncInput, nowIso: string): { ok: true; capture:
   // A phone clock may be off; a time that does not parse or lies in the future is replaced by the server's time.
   const capturedAt = Number.isNaN(at.getTime()) || at.toISOString() > nowIso ? nowIso : at.toISOString();
   const note = typeof i.note === "string" && i.note.trim() !== "" ? i.note.trim().slice(0, 1000) : null;
-  return { ok: true, capture: { clientCaptureId: i.clientCaptureId, eventId: i.eventId, tag: i.tag as Tag, agreement: i.agreement as Agreement, note, capturedAt, image: i.image, imageType: kind } };
+  // The timing never refuses a capture: an implausible pair is dropped and the card is still stored (CR1-R43.2).
+  const timing = validTiming(i.startedAt, i.savedAt);
+  return {
+    ok: true,
+    capture: {
+      clientCaptureId: i.clientCaptureId,
+      eventId: i.eventId,
+      tag: i.tag as Tag,
+      agreement: i.agreement as Agreement,
+      note,
+      capturedAt,
+      startedAt: timing?.startedAt ?? null,
+      savedAt: timing?.savedAt ?? null,
+      image: i.image,
+      imageType: kind,
+    },
+  };
 }
 
 export interface CaptureStore {

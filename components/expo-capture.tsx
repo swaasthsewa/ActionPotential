@@ -1,11 +1,25 @@
 "use client";
-// Expo_Mode capture (task 21.2; AC-R3.1 to AC-R3.4b, AC-R3.7a, AC-R3.7b, AC-R3.10, AC-R33.6, AC-R34.10). Client component.
-// Two taps: the shutter (a camera file input) and a tag. The tag saves the Capture to IndexedDB at once and shows "Saved", online
-// or offline; a sync loop then sends each waiting Capture to POST /api/captures with its client id, so a repeat is harmless.
+// Expo_Mode capture (task 21.2; AC-R3.1 to AC-R3.4b, AC-R3.7a, AC-R3.7b, AC-R3.10, AC-R33.6, AC-R34.10), restyled to the D6
+// layout in CR-01 task 40.1 (CR1-R43.1, CR1-R43.2, CR1-R15.1, OD-T = A). Client component, one hand at 360 px:
+//   * top row: "Expo Mode · {event}" and the network pill, which follows navigator.onLine and the online and offline events.
+//     In a demo copy a tap on the pill toggles a simulated offline, which keeps every save in the IndexedDB queue;
+//   * Step 1 mode chips (Card photo; Badge QR and Voice note are "Coming soon" until phase J);
+//   * Step 2 Hot, Warm and Cold (48 px or more); Step 3 the optional note; the capture button (the camera);
+//   * the queue card: "Sync now" and one pill per capture, "Queued offline" or "Synced once".
+// Still two taps: photo then tag, or tag then photo. The second tap saves the Capture to IndexedDB at once and shows "Saved",
+// online or offline; a sync loop then sends each waiting Capture to POST /api/captures with its client id, so a repeat is
+// harmless. A synced Capture keeps a small record here (no photo) so the queue can show "Synced once".
+// Timing (CR1-R43.2): started_at is when this screen opened or the previous capture was saved, saved_at is the save; both go
+// through the queue to the server, which keeps only a plausible pair. The button promises "under 10 seconds" only when the
+// measured median says so (src/views/capture-timing.ts).
+// HEIC (CR1-R15.1): the phone decodes the photo with createImageBitmap and exports a JPEG from a canvas; only when it cannot
+// does the page ask for a JPEG photo (src/views/heic.ts). Photos over 10 MB are scaled down in the browser first.
 // The Offline_Queue survives a reload and a browser restart; the service worker (/sw.js) keeps this page available offline.
-// HEIC photos are refused with a request for JPEG or PNG. Photos over 10 MB are scaled down in the browser first.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { systemNow } from "../src/platform/clock/index.ts";
+import { toast } from "../src/platform/ui/toast-bus.ts";
+import { captureButtonLabel, captureSeconds, parseDeviceTimings, pushDeviceTiming } from "../src/views/capture-timing.ts";
+import { HEIC_REFUSED, MAX_PHOTO_BYTES, NOT_A_PHOTO, PHOTO_TOO_LARGE, SCALED_JPEG_QUALITY, canvasSize, classifyPhoto, heicExports, heicOutcome } from "../src/views/heic.ts";
 
 type Tag = "hot" | "warm" | "cold";
 type Agreement = "not_asked" | "card_given" | "staff_verbal";
@@ -16,8 +30,16 @@ interface Queued {
   agreement: Agreement;
   note: string;
   capturedAt: string;
-  image: Blob;
+  /** Missing on captures queued before CR-01 task 40.1; they sync with no timing. */
+  startedAt?: string | null;
+  savedAt?: string | null;
+  /** Dropped once the capture has synced. */
+  image?: Blob;
   error?: string;
+  /** Set when the server stored it; the record stays (without its photo) to show "Synced once". */
+  syncedAt?: string;
+  /** The server's capture id, for the review page where the note can still be edited. */
+  serverId?: string;
 }
 
 const AGREEMENTS: { value: Agreement; label: string }[] = [
@@ -26,9 +48,22 @@ const AGREEMENTS: { value: Agreement; label: string }[] = [
   { value: "staff_verbal", label: "They agreed verbally to updates" },
 ];
 const TAG_LABELS: Record<Tag, string> = { hot: "Hot", warm: "Warm", cold: "Cold" };
-const MAX_BYTES = 10 * 1024 * 1024;
+const TAGS = Object.keys(TAG_LABELS) as Tag[];
+const MODES: { id: string; label: string; ready: boolean }[] = [
+  { id: "card_photo", label: "Card photo", ready: true },
+  { id: "badge_qr", label: "Badge QR", ready: false },
+  { id: "voice_note", label: "Voice note", ready: false },
+];
 const DB = "ap-expo";
 const STORE = "captures";
+const TIMINGS_KEY = "ap-expo-timings";
+/** Synced records kept per event to show "Synced once"; older ones are removed from the phone. */
+const KEEP_SYNCED = 10;
+
+const SAVED_OFFLINE = "Saved offline on this phone";
+const BACK_ONLINE = "Back online. Queued captures synced once";
+const SWITCH_ONLINE = "Switch to online first to sync queued captures";
+const HEIC_WORKING = "Converting the HEIC photo to JPEG on this phone.";
 
 function openDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -60,46 +95,112 @@ const newId = (): string => {
   return Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
 };
 
-async function isHeic(f: File): Promise<boolean> {
-  if (/heic|heif/i.test(f.type) || /\.(heic|heif)$/i.test(f.name)) return true;
-  const head = new Uint8Array(await f.slice(0, 12).arrayBuffer());
-  const brand = String.fromCharCode(...head.slice(4, 12));
-  return brand.startsWith("ftyphei") || brand.startsWith("ftypmif") || brand.startsWith("ftyphev");
+const waitingToSync = (q: Queued): boolean => !q.error && !q.syncedAt && q.image instanceof Blob;
+
+function toJpeg(c: HTMLCanvasElement, quality: number): Promise<Blob | null> {
+  return new Promise((resolve) => c.toBlob((b) => resolve(b), "image/jpeg", quality));
 }
 
-/** Scales a photo over 10 MB down to JPEG in the browser. */
-async function fitPhoto(f: File): Promise<Blob> {
-  if (f.size <= MAX_BYTES) return f;
-  const bmp = await createImageBitmap(f);
-  const scale = Math.min(1, 2000 / Math.max(bmp.width, bmp.height));
+function draw(bmp: ImageBitmap, size: { width: number; height: number }): HTMLCanvasElement | null {
   const c = document.createElement("canvas");
-  c.width = Math.round(bmp.width * scale);
-  c.height = Math.round(bmp.height * scale);
-  c.getContext("2d")?.drawImage(bmp, 0, 0, c.width, c.height);
-  return new Promise((resolve, reject) => c.toBlob((b) => (b ? resolve(b) : reject(new Error("scale failed"))), "image/jpeg", 0.85));
+  c.width = size.width;
+  c.height = size.height;
+  const ctx = c.getContext("2d");
+  if (!ctx) return null;
+  ctx.drawImage(bmp, 0, 0, c.width, c.height);
+  return c;
 }
 
-export function ExpoCapture({ eventId, eventName }: { eventId: string; eventName: string }) {
+/** CR1-R15.1: decode the HEIC photo on the phone and export a JPEG (0.9), scaled down when it would pass 10 MB. */
+async function heicToJpeg(f: File): Promise<{ ok: true; blob: Blob } | { ok: false; message: string }> {
+  let bmp: ImageBitmap | null = null;
+  try {
+    bmp = await createImageBitmap(f);
+  } catch {
+    // This browser cannot decode HEIC: ask for a JPEG photo (the only case that does).
+  }
+  if (!bmp) {
+    const r = heicOutcome(false, []);
+    return r.ok ? { ok: false, message: HEIC_REFUSED } : r;
+  }
+  const blobs: (Blob | null)[] = [];
+  try {
+    for (const plan of heicExports(bmp.width, bmp.height)) {
+      const c = draw(bmp, plan);
+      const b = c ? await toJpeg(c, plan.quality) : null;
+      blobs.push(b);
+      if (b && b.size > 0 && b.size <= MAX_PHOTO_BYTES) break;
+    }
+  } finally {
+    bmp.close();
+  }
+  const r = heicOutcome(true, blobs.map((b) => (b ? b.size : null)));
+  if (!r.ok) return r;
+  const blob = blobs[r.exportIndex];
+  return blob ? { ok: true, blob } : { ok: false, message: PHOTO_TOO_LARGE };
+}
+
+/** Scales a JPEG or PNG over 10 MB down to a JPEG in the browser. */
+async function fitPhoto(f: File): Promise<Blob> {
+  if (f.size <= MAX_PHOTO_BYTES) return f;
+  const bmp = await createImageBitmap(f);
+  try {
+    const c = draw(bmp, canvasSize(bmp.width, bmp.height, true));
+    const b = c ? await toJpeg(c, SCALED_JPEG_QUALITY) : null;
+    if (!b || b.size > MAX_PHOTO_BYTES) throw new Error("scale failed");
+    return b;
+  } finally {
+    bmp.close();
+  }
+}
+
+export interface ExpoCaptureProps {
+  eventId: string;
+  eventName: string;
+  /** A demo copy: the network pill can simulate offline (CR1-R43.1). */
+  demo: boolean;
+  /** The workspace's median over its last 20 timed captures, for a phone with no timing of its own yet (CR1-R43.2). */
+  workspaceMedianSeconds: number | null;
+}
+
+export function ExpoCapture({ eventId, eventName, demo, workspaceMedianSeconds }: ExpoCaptureProps) {
   const agreeKey = `ap-expo-agree:${eventId}`;
   const [online, setOnline] = useState(true);
+  const [simOffline, setSimOffline] = useState(false);
   const [queue, setQueue] = useState<Queued[]>([]);
   const [photo, setPhoto] = useState<Blob | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
   const [agreement, setAgreement] = useState<Agreement>("not_asked");
+  const [tag, setTag] = useState<Tag | null>(null);
   const [note, setNote] = useState("");
   const [saved, setSaved] = useState("");
   const [problem, setProblem] = useState("");
+  const [working, setWorking] = useState("");
   const [sent, setSent] = useState(0);
+  const [timings, setTimings] = useState<number[]>([]);
   const syncing = useRef(false);
+  const simOfflineRef = useRef(false);
+  const startedAt = useRef<Date>(systemNow());
   const fileRef = useRef<HTMLInputElement>(null);
 
-  const reload = useCallback(async () => setQueue((await allQueued()).filter((q) => q.eventId === eventId).sort((a, b) => a.capturedAt.localeCompare(b.capturedAt))), [eventId]);
+  const offlineNow = (): boolean => simOfflineRef.current || !navigator.onLine;
 
-  const sync = useCallback(async () => {
-    if (syncing.current || !navigator.onLine) return;
+  const reload = useCallback(async () => {
+    const mine = (await allQueued()).filter((q) => q.eventId === eventId).sort((a, b) => b.capturedAt.localeCompare(a.capturedAt));
+    // Keep the newest synced records only; their photos are already gone.
+    const old = mine.filter((q) => q.syncedAt).slice(KEEP_SYNCED);
+    for (const q of old) await deleteQueued(q.id);
+    setQueue(mine.filter((q) => !old.includes(q)));
+  }, [eventId]);
+
+  /** Sends every waiting capture once. Null when a sync is already running or the phone is (or acts) offline. */
+  const sync = useCallback(async (): Promise<{ sent: number; waiting: number } | null> => {
+    if (syncing.current || simOfflineRef.current || !navigator.onLine) return null;
     syncing.current = true;
+    let count = 0;
     try {
-      for (const q of (await allQueued()).filter((x) => x.eventId === eventId && !x.error)) {
+      for (const q of (await allQueued()).filter((x) => x.eventId === eventId && waitingToSync(x))) {
+        if (simOfflineRef.current) break;
         const fd = new FormData();
         fd.set("clientCaptureId", q.id);
         fd.set("eventId", q.eventId);
@@ -107,16 +208,20 @@ export function ExpoCapture({ eventId, eventName }: { eventId: string; eventName
         fd.set("agreement", q.agreement);
         fd.set("note", q.note);
         fd.set("capturedAt", q.capturedAt);
-        fd.set("image", q.image, q.image.type === "image/png" ? "card.png" : "card.jpg");
+        fd.set("startedAt", q.startedAt ?? "");
+        fd.set("savedAt", q.savedAt ?? "");
+        const image = q.image as Blob;
+        fd.set("image", image, image.type === "image/png" ? "card.png" : "card.jpg");
         let res: Response;
         try {
           res = await fetch("/api/captures", { method: "POST", body: fd, credentials: "same-origin" });
         } catch {
           break; // offline again: try later
         }
-        const body = (await res.json().catch(() => ({}))) as { ok?: boolean; message?: string };
+        const body = (await res.json().catch(() => ({}))) as { ok?: boolean; id?: string; message?: string };
         if (res.ok && body.ok) {
-          await deleteQueued(q.id);
+          await putQueued({ ...q, image: undefined, syncedAt: systemNow().toISOString(), ...(typeof body.id === "string" ? { serverId: body.id } : {}) });
+          count += 1;
           setSent((n) => n + 1);
         } else if (res.status === 422 || res.status === 413) {
           await putQueued({ ...q, error: body.message ?? "This capture was refused." });
@@ -128,15 +233,23 @@ export function ExpoCapture({ eventId, eventName }: { eventId: string; eventName
       syncing.current = false;
       await reload();
     }
+    const waiting = (await allQueued()).filter((x) => x.eventId === eventId && waitingToSync(x)).length;
+    return { sent: count, waiting };
   }, [eventId, reload]);
+
+  const syncAfterReconnect = useCallback(async () => {
+    const r = await sync();
+    if (r && r.sent > 0) toast(BACK_ONLINE);
+  }, [sync]);
 
   useEffect(() => {
     const last = localStorage.getItem(agreeKey);
     if (last === "card_given" || last === "staff_verbal" || last === "not_asked") setAgreement(last);
+    setTimings(parseDeviceTimings(localStorage.getItem(TIMINGS_KEY)));
     setOnline(navigator.onLine);
     const up = () => {
       setOnline(true);
-      void sync();
+      void syncAfterReconnect();
     };
     const down = () => setOnline(false);
     window.addEventListener("online", up);
@@ -159,44 +272,108 @@ export function ExpoCapture({ eventId, eventName }: { eventId: string; eventName
       window.removeEventListener("offline", down);
       window.clearInterval(timer);
     };
-  }, [agreeKey, reload, sync]);
+  }, [agreeKey, reload, sync, syncAfterReconnect]);
 
   useEffect(() => () => {
     if (preview) URL.revokeObjectURL(preview);
   }, [preview]);
 
-  async function onPhoto(e: React.ChangeEvent<HTMLInputElement>) {
-    setSaved("");
-    setProblem("");
-    const f = e.target.files?.[0];
-    if (!f) return;
-    if (await isHeic(f)) {
-      setProblem("This photo is in HEIC format, which cannot be read here. Set the camera to JPEG (Most Compatible) and take it again.");
-      e.target.value = "";
-      return;
-    }
-    if (!/^image\/(jpeg|png)$/.test(f.type) && f.type !== "") {
-      setProblem("Take the photo as a JPEG or PNG.");
-      e.target.value = "";
-      return;
-    }
-    const fitted = await fitPhoto(f);
-    setPhoto(fitted);
-    setPreview(URL.createObjectURL(fitted));
+  function toggleSimulatedOffline() {
+    const next = !simOfflineRef.current;
+    simOfflineRef.current = next;
+    setSimOffline(next);
+    if (!next) void syncAfterReconnect();
   }
 
-  async function onTag(tag: Tag) {
-    if (!photo) return;
-    const q: Queued = { id: newId(), eventId, tag, agreement, note: note.trim(), capturedAt: systemNow().toISOString(), image: photo };
+  async function syncNow() {
+    if (offlineNow()) {
+      toast(SWITCH_ONLINE);
+      return;
+    }
+    const r = await sync();
+    if (!r) return;
+    if (r.sent > 0) toast(`${r.sent} queued ${r.sent === 1 ? "capture" : "captures"} synced once`);
+    else if (r.waiting === 0) toast("Nothing is waiting to sync");
+    else toast("The queued captures could not be sent right now. They stay on this phone.");
+  }
+
+  async function saveCapture(t: Tag, image: Blob) {
+    const at = systemNow();
+    const start = startedAt.current;
+    const q: Queued = {
+      id: newId(),
+      eventId,
+      tag: t,
+      agreement,
+      note: note.trim(),
+      capturedAt: at.toISOString(),
+      startedAt: start.toISOString(),
+      savedAt: at.toISOString(),
+      image,
+    };
     await putQueued(q);
+    // The next capture's clock starts right after this save (CR1-R43.2).
+    startedAt.current = systemNow();
     localStorage.setItem(agreeKey, agreement);
-    setSaved(`Saved: ${TAG_LABELS[tag]}. ${navigator.onLine ? "Sending now." : "It will be sent when you are back online."}`);
+    const nextTimings = pushDeviceTiming(timings, captureSeconds(q.startedAt, q.savedAt));
+    localStorage.setItem(TIMINGS_KEY, JSON.stringify(nextTimings));
+    setTimings(nextTimings);
+    const offline = offlineNow();
+    setSaved(`Saved: ${TAG_LABELS[t]}. ${offline ? "It will be sent when you are back online." : "Sending now."}`);
+    if (offline) toast(SAVED_OFFLINE);
     setPhoto(null);
     setPreview(null);
     setNote("");
+    setTag(null);
     if (fileRef.current) fileRef.current.value = "";
     await reload();
     void sync();
+  }
+
+  async function onPhoto(e: React.ChangeEvent<HTMLInputElement>) {
+    setSaved("");
+    setProblem("");
+    const input = e.target;
+    const f = input.files?.[0];
+    if (!f) return;
+    const refuse = (message: string) => {
+      setWorking("");
+      setProblem(message);
+      input.value = "";
+    };
+    const head = new Uint8Array(await f.slice(0, 16).arrayBuffer());
+    const kind = classifyPhoto({ type: f.type, name: f.name, head });
+    if (kind === "other") return refuse(NOT_A_PHOTO);
+    let image: Blob;
+    if (kind === "heic") {
+      setWorking(HEIC_WORKING);
+      const r = await heicToJpeg(f);
+      if (!r.ok) return refuse(r.message);
+      image = r.blob;
+    } else {
+      try {
+        image = await fitPhoto(f);
+      } catch {
+        return refuse(PHOTO_TOO_LARGE);
+      }
+    }
+    setWorking("");
+    // A tag chosen first saves at once: the photo is the second tap.
+    if (tag) {
+      await saveCapture(tag, image);
+      return;
+    }
+    setPhoto(image);
+    setPreview(URL.createObjectURL(image));
+  }
+
+  function onTag(t: Tag) {
+    if (photo) {
+      void saveCapture(t, photo);
+      return;
+    }
+    setSaved("");
+    setTag((cur) => (cur === t ? null : t));
   }
 
   async function saveNote(q: Queued, text: string) {
@@ -204,18 +381,72 @@ export function ExpoCapture({ eventId, eventName }: { eventId: string; eventName
     await reload();
   }
 
-  const waiting = queue.filter((q) => !q.error).length;
-  const status = online
+  const isOnline = online && !simOffline;
+  const waiting = queue.filter(waitingToSync).length;
+  const status = isOnline
     ? waiting === 0
       ? `Online. Nothing waiting to sync.${sent > 0 ? ` ${sent} sent from this phone.` : ""}`
       : `Online. ${waiting} waiting to sync.`
     : `Offline. ${waiting} waiting to sync. They are kept on this phone and sent when you are back online.`;
+  const pillText = isOnline ? "Online" : "Offline: saving on this phone";
+  const pillClass = `pill ${isOnline ? "leaf" : "coral"} expo-net`;
+  const label = photo ? "Retake the photo" : captureButtonLabel(timings, workspaceMedianSeconds);
+  const hint = photo
+    ? "Photo ready. Tap Hot, Warm or Cold to save it."
+    : tag
+      ? `${TAG_LABELS[tag]} is chosen. Take the photo and it saves at once.`
+      : "Choose Hot, Warm or Cold, then take the photo. Or take the photo first.";
 
   return (
     <div className="expo">
-      <p className={`expo-status ${online ? "expo-online spark-live" : "expo-offline"}`} role="status" aria-live="polite">
-        {status}
-      </p>
+      <div className="expo-top">
+        <h1 className="expo-title">Expo Mode · {eventName}</h1>
+        {demo ? (
+          <button type="button" className={pillClass} onClick={toggleSimulatedOffline} aria-describedby="expo-net-hint">
+            {pillText}
+          </button>
+        ) : (
+          <span className={pillClass}>{pillText}</span>
+        )}
+      </div>
+      {demo ? (
+        <p id="expo-net-hint" className="expo-sim">
+          <span className="sim-tag">Demo copy: tap the network pill to simulate offline</span>
+        </p>
+      ) : null}
+
+      <section className="card pad tint-bg2 expo-step" aria-labelledby="expo-step1">
+        <p id="expo-step1" className="expo-step-label">
+          Step 1: choose capture mode
+        </p>
+        <div className="flex-wrap" role="group" aria-labelledby="expo-step1">
+          {MODES.map((m) =>
+            m.ready ? (
+              <button key={m.id} type="button" className="chip on" aria-pressed="true">
+                {m.label}
+              </button>
+            ) : (
+              <button key={m.id} type="button" className="chip expo-soon" disabled>
+                {m.label} <span className="expo-soon-note">Coming soon</span>
+              </button>
+            ),
+          )}
+        </div>
+      </section>
+
+      <section className="expo-step" aria-labelledby="expo-step2">
+        <p id="expo-step2" className="expo-step-label">
+          Step 2: tag the visitor
+        </p>
+        <div className="expo-tags" role="group" aria-labelledby="expo-step2">
+          {TAGS.map((t) => (
+            <button key={t} type="button" className={`expo-tag${tag === t ? " on" : ""}`} aria-pressed={tag === t} onClick={() => onTag(t)}>
+              {TAG_LABELS[t]}
+            </button>
+          ))}
+        </div>
+      </section>
+
       <fieldset className="expo-agree">
         <legend>How did they agree?</legend>
         {AGREEMENTS.map((a) => (
@@ -225,60 +456,82 @@ export function ExpoCapture({ eventId, eventName }: { eventId: string; eventName
           </label>
         ))}
       </fieldset>
-      <label className="expo-shutter">
-        <span>{photo ? "Retake the photo" : "Take a photo of the card"}</span>
-        <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/*" capture="environment" onChange={onPhoto} aria-describedby="expo-photo-hint" />
-      </label>
-      <p id="expo-photo-hint" className="app-muted">
-        {photo ? "Photo ready. Tap a tag to save it." : `Booth: ${eventName}. Then tap Hot, Warm or Cold.`}
-      </p>
+
+      <div className="field expo-step">
+        <label htmlFor="expo-note" className="expo-step-label">
+          Step 3: optional quick note
+        </label>
+        <input id="expo-note" type="text" value={note} maxLength={1000} placeholder="Optional quick note" onChange={(e) => setNote(e.target.value)} />
+      </div>
+
       {preview ? <img className="expo-preview" src={preview} alt="The card you just photographed" /> : null}
+      <label className="btn primary expo-shutter">
+        <span>{label}</span>
+        <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/heic,image/heif,image/*" capture="environment" onChange={onPhoto} aria-describedby="expo-photo-hint" />
+      </label>
+      <p id="expo-photo-hint" className="small muted">
+        {working || hint}
+      </p>
       {problem ? (
         <p role="alert" className="app-error">
           {problem}
         </p>
       ) : null}
-      <div className="expo-tags" role="group" aria-label="Tag and save">
-        {(Object.keys(TAG_LABELS) as Tag[]).map((t) => (
-          <button key={t} type="button" className={`expo-tag expo-tag-${t}`} disabled={!photo} onClick={() => void onTag(t)}>
-            {TAG_LABELS[t]}
-          </button>
-        ))}
-      </div>
-      <label className="expo-note">
-        Note (optional)
-        <textarea value={note} maxLength={1000} rows={2} onChange={(e) => setNote(e.target.value)} />
-      </label>
       <p role="status" aria-live="assertive" className="expo-saved">
         {saved}
       </p>
-      {queue.length > 0 ? (
-        <section aria-labelledby="expo-queue-h">
-          <h2 id="expo-queue-h">On this phone</h2>
-          <ul className="app-list">
+
+      <section className="card pad tint-bg2 expo-queue" aria-labelledby="expo-queue-h">
+        <div className="flex-between">
+          <h2 id="expo-queue-h" className="expo-queue-title">
+            Offline queue (each capture syncs once)
+          </h2>
+          <button type="button" className="btn line sm" onClick={() => void syncNow()}>
+            Sync now
+          </button>
+        </div>
+        <p className={`expo-status ${isOnline ? "expo-online" : "expo-offline"}`} role="status" aria-live="polite">
+          {status}
+        </p>
+        {queue.length === 0 ? (
+          <p className="small muted">Nothing on this phone yet.</p>
+        ) : (
+          <ul className="expo-queue-list">
             {queue.map((q) => (
-              <li key={q.id} className="app-card">
-                <p>
-                  {TAG_LABELS[q.tag]}, {AGREEMENTS.find((a) => a.value === q.agreement)?.label}. {q.error ? "Refused" : "Waiting to sync"}.
-                </p>
+              <li key={q.id} className="card pad expo-item">
+                <div className="flex-between">
+                  <strong className="small">Card photo · {TAG_LABELS[q.tag]}</strong>
+                  {q.error ? <span className="pill coral">Refused</span> : q.syncedAt ? <span className="pill leaf">Synced once</span> : <span className="pill sun">Queued offline</span>}
+                </div>
+                <p className="small muted">{AGREEMENTS.find((a) => a.value === q.agreement)?.label}</p>
                 {q.error ? (
                   <>
                     <p className="app-error">{q.error}</p>
-                    <button type="button" onClick={() => void deleteQueued(q.id).then(reload)}>
+                    <button type="button" className="btn line sm" onClick={() => void deleteQueued(q.id).then(reload)}>
                       Remove from this phone
                     </button>
                   </>
+                ) : q.syncedAt ? (
+                  <>
+                    {q.note ? <p className="small">Note: {q.note}</p> : null}
+                    {q.serverId ? (
+                      <a className="small" href={`/captures/${encodeURIComponent(q.serverId)}#capture-note`}>
+                        {q.note ? "Edit the note" : "Add a note"}
+                      </a>
+                    ) : null}
+                  </>
                 ) : (
-                  <label className="expo-note">
-                    Note
-                    <input defaultValue={q.note} maxLength={1000} onBlur={(e) => void saveNote(q, e.target.value)} />
-                  </label>
+                  <div className="field">
+                    <label htmlFor={`expo-note-${q.id}`}>Note</label>
+                    <input id={`expo-note-${q.id}`} type="text" defaultValue={q.note} maxLength={1000} onBlur={(e) => void saveNote(q, e.target.value)} />
+                  </div>
                 )}
               </li>
             ))}
           </ul>
-        </section>
-      ) : null}
+        )}
+        <p className="small muted">Each capture is sent once, even when Sync now is tapped again. Photos leave this phone once synced.</p>
+      </section>
     </div>
   );
 }

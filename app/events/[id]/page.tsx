@@ -1,13 +1,19 @@
 // /events/[id] (task 15.1, AC-R2.2a, AC-R2.2b): the event, its booth address and a printable A5 poster. UNVERIFIED under Next.js.
 // The poster draws the Booth_QR as an inline SVG (attributes and classes only, no style attribute) above the booth address;
 // components/booth-qr-image.tsx draws it, as a client module, so no part of the SVG is streamed in later (no-inline-style.test.ts).
+// The post-event recap (CR-01 task 40.2; CR1-R43.3 to CR1-R43.5, OD-Q = A, OD-S = A) shows the measured booth numbers
+// (src/views/event-recap.ts), "Copy visitor link" (the booth form link, never a receipt token) and the standee QR: the same
+// Booth_QR, black on white, for a tablet or a lock screen. Printing the page still prints only the A5 poster.
+import "../../../styles/pages/expo.css";
 import { notFound } from "next/navigation";
-import { sessionOrRedirect, eventStore, settingsStore, masterKey, appBaseUrl, listCaptures } from "../../../src/web-data.ts";
+import { sessionOrRedirect, eventStore, settingsStore, masterKey, appBaseUrl, listCaptures, eventRecapFor } from "../../../src/web-data.ts";
 import { eventDetailView } from "../../../src/views/events.ts";
 import { eventCapturesView } from "../../../src/views/event-captures.ts";
+import { boothPath, recapMetrics, STANDEE_NOTE, standeeTitle, type RecapMetricView } from "../../../src/views/event-recap.ts";
 import { logFailure } from "../../../src/web-log.ts";
 import { PageSummary, Simulated } from "../../../components/shell.tsx";
 import { BoothQrImage } from "../../../components/booth-qr-image.tsx";
+import { CopyVisitorLink } from "../../../components/expo/copy-visitor-link.tsx";
 
 export const dynamic = "force-dynamic";
 
@@ -27,6 +33,12 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
     caps = eventCapturesView(await listCaptures(session.workspaceId, id));
   } catch (e) {
     logFailure("/events/[id] captures", e);
+  }
+  let metrics: RecapMetricView[] | null = null;
+  try {
+    metrics = recapMetrics(await eventRecapFor(session.workspaceId, id));
+  } catch (e) {
+    logFailure("/events/[id] recap", e);
   }
   return (
     <main className="app-page">
@@ -55,6 +67,46 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
             The captures could not be loaded right now. Nothing was changed.
           </p>
         )}
+      </section>
+      <section className="card pad-lg recap" aria-labelledby="recap-h">
+        <div className="flex-between recap-head">
+          <div>
+            <p className="kicker">Post-event recap</p>
+            <h2 id="recap-h">Booth numbers and the printable or lock-screen QR</h2>
+          </div>
+          <CopyVisitorLink link={p.url} />
+        </div>
+        {metrics ? (
+          <ul className="grid3 recap-metrics" aria-label="Booth numbers">
+            {metrics.map((m) => (
+              <li key={m.id} className="card pad tint-bg2 kpi recap-metric">
+                <p className={`kpi-value ${m.measured ? (m.tone === "leaf" ? "recap-leaf" : m.tone === "coral" ? "recap-coral" : "") : "recap-none"}`}>{m.value}</p>
+                <p className="kpi-label">{m.label}</p>
+                {m.detail ? <p className="recap-detail">{m.detail}</p> : null}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p role="alert" className="app-error">
+            The booth numbers could not be loaded right now. Nothing was changed.
+          </p>
+        )}
+        {p.qrImage ? (
+          <figure className="standee-qr" aria-labelledby="standee-h">
+            <p id="standee-h" className="standee-title">
+              {standeeTitle(settings.name)}
+            </p>
+            <p className="standee-note">{STANDEE_NOTE}</p>
+            <BoothQrImage className="standee-qr-img" size={p.qrImage.size} path={p.qrImage.path} label="Standee QR code that opens the booth form at the address printed below it" />
+            <figcaption className="standee-path">
+              <span className="visually-hidden">Booth form address: </span>
+              {p.url}
+            </figcaption>
+          </figure>
+        ) : null}
+        <p className="small muted">
+          Copy visitor link copies this booth form address ({boothPath(p.url)}), never a visitor&apos;s receipt link.
+        </p>
       </section>
       {caps && caps.rows.length > 0 ? (
         <section aria-labelledby="captures-h">

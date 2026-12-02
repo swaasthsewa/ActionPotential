@@ -72,7 +72,7 @@ import { join } from "node:path";
 import { createRevivalEngine } from "./modules/revival/index.ts";
 import { buildLiveGateway } from "./live-gateway.ts";
 import { bedrockFactories } from "./composition.ts";
-import { ec2CredentialsFromEnv, ecsCredentialsUriFromEnv } from "./platform/config/index.ts";
+import { aiCostRates, ec2CredentialsFromEnv, ecsCredentialsUriFromEnv } from "./platform/config/index.ts";
 import { SimulatorText } from "./platform/simulators/index.ts";
 import type { Gateway } from "./platform/ai-gateway/index.ts";
 import { createLogger } from "./platform/log/index.ts";
@@ -99,6 +99,7 @@ export function gatewayForWeb(): Promise<Gateway> {
       allowSimulator: config.get("NODE_ENV") !== "production" || config.get("SANDBOX_MODE"),
       text: () => text,
       record: (r) => log.log(r.outcome === "ok" ? "info" : "warn", "ai call", { ...r }),
+      costRates: aiCostRates(config),
     });
   })().catch((e) => {
     webGateway = undefined;
@@ -355,6 +356,11 @@ import { createPgCaptureStore, listCaptures as readCaptures } from "./modules/ca
 
 export const captureStore = async () => createPgCaptureStore((await workspaceTx()).client);
 export const listCaptures = async (ws: string, eventId: string) => readCaptures(await workspaceClient(), ws, eventId);
+
+// The event recap and the Expo Mode button label (CR-01 tasks 40.1 and 40.2; CR1-R43.2, CR1-R43.3).
+import { loadEventRecap, recentCaptureMedian } from "./views/event-recap-store.ts";
+export const eventRecapFor = async (ws: string, eventId: string) => loadEventRecap(await workspaceClient(), ws, eventId);
+export const workspaceCaptureMedian = async (ws: string) => recentCaptureMedian(await workspaceClient(), ws);
 
 // ---------- checkpoints, export and erasure (original tasks 33 and 35; CR1-R40.1, CR1-R42) ----------
 

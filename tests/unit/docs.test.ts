@@ -10,7 +10,7 @@ import { readDocFile } from "../../src/views/docs-store.ts";
 import { MarkdownBlocks } from "../../components/markdown-view.ts";
 import { checkText } from "../../scripts/check-copy.ts";
 
-const FEATURE_SLUGS = ["imports", "expo-mode", "consent", "review-queue", "approvals", "revival", "demo", "mcp-and-power", "security-and-privacy"];
+const FEATURE_SLUGS = ["imports", "expo-mode", "consent", "review-queue", "approvals", "revival", "demo", "mcp-and-power", "kiro-usage", "security-and-privacy"];
 
 test("the index lists every Docs_Page, the [GP] features and the build log", () => {
   const v = docsIndexView();

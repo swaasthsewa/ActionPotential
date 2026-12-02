@@ -18,6 +18,10 @@ export interface EnvShape {
   AI_VISION_API_KEY: string | undefined;
   AI_SPEECH_API_KEY: string | undefined;
   AI_DAILY_TOKEN_BUDGET: number;
+  /** Rupees per 1,000 input tokens of the configured model (CR-A01). Optional, default 0: the cost then reads 0. */
+  AI_COST_PER_1K_INPUT_INR: number;
+  /** Rupees per 1,000 output tokens of the configured model (CR-A01). Optional, default 0. */
+  AI_COST_PER_1K_OUTPUT_INR: number;
   DEMO_ENABLED: boolean;
   MCP_KEY_PEPPER: string | undefined;
   /** The sales and pricing contact shown on /pricing (CR1-R52.5). Optional: without it the page says the contact is not set. */
@@ -87,6 +91,14 @@ export function parseEnv(env: Env): Config {
   const budgetRaw = val("AI_DAILY_TOKEN_BUDGET");
   const budget = budgetRaw === undefined ? 100_000 : Number(budgetRaw);
   if (!Number.isInteger(budget) || budget < 0) problems.push("AI_DAILY_TOKEN_BUDGET must be a non-negative integer");
+  // A rate in rupees, for example 0.25: a finite number of at least 0, at most 10,000 per 1,000 tokens.
+  const rate = (k: string): number => {
+    const v = val(k)?.trim();
+    if (v === undefined) return 0;
+    const n = /^\d+(\.\d+)?$/.test(v) ? Number(v) : Number.NaN;
+    if (!Number.isFinite(n) || n > 10_000) problems.push(`${k} must be a number of rupees from 0 to 10000`);
+    return Number.isFinite(n) ? n : 0;
+  };
 
   const shape: EnvShape = {
     NODE_ENV: nodeEnv,
@@ -104,12 +116,19 @@ export function parseEnv(env: Env): Config {
     AI_VISION_API_KEY: val("AI_VISION_API_KEY"),
     AI_SPEECH_API_KEY: val("AI_SPEECH_API_KEY"),
     AI_DAILY_TOKEN_BUDGET: budget,
+    AI_COST_PER_1K_INPUT_INR: rate("AI_COST_PER_1K_INPUT_INR"),
+    AI_COST_PER_1K_OUTPUT_INR: rate("AI_COST_PER_1K_OUTPUT_INR"),
     DEMO_ENABLED: bool("DEMO_ENABLED", false),
     MCP_KEY_PEPPER: val("MCP_KEY_PEPPER"),
     PUBLIC_CONTACT_EMAIL: email("PUBLIC_CONTACT_EMAIL"),
   };
   if (problems.length) throw new ConfigError(problems);
   return { get: (key) => shape[key] };
+}
+
+/** The per-model AI cost rates for the Gateway and the card reader (CR-A01), in rupees per 1,000 tokens. */
+export function aiCostRates(config: Config): { inputPer1kInr: number; outputPer1kInr: number } {
+  return { inputPer1kInr: config.get("AI_COST_PER_1K_INPUT_INR"), outputPer1kInr: config.get("AI_COST_PER_1K_OUTPUT_INR") };
 }
 
 /** The Web process signs people in through the ap_web_login pool, so it cannot run without AUTH_DATABASE_URL (the Worker does not need it). */

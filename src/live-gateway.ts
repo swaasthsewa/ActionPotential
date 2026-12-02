@@ -2,7 +2,7 @@
 // The text port is late-bound (a getter) because compose runs after the job deps that need the Gateway. UNVERIFIED: written without a database or Bedrock.
 import { readdirSync, existsSync } from "node:fs";
 import { join } from "node:path";
-import { createGateway, type Gateway, type GatewayRecord, type Purpose } from "./platform/ai-gateway/index.ts";
+import { createGateway, type AiCostRates, type Gateway, type GatewayRecord, type Purpose } from "./platform/ai-gateway/index.ts";
 import { createSqlBudgetStore } from "./platform/ai-gateway/budget-store.ts";
 import { loadPurpose } from "./platform/ai-gateway/load-purpose.ts";
 import type { TxClient } from "./platform/tenancy/index.ts";
@@ -33,6 +33,8 @@ export interface LiveGatewayInput {
   /** False in production outside SANDBOX_MODE: a Simulator reply must never become stored facts for real people. */
   allowSimulator: boolean;
   clockMs?: () => number;
+  /** AI_COST_PER_1K_INPUT_INR and AI_COST_PER_1K_OUTPUT_INR (CR-A01); without them every cost reads 0. */
+  costRates?: AiCostRates;
 }
 
 export async function buildLiveGateway(i: LiveGatewayInput): Promise<Gateway> {
@@ -60,5 +62,6 @@ export async function buildLiveGateway(i: LiveGatewayInput): Promise<Gateway> {
     dailyTokenBudget: i.dailyTokenBudget,
     record: async (r) => i.record(r),
     clockMs: i.clockMs ?? (() => performance.now()),
+    ...(i.costRates ? { costRates: i.costRates } : {}),
   });
 }
