@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
-import { dirname, join, relative, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import type { PlaygroundPreset } from "../../components/showcase/types.ts";
 import {
   amountsIn,
@@ -18,6 +18,7 @@ import {
 } from "../../src/platform/simulators/playground-rules.ts";
 import { simulateExtract } from "../../src/platform/simulators/extract-rules.ts";
 import { isClearNo } from "../../src/modules/revival/index.ts";
+import { rel } from "./posix-path.ts";
 
 const ROOT = join(import.meta.dirname, "..", "..");
 
@@ -376,16 +377,16 @@ const NETWORK = /\bfetch\s*\(|XMLHttpRequest|sendBeacon|\bWebSocket\b|\bEventSou
 
 test("the playground's module graph makes no network call and stores nothing (CR1-R28.3, OD-L = B)", () => {
   const { files, packages } = graph(join(ROOT, "components", "showcase", "playground.tsx"));
-  const names = files.map((f) => relative(ROOT, f)).sort();
+  const names = files.map((f) => rel(ROOT, f)).sort();
   for (const must of ["components/showcase/playground.tsx", "src/platform/simulators/playground-rules.ts", "src/platform/simulators/extract-rules.ts"]) assert.ok(names.includes(must), must);
   assert.deepEqual([...packages].sort(), ["react"], "React is the only package");
   for (const f of files) {
     const code = readFileSync(f, "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
-    assert.doesNotMatch(code, NETWORK, relative(ROOT, f));
-    assert.doesNotMatch(code, /localStorage|sessionStorage|indexedDB|document\.cookie/, relative(ROOT, f));
+    assert.doesNotMatch(code, NETWORK, rel(ROOT, f));
+    assert.doesNotMatch(code, /localStorage|sessionStorage|indexedDB|document\.cookie/, rel(ROOT, f));
   }
   // The rules module is pure: its only import is the import-free extract rules.
-  assert.deepEqual(importsOf(join(ROOT, "src", "platform", "simulators", "playground-rules.ts")).local.map((f) => relative(ROOT, f)), ["src/platform/simulators/extract-rules.ts"]);
+  assert.deepEqual(importsOf(join(ROOT, "src", "platform", "simulators", "playground-rules.ts")).local.map((f) => rel(ROOT, f)), ["src/platform/simulators/extract-rules.ts"]);
   assert.deepEqual(importsOf(join(ROOT, "src", "platform", "simulators", "extract-rules.ts")), { local: [], packages: [] });
 });
 

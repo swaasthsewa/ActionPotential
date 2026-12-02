@@ -10,7 +10,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync, statSync } from "node:fs";
-import { join, relative } from "node:path";
+import { join } from "node:path";
+import { rel as relTo } from "./posix-path.ts";
 
 const ROOT = join(import.meta.dirname, "..", "..");
 
@@ -26,7 +27,7 @@ function files(dir: string, ext: RegExp): string[] {
 
 const SOURCES = [...files(join(ROOT, "app"), /\.(ts|tsx)$/), ...files(join(ROOT, "components"), /\.(ts|tsx)$/)];
 const TSX = SOURCES.filter((f) => f.endsWith(".tsx"));
-const rel = (f: string): string => relative(ROOT, f);
+const rel = (f: string): string => relTo(ROOT, f);
 
 /** Source without line and block comments, so a comment that names the pattern is not a finding. */
 function code(src: string): string {

@@ -5,7 +5,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
-import { dirname, join, relative, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
+import { rel } from "./posix-path.ts";
 
 const ROOT = join(import.meta.dirname, "..", "..");
 const ENTRIES = ["src/views/showcase.ts", "components/showcase/home.tsx"].map((p) => join(ROOT, p));
@@ -50,7 +51,7 @@ interface Walk {
 function walk(file: string, w: Walk, chain: string[] = []): void {
   if (w.files.has(file)) return;
   w.files.add(file);
-  const here = [...chain, relative(ROOT, file)];
+  const here = [...chain, rel(ROOT, file)];
   for (const spec of valueImports(readFileSync(file, "utf8"))) {
     if (FORBIDDEN.some((r) => r.test(spec))) {
       w.bad.push([...here, spec]);
@@ -59,7 +60,7 @@ function walk(file: string, w: Walk, chain: string[] = []): void {
     if (!spec.startsWith(".")) continue;
     const target = resolve(dirname(file), spec);
     if (target.endsWith(".json")) {
-      w.json.add(relative(ROOT, target));
+      w.json.add(rel(ROOT, target));
       continue;
     }
     if (!/\.(ts|tsx)$/.test(target)) continue;
@@ -84,7 +85,7 @@ test("the only data file in the showcase graph is generated/sample-data.json, an
 });
 
 test("the walk covers the home component, the loader, the demo-next allow-list and the three islands", () => {
-  const files = [...graph.files].map((f) => relative(ROOT, f));
+  const files = [...graph.files].map((f) => rel(ROOT, f));
   for (const f of ["components/showcase/home.tsx", "src/views/showcase.ts", "src/views/demo-next.ts", "components/showcase/venn.tsx", "components/showcase/xray-curtain.tsx", "components/showcase/playground.tsx"]) {
     assert.ok(files.includes(f), f);
   }

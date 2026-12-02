@@ -6,7 +6,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
-import { dirname, join, relative, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import {
   BUILD_SERVER_DOES,
   HOOK_DOES,
@@ -29,6 +29,7 @@ import { JUDGE_TOUR_STEPS, currentStep } from "../../src/platform/judge-tour.ts"
 import { SHOWCASE_PATHS } from "../../components/showcase-nav.ts";
 import sample from "../../generated/sample-data.json" with { type: "json" };
 import type { SampleData } from "../../src/views/sample-data.ts";
+import { rel } from "./posix-path.ts";
 
 const ROOT = join(import.meta.dirname, "..", "..");
 const read = (p: string): string => readFileSync(join(ROOT, p), "utf8");
@@ -233,7 +234,7 @@ test("/lab reaches no store, no database driver and no Web wiring, so it renders
   const walk = (file: string, chain: string[]) => {
     if (seen.has(file)) return;
     seen.add(file);
-    const here = [...chain, relative(ROOT, file)];
+    const here = [...chain, rel(ROOT, file)];
     for (const spec of valueImports(readFileSync(file, "utf8"))) {
       if (FORBIDDEN.some((r) => r.test(spec))) {
         bad.push([...here, spec].join(" -> "));

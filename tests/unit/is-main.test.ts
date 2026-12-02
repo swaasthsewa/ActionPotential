@@ -61,9 +61,21 @@ const entry = pathToFileURL(join(process.cwd(), "src/platform/entry/index.ts")).
 writeFileSync(file, `import { isMain } from ${JSON.stringify(entry)};\nconsole.log(isMain(import.meta.url) ? "main" : "imported");\n`);
 writeFileSync(join(spaced, "importer.ts"), `import "./entry.ts";\n`);
 const fileLink = join(root, "link to entry.ts");
-symlinkSync(file, fileLink);
 const dirLink = join(root, "linked folder");
-symlinkSync(join(root, "Asha Test"), dirLink, "dir");
+// Windows allows symlinks only with Developer Mode or an elevated shell (EPERM otherwise); "junction" needs no privilege for
+// folders. Where a link cannot be made, the symlink cases are skipped with the reason instead of failing the whole file.
+function link(target: string, path: string, type: "file" | "dir"): boolean {
+  try {
+    symlinkSync(target, path, process.platform === "win32" && type === "dir" ? "junction" : type);
+    return true;
+  } catch (e) {
+    if ((e as { code?: string }).code === "EPERM") return false;
+    throw e;
+  }
+}
+const fileLinked = link(file, fileLink, "file");
+const dirLinked = link(join(root, "Asha Test"), dirLink, "dir");
+const noLinks: string | false = fileLinked && dirLinked ? false : "this account may not create symbolic links (on Windows, turn on Developer Mode)";
 const url = pathToFileURL(file).href;
 
 test("a path with a space matches, though its file URL holds %20", () => {
@@ -73,7 +85,7 @@ test("a path with a space matches, though its file URL holds %20", () => {
   assert.equal(isMain(url, { argv1: join(spaced, "importer.ts") }), false);
 });
 
-test("a symlink to the file, or through a symlinked folder, matches the real file", () => {
+test("a symlink to the file, or through a symlinked folder, matches the real file", { skip: noLinks }, () => {
   assert.equal(isMain(url, { argv1: fileLink }), true);
   assert.equal(isMain(url, { argv1: join(dirLink, "scripts", "entry.ts") }), true);
   assert.equal(isMain(pathToFileURL(join(dirLink, "scripts", "entry.ts")).href, { argv1: file }), true, "a symlinked module URL too");
@@ -81,7 +93,7 @@ test("a symlink to the file, or through a symlinked folder, matches the real fil
 
 const run = (argv1: string) => spawnSync(process.execPath, ["--experimental-strip-types", argv1], { encoding: "utf8" });
 
-test("node started on the file, through a symlink or a spaced path, runs the entry; an import does not", () => {
+test("node started on the file, through a symlink or a spaced path, runs the entry; an import does not", { skip: noLinks }, () => {
   for (const p of [file, fileLink, join(dirLink, "scripts", "entry.ts")]) {
     const r = run(p);
     assert.equal(r.status, 0, r.stderr);
@@ -92,9 +104,9 @@ test("node started on the file, through a symlink or a spaced path, runs the ent
   assert.equal(imported.stdout.trim(), "imported");
 });
 
-test("a repository check script started through a spaced symlink really runs (it no longer exits 0 silently)", () => {
+test("a repository check script started through a spaced symlink really runs (it no longer exits 0 silently)", { skip: noLinks }, () => {
   const repoLink = join(root, "Action Potential checkout");
-  symlinkSync(process.cwd(), repoLink, "dir");
+  link(process.cwd(), repoLink, "dir");
   const planted = join(root, "planted.txt");
   writeFileSync(planted, `const k = "${"AKIA"}${"ABCDEFGHIJKLMNOP"}";\n`);
   const r = spawnSync(process.execPath, ["--experimental-strip-types", join(repoLink, "scripts", "scan-secrets.ts"), planted], { encoding: "utf8" });

@@ -380,7 +380,8 @@ test("H7 lets every other shell command through without scanning", () => {
 
 test("H7 scans in the event's folder and then each -C folder, as git does", () => {
   const r = dry("h7-secret-scan.json", { cwd: "/home/asha", tool_input: { command: "git -C projects -C ActionPotential commit -m x" } });
-  assert.equal(r.steps[0]?.cwd, "/home/asha/projects/ActionPotential");
+  // Resolved as git does on this platform: on Windows a rooted "/home/asha" becomes "C:\\home\\asha".
+  assert.equal(r.steps[0]?.cwd, resolve("/home/asha", "projects", "ActionPotential"));
   const noCwd = dry("h7-secret-scan.json", { tool_input: { command: "git commit" } });
   assert.equal(noCwd.steps[0]?.cwd, root, "without a cwd the scan runs in the repository root");
 });
