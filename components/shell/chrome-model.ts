@@ -1,5 +1,6 @@
-// What the shell chrome shows on a page (tasks 15.1; CR1-R19.1, CR1-R19.2, CR1-R22.1, CR1-R22.2). Pure, so each case is unit
-// tested; top-bar.tsx and legal-strip.tsx render the result.
+// What the shell chrome shows on a page (tasks 15.1; CR1-R19.1, CR1-R19.2, CR1-R22.1, CR1-R22.2; CR-01 tasks 37.1 and 38.1,
+// CR1-R24.1, CR1-R24.4, CR1-R25.1). Pure, so each case is unit tested; top-bar.tsx, legal-strip.tsx and app/layout.tsx (the
+// Judge_Tour) render the result.
 import type { Role } from "../../src/platform/auth/roles.ts";
 import { navLinks, showsNav, type NavLink } from "../nav-model.ts";
 import { isShowcasePath, showcaseLinks, type ShowcaseLink } from "../showcase-nav.ts";
@@ -24,19 +25,37 @@ export interface TopBarView {
   simulated: boolean;
 }
 
+/**
+ * True on a showcase page as this viewer sees it. `/` is the showcase only without a session (CR1-R25.1): a signed-in member
+ * gets Today there. Every other showcase path is a showcase page for everyone.
+ */
+export function isShowcaseView(input: ShellInput): boolean {
+  if (input.path === "/") return input.role === null;
+  return isShowcasePath(input.path);
+}
+
 /** True where everything on the page is sample data: a public showcase page, or any page of a demo copy. */
 export function isSampleContext(input: ShellInput): boolean {
-  return input.demo || isShowcasePath(input.path);
+  return input.demo || isShowcaseView(input);
 }
 
 /**
- * Showcase pages get the showcase nav, whoever is looking. Other pages get the member nav when a member is signed in and the
+ * The Judge_Tour panel (CR1-R24.1, CR1-R24.4): on any page of a demo copy, and on showcase pages for a visitor. Never for a
+ * member of a real workspace, even on a public page, so the tour can never start a demo copy over a real session.
+ */
+export function showsJudgeTour(input: ShellInput): boolean {
+  return input.demo || (input.role === null && isShowcaseView(input));
+}
+
+/**
+ * Showcase pages get the showcase nav, whoever is looking, except `/`, which is Today for a member (`isShowcaseView`). Other
+ * pages get the member nav when a member is signed in and the
  * page is one with member navigation (`showsNav`). Everyone else (sign-in, the visitor form, the receipt, Expo Mode, the
  * docs, a visitor on a 404) gets the brand and the switches only.
  */
 export function topBarView(input: ShellInput): TopBarView {
   const simulated = isSampleContext(input);
-  if (input.path && isShowcasePath(input.path)) return { nav: { kind: "showcase", links: showcaseLinks(input.path) }, simulated };
+  if (input.path && isShowcaseView(input)) return { nav: { kind: "showcase", links: showcaseLinks(input.path) }, simulated };
   if (input.path && input.role && showsNav(input.path)) return { nav: { kind: "member", links: navLinks(input.role, input.path) }, simulated };
   return { nav: { kind: "none" }, simulated };
 }

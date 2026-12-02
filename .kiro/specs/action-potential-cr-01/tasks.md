@@ -410,64 +410,69 @@ Task numbers are unique but not in reading order: tasks 52 to 66 were added for 
 
 ### Phase F. Marketing and judging
 
-- [ ] 36. Sample_Data build
-  - [ ] 36.1 `scripts/build-sample.ts` at `prebuild` writing `generated/sample-data.json` (people, facts, sources,
+- [x] 36. Sample_Data build
+  - Verified 2026-12-02: phase F gate on branch cr1/f-showcase: unit 1730 of 1730 with Postgres, e2e 534 on three viewports (528 passed, 6 skipped by design), build, lint, typecheck and every check script.
+  - [x] 36.1 `scripts/build-sample.ts` at `prebuild` writing `generated/sample-data.json` (people, facts, sources,
     stalled deal, Venn counts, funnel, sample ledger signed with a fixed sample key, sample MCP answer)
     - _Requirements: CR1-R25.2, CR1-P5_
     - _Depends on: 18.1, 32.1_
     - Done when a unit test rebuilds it and it matches a checked-in snapshot.
-- [ ] 37. Public routes and showcase
-  - [ ] 37.1 Make `/`, `/trust` and `/lab` public; `/` shows Today to members and the showcase otherwise
+- [x] 37. Public routes and showcase
+  - Verified 2026-12-02: phase F gate on branch cr1/f-showcase: unit 1730 of 1730 with Postgres, e2e 534 on three viewports (528 passed, 6 skipped by design), build, lint, typecheck and every check script.
+  - [x] 37.1 Make `/`, `/trust` and `/lab` public; `/` shows Today to members and the showcase otherwise
     - _Requirements: CR1-R25.1_
     - _Depends on: 36.1_
     - Done when the edge-guard unit tests and an e2e signed in and signed out pass.
-  - [ ] 37.2 Hero, launch card (persona demo copies), product cycle
+  - [x] 37.2 Hero, launch card (persona demo copies), product cycle
     - _Requirements: CR1-R25.3 to CR1-R25.5_
     - _Depends on: 37.1_
     - Done when an e2e starts each persona and lands on its page (the admissions persona waits for phase H).
-  - [ ] 37.3 Venn
+  - [x] 37.3 Venn
     - _Requirements: CR1-R26.1 to CR1-R26.3_
     - _Depends on: 37.1, 15.3_
     - Done when an e2e opens each region by keyboard and click.
-  - [ ] 37.4 X-ray curtain
+  - [x] 37.4 X-ray curtain
     - _Requirements: CR1-R27.1 to CR1-R27.4_
     - _Depends on: 37.1_
     - Done when an e2e drags, uses the arrow keys, and sees the stacked layout at 360 px and at off.
-  - [ ] 37.5 Playground (`playground-rules.ts`, browser bundle, text-only output)
+  - [x] 37.5 Playground (`playground-rules.ts`, browser bundle, text-only output)
     - _Requirements: CR1-R28.1 to CR1-R28.4, CR1-P6_
     - _Depends on: 37.1_
     - Done when unit tests cover the three presets and HTML input, and an e2e sees no network request on run.
-  - [ ] 37.6 `/trust` page (sample Tamper_Lab, sample Passport, verifier anchor)
+  - [x] 37.6 `/trust` page (sample Tamper_Lab, sample Passport, verifier anchor)
     - _Requirements: CR1-R39.5, CR1-R40.2_
     - _Depends on: 37.1, 32.1, 34.1_
     - Done when an e2e runs the sample tamper flow with the database stopped.
-- [ ] 38. Judge_Tour
-  - [ ] 38.1 `src/platform/judge-tour.ts` and the panel island; demo-copy start on step links; hidden in real
+- [x] 38. Judge_Tour
+  - Verified 2026-12-02: phase F gate on branch cr1/f-showcase: unit 1730 of 1730 with Postgres, e2e 534 on three viewports (528 passed, 6 skipped by design), build, lint, typecheck and every check script.
+  - [x] 38.1 `src/platform/judge-tour.ts` and the panel island; demo-copy start on step links; hidden in real
     workspaces
     - _Requirements: CR1-R24.1 to CR1-R24.4_
     - _Depends on: 37.2_
     - Done when an e2e follows all 9 steps from a signed-out start.
-- [ ] 54. Marketing pages
-  - [ ] 54.1 Showcase nav (Product, How it works, Pricing, Trust, Kiro Lab, "Try the demo"); pricing and how-it-works
+- [x] 54. Marketing pages
+  - Verified 2026-12-02: phase F gate on branch cr1/f-showcase: unit 1730 of 1730 with Postgres, e2e 534 on three viewports (528 passed, 6 skipped by design), build, lint, typecheck and every check script.
+  - [x] 54.1 Showcase nav (Product, How it works, Pricing, Trust, Kiro Lab, "Try the demo"); pricing and how-it-works
     teasers on `/`
     - _Requirements: CR1-R52.1, CR1-R52.6_
     - _Depends on: 37.2_
     - Done when the showcase e2e passes at three viewports.
-  - [ ] 54.2 `/how-it-works` with the three workflows, step diagrams and demo links
+  - [x] 54.2 `/how-it-works` with the three workflows, step diagrams and demo links
     - _Requirements: CR1-R52.2_
     - _Depends on: 54.1_
     - Done when an e2e follows each step link into a demo copy.
-  - [ ] 54.3 `/features` with one card per area, each with what it does and does not do
+  - [x] 54.3 `/features` with one card per area, each with what it does and does not do
     - _Requirements: CR1-R52.3, CR1-R52.7_
     - _Depends on: 54.1_
     - Done when the e2e passes and `check:copy` covers the route.
-  - [ ] 54.4 `/pricing` on the views `published_plans` and `published_service_charges` (a read-only public role);
+  - [x] 54.4 `/pricing` on the views `published_plans` and `published_service_charges` (a read-only public role);
     monthly or yearly switch; limits table; charges list; FAQ; "Pricing is being finalised" with no published plan.
     This needs the plan tables, so it pulls migration 0030 forward from task 61.1
     - _Requirements: CR1-R52.4, CR1-R52.5, CR1-P5_
     - _Depends on: 54.1_
     - Done when e2e tests pass with no published plan and with one published test plan.
-- [ ] 39. Phase F gate
+- [x] 39. Phase F gate
+  - Verified 2026-12-02: phase F gate on branch cr1/f-showcase: unit 1730 of 1730 with Postgres, e2e 534 on three viewports (528 passed, 6 skipped by design), build, lint, typecheck and every check script.
   - Done when the full local suite passes, including the showcase e2e with the database stopped (CR1-P5).
 
 ### Phase G. Expo and Kiro

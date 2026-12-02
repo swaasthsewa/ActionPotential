@@ -1207,3 +1207,37 @@ Full options, pros, cons and impact are in `PRD/ActionPotential-prd-addendum-01.
   - the action filter is a prefix match;
   - every audit action code must have words in `ACTION_WORDS`, and a test enforces it.
 - **AI usage tab:** tokens per day against the budget. Items made per purpose come from `facts.ai_purpose`; the token split by purpose waits for CR-A01.
+
+## 2026-12-02 | CR-01 phase F (showcase, marketing, Judge Mode), branch cr1/f-showcase
+
+**Showcase (public `/`):**
+- `/` is public. A member sees Today, and everyone else sees the showcase.
+- The showcase reads only `generated/sample-data.json`, built by `scripts/build-sample.ts` at `prebuild` from the seed with a fixed date and committed. A unit test checks that the showcase's import graph reaches no store, `pg` or Web wiring (CR1-P5).
+- Demo sign-in takes `next` from an allow-list (`src/views/demo-next.ts`), so it cannot become an open redirect.
+- With `next`, an owner who already holds a live demo copy reuses it (Addendum 16.12).
+- `/api/demo/open?to=` resolves per-copy ids (Expo Mode, Stitch Board, card X-ray).
+- The X-ray curtain uses Priya Nair, the one person with chat, card and mail. It shows no score and no price.
+
+**Islands:**
+- The Venn regions are SVG buttons whose names contain their drawn words. The playground runs the rules in the browser with no network call, and renders text only.
+- The playground's clear-no words are a copy of the server list; a test fails if one is missing.
+- The curtain is a `role="slider"` with keys and a range input, and stacks below 640 px and at off.
+
+**Judge Mode tour:**
+- 9 steps, with progress in `ap-judge-tour`.
+- Shown on showcase paths and in demo copies, never for real-workspace members.
+- Steps 1, 2 and 9 open without a copy; the others start or reuse one owner copy.
+
+**Marketing pages:**
+- `/how-it-works`, `/features` and `/pricing` are public.
+- `/pricing` reads the views `published_plans` and `published_service_charges` (migration 0029; platform tables writable only by `ap_ops`). While nothing is published, or when the read fails, it shows "Pricing is being finalised. Contact us."
+- Sign-up is treated as closed (OD-F = A), so "Request this plan" is a mailto to `PUBLIC_CONTACT_EMAIL`.
+- `check:migrations` has an exact-name exception list for platform tables.
+
+**CSP and inline SVG:**
+- React's streaming server render can wrap late SVG children in an inline-styled `<svg>`, which the CSP blocks.
+- Every inline SVG is therefore drawn by a `"use client"` module, and `tests/unit/no-inline-style.test.ts` enforces this along with no `style={`.
+
+**Motion:** parallax layers also drop their transition below 640 px and at calm, so they never ease into a mid-way transform.
+
+**No-script e2e:** tests block the app's script files rather than turning scripts off, because pages stream behind the root loading state. Real no-script visitors see "Loading…" on streamed pages (parked).

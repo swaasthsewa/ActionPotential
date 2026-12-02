@@ -55,10 +55,23 @@ test("showcase links: Product, How it works, Pricing, Trust, Kiro Lab, then Try 
   assert.deepEqual(showcaseLinks("/demo").filter((l) => l.current).map((l) => l.href), ["/demo"]);
 });
 
-test("showcase paths are matched exactly, with one trailing slash allowed", () => {
+test("showcase paths are matched exactly, with one trailing slash allowed (CR1-R25.1, CR1-R52.1)", () => {
+  assert.deepEqual([...SHOWCASE_PATHS], ["/", "/demo", "/features", "/how-it-works", "/pricing", "/trust", "/lab"]);
   for (const p of SHOWCASE_PATHS) assert.equal(isShowcasePath(p), true, p);
-  assert.equal(isShowcasePath("/trust/"), true);
-  for (const p of [null, "", "/", "/demox", "/demo/x", "/trusted", "/people", "/c/r/tok", "/signin"]) assert.equal(isShowcasePath(p), false, String(p));
+  for (const p of ["/trust/", "/pricing/", "/how-it-works/", "/features/"]) assert.equal(isShowcasePath(p), true, p);
+  for (const p of [null, "", "/demox", "/demo/x", "/trusted", "/pricing/x", "/featuresx", "/how-it-works/x", "/people", "/c/r/tok", "/signin"]) {
+    assert.equal(isShowcasePath(p), false, String(p));
+  }
+});
+
+test("on each marketing page the showcase nav marks that page current, and only that page (CR1-R52.1)", () => {
+  for (const [path, label] of [["/features", "Product"], ["/how-it-works", "How it works"], ["/pricing", "Pricing"], ["/pricing/", "Pricing"]] as const) {
+    const current = showcaseLinks(path).filter((l) => l.current);
+    assert.deepEqual(current.map((l) => l.label), [label], path);
+  }
+  // On the signed-out home page no showcase link is current.
+  assert.deepEqual(showcaseLinks("/").filter((l) => l.current), []);
+  assert.deepEqual(showcaseLinks("/pricing").find((l) => l.primary), { href: "/demo", label: "Try the demo", primary: true, current: false });
 });
 
 test("the top bar shows the member nav to a member on product pages (CR1-R19.2)", () => {
@@ -80,7 +93,9 @@ test("sign-in, the visitor form, the receipt, Expo Mode, the docs and a signed-o
   for (const path of ["/signin", "/signup", "/c/e/tok", "/c/r/tok", "/docs", "/docs/build-log", null]) {
     assert.equal(topBarView(visitor(path)).nav.kind, "none", String(path));
   }
-  for (const path of ["/", "/people", "/consent", "/no-such-page"]) assert.equal(topBarView(visitor(path)).nav.kind, "none", path);
+  for (const path of ["/people", "/consent", "/no-such-page"]) assert.equal(topBarView(visitor(path)).nav.kind, "none", path);
+  // CR1-R25.1: a signed-out visitor on / gets the showcase.
+  assert.equal(topBarView(visitor("/")).nav.kind, "showcase");
   // A member on a page that never had member navigation keeps the plain bar.
   assert.equal(topBarView({ path: "/capture/ev", role: "staff", demo: true }).nav.kind, "none");
 });

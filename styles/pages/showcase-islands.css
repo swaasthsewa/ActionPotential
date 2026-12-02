@@ -1,0 +1,607 @@
+/* showcase-islands.css: the three signature islands of the public showcase (CR-01 tasks 37.3 to 37.5; CR1-R26 to CR1-R28,
+   Addendum 15.14 D1). Imported by components/showcase/venn.tsx, xray-curtain.tsx and playground.tsx.
+   Layout and colour on top of the design system (.card, .pad, the tints, .seam-card, .pill, .chip, .btn, .field, .kicker,
+   .sim-tag, .grid2 in styles/components.css and styles/base.css). The parallax layers (.plx-back, .plx-mid, .plx-front) and
+   .parallax-stage come from styles/motion.css. Tokens only, no raw colours; color-mix() always follows a plain fallback.
+   The few transitions here (ring width, node lift, curtain split) are stopped at the off level and under reduced motion by
+   the two catch-all rules at the end of styles/motion.css; the node lift is also undone there below, so nothing moves.
+   --xray is the curtain split, written by the island through the CSSOM; 52% is the fallback before script runs.
+   Nothing is wider than the viewport at 320 px: every grid track is minmax(0, ...) and long words wrap. */
+
+/* ─── Venn (CR1-R26) ─── */
+.venn-box {
+  display: grid;
+  place-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  min-height: 360px;
+  padding: 20px;
+  border: 1.5px solid var(--line);
+  border-radius: var(--r-xl);
+  background: var(--bg-2);
+}
+.venn-box > * {
+  margin-block: 0;
+}
+.venn-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+  justify-self: stretch;
+  min-width: 0;
+}
+.venn-kicker {
+  margin-bottom: 0;
+}
+.venn-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.venn-pill {
+  white-space: normal;
+}
+.venn-svg {
+  display: block;
+  width: 100%;
+  max-width: 420px;
+  height: auto;
+  overflow: visible;
+  font-family: var(--font-body);
+}
+
+.venn-hit {
+  cursor: pointer;
+  outline: none;
+}
+.venn-ring {
+  fill-opacity: 0.72;
+  stroke-width: 2.5;
+  transition: stroke-width 0.18s var(--ease-out);
+}
+.venn-memory .venn-ring {
+  fill: var(--accent-bg);
+  stroke: var(--accent);
+}
+.venn-evidence .venn-ring {
+  fill: var(--glass-bg);
+  fill-opacity: 0.74;
+  stroke: var(--glass-deep);
+}
+.venn-consent .venn-ring {
+  fill: var(--leaf-bg);
+  stroke: var(--leaf);
+}
+.venn-ring-hit:hover .venn-ring,
+.venn-ring-hit[aria-pressed="true"] .venn-ring {
+  stroke-width: 4;
+}
+.venn-label {
+  font-size: 11.5px;
+  font-weight: 800;
+  pointer-events: none;
+}
+.venn-memory .venn-label {
+  fill: var(--accent-deep);
+}
+.venn-evidence .venn-label {
+  fill: var(--glass-ink);
+}
+.venn-consent .venn-label {
+  fill: var(--leaf-deep);
+}
+
+/* The two nodes lift on hover and focus: a scale from their own centre, on the --ease-bounce curve. */
+.venn-node {
+  transform-box: fill-box;
+  transform-origin: center;
+  transition: transform 0.2s var(--ease-bounce);
+}
+.venn-node:hover,
+.venn-node:focus-visible {
+  transform: scale(1.08);
+}
+.venn-gate .venn-node-body {
+  fill: var(--sun-bg);
+  stroke: var(--sun-deep);
+  stroke-width: 2;
+}
+.venn-gate[aria-pressed="true"] .venn-node-body {
+  stroke-width: 3.5;
+}
+.venn-gate-text {
+  fill: var(--sun-deep);
+  font-size: 11px;
+  font-weight: 900;
+  pointer-events: none;
+}
+.venn-core .venn-node-body {
+  fill: var(--surface);
+  stroke: var(--spark);
+  stroke-width: 3.5;
+}
+.venn-core[aria-pressed="true"] .venn-node-body {
+  stroke-width: 5;
+}
+.venn-core-count {
+  fill: var(--ink);
+  font-size: 12px;
+  font-weight: 900;
+  pointer-events: none;
+}
+.venn-core-note {
+  fill: var(--leaf-deep);
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  pointer-events: none;
+}
+
+/* The focus ring: SVG groups draw no outline in every browser, so each region carries its own ring, shown on keyboard focus. */
+.venn-focus {
+  fill: none;
+  stroke: none;
+  pointer-events: none;
+}
+.venn-hit:focus-visible .venn-focus {
+  stroke: var(--accent-deep);
+  stroke-width: 3;
+}
+
+.venn-inspector {
+  display: grid;
+  gap: var(--space-1);
+  justify-self: stretch;
+  min-width: 0;
+}
+.venn-inspector > * {
+  margin-block: 0;
+}
+.venn-inspector-title {
+  font-size: 14px;
+}
+
+@media (max-width: 480px) {
+  .venn-box {
+    padding: 16px;
+  }
+}
+
+/* ─── X-ray curtain (CR1-R27) ─── */
+.curtain-section {
+  display: grid;
+  gap: 18px;
+  min-width: 0;
+}
+.curtain-section > *,
+.curtain-layer > *,
+.curtain-after-col > *,
+.curtain-raw-col > * {
+  margin-block: 0;
+}
+.curtain-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-3) var(--space-5);
+}
+.curtain-title {
+  min-width: 0;
+  max-width: 48rem;
+}
+.curtain-range input {
+  width: 140px;
+  min-height: var(--layout-target);
+  margin: 0;
+  accent-color: var(--accent-deep);
+  cursor: ew-resize;
+}
+
+/* The two panels share one grid cell, so the curtain is as tall as the taller panel; the raw panel lies on top. */
+.curtain-wrap {
+  position: relative;
+  display: grid;
+  min-width: 0;
+  min-height: 340px;
+  overflow: hidden;
+  isolation: isolate;
+  border: 1.5px solid var(--line-2);
+  border-radius: var(--r-xl);
+  background: var(--surface);
+  -webkit-user-select: none;
+  user-select: none;
+}
+.curtain-layer {
+  grid-area: 1 / 1;
+  min-width: 0;
+  min-height: 340px;
+  padding: 22px 24px;
+}
+.curtain-after {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 18px;
+  align-content: start;
+}
+.curtain-before {
+  z-index: 1;
+  display: grid;
+  gap: 14px;
+  align-content: start;
+  background: var(--plum-bar);
+  color: var(--on-plum);
+  clip-path: inset(0 calc(100% - var(--xray, 52%)) 0 0);
+  pointer-events: none;
+  transition: clip-path 0.22s var(--ease-out);
+}
+.curtain-divider {
+  position: absolute;
+  z-index: 2;
+  top: 0;
+  bottom: 0;
+  left: var(--xray, 52%);
+  width: 3px;
+  background: var(--spark);
+  box-shadow: var(--glow-spark);
+  transform: translateX(-50%);
+  cursor: ew-resize;
+  touch-action: none;
+  transition: left 0.22s var(--ease-out);
+}
+/* A wider, invisible grip on the 3 px line. */
+.curtain-divider::before {
+  content: "";
+  position: absolute;
+  inset: 0 -10px;
+}
+.curtain-handle {
+  position: absolute;
+  z-index: 3;
+  top: 50%;
+  left: var(--xray, 52%);
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  border: 3px solid var(--surface);
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--accent-ink);
+  box-shadow: var(--shadow);
+  font-size: 18px;
+  font-weight: 900;
+  line-height: 1;
+  transform: translate(-50%, -50%);
+  cursor: ew-resize;
+  touch-action: none;
+  transition: left 0.22s var(--ease-out), box-shadow 0.18s var(--ease-out);
+}
+.curtain-handle:hover {
+  box-shadow: var(--shadow), var(--glow-spark);
+}
+.curtain-handle:focus-visible {
+  border-radius: 50%;
+  box-shadow: var(--shadow), var(--glow-spark);
+}
+/* While a pointer drags, the split follows it exactly; the eased move is for keys and the range input. */
+.curtain-wrap.dragging .curtain-before,
+.curtain-wrap.dragging .curtain-divider,
+.curtain-wrap.dragging .curtain-handle {
+  transition: none;
+}
+.curtain-wrap.dragging .curtain-handle {
+  cursor: grabbing;
+}
+
+/* Raw side: plum, with light chat bubbles. Text on it is --on-plum, the only pair declared for --plum-bar. */
+.curtain-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) 10px;
+  min-width: 0;
+}
+.curtain-before .pill {
+  white-space: normal;
+}
+.curtain-noise {
+  font-size: 12.5px;
+  font-weight: 800;
+}
+.curtain-raw-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  gap: 14px;
+}
+.curtain-raw-col {
+  display: grid;
+  gap: var(--space-2);
+  align-content: start;
+  min-width: 0;
+}
+.curtain-sub {
+  margin-top: var(--space-1);
+  font-family: var(--font-body);
+  font-size: 11.5px;
+  font-weight: 900;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+.curtain-bubbles {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.curtain-bubble {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  padding: 10px 13px;
+  border: 1px solid var(--line-2);
+  border: 1px solid color-mix(in srgb, var(--on-plum) 16%, transparent);
+  border-radius: 14px;
+  background: transparent;
+  background: color-mix(in srgb, var(--on-plum) 10%, transparent);
+  font-size: 13px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.curtain-meta {
+  font-size: 11.5px;
+  font-weight: 800;
+}
+.curtain-card-text {
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+}
+.curtain-card-line {
+  display: block;
+}
+.curtain-sender {
+  font-weight: 800;
+}
+.curtain-reason {
+  font-size: 12px;
+}
+
+/* Stitched side: the pipeline card. */
+.curtain-after-col {
+  display: grid;
+  gap: 14px;
+  align-content: start;
+  min-width: 0;
+}
+.curtain-org {
+  margin-top: 2px;
+  font-weight: 700;
+}
+.curtain-stalled {
+  justify-self: start;
+  padding: 7px 12px;
+  border-radius: var(--r-sm);
+  background: var(--sun-bg);
+  color: var(--sun-deep);
+  font-size: 13px;
+  font-weight: 800;
+}
+.curtain-fact-list {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+}
+.curtain-fact {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.curtain-fact-label {
+  color: var(--ink-2);
+  font-size: var(--type-size-sm);
+  font-weight: 800;
+}
+.curtain-fact-value {
+  display: grid;
+  gap: 4px;
+  justify-items: start;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+/* Highlights: an extracted value on the sun tint (Addendum 15.14 D1). */
+.curtain-hl,
+.playground-hl {
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: var(--sun-bg);
+  color: var(--sun-deep);
+  font-weight: 800;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+.curtain-quote {
+  color: var(--ink-2);
+  font-size: 13px;
+  font-style: italic;
+}
+.curtain-card-title {
+  font-size: 14px;
+}
+.curtain-basis {
+  margin-top: 6px;
+}
+.curtain-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: 12px;
+}
+.curtain-rule-list {
+  display: grid;
+  gap: 4px;
+  margin: 8px 0 0;
+  padding-left: 18px;
+}
+
+@media (max-width: 720px) {
+  .curtain-after {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Stacked: below 640 px, at the off level, and under reduced motion with no level chosen (CR1-R27.3). The raw panel comes
+   first, then the stitched card, both in full; the split has no meaning, so the handle, the divider and the range go. */
+@media (max-width: 639.98px) {
+  .curtain-layer {
+    grid-area: auto;
+    min-height: 0;
+    padding: 18px 16px;
+  }
+  .curtain-before {
+    clip-path: none;
+  }
+  .curtain-after,
+  .curtain-raw-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .curtain-handle,
+  .curtain-divider,
+  .curtain-range {
+    display: none;
+  }
+}
+:root[data-motion="off"] .curtain-layer {
+  grid-area: auto;
+  min-height: 0;
+}
+:root[data-motion="off"] .curtain-before {
+  clip-path: none;
+}
+:root[data-motion="off"] .curtain-after {
+  grid-template-columns: minmax(0, 1fr);
+}
+:root[data-motion="off"] .curtain-handle,
+:root[data-motion="off"] .curtain-divider,
+:root[data-motion="off"] .curtain-range {
+  display: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-motion-chosen]) .curtain-layer {
+    grid-area: auto;
+    min-height: 0;
+  }
+  :root:not([data-motion-chosen]) .curtain-before {
+    clip-path: none;
+  }
+  :root:not([data-motion-chosen]) .curtain-after {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  :root:not([data-motion-chosen]) .curtain-handle,
+  :root:not([data-motion-chosen]) .curtain-divider,
+  :root:not([data-motion-chosen]) .curtain-range {
+    display: none;
+  }
+}
+
+/* ─── Playground (CR1-R28) ─── */
+.playground {
+  display: grid;
+  gap: 18px;
+  min-width: 0;
+}
+.playground > *,
+.playground-input > *,
+.playground-output > * {
+  margin-block: 0;
+}
+.playground-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+.playground-head .sim-tag {
+  white-space: normal;
+}
+.playground-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.playground-grid {
+  align-items: start;
+}
+.playground-input {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.playground-input textarea {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.playground-run {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) 12px;
+}
+.playground-output {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+.playground-who {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) 12px;
+  min-width: 0;
+}
+.playground-person {
+  font-family: var(--font-display);
+  font-size: 17px;
+  overflow-wrap: anywhere;
+}
+.playground-badge {
+  white-space: normal;
+}
+.playground-rows {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+}
+.playground-row {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.playground-row dt {
+  color: var(--ink-2);
+  font-size: var(--type-size-sm);
+  font-weight: 800;
+}
+.playground-row dd {
+  margin: 0;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+/* ─── Off and reduced motion: the node lift does not move (the catch-all rules in motion.css stop the transitions) ─── */
+:root[data-motion="off"] .venn-node {
+  transform: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-motion-chosen]) .venn-node {
+    transform: none !important;
+  }
+}

@@ -53,10 +53,19 @@ export function checkText(file: string, text: string): Violation[] {
   return out;
 }
 
+/**
+ * View modules that hold the copy of public pages, scanned with app/, components/ and docs/ (CR1-R52.7: the marketing pages'
+ * words live in these files, not in their page components).
+ */
+export const PUBLIC_COPY_FILES: readonly string[] = ["src/views/marketing.ts", "src/views/pricing.ts"];
+
+/** What a run without file arguments scans. */
+export function defaultTargets(): string[] {
+  return [...["app", "components", "docs"].flatMap((d) => walk(d, (p) => /\.(tsx?|md|mdx)$/.test(p))), ...PUBLIC_COPY_FILES];
+}
+
 export function run(files: string[]): Violation[] {
-  const targets = files.length
-    ? files
-    : ["app", "components", "docs"].flatMap((d) => walk(d, (p) => /\.(tsx?|md|mdx)$/.test(p)));
+  const targets = files.length ? files : defaultTargets();
   return targets.flatMap((f) => {
     try {
       return checkText(f, readFileSync(f, "utf8"));

@@ -1,0 +1,503 @@
+/* marketing.css: the public marketing pages /how-it-works, /features and /pricing (CR-01 tasks 54.2 to 54.4; CR1-R52, Addendum
+   16.8). Imported by app/how-it-works/page.tsx, app/features/page.tsx and app/pricing/page.tsx.
+   Layout only on top of the design system: .ap-wrap, .card, .pad, .pad-lg, the tints, .seam-card, .pill, .btn, .chip, .kicker,
+   .sim-tag and the grids (styles/components.css and styles/base.css). Tokens only, no raw colours, and no transitions or
+   animations here: the step diagrams are static at every motion level, and the button lift is in styles/motion.css. Nothing
+   may be wider than the viewport at 320 px: grid tracks are minmax(0, ...), long words wrap, and the limits table stacks
+   below 720 px. Text colours use only the pairs declared in styles/tokens.json. */
+
+/* ─── Page flow: sections 42 px apart ─── */
+.mk-page > * {
+  margin-block: 0;
+}
+.mk-page > * + * {
+  margin-block-start: var(--space-10);
+}
+:is(.mk-hero, .mk-section, .mk-section-head, .mk-workflow, .mk-workflow-head, .mk-step-body, .mk-feature, .mk-feature-does, .mk-plan, .mk-price, .mk-charge, .mk-faq-answer, .mk-next-text, .mk-real, .mk-notice, .mk-closing > *) > * {
+  margin-block: 0;
+}
+.mk-page :is(p, li, h1, h2, h3) {
+  overflow-wrap: anywhere;
+}
+
+/* ─── Hero ─── */
+.mk-hero {
+  display: grid;
+  gap: var(--space-3);
+  max-width: 60rem;
+}
+.mk-hero .kicker {
+  margin-bottom: 0;
+}
+.mk-hero-lede {
+  max-width: 68ch;
+  color: var(--ink-2);
+  font-size: 16.5px;
+  font-weight: 600;
+}
+.mk-actions {
+  margin-top: var(--space-2);
+}
+.mk-jump {
+  margin-top: var(--space-1);
+}
+.mk-lede {
+  max-width: 68ch;
+  font-weight: 600;
+}
+.mk-hint {
+  margin-top: var(--space-4);
+}
+
+/* ─── Sections ─── */
+.mk-section {
+  display: grid;
+  gap: var(--space-5);
+}
+.mk-section-head {
+  display: grid;
+  gap: var(--space-2);
+}
+.mk-section-head.flex-between {
+  display: flex;
+}
+
+/* ─── Workflow: header, diagram, steps ─── */
+.mk-workflow {
+  display: grid;
+  gap: var(--space-5);
+}
+.mk-workflow-head {
+  display: grid;
+  gap: var(--space-2);
+}
+.mk-workflow-head .kicker {
+  margin-bottom: 0;
+}
+.mk-workflow-body {
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  gap: var(--space-6);
+  align-items: start;
+}
+@media (max-width: 900px) {
+  .mk-workflow-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* The diagram sits on the page background inside the card, like the design's diagram boxes. */
+.mk-flow {
+  margin: 0;
+  padding: var(--space-4);
+  border: 1.5px solid var(--line);
+  border-radius: var(--r-xl);
+  background: var(--bg-2);
+}
+.mk-flow svg {
+  display: block;
+  width: 100%;
+  max-width: 440px;
+  height: auto;
+  margin-inline: auto;
+  overflow: visible;
+}
+.mk-flow-seam {
+  fill: none;
+  stroke: var(--line-2);
+  stroke-width: 2;
+  stroke-dasharray: 6 5;
+  stroke-linecap: round;
+}
+:root[data-theme="kiroween"] .mk-flow-seam {
+  stroke: var(--seam);
+}
+.mk-flow-node circle {
+  stroke-width: 2.5;
+}
+.mk-flow-n {
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 800;
+}
+.mk-flow-label {
+  fill: var(--ink-2);
+  font-family: var(--font-body);
+  font-size: 12px;
+  font-weight: 800;
+}
+/* The labels would be smaller than 9 px on a phone; the step list beside the diagram carries the same words. */
+@media (max-width: 480px) {
+  .mk-flow-label {
+    display: none;
+  }
+  .mk-flow svg {
+    max-width: 320px;
+  }
+}
+
+/* Tones: the circle fill, edge and number of each workflow, in the diagram and in the step list. */
+.mk-tone-coral .mk-flow-node circle {
+  fill: var(--accent-bg);
+  stroke: var(--accent);
+}
+.mk-tone-coral .mk-flow-n {
+  fill: var(--accent-deep);
+}
+.mk-tone-coral .mk-step-n {
+  border-color: var(--accent);
+  background: var(--accent-bg);
+  color: var(--accent-deep);
+}
+.mk-tone-glass .mk-flow-node circle {
+  fill: var(--glass-bg);
+  stroke: var(--glass-deep);
+}
+.mk-tone-glass .mk-flow-n {
+  fill: var(--glass-ink);
+}
+.mk-tone-glass .mk-step-n {
+  border-color: var(--glass-deep);
+  background: var(--glass-bg);
+  color: var(--glass-ink);
+}
+.mk-tone-leaf .mk-flow-node circle {
+  fill: var(--leaf-bg);
+  stroke: var(--leaf);
+}
+.mk-tone-leaf .mk-flow-n {
+  fill: var(--leaf-deep);
+}
+.mk-tone-leaf .mk-step-n {
+  border-color: var(--leaf);
+  background: var(--leaf-bg);
+  color: var(--leaf-deep);
+}
+
+.mk-steps {
+  display: grid;
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.mk-step {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr);
+  gap: var(--space-3);
+  align-items: start;
+}
+.mk-step-n {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 2px solid var(--line-2);
+  border-radius: 50%;
+  font-family: var(--font-display);
+  font-size: 14px;
+  font-weight: 800;
+}
+.mk-step-body {
+  display: grid;
+  gap: var(--space-1);
+}
+.mk-step-body h3 {
+  font-size: var(--type-size-lg);
+}
+.mk-step-link {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  min-height: var(--layout-target);
+  color: var(--accent-deep);
+  font-weight: 800;
+}
+
+/* ─── Closing statements ─── */
+.mk-closing > * {
+  display: grid;
+  gap: var(--space-2);
+}
+.mk-closing-title {
+  font-size: var(--type-size-xl);
+}
+
+/* ─── Next steps card ─── */
+.mk-next {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4) var(--space-6);
+}
+.mk-next-text {
+  display: grid;
+  flex: 1 1 22rem;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.mk-next .mk-actions {
+  margin-top: 0;
+}
+
+/* ─── /features ─── */
+.mk-real {
+  display: grid;
+  gap: var(--space-3);
+}
+.mk-real .kicker {
+  margin-bottom: 0;
+}
+.mk-real-list {
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.mk-real-item {
+  display: grid;
+  gap: var(--space-2);
+  align-content: start;
+  justify-items: start;
+}
+.mk-feature {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.mk-feature-does {
+  display: grid;
+  gap: var(--space-2);
+}
+.mk-feature-not {
+  padding: 10px 14px;
+  border-left: 4px solid var(--sun);
+  border-radius: 0 var(--r-sm) var(--r-sm) 0;
+  background: var(--sun-bg);
+  color: var(--ink);
+}
+.mk-tested .mono {
+  font-size: var(--type-size-xs);
+}
+.mk-feature-links {
+  margin-top: auto;
+}
+.mk-areas > .grid2 {
+  align-items: stretch;
+}
+
+/* ─── /pricing: notice, switch, plans ─── */
+.mk-notice {
+  display: grid;
+  gap: var(--space-1);
+  max-width: 40rem;
+  margin-top: var(--space-2);
+}
+.mk-notice-text {
+  font-family: var(--font-display);
+  font-size: var(--type-size-lg);
+  font-weight: 800;
+}
+.mk-notice a {
+  font-weight: 800;
+}
+.mk-switch {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.mk-plans {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+/* A column, so the request button sits at the foot of every card whatever the card holds. */
+.mk-plan {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.mk-plan-name {
+  font-size: var(--type-size-xl);
+}
+.mk-price {
+  display: grid;
+  gap: 2px;
+}
+.mk-price-amount {
+  font-family: var(--font-display);
+  font-size: clamp(28px, 4vw, 40px);
+  font-weight: 800;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+.mk-price-period {
+  color: var(--ink-2);
+  font-weight: 800;
+}
+.mk-price-note {
+  color: var(--leaf-deep);
+  font-weight: 800;
+}
+.mk-price-text {
+  font-weight: 800;
+}
+.mk-plan-features {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding-left: 1.2em;
+}
+.mk-plan-cta {
+  align-self: flex-start;
+  margin-top: auto;
+}
+
+/* ─── /pricing: limits table ─── */
+.mk-limits-wrap {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.mk-limits {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  border: 1.5px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  overflow: hidden;
+}
+.mk-limits :is(th, td) {
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+.mk-limits tbody tr:last-child :is(th, td) {
+  border-bottom: 0;
+}
+.mk-limits thead th {
+  background: var(--bg-2);
+  font-family: var(--font-display);
+  font-weight: 800;
+}
+.mk-limits tbody th {
+  font-weight: 800;
+}
+.mk-limit-label,
+.mk-limit-value {
+  display: block;
+}
+.mk-limit-value {
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.mk-limit-hint,
+.mk-limit-mode {
+  display: block;
+  font-weight: 600;
+}
+@media (max-width: 720px) {
+  .mk-limits,
+  .mk-limits tbody,
+  .mk-limits tr,
+  .mk-limits th,
+  .mk-limits td {
+    display: block;
+  }
+  .mk-limits thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .mk-limits tbody tr {
+    border-bottom: 1px solid var(--line);
+  }
+  .mk-limits tbody tr:last-child {
+    border-bottom: 0;
+  }
+  .mk-limits :is(th, td) {
+    border-bottom: 0;
+    padding: 6px 16px;
+  }
+  .mk-limits tbody th {
+    padding-top: 14px;
+    background: var(--bg-2);
+  }
+  .mk-limits tbody td:last-child {
+    padding-bottom: 14px;
+  }
+  .mk-limits td::before {
+    content: attr(data-plan);
+    display: block;
+    color: var(--ink-2);
+    font-size: var(--type-size-xs);
+    font-weight: 900;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+}
+
+/* ─── /pricing: service charges and FAQ ─── */
+.mk-charges {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.mk-charge {
+  display: grid;
+  gap: var(--space-2);
+  align-content: start;
+}
+.mk-charge-name {
+  font-size: var(--type-size-lg);
+}
+.mk-charge-price {
+  font-weight: 800;
+}
+.mk-faq {
+  display: grid;
+  gap: var(--space-3);
+}
+.mk-faq-item summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: var(--layout-target);
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-size: var(--type-size-lg);
+  font-weight: 800;
+  list-style: none;
+  cursor: pointer;
+}
+.mk-faq-item summary::-webkit-details-marker {
+  display: none;
+}
+.mk-faq-item summary::before {
+  content: "";
+  flex: none;
+  width: 0;
+  height: 0;
+  border-left: 7px solid var(--accent-deep);
+  border-top: 5px solid transparent;
+  border-bottom: 5px solid transparent;
+}
+.mk-faq-item[open] > summary::before {
+  transform: rotate(90deg);
+}
+.mk-faq-answer {
+  display: grid;
+  gap: var(--space-2);
+  padding-top: var(--space-2);
+}
+.mk-faq-answer ul {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding-left: 1.2em;
+}

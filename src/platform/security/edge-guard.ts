@@ -67,7 +67,9 @@ export const devFallbackIp = (nodeEnv: string | undefined): string | undefined =
 // /docs and /docs/* are the published Docs_Pages (task 10.4, AC-R32.9).
 // /trust is the public trust page with the sample ledger, /verify redirects to /trust#verify, and /api/trust/verify checks a
 // posted copy against the sample key only (CR1-R39.5, CR1-R40.2). None of them reads the database.
-const OPEN_PAGES = ["/signin", "/signup", "/api/health", "/demo", "/sw.js", "/manifest.webmanifest", "/docs", "/trust", "/verify", "/api/trust/verify"];
+// /how-it-works, /features and /pricing are the public marketing pages (CR1-R52.1). The first two read fixed copy only, and
+// /pricing reads only the published_plans and published_service_charges views (CR1-P5).
+const OPEN_PAGES = ["/signin", "/signup", "/api/health", "/demo", "/sw.js", "/manifest.webmanifest", "/docs", "/trust", "/verify", "/api/trust/verify", "/how-it-works", "/features", "/pricing"];
 
 /**
  * Open routes without a token that still do work for anyone, limited per IP in their own bucket (AC-R30.1). The public verifier
@@ -75,12 +77,17 @@ const OPEN_PAGES = ["/signin", "/signup", "/api/health", "/demo", "/sw.js", "/ma
  */
 export const OPEN_LIMITED_ROUTES: Readonly<Record<string, number>> = { "/api/trust/verify": 20 };
 
+/** /lab is the public Kiro Lab (CR1-R25.1, phase G): sample data only, like /trust. */
+const SHOWCASE_OPEN_PAGES = ["/lab"];
+
 /**
- * True for every route that needs a session: all but the sign-in and sign-up pages, /api/auth/*, /api/health and the public
+ * True for every route that needs a session: all but `/`, the sign-in and sign-up pages, /api/auth/*, /api/health and the public
  * token routes. The middleware only checks that a well-formed cookie is present; each page checks the session in Postgres.
  */
 export function needsSession(path: string): boolean {
-  if (OPEN_PAGES.some((p) => path === p || path.startsWith(`${p}/`))) return false;
+  // CR1-R25.1: `/` is open, and the page decides by session (Today for a member, the showcase for anyone else). Exactly `/`.
+  if (path === "/") return false;
+  if ([...OPEN_PAGES, ...SHOWCASE_OPEN_PAGES].some((p) => path === p || path.startsWith(`${p}/`))) return false;
   return !path.startsWith("/api/auth/") && !PUBLIC_PREFIXES.some((p) => path.startsWith(p));
 }
 

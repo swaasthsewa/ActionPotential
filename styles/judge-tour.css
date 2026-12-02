@@ -1,0 +1,129 @@
+/* Judge_Tour panel (CR-01 task 38.1; CR1-R24.1, CR1-R24.2, Addendum 15.5 and 15.6). components/shell/judge-tour.tsx.
+   Bottom right, min(330px, 92vw) wide, 2 px --line-2 border, --r-lg, --shadow-lg; a plum header button and a body that
+   scrolls inside 300 px. Each step is one label row at least 44 px high holding the checkbox and the link (WCAG 2.5.8).
+   It sits under the toast (z-index 95 against 120) and, with body.has-judge-tour from app/layout.tsx, the toast and the
+   legal strip keep clear of its header. No animation; the only transition is the row border, stopped at off. */
+
+.ap-hud {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 95;
+  width: min(330px, 92vw);
+  max-width: calc(100vw - 16px);
+  overflow: hidden;
+  border: 2px solid var(--line-2);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow-lg);
+}
+@media (max-width: 480px) {
+  .ap-hud {
+    right: 4vw;
+    bottom: 12px;
+  }
+}
+
+.ap-hud-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  min-height: var(--layout-target);
+  padding: 8px 14px;
+  border: 0;
+  background: var(--plum-bar);
+  color: var(--on-plum);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 800;
+  line-height: 1.3;
+  text-align: left;
+}
+.ap-hud-head:focus-visible {
+  outline: 3px solid var(--spark);
+  outline-offset: -3px;
+}
+.ap-hud-arrow {
+  flex: none;
+}
+
+.ap-hud-body {
+  display: grid;
+  gap: 8px;
+  max-height: 300px;
+  padding: 12px 14px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.ap-hud-body[hidden] {
+  display: none;
+}
+.ap-hud-steps {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ap-hud-step {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: var(--layout-target);
+  padding: 7px 9px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg-2);
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 1.35;
+  cursor: pointer;
+  transition: border-color 0.18s var(--ease-out);
+}
+.ap-hud-step:hover {
+  border-color: var(--accent);
+}
+.ap-hud-step.current {
+  border-color: var(--accent);
+  background: var(--accent-bg);
+  color: var(--accent-deep);
+}
+.ap-hud-link {
+  flex: 1 1 auto;
+  min-width: 0;
+  color: inherit;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.ap-hud-link:hover {
+  color: inherit;
+  text-decoration: underline;
+}
+.ap-hud-n {
+  font-weight: 900;
+}
+.ap-hud-note {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* Clear of the panel's header: the legal strip ends above it, and on screens where the centred toast would meet the panel
+   the toast rises above the header. */
+.has-judge-tour .ap-legal {
+  margin-bottom: 84px;
+}
+@media (max-width: 1099.98px) {
+  .has-judge-tour .ap-toast-region {
+    bottom: 80px;
+  }
+}
+@media print {
+  .ap-hud {
+    display: none;
+  }
+}

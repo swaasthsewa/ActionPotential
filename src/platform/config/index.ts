@@ -20,6 +20,8 @@ export interface EnvShape {
   AI_DAILY_TOKEN_BUDGET: number;
   DEMO_ENABLED: boolean;
   MCP_KEY_PEPPER: string | undefined;
+  /** The sales and pricing contact shown on /pricing (CR1-R52.5). Optional: without it the page says the contact is not set. */
+  PUBLIC_CONTACT_EMAIL: string | undefined;
 }
 
 export interface Config {
@@ -73,6 +75,14 @@ export function parseEnv(env: Env): Config {
     return v;
   };
 
+  // A plain address only: it is shown on a public page and put in a mailto: link, so no spaces, quotes, angle brackets,
+  // or the ? & # characters that would change the link.
+  const email = (k: string): string | undefined => {
+    const v = val(k)?.trim();
+    if (v !== undefined && (v.length > 254 || !/^[^\s@<>"'?&#]+@[^\s@<>"'?&#]+\.[a-z]{2,}$/i.test(v))) problems.push(`${k} must be an email address`);
+    return v;
+  };
+
   const nodeEnv = oneOf("NODE_ENV", ["development", "test", "production"] as const);
   const budgetRaw = val("AI_DAILY_TOKEN_BUDGET");
   const budget = budgetRaw === undefined ? 100_000 : Number(budgetRaw);
@@ -96,6 +106,7 @@ export function parseEnv(env: Env): Config {
     AI_DAILY_TOKEN_BUDGET: budget,
     DEMO_ENABLED: bool("DEMO_ENABLED", false),
     MCP_KEY_PEPPER: val("MCP_KEY_PEPPER"),
+    PUBLIC_CONTACT_EMAIL: email("PUBLIC_CONTACT_EMAIL"),
   };
   if (problems.length) throw new ConfigError(problems);
   return { get: (key) => shape[key] };

@@ -1,7 +1,7 @@
 // Shared helpers for the browser specs. Each test makes its own account, so tests do not depend on each other or on seed data.
 import { randomBytes } from "node:crypto";
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test as base, type Page } from "@playwright/test";
+import { expect, test as base, type BrowserContext, type Page } from "@playwright/test";
 
 export const THEMES = ["light", "dark", "kiroween", "system"] as const;
 
@@ -93,6 +93,16 @@ export async function submitVisitorForm(page: Page, formPath: string): Promise<s
   await send.click();
   await page.waitForURL(/\/c\/r\/[A-Za-z0-9_-]+/);
   return new URL(page.url()).pathname;
+}
+
+/**
+ * Blocks the App's script bundles (/_next/static/…/*.js), so the page stays exactly what the server sent and is never
+ * hydrated: links and forms are plain HTML and no island runs. React's small inline scripts still run. Every page streams
+ * behind the root loading state (app/loading.tsx, CR1-R13.2), and those inline scripts are what swap the streamed page in for
+ * "Loading…", so a browser with all script turned off keeps showing "Loading…"; this is the way to test the server render.
+ */
+export async function withoutAppScript(target: Page | BrowserContext): Promise<void> {
+  await target.route(/\/_next\/static\/.+\.js(\?.*)?$/, (route) => route.abort());
 }
 
 /** Fails if the page is wider than the viewport, which is what makes a horizontal scroll bar appear. */

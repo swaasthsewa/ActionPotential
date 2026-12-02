@@ -17,29 +17,38 @@ import { TopBar } from "../components/shell/top-bar.tsx";
 import { LegalStrip } from "../components/shell/legal-strip.tsx";
 import { Toaster } from "../components/shell/toast.tsx";
 import { ParallaxDriver } from "../components/shell/parallax-driver.tsx";
+import { JudgeTour } from "../components/shell/judge-tour.tsx";
+import { shellInput } from "../components/shell/shell-context.ts";
+import { showsJudgeTour } from "../components/shell/chrome-model.ts";
 import { MAIN_ID } from "../src/platform/ui/bar.ts";
 
 export const metadata = { title: "ActionPotential", manifest: "/manifest.webmanifest" };
 
-// The shell (task 15.1, CR1-R19, CR1-R22): the top bar, the page, the legal strip, then the toast region and the parallax
-// island. Pages render their own <main>, so the skip link target #main is a focusable div around them (one main landmark).
+// The shell (task 15.1, CR1-R19, CR1-R22): the top bar, the page, the legal strip, then the toast region, the Judge_Tour (CR-01
+// task 38.1) and the parallax island. Pages render their own <main>, so the skip link target #main is a focusable div around
+// them (one main landmark).
 // The init script changes data-theme and data-motion on <html> before React hydrates, so <html> skips the attribute check.
 export default async function RootLayout({ children }: { children: ReactNode }) {
   const h = await headers();
   const nonce = h.get("x-nonce") ?? undefined;
   const path = h.get("x-ap-path");
+  // CR1-R24.1, CR1-R24.4: the Judge_Tour on showcase pages for a visitor and in a demo copy, never in a real workspace. The
+  // shell input is the one TopBar and LegalStrip read (cached per request).
+  const shell = await shellInput(path);
+  const tour = showsJudgeTour(shell);
   return (
     <html lang="en" data-theme="system" suppressHydrationWarning>
       <head>
         <script nonce={nonce} dangerouslySetInnerHTML={{ __html: INIT_SCRIPT }} />
       </head>
-      <body>
+      <body className={tour ? "has-judge-tour" : undefined}>
         <TopBar path={path} />
         <div id={MAIN_ID} className="ap-main" tabIndex={-1}>
           {children}
         </div>
         <LegalStrip path={path} />
         <Toaster />
+        {tour ? <JudgeTour mode={shell.demo ? "copy" : "visitor"} /> : null}
         <ParallaxDriver />
       </body>
     </html>
