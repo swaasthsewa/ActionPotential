@@ -182,6 +182,16 @@ jobs:
       AI_MODE: simulator
       # The demo personas and actions are part of the golden path (tasks 25.2, 25.3, 28).
       DEMO_ENABLED: "true"
+      # The operator console (CR-01 task 56.2, tests/e2e/ops-signin.spec.ts). Throwaway ci_only values like the ones above:
+      # the TOTP key is the base64 of the text "ci_only_ops_totp_key_not_secret!". One operator email per test and viewport.
+      # The fixtures send 10.x addresses; the spec's refused address is 198.51.100.x. No other spec opens /ops.
+      OPS_DATABASE_URL: postgres://ap_e2e_ops:ci_only_e2e_ops@localhost:5432/postgres
+      OPS_TOTP_KEY: Y2lfb25seV9vcHNfdG90cF9rZXlfbm90X3NlY3JldCE=
+      OPS_ALLOWED_CIDRS: 10.0.0.0/8
+      OPS_ALLOWED_EMAILS: >-
+        ops-e2e-signin-desktop-1440@example.com,ops-e2e-code-desktop-1440@example.com,ops-e2e-idle-desktop-1440@example.com,ops-e2e-zone-desktop-1440@example.com,
+        ops-e2e-signin-mobile-360@example.com,ops-e2e-code-mobile-360@example.com,ops-e2e-idle-mobile-360@example.com,ops-e2e-zone-mobile-360@example.com,
+        ops-e2e-signin-narrow-320@example.com,ops-e2e-code-narrow-320@example.com,ops-e2e-idle-narrow-320@example.com,ops-e2e-zone-narrow-320@example.com
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -191,12 +201,13 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - name: Apply migrations
         run: npm run db:migrate -- "$ADMIN_DATABASE_URL"
-      # The migrations create ap_app and ap_web_login as NOLOGIN roles. The app needs login users that inherit them.
+      # The migrations create ap_app, ap_web_login and ap_ops as NOLOGIN roles. The app needs login users that inherit them.
       - name: Create the app login users
         run: |
           psql "$ADMIN_DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
           CREATE ROLE ap_e2e_app LOGIN PASSWORD 'ci_only_e2e_app' NOSUPERUSER NOBYPASSRLS IN ROLE ap_app;
           CREATE ROLE ap_e2e_web LOGIN PASSWORD 'ci_only_e2e_web' NOSUPERUSER NOBYPASSRLS IN ROLE ap_web_login;
+          CREATE ROLE ap_e2e_ops LOGIN PASSWORD 'ci_only_e2e_ops' NOSUPERUSER NOBYPASSRLS IN ROLE ap_ops;
           SQL
       - name: next build
         run: npm run build

@@ -1,9 +1,10 @@
 // CI workflow shape (CR1-R16.1, OD-D = A, AC-R23.1 to AC-R23.12). Parses .github/workflows/ci.yml and checks the triggers,
-// the jobs and their steps. Nothing here runs GitHub Actions.
+// the jobs and their steps. Nothing here runs GitHub Actions. The e2e operator console keys: CR1-R53 (CR-01 task 56.2).
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { test } from "node:test";
+import { opsEnabled, parseOpsEnv } from "../../src/platform/config/index.ts";
 
 // js-yaml ships no types; this is the one function the test needs.
 const { load } = createRequire(import.meta.url)("js-yaml") as { load: (src: string) => unknown };
@@ -151,6 +152,16 @@ test("e2e keeps its environment, its login users and the Playwright run that sta
   assert.equal(env.AI_MODE, "simulator");
   assert.ok(hasRun(e2e, "CREATE ROLE ap_e2e_app LOGIN"));
   assert.ok(hasRun(e2e, "CREATE ROLE ap_e2e_web LOGIN"));
+  // The operator console (CR-01 task 56.2): its ap_ops login user and throwaway keys, valid for the config check.
+  assert.ok(hasRun(e2e, "CREATE ROLE ap_e2e_ops LOGIN PASSWORD 'ci_only_e2e_ops' NOSUPERUSER NOBYPASSRLS IN ROLE ap_ops"));
+  const ops = parseOpsEnv(Object.fromEntries(Object.entries(env).map(([k, v]) => [k, String(v)])));
+  assert.equal(opsEnabled(ops), true, "the console is on in e2e");
+  assert.match(String(env.OPS_DATABASE_URL), /^postgres:\/\/ap_e2e_ops:ci_only_/);
+  assert.equal(Buffer.from(String(ops.get("OPS_TOTP_KEY")), "base64").toString("utf8"), "ci_only_ops_totp_key_not_secret!");
+  assert.deepEqual(ops.get("OPS_ALLOWED_CIDRS"), ["10.0.0.0/8"]);
+  for (const project of ["desktop-1440", "mobile-360", "narrow-320"]) {
+    for (const name of ["signin", "code", "idle", "zone"]) assert.ok(ops.get("OPS_ALLOWED_EMAILS").includes(`ops-e2e-${name}-${project}@example.com`), `${name} ${project}`);
+  }
   assert.ok(hasRun(e2e, "npm run build"));
   assert.ok(hasRun(e2e, "npx playwright test --project=${{ matrix.project }}"));
   // Playwright starts `next start` and the Worker (webServer); the e2e job relies on that.
