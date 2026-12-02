@@ -3,7 +3,8 @@
 import { logFailure } from "../../src/web-log.ts";
 import { consentDeps, sessionOrRedirect } from "../../src/web-data.ts";
 import { consentPageView, uploadResultView, WHAT_A_CHECK_FINDS, WHAT_IT_DOES, type CheckView, type ConsentPageView } from "../../src/views/consent.ts";
-import { LegalBanner } from "../../components/shell.tsx";
+import { ownerOnlyView } from "../../src/views/error-pages.ts";
+import { OwnerOnly } from "../../components/owner-only.tsx";
 
 export const dynamic = "force-dynamic";
 
@@ -20,6 +21,9 @@ function Check({ check, id, label }: { check: CheckView; id?: string; label: str
 
 export default async function ConsentPage({ searchParams }: { searchParams?: Promise<{ check?: string; scope?: string; seq?: string; reason?: string }> }) {
   const session = await sessionOrRedirect();
+  // CR1-R13.1: a staff member sees the refusal here, before any ledger read.
+  const refused = ownerOnlyView(session.role, "/consent");
+  if (refused) return <OwnerOnly title="Consent ledger" view={refused} />;
   const q = (await searchParams) ?? {};
   let view: ConsentPageView;
   try {
@@ -100,11 +104,12 @@ export default async function ConsentPage({ searchParams }: { searchParams?: Pro
         ) : null}
         {view.total > view.events.length ? <p className="app-muted">Showing the newest {view.events.length} of {view.total}. The export holds them all.</p> : null}
         <ol className="app-list" reversed>
-          {view.events.map((e) => (
+          {view.events.map((e, i) => (
             <li key={e.seq} className="app-card">
               <h3>
                 Event {e.seq}: {e.what}
               </h3>
+              {i === 0 ? <p className="pill plum spark-live">Newest event</p> : null}
               <dl className="consent-dl">
                 <dt>Purpose</dt>
                 <dd>{e.purpose}</dd>
@@ -125,7 +130,6 @@ export default async function ConsentPage({ searchParams }: { searchParams?: Pro
           ))}
         </ol>
       </section>
-      <LegalBanner />
     </main>
   );
 }

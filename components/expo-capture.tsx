@@ -213,7 +213,7 @@ export function ExpoCapture({ eventId, eventName }: { eventId: string; eventName
 
   return (
     <div className="expo">
-      <p className={`expo-status ${online ? "expo-online" : "expo-offline"}`} role="status" aria-live="polite">
+      <p className={`expo-status ${online ? "expo-online spark-live" : "expo-offline"}`} role="status" aria-live="polite">
         {status}
       </p>
       <fieldset className="expo-agree">

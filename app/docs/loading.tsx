@@ -1,15 +1,7 @@
-// Loading state for /docs and /docs/[slug] (ui.md rule 8).
+// Loading state for /docs and /docs/[slug] (task 16.2, CR1-R13.2): a skeleton shaped like the page, from loadingView in src/views/error-pages.ts.
+import { LoadingSkeleton } from "../../components/loading-skeleton.tsx";
+import { loadingView } from "../../src/views/error-pages.ts";
+
 export default function Loading() {
-  return (
-    <main className="app-page" aria-busy="true">
-      <h1>Docs</h1>
-      <p className="app-lede" role="status">
-        Loading the page
-      </p>
-      <ul className="app-list">
-        <li className="app-card app-skeleton" />
-        <li className="app-card app-skeleton" />
-      </ul>
-    </main>
-  );
+  return <LoadingSkeleton view={loadingView("docs")} />;
 }

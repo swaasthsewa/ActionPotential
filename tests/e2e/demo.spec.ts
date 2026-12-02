@@ -91,10 +91,11 @@ test("two demo sign-ins get two private copies with different signing keys", asy
   const other = await otherBrowser(browser, "10.77.0.2");
   const p2 = await other.newPage();
   await persona(p2, "Owner");
-  // The second copy has only its own seed receipts (the stalled deal's earlier conversation, by mail and on WhatsApp), not the
-  // first copy's visitor.
+  // The second copy has only its own seed receipts, not the first copy's visitor: the stalled deal's earlier conversation (by
+  // mail and on WhatsApp), and the dashboard cases' (CR1-R49.1; tests/unit/demo-seed-cases-pg.test.ts counts them): one
+  // withdrawn, so 8 events for 7 receipts.
   await p2.goto("/consent");
-  await expect(p2.locator(".app-lede")).toHaveText("Your ledger holds 2 consent events for 2 receipts. The check on this page found no break.");
+  await expect(p2.locator(".app-lede")).toHaveText("Your ledger holds 8 consent events for 7 receipts. The check on this page found no break.");
   expect(await p2.getByLabel("Public signing key in PEM format").innerText()).not.toEqual(keyA);
   await other.close();
 });
@@ -109,7 +110,8 @@ test("booth staff and the admissions officer are staff: no owner pages, visitor 
   await expect(actions.getByRole("button", { name: "Simulate a visitor consenting at the booth" })).toBeVisible();
   await expect(actions.getByRole("button", { name: "Tamper with the ledger" })).toHaveCount(0);
   await page.goto("/consent");
-  await expect(page.locator("main [role=alert]")).toContainText("This page is for the owner");
+  // CR1-R13.1: the refusal is on the page itself (tests/e2e/owner-only.spec.ts covers every owner page).
+  await expect(page.locator("main [role=alert]")).toHaveText("Only the owner can open this page. Ask the owner if you need it.");
 
   const other = await otherBrowser(browser, "10.77.0.3");
   const p2 = await other.newPage();
@@ -130,23 +132,29 @@ test("the demo page and Today in a demo copy pass axe and fit the viewport", asy
 test("the owner's copy lists the stalled deal at score 82, and Revive puts a draft on the Approval desk (tasks 23.5, 25.1)", async ({ page }) => {
   await persona(page, "Owner");
   await page.goto("/revival");
-  const deal = page.locator("li.app-card").filter({ hasText: "Kabir Mehta" });
-  await expect(deal.getByRole("heading", { name: "Kabir Mehta: score 82" })).toBeVisible();
-  await expect(deal.locator(".app-status")).toHaveText("They went quiet after the price");
+  // CR-01 task 28.3: each deal is a Deal_Autopsy card; its h2 is the name and organisation and the score is in a pill.
+  const deal = page.locator("li.autopsy-card").filter({ hasText: "Kabir Mehta" });
+  await expect(deal.getByRole("heading", { level: 2, name: "Kabir Mehta · Mehta Stationers" })).toBeVisible();
+  await expect(deal.locator(".autopsy-pill").first()).toHaveText(/^Score 82 · /);
+  await expect(deal.locator(".autopsy-finding-text")).toHaveText("They went quiet after the price");
   // The deal was talked over on WhatsApp too, so the seeded Basis lets the gate allow a WhatsApp draft (AC-R46.7).
   await deal.locator("input[name=reasonNow]").fill("Our new term prices start next month.");
-  await deal.getByRole("button", { name: "Revive" }).click();
+  await deal.getByRole("button", { name: "Update draft on the Approval Desk" }).click();
   await page.waitForURL((u) => u.pathname === "/approvals");
   const draft = page.locator("li.app-card").filter({ hasText: "Our new term prices start next month." });
   await expect(draft.getByRole("heading", { level: 2 })).toHaveText("Kabir Mehta: Follow-up by WhatsApp");
   await expect(draft.locator(".app-status")).toHaveText("Waiting for you");
   await expect(draft).toContainText("Would it help to talk about the price again?");
 
-  // A second revival of the same deal right away is refused (AC-R10.5: revived in the last 90 days).
+  // A second revival of the same deal right away is refused (AC-R10.5: revived in the last 90 days). The preflight strip shows
+  // the failed cooldown and disables the button (CR1-R36.5); a forced post is still refused by the server with the reason.
   await page.goto("/revival");
-  await page.locator("li.app-card").filter({ hasText: "Kabir Mehta" }).locator("select[name=channel]").selectOption("email");
-  await page.locator("li.app-card").filter({ hasText: "Kabir Mehta" }).locator("input[name=reasonNow]").fill("A second try by email.");
-  await page.locator("li.app-card").filter({ hasText: "Kabir Mehta" }).getByRole("button", { name: "Revive" }).click();
-  await page.waitForURL(/\/revival\?error=/);
+  const again = page.locator("li.autopsy-card").filter({ hasText: "Kabir Mehta" });
+  await again.locator("select[name=channel]").selectOption("email");
+  await again.locator("input[name=reasonNow]").fill("A second try by email.");
+  await expect(again.getByRole("button", { name: "Update draft on the Approval Desk" })).toBeDisabled();
+  await expect(again.locator(".autopsy-blocked")).toHaveText("A revival was drafted for this person in the last 90 days.");
+  await again.locator("form.autopsy-form").evaluate((f: HTMLFormElement) => f.submit());
+  await page.waitForURL(/\/revival\?error=cooldown/);
   await expect(page.locator("main [role=alert]").first()).toBeVisible();
 });

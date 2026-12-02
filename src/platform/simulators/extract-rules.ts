@@ -138,8 +138,11 @@ export function simulateFollowUp(data: string): { body: string; evidence_refs: s
 }
 
 /**
- * Simulated revival_draft: names the earlier conversation from a confirmed fact, gives the user's reason to talk now, asks one
- * easy question and offers a clear way to say no. Kept to 70 words: the fact clause is dropped first when the reason is long.
+ * Simulated revival_draft: gives the user's reason to talk now, names the earlier conversation through the stall reason, asks
+ * one easy question and offers a clear way to say no. A confirmed fact is cited as Evidence. Its text names the earlier
+ * conversation only when no reason was given: the reason (a why-now chip, CR1-R36.3) already refers to the fact, and a stored
+ * quote such as "Quoted Rs 2,00,000 for the full order" does not read as a sentence to the person. Kept to 70 words: the fact
+ * clause is dropped first when the text is long.
  */
 export function simulateRevival(data: string): { body: string; evidence_refs: string[] } {
   const sources = sourcesOf(data);
@@ -147,7 +150,7 @@ export function simulateRevival(data: string): { body: string; evidence_refs: st
   const now = sources.find((s) => s.id === "context:now")?.text.trim() ?? "";
   const stall = STALL_WORDS[sources.find((s) => s.id === "context:stall")?.text.trim() ?? ""] ?? null;
   const fact = facts[facts.length - 1];
-  const earlier = fact ? `When we last spoke, you ${fact.text.trim().replace(/^[A-Z]/, (c) => c.toLowerCase()).replace(/\.$/, "")}.` : "";
+  const earlier = fact && !now ? `When we last spoke, you ${fact.text.trim().replace(/^[A-Z]/, (c) => c.toLowerCase()).replace(/\.$/, "")}.` : "";
   const ask = stall ? `Would it help to talk about ${stall} again?` : "Would a short call this week suit you?";
   const end = "If now is not a good time, just tell me and I will not follow up.";
   let body = ["Hello,", earlier, now, ask, end].filter(Boolean).join(" ");

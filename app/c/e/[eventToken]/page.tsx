@@ -81,7 +81,6 @@ export default async function VisitorFormPage({ params, searchParams }: { params
       <p className="app-muted">
         {view.grievanceContact ? `Grievance contact: ${view.grievanceContact}` : "Ask the staff for the grievance contact."}
       </p>
-      <p role="note" className="shell-banner">{view.legal}</p>
     </main>
   );
 }

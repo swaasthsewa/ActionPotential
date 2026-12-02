@@ -1,11 +1,12 @@
-// Scheduler jobs (AC-R32.6, AC-R13.2b): the daily stall detection and revival scoring job, and the hourly deletion of
-// Demo_Copies that have reached 24 hours. Schedules only enqueue (src/scheduler.ts); the handlers run in the Worker.
+// Scheduler jobs (AC-R32.6, AC-R13.2b, CR1-R34.4): the daily stall detection and revival scoring job, the hourly deletion of
+// Demo_Copies that have reached 24 hours, and the daily purge of unconfirmed card photos. Schedules only enqueue (src/scheduler.ts); the handlers run in the Worker.
 import type { Schedule } from "../../scheduler.ts";
 import type { Handler } from "../../platform/jobs/index.ts";
 import type { Gateway } from "../../platform/ai-gateway/index.ts";
 import type { WorkspaceContext } from "../../platform/clock/index.ts";
 import { now } from "../../platform/clock/index.ts";
 import { detectStalled, score, stallReason, type Opportunity } from "../revival/index.ts";
+import { CARD_PHOTO_PURGE_QUEUE } from "../capture/photo-purge.ts";
 
 export const REVIVAL_QUEUE = "revival_daily";
 export const DEMO_CLEANUP_QUEUE = "demo_cleanup";
@@ -18,13 +19,16 @@ const day = (d: Date): string => `${d.getUTCFullYear()}-${p2(d.getUTCMonth() + 1
 export const dailyRevival: Schedule = { queue: REVIVAL_QUEUE, keyFor: (at) => `daily:${day(at)}` };
 /** One job per UTC hour, for example `hourly:2026-12-01T09`. */
 export const hourlyDemoCleanup: Schedule = { queue: DEMO_CLEANUP_QUEUE, keyFor: (at) => `hourly:${day(at)}T${p2(at.getUTCHours())}` };
-export const schedulerJobSchedules: Schedule[] = [dailyRevival, hourlyDemoCleanup];
+/** One job per UTC day: delete unconfirmed card photos older than 7 days (src/modules/capture/photo-purge.ts, CR1-R34.4). */
+export const dailyCardPhotoPurge: Schedule = { queue: CARD_PHOTO_PURGE_QUEUE, keyFor: (at) => `daily:${day(at)}` };
+export const schedulerJobSchedules: Schedule[] = [dailyRevival, hourlyDemoCleanup, dailyCardPhotoPurge];
 
 export interface RevivalJobStore {
   /** The workspace's clock offset and stall window. */
   context(workspaceId: string): Promise<WorkspaceContext & { stallWindowDays: number }>;
   listOpen(workspaceId: string): Promise<Opportunity[]>;
-  saveAssessment(workspaceId: string, id: string, a: { stallReason: string; revivalScore: number }): Promise<void>;
+  /** `stallReasonSimulated`: a Simulator port read the stall reason (CR1-R14.1). */
+  saveAssessment(workspaceId: string, id: string, a: { stallReason: string; revivalScore: number; stallReasonSimulated?: boolean }): Promise<void>;
 }
 
 export interface RevivalJobDeps {
@@ -57,7 +61,7 @@ export function revivalDailyHandler(deps: RevivalJobDeps): Handler {
       try {
         const reading = await stallReason(deps.gateway, opp, ctx);
         const result = score(opp, reading.reason, at);
-        await deps.store.saveAssessment(ws, opp.id, { stallReason: reading.reason, revivalScore: result.score });
+        await deps.store.saveAssessment(ws, opp.id, { stallReason: reading.reason, revivalScore: result.score, stallReasonSimulated: reading.simulated });
       } catch (e) {
         failures.push(`${opp.id}: ${e instanceof Error ? e.message : String(e)}`);
       }

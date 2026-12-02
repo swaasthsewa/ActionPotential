@@ -111,11 +111,13 @@ test("invalid values are refused with fixed words and nothing is saved", async (
   await expect(page.locator("main [role=alert]")).toHaveCount(0);
 });
 
-test("staff cannot open Settings", async ({ page }) => {
+test("staff cannot open Settings: the page says why, with no fields (CR1-R13.1)", async ({ page }) => {
   await page.goto("/demo");
   await page.getByRole("button", { name: "Sign in as booth staff" }).click();
   await page.waitForURL((u) => u.pathname === "/");
-  await page.goto("/settings");
-  await expect(page).toHaveURL((u) => u.pathname === "/");
+  await open(page, "/settings");
+  await expect(page).toHaveURL((u) => u.pathname === "/settings");
+  await expect(page.locator("main [role=alert]")).toHaveText("Only the owner can open this page. Ask the owner if you need it.");
+  await expect(page.locator("main form")).toHaveCount(0);
   await expect(page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Settings" })).toHaveCount(0);
 });

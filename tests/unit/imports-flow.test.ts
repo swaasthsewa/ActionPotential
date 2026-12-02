@@ -174,7 +174,7 @@ test("the Import result groups facts with their quotes and reads the mailbox rep
   ]);
   assert.deepEqual(v.groups.map((g) => g.label), ["People", "Prices quoted"]);
   assert.equal(v.groups[0].facts[0].low, true);
-  assert.deepEqual(v.groups[1].facts, [{ value: "Rs 500", quotes: ["Rs 500", "rs 500 for pens"], confidence: "high", low: false }]);
+  assert.deepEqual(v.groups[1].facts, [{ value: "Rs 500", quotes: ["Rs 500", "rs 500 for pens"], confidence: "high", low: false, simulated: false }]);
   assert.match(v.sentence ?? "", /^2 facts found, about 1 person\./);
   assert.deepEqual(v.mailbox?.skipped, [{ label: "Newsletters and mailing lists", count: 96 }]);
   assert.equal(v.mailbox?.oweReply[0].subject, "Quote");

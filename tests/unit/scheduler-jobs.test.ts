@@ -8,6 +8,7 @@ import {
   DEMO_CLEANUP_QUEUE, REVIVAL_QUEUE, DemoCopyGone, DemoCopyNotDue, demoCleanupHandler, revivalDailyHandler, schedulerJobSchedules, type DemoCopyStore, type RevivalJobStore,
   MAX_CLEANUP_PAGES,
 } from "../../src/modules/scheduler-jobs/index.ts";
+import { CARD_PHOTO_PURGE_QUEUE } from "../../src/modules/capture/photo-purge.ts";
 import { createPgDemoCopyStore } from "../../src/modules/scheduler-jobs/pg-store.ts";
 import type { Opportunity } from "../../src/modules/revival/index.ts";
 
@@ -30,15 +31,17 @@ function jobsTable() {
 test("tick enqueues the daily and hourly jobs once per period", async () => {
   const { client, keys } = jobsTable();
   const t0 = new Date("2026-12-01T09:05:00Z");
-  assert.equal(await tick(client, WS, schedulerJobSchedules, t0), 2);
+  // Daily revival, hourly demo cleanup and the daily card photo purge (CR1-R34.4).
+  assert.equal(await tick(client, WS, schedulerJobSchedules, t0), 3);
   assert.equal(await tick(client, WS, schedulerJobSchedules, new Date("2026-12-01T09:55:00Z")), 0);
   // Next hour, same day: only the hourly job.
   assert.equal(await tick(client, WS, schedulerJobSchedules, new Date("2026-12-01T10:00:00Z")), 1);
-  // Next day: both.
-  assert.equal(await tick(client, WS, schedulerJobSchedules, new Date("2026-12-02T00:00:00Z")), 2);
+  // Next day: all three.
+  assert.equal(await tick(client, WS, schedulerJobSchedules, new Date("2026-12-02T00:00:00Z")), 3);
   assert.deepEqual([...keys].map((k) => k.split("|").slice(1).join("|")).sort(), [
     `${DEMO_CLEANUP_QUEUE}|hourly:2026-12-01T09`, `${DEMO_CLEANUP_QUEUE}|hourly:2026-12-01T10`, `${DEMO_CLEANUP_QUEUE}|hourly:2026-12-02T00`,
     `${REVIVAL_QUEUE}|daily:2026-12-01`, `${REVIVAL_QUEUE}|daily:2026-12-02`,
+    `${CARD_PHOTO_PURGE_QUEUE}|daily:2026-12-01`, `${CARD_PHOTO_PURGE_QUEUE}|daily:2026-12-02`,
   ].sort());
 });
 

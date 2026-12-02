@@ -10,6 +10,7 @@ import { chatText, parse, type DateOrder, type ParseResult } from "../import-wha
 import { decodeMailboxInput, parseMailbox, type MailboxResult } from "../import-mailbox/index.ts";
 import { dateRange, mailboxFlowView, whatsappFlowView, type WhatsappFlowView } from "../../views/import-flows.ts";
 import { inspect, sha256Hex, SIZE_LIMITS, type Refusal, type Sniffed, type UploadKind } from "../upload/index.ts";
+import { encodeLineRef } from "./line-ref.ts";
 
 export type ImportSourceKind = "whatsapp" | "mbox";
 export const IMPORT_KINDS: readonly ImportSourceKind[] = ["whatsapp", "mbox"];
@@ -22,6 +23,8 @@ export interface NewSourceItem {
   occurredAt: string | null;
   authorLabel: string | null;
   text: string;
+  /** source_items.raw_ref: for a chat window, the export line of each text line (src/modules/imports/line-ref.ts). */
+  rawRef?: string | null;
 }
 
 export interface ImportRow {
@@ -135,11 +138,15 @@ export function chatWindows(r: ParseResult, me: string, size = WINDOW_SIZE, over
   for (let start = 0; start < msgs.length; start += step) {
     const slice = msgs.slice(start, start + size);
     const counterpart = slice.find((m) => m.sender !== me)?.sender ?? null;
+    const rendered = slice.map((m) => `${stamp(m.at)}${m.sender === me ? "You" : m.sender}: ${m.text}`);
+    // A message's continuation lines follow its first line in the export, so text line k of a message is export line m.line + k.
+    const lines = slice.flatMap((m, i) => rendered[i]!.split("\n").map((_, k) => m.line + k));
     out.push({
       kind: "chat_window",
       occurredAt: instant(slice[0].at),
       authorLabel: counterpart,
-      text: slice.map((m) => `${stamp(m.at)}${m.sender === me ? "You" : m.sender}: ${m.text}`).join("\n"),
+      text: rendered.join("\n"),
+      rawRef: encodeLineRef(lines),
     });
     if (start + size >= msgs.length) break;
   }

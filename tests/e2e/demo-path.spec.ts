@@ -41,7 +41,8 @@ test("the golden demo path, AC-R46.1 to AC-R46.10 in order", async ({ page, cont
         await expect(card.locator("details")).toContainText(/\S{3,}/);
       }
     }
-    await expect(page.getByText("Simulated").first()).toBeVisible();
+    // Scoped to the page: in a demo copy the top bar also shows a "Simulated demo" tag.
+    await expect(page.locator("main").getByText("Simulated").first()).toBeVisible();
     await a11y(page);
   });
 
@@ -75,10 +76,11 @@ test("the golden demo path, AC-R46.1 to AC-R46.10 in order", async ({ page, cont
     await expect(items.first().locator("details blockquote")).not.toBeEmpty();
   });
 
-  await test.step("AC-R46.6 the Pipeline_Board: people by stage, each with a next action and its reason", async () => {
+  await test.step("AC-R46.6 the Pipeline_Board: deals by column, each with a next action and its reason", async () => {
     await open(page, "/pipeline");
-    await expect(page.getByRole("region", { name: /^Negotiating/ }).locator("li.app-card")).toContainText("Kabir Mehta");
-    const cards = page.locator("main li.app-card");
+    // CR-01 task 22.2: the board's columns follow OD-R, so Kabir's stalled negotiating deal is in Quiet or Revival.
+    await expect(page.getByRole("region", { name: /^Quiet or Revival/ }).locator("li.deal-card").filter({ hasText: "Kabir Mehta" })).toHaveCount(1);
+    const cards = page.locator("main li.deal-card");
     expect(await cards.count()).toBeGreaterThan(1);
     for (const c of await cards.all()) await expect(c).toContainText(/Next: [^.]+\. \S+/);
     await a11y(page);
@@ -86,14 +88,15 @@ test("the golden demo path, AC-R46.1 to AC-R46.10 in order", async ({ page, cont
 
   await test.step("AC-R46.7 Revival lists the stalled deal at score 82; Revive, approve and hand over (by email; WhatsApp is tested below)", async () => {
     await open(page, "/revival");
-    const deal = page.locator("li.app-card").filter({ hasText: "Kabir Mehta" });
-    await expect(deal.getByRole("heading", { name: "Kabir Mehta: score 82" })).toBeVisible();
-    await expect(deal.locator(".app-status")).toHaveText("They went quiet after the price");
-    await expect(deal).toContainText(/\((1[12]\d) days ago\)/);
+    // CR-01 task 28.3: the Deal_Autopsy card (h2 name and organisation, score and days quiet in a pill, the finding).
+    const deal = page.locator("li.autopsy-card").filter({ hasText: "Kabir Mehta" });
+    await expect(deal.getByRole("heading", { level: 2, name: "Kabir Mehta · Mehta Stationers" })).toBeVisible();
+    await expect(deal.locator(".autopsy-finding-text")).toHaveText("They went quiet after the price");
+    await expect(deal.locator(".autopsy-pill").first()).toHaveText(/^Score 82 · 1[12]\d days quiet$/);
     await a11y(page);
     await deal.locator("select[name=channel]").selectOption("email");
     await deal.locator("input[name=reasonNow]").fill("Our new term prices start next month.");
-    await deal.getByRole("button", { name: "Revive" }).click();
+    await deal.getByRole("button", { name: "Update draft on the Approval Desk" }).click();
     await page.waitForURL((u) => u.pathname === "/approvals");
     await settled(page);
     const draft = page.locator("main li.app-card").filter({ hasText: "Our new term prices start next month." });
@@ -200,12 +203,12 @@ test("AC-R46.7 words: the Revival sentence, a WhatsApp revive and a hand-over sh
   await persona(page, "Owner");
   await open(page, "/revival");
   await expect(page.locator("main")).toContainText("Went quiet after the price, 4 months ago, score 82.", { timeout: 5_000 });
-  const deal = page.locator("li.app-card").filter({ hasText: "Kabir Mehta" });
+  const deal = page.locator("li.autopsy-card").filter({ hasText: "Kabir Mehta" });
   await deal.locator("input[name=reasonNow]").fill("Our new term prices start next month.");
-  await deal.getByRole("button", { name: "Revive" }).click();
+  await deal.getByRole("button", { name: "Update draft on the Approval Desk" }).click();
   await page.waitForURL((u) => u.pathname === "/approvals", { timeout: 5_000 });
   await settled(page);
   await page.locator("main li.app-card").getByRole("button", { name: "Approve" }).click();
   await settled(page);
-  await expect(page.locator("main li.app-card").getByText("Simulated")).toBeVisible({ timeout: 5_000 });
+  await expect(page.locator("main li.app-card .sim-tag").first()).toBeVisible({ timeout: 5_000 });
 });

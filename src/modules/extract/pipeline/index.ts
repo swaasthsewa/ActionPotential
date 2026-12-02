@@ -3,7 +3,7 @@
 // The next-action and draft steps attach later through `hooks` (tasks 21.5 and 23.1) and see only people who passed the basis check.
 import { createHash } from "node:crypto";
 import type { WorkspaceContext } from "../../../platform/clock/index.ts";
-import { GatewayError, type Gateway, type SourceItem as GatewaySource } from "../../../platform/ai-gateway/index.ts";
+import { GatewayError, runWithOrigin, type Gateway, type SourceItem as GatewaySource } from "../../../platform/ai-gateway/index.ts";
 import { enqueue, type Handler } from "../../../platform/jobs/index.ts";
 import type { ConsentGate } from "../../consent/gate/index.ts";
 import type { Channel } from "../../consent/types.ts";
@@ -22,6 +22,14 @@ export interface StoredFact {
   quote: string;
   sourceId: string;
   confidence: Confidence;
+  /** True when a Simulator text port wrote the fact; false for a live model and for facts read by fixed rules (CR1-R14.1). */
+  simulated: boolean;
+  /**
+   * The Gateway purpose and model that wrote the fact (facts.ai_purpose, ai_model; CR1-R35.3). Null or absent for a fact read by
+   * a fixed rule, and a null model when the port did not report one.
+   */
+  aiPurpose?: string | null;
+  aiModel?: string | null;
 }
 
 export type ReviewReason = "low_confidence" | "flagged_source" | "extraction_refused";
@@ -95,7 +103,7 @@ export function createInMemoryHookLedger(): HookLedger {
 }
 
 export interface PipelineDeps {
-  gateway: Pick<Gateway, "run">;
+  gateway: Pick<Gateway, "run" | "runTagged">;
   sources: ImportSources;
   facts: FactStore;
   review: ReviewQueuePort;
@@ -239,8 +247,12 @@ export function createPipeline(deps: PipelineDeps): Pipeline {
     const items: ReviewItem[] = [];
     for (const src of sources) {
       let output: { facts?: ExtractedFact[] };
+      let simulated: boolean;
+      let ran: { purpose: string; model: string | null };
       try {
-        output = await deps.gateway.run<{ facts?: ExtractedFact[] }>(purpose, { sources: [src] }, ctx);
+        const tagged = await runWithOrigin<{ facts?: ExtractedFact[] }>(deps.gateway, purpose, { sources: [src] }, ctx);
+        ({ output, simulated } = tagged);
+        ran = { purpose: tagged.purpose, model: tagged.model };
       } catch (e) {
         // Budget and provider failures are the job's to retry. Anything else is about this source's content.
         if (!(e instanceof GatewayError) || e.code === "budget" || e.code === "provider") throw e;
@@ -258,8 +270,9 @@ export function createPipeline(deps: PipelineDeps): Pipeline {
         });
         continue;
       }
+      const modelFacts: unknown[] = Array.isArray(output.facts) ? output.facts : [];
       const ruled: unknown[] = (deps.sourceFacts?.(src) ?? []).map((f) => ({ ...f, sourceId: src.id }));
-      for (const raw of [...(Array.isArray(output.facts) ? output.facts : []), ...ruled]) {
+      for (const [i, raw] of [...modelFacts, ...ruled].entries()) {
         if (!validFact(raw, src)) {
           items.push({
             id: idOf(importId, src.id, "invalid_fact", JSON.stringify(raw) ?? ""),
@@ -283,6 +296,11 @@ export function createPipeline(deps: PipelineDeps): Pipeline {
           quote: raw.quote,
           sourceId: src.id,
           confidence,
+          // Facts read by fixed rules come after the model's and are never Simulator output.
+          simulated: simulated && i < modelFacts.length,
+          // Provenance follows the same split: only the model's own facts name the purpose and model (CR1-R35.3).
+          aiPurpose: i < modelFacts.length ? ran.purpose : null,
+          aiModel: i < modelFacts.length ? ran.model : null,
         };
         stored.push(fact);
         // AC-R31.6

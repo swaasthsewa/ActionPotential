@@ -45,6 +45,7 @@ Task numbers are unique but not in reading order: tasks 52 to 66 were added for 
 ### Phase A. Security first
 
 - [x] 1. Run Web stores in the caller's workspace transaction
+  - Verified 2026-12-02: phase A gate on branch cr1/a-security (PR #35): unit 1138 of 1138, e2e 189 of 189, build, lint, typecheck and every check script.
   - [x] 1.1 Replace `dataClient()` in `src/web-data.ts` with `workspaceTx()` over `createPgTx(dataPool).client`; move
     every store factory onto it; make `dataClient()` throw
     - _Requirements: CR1-R1.1, CR1-R1.2, AC-R25.1_
@@ -56,45 +57,53 @@ Task numbers are unique but not in reading order: tasks 52 to 66 were added for 
     - _Depends on: 1.1_
     - Done when `tests/unit/web-store-tenancy.test.ts` and the CR1-P1 Postgres test pass.
 - [x] 2. Make Revive run every real check
+  - Verified 2026-12-02: phase A gate on branch cr1/a-security (PR #35): unit 1138 of 1138, e2e 189 of 189, build, lint, typecheck and every check script.
   - [x] 2.1 Add `reviveChecks(person, deal)` returning the six checks with status and reason; use it in `reviveAction`
     (derive `saidNo` from `clear_no` and `chose_another_option`, refuse non-stalled deals, read `minor_flag`)
     - _Requirements: CR1-R2.1 to CR1-R2.4, CR1-P2, AC-R10.1, AC-R10.5_
     - _Depends on: 1.1_
     - Done when unit and Postgres tests refuse each case with its reason.
 - [x] 3. Write audit rows for every state change
+  - Verified 2026-12-02: phase A gate on branch cr1/a-security (PR #35): unit 1138 of 1138, e2e 189 of 189, build, lint, typecheck and every check script.
   - [x] 3.1 Call `recordAudit` (masked) in the same transaction in the DraftStore, the PersonWriter, `setStatus`,
     withdrawals and the visitor-form insert
     - _Requirements: CR1-R3.1 to CR1-R3.3, CR1-P3, AC-R26.5_
     - _Depends on: 1.1_
     - Done when a Postgres test shows exactly one masked row per action.
 - [x] 4. Scan card reads in the Gateway
+  - Verified 2026-12-02: phase A gate on branch cr1/a-security (PR #35): unit 1138 of 1138, e2e 189 of 189, build, lint, typecheck and every check script.
   - [x] 4.1 Run `findSecret` and `leaksPrompt` in `createCardReader`; add `prompts/card_read/redteam/` cases
     - _Requirements: CR1-R4.1, CR1-R4.2, AC-R31.4, AC-R28.4_
     - _Depends on: —_
     - Done when `npm run redteam` covers 9 of 9 purposes and a card printing a fake key is refused.
 - [x] 5. Fix Today counts and facts
+  - Verified 2026-12-02: phase A gate on branch cr1/a-security (PR #35): unit 1138 of 1138, e2e 189 of 189, build, lint, typecheck and every check script.
   - [x] 5.1 Use the `/review` predicate for the review count; batch-read hot captures and the last revival in
     `loadPersonFacts`
     - _Requirements: CR1-R5.1, CR1-R5.2, AC-R9.4c, AC-R9.2.5_
     - _Depends on: 1.1_
     - Done when Postgres tests show the count at 0 after "accept all" and both rules firing.
 - [x] 6. Import single `.eml` files and Windows-1252
+  - Verified 2026-12-02: phase A gate on branch cr1/a-security (PR #35): unit 1138 of 1138, e2e 189 of 189, build, lint, typecheck and every check script.
   - [x] 6.1 Sniff RFC 822 headers; pass raw bytes to `parseMailbox`; add text for every refusal code
     - _Requirements: CR1-R6.1 to CR1-R6.3, AC-R6.1, AC-R29.3_
     - _Depends on: —_
     - Done when unit tests import an `.eml` of one mail, keep a 1252 "é", and find text for every code.
 - [x] 7. Store organisations
+  - Verified 2026-12-02: phase A gate on branch cr1/a-security (PR #35): unit 1138 of 1138, e2e 189 of 189, build, lint, typecheck and every check script.
   - [x] 7.1 Upsert `organisations` and set `people.organisation_id` in identity save, the PersonWriter and capture
     - _Requirements: CR1-R7.1, AC-R9.1_
     - _Depends on: 1.1_
     - Done when an e2e shows the organisation on People and Person for an imported and a captured person.
 - [x] 8. Limit uploads
+  - Verified 2026-12-02: phase A gate on branch cr1/a-security (PR #35): unit 1138 of 1138, e2e 189 of 189, build, lint, typecheck and every check script.
   - [x] 8.1 Refuse a missing or invalid `Content-Length` on `/api/imports` and `/api/captures`; set Caddy
     `request_body max_size` per path and `mem_limit` per container
     - _Requirements: CR1-R8.1, CR1-R8.2, AC-R29.2_
     - _Depends on: —_
     - Done when the unit test passes and the Caddyfile and compose diffs are reviewed.
 - [x] 9. Make scripts and hooks Windows-safe; fix the Kiro fetch server and agent paths
+  - Verified 2026-12-02: phase A gate on branch cr1/a-security (PR #35): unit 1138 of 1138, e2e 189 of 189, build, lint, typecheck and every check script.
   - [x] 9.1 One shared `isMain` helper used by every entry point
     - _Requirements: CR1-R9.1_
     - _Depends on: —_
@@ -109,206 +118,227 @@ Task numbers are unique but not in reading order: tasks 52 to 66 were added for 
     - _Depends on: —_
     - Done when the config test passes (owner check in Kiro listed for task 41).
 - [x] 10. Turn on the demo for the public stack
+  - Verified 2026-12-02: phase A gate on branch cr1/a-security (PR #35): unit 1138 of 1138, e2e 189 of 189, build, lint, typecheck and every check script.
   - [x] 10.1 Set `DEMO_ENABLED=true` in `infra/parameters.json` and `docs/aws-setup.md`
     - _Requirements: CR1-R11.1, AC-R49.6_
     - _Depends on: —_
     - Done when the infra tests pass (redeploy is task 41).
 - [x] 11. Phase A gate
+  - Verified 2026-12-02: phase A gate on branch cr1/a-security (PR #35): unit 1138 of 1138, e2e 189 of 189, build, lint, typecheck and every check script.
   - Done when the full local suite passes and the PR for phase A is open. Ticks: original 8.4, 9.3, 11.3, 20.1 (with
     the H1 check), 23.1 to 23.4, 25.2 (after task 41).
 
 ### Phase B. Visual system
 
-- [ ] 12. Tokens and fonts
-  - [ ] 12.1 Write every token of Addendum 15.2 into `styles/tokens.json` and `styles/tokens.css` for light, dark,
+- [x] 12. Tokens and fonts
+  - Verified 2026-12-02: phase B gate on branch cr1/b-visual-system (PR #36): unit 1233 of 1233, e2e 255 (2 axe reads during a theme transition fixed and rerun), build, lint, typecheck and every check script.
+  - [x] 12.1 Write every token of Addendum 15.2 into `styles/tokens.json` and `styles/tokens.css` for light, dark,
     kiroween and system; keep the old names as aliases; add `--on-plum`
     - _Requirements: CR1-R17.1 to CR1-R17.3, AC-R34.1, AC-R34.3_
     - _Depends on: —_
     - Done when `tests/unit/theme.test.ts` checks that the two files agree with each other and with the Addendum table.
-  - [ ] 12.2 Extend `check:contrast` to every opaque pair and the translucent pairs composited over `--surface` and
+  - [x] 12.2 Extend `check:contrast` to every opaque pair and the translucent pairs composited over `--surface` and
     `--bg`
     - _Requirements: CR1-R17.4, AC-R34.5_
     - _Depends on: 12.1_
     - Done when `npm run check:contrast` passes in all four themes.
-  - [ ] 12.3 Self-host Baloo 2 and Nunito (WOFF2, OFL) in `public/fonts/`; add `@font-face`; list them in
+  - [x] 12.3 Self-host Baloo 2 and Nunito (WOFF2, OFL) in `public/fonts/`; add `@font-face`; list them in
     `THIRD_PARTY_NOTICES.md`
     - _Requirements: CR1-R17.5_
     - _Depends on: 12.1_
     - Done when `check:licences` passes and an e2e shows no request to a third-party host.
-- [ ] 13. Base, component, shell and motion styles
-  - [ ] 13.1 Write `styles/base.css` and `styles/components.css` (page wrap, cards and tints, seam card and line,
+- [x] 13. Base, component, shell and motion styles
+  - Verified 2026-12-02: phase B gate on branch cr1/b-visual-system (PR #36): unit 1233 of 1233, e2e 255 (2 axe reads during a theme transition fixed and rerun), build, lint, typecheck and every check script.
+  - [x] 13.1 Write `styles/base.css` and `styles/components.css` (page wrap, cards and tints, seam card and line,
     kicker, pills, buttons, chips, fields, grids, legal strip, *Simulated* tag, toast, modal, badge tones); move
     `app/auth.css`, `components/public.css` and `components/review-screens.css` onto the tokens
     - _Requirements: CR1-R18.1, CR1-R18.2, CR1-R18.5_
     - _Depends on: 12.1_
     - Done when the a11y e2e passes and a unit check finds no raw colour values in components.
-  - [ ] 13.2 Write `styles/motion.css` with the full, calm and off rules (two valid off rules; smooth scrolling gated;
+  - [x] 13.2 Write `styles/motion.css` with the full, calm and off rules (two valid off rules; smooth scrolling gated;
     arrow markers at off)
     - _Requirements: CR1-R23.1 to CR1-R23.4, CR1-P4, AC-R34.8_
     - _Depends on: 13.1_
     - Done when an e2e shows `document.getAnimations()` empty at off and under emulated reduced motion with no choice.
-- [ ] 14. Theme and motion switches before first paint
-  - [ ] 14.1 Extend `init-script.ts` with `ap-motion`, `data-motion-chosen` and `data-sandbox`; update the script hash
+- [x] 14. Theme and motion switches before first paint
+  - Verified 2026-12-02: phase B gate on branch cr1/b-visual-system (PR #36): unit 1233 of 1233, e2e 255 (2 axe reads during a theme transition fixed and rerun), build, lint, typecheck and every check script.
+  - [x] 14.1 Extend `init-script.ts` with `ap-motion`, `data-motion-chosen` and `data-sandbox`; update the script hash
     test
     - _Requirements: CR1-R20.2, CR1-R21.1, CR1-R21.2, AC-R34.4, AC-R34.7_
     - _Depends on: 12.1_
     - Done when the unit tests cover every stored and unstored case.
-  - [ ] 14.2 Add the theme switch (Light, Dark, Kiroween, System) and the motion switch (Full, Calm, Off) islands; the
+  - [x] 14.2 Add the theme switch (Light, Dark, Kiroween, System) and the motion switch (Full, Calm, Off) islands; the
     `aptheme` event; apply `.seam` and `.spark-live` (Timeline connectors, merge pairs, live sync, new ledger events)
     - _Requirements: CR1-R20.1, CR1-R20.3, CR1-R20.4, CR1-R21.1, AC-R34.2, AC-R34.3_
     - _Depends on: 14.1, 13.1_
     - Done when an e2e shows the choice persisting across reloads, applied before first paint, in every theme.
-- [ ] 15. Shell
-  - [ ] 15.1 Build `TopBar` (bolt mark, name, *Simulated demo* tag, member or showcase nav, switches, skip link) and
+- [x] 15. Shell
+  - Verified 2026-12-02: phase B gate on branch cr1/b-visual-system (PR #36): unit 1233 of 1233, e2e 255 (2 axe reads during a theme transition fixed and rerun), build, lint, typecheck and every check script.
+  - [x] 15.1 Build `TopBar` (bolt mark, name, *Simulated demo* tag, member or showcase nav, switches, skip link) and
     `LegalStrip`; render them in `app/layout.tsx`
     - _Requirements: CR1-R19.1 to CR1-R19.4, CR1-R22.1, CR1-R22.2_
     - _Depends on: 14.2_
     - Done when the e2e at 1440, 360 and 320 px shows the bar wrapping below 980 px with no horizontal scroll.
-  - [ ] 15.2 Build `Toast` (event bus) and `Modal` (`<dialog>`)
+  - [x] 15.2 Build `Toast` (event bus) and `Modal` (`<dialog>`)
     - _Requirements: CR1-R18.3, CR1-R18.4_
     - _Depends on: 13.1_
     - Done when unit and e2e tests cover focus return, Esc and the live region.
-  - [ ] 15.3 Add the parallax island (CSSOM `--px` and `--py`, rAF, full and 640 px only)
+  - [x] 15.3 Add the parallax island (CSSOM `--px` and `--py`, rAF, full and 640 px only)
     - _Requirements: CR1-R23.1_
     - _Depends on: 14.2_
     - Done when a unit test covers the gate conditions.
-- [ ] 16. Badges, owner-only and error pages, *Simulated* labels
-  - [ ] 16.1 `StatusBadge` with six original icons and pill tones on every status
+- [x] 16. Badges, owner-only and error pages, *Simulated* labels
+  - Verified 2026-12-02: phase B gate on branch cr1/b-visual-system (PR #36): unit 1233 of 1233, e2e 255 (2 axe reads during a theme transition fixed and rerun), build, lint, typecheck and every check script.
+  - [x] 16.1 `StatusBadge` with six original icons and pill tones on every status
     - _Requirements: CR1-R12.1, CR1-R12.2, AC-R34.12_
     - _Depends on: 13.1_
     - Done when the badge-map unit test passes and an e2e finds a badge with an icon on each listed page.
-  - [ ] 16.2 Owner-only refusal on owner pages; `app/error.tsx`, `app/not-found.tsx`; neutral root and public loading
+  - [x] 16.2 Owner-only refusal on owner pages; `app/error.tsx`, `app/not-found.tsx`; neutral root and public loading
     states
     - _Requirements: CR1-R13.1, CR1-R13.2, AC-R35.2, AC-R34.11_
     - _Depends on: 15.1_
     - Done when the e2e passes as a staff persona and the unit tests of the error views pass.
-  - [ ] 16.3 Migration 0021 (`simulated` flags); set the flags from the port; render `<Simulated />`
+  - [x] 16.3 Migration 0021 (`simulated` flags); set the flags from the port; render `<Simulated />`
     - _Requirements: CR1-R14.1, CR1-R14.2, AC-R34.15_
     - _Depends on: 13.1_
     - Done when an e2e in a demo copy finds the label on every AI-made value.
-- [ ] 17. Phase B gate
+- [x] 17. Phase B gate
+  - Verified 2026-12-02: phase B gate on branch cr1/b-visual-system (PR #36): unit 1233 of 1233, e2e 255 (2 axe reads during a theme transition fixed and rerun), build, lint, typecheck and every check script.
   - Done when the full local suite passes, including axe in four themes. Ticks: original 10.1, 10.2, 11.2, and 46.
 
 ### Phase C. Dashboards
 
-- [ ] 18. Sample data additions
-  - [ ] 18.1 Add to `seed/index.ts` the cases of CR1-R49.1, without changing existing people or the stalled deal
+- [x] 18. Sample data additions
+  - Verified 2026-12-02: phase C gate on branch cr1/c-dashboards (PR #37): unit 1353 of 1353, e2e 315 (2 locator fixes rerun), build, lint, typecheck and every check script.
+  - [x] 18.1 Add to `seed/index.ts` the cases of CR1-R49.1, without changing existing people or the stalled deal
     - _Requirements: CR1-R49.1, CR1-R49.2_
     - _Depends on: —_
     - Done when the seed unit tests and the unchanged demo-path e2e pass.
-- [ ] 19. Stages, history and moves
-  - [ ] 19.1 Migration 0022 (`won`, `lost`, closed value, lost reason, `opportunity_stage_history` with RLS and
+- [x] 19. Stages, history and moves
+  - Verified 2026-12-02: phase C gate on branch cr1/c-dashboards (PR #37): unit 1353 of 1353, e2e 315 (2 locator fixes rerun), build, lint, typecheck and every check script.
+  - [x] 19.1 Migration 0022 (`won`, `lost`, closed value, lost reason, `opportunity_stage_history` with RLS and
     append-only trigger)
     - _Requirements: CR1-R31.1_
     - _Depends on: 1.1_
     - Done when the migration and RLS checks pass.
-  - [ ] 19.2 `src/modules/pipeline/board.ts` (column mapping, stalled takes priority) and `moveStage` with the basis
+  - [x] 19.2 `src/modules/pipeline/board.ts` (column mapping, stalled takes priority) and `moveStage` with the basis
     check, history row and audit row
     - _Requirements: CR1-R31.2, CR1-R31.4, CR1-P3_
     - _Depends on: 19.1, 2.1, 3.1_
     - Done when the unit tests of the mapping and the Postgres tests of moves pass.
-  - [ ] 19.3 `POST /api/opportunities/[id]/move`
+  - [x] 19.3 `POST /api/opportunities/[id]/move`
     - _Requirements: CR1-R31.4_
     - _Depends on: 19.2_
     - Done when the route test covers allowed, refused (409 with reason) and cross-workspace cases.
-- [ ] 20. Outcome loop
-  - [ ] 20.1 Migration 0023 (`drafts.outcome`, `outcome_at`, `outcome_note`)
+- [x] 20. Outcome loop
+  - Verified 2026-12-02: phase C gate on branch cr1/c-dashboards (PR #37): unit 1353 of 1353, e2e 315 (2 locator fixes rerun), build, lint, typecheck and every check script.
+  - [x] 20.1 Migration 0023 (`drafts.outcome`, `outcome_at`, `outcome_note`)
     - _Requirements: CR1-R32.1_
     - _Depends on: 1.1_
     - Done when the migration check passes.
-  - [ ] 20.2 `recordOutcome` (sent creates a next action in 3 days; replied stores an inbound interaction with the
+  - [x] 20.2 `recordOutcome` (sent creates a next action in 3 days; replied stores an inbound interaction with the
     quote; clear no sets `clear_no`; won sets the stage and value; lost sets the stage and reason), with one audit row;
     `POST /api/drafts/[id]/outcome`
     - _Requirements: CR1-R32.3, CR1-R32.5, CR1-P2, CR1-P3, AC-R10.5_
     - _Depends on: 20.1, 19.2_
     - Done when Postgres tests cover each Outcome, and revival refuses after a clear no.
-  - [ ] 20.3 Outcome strip, modals (reply, won value, lost reason) and outcome log on the Approval Desk
+  - [x] 20.3 Outcome strip, modals (reply, won value, lost reason) and outcome log on the Approval Desk
     - _Requirements: CR1-R32.2, CR1-R32.4_
     - _Depends on: 20.2, 15.2_
     - Done when an e2e hands over, records each Outcome and sees the plain-words log.
-- [ ] 21. Today
-  - [ ] 21.1 `today-store.ts`: quoted value, hot captures 72 h, blocked count, erasure requests; the weekly brief
+- [x] 21. Today
+  - Verified 2026-12-02: phase C gate on branch cr1/c-dashboards (PR #37): unit 1353 of 1353, e2e 315 (2 locator fixes rerun), build, lint, typecheck and every check script.
+  - [x] 21.1 `today-store.ts`: quoted value, hot captures 72 h, blocked count, erasure requests; the weekly brief
     - _Requirements: CR1-R29.2, CR1-R29.3, AC-R9.4_
     - _Depends on: 5.1, 18.1_
     - Done when unit and Postgres tests cover each value and the brief.
-  - [ ] 21.2 Today page (D2 header, KPI cards, buttons, clipboard brief with toast)
+  - [x] 21.2 Today page (D2 header, KPI cards, buttons, clipboard brief with toast)
     - _Requirements: CR1-R29.1 to CR1-R29.3, AC-R34.9_
     - _Depends on: 21.1, 15.1_
     - Done when the Today e2e passes at three viewports.
-- [ ] 22. Pipeline funnel, filters and Kanban
-  - [ ] 22.1 Funnel ribbon, search, chips and URL filters (server-rendered; links)
+- [x] 22. Pipeline funnel, filters and Kanban
+  - Verified 2026-12-02: phase C gate on branch cr1/c-dashboards (PR #37): unit 1353 of 1353, e2e 315 (2 locator fixes rerun), build, lint, typecheck and every check script.
+  - [x] 22.1 Funnel ribbon, search, chips and URL filters (server-rendered; links)
     - _Requirements: CR1-R30.1 to CR1-R30.4_
     - _Depends on: 19.2, 18.1_
     - Done when an e2e combines stage, chip and search, and reloads with the same filters.
-  - [ ] 22.2 Kanban columns and deal cards (D2), "Move to" menu, drag and drop island, protected people per OD-P
+  - [x] 22.2 Kanban columns and deal cards (D2), "Move to" menu, drag and drop island, protected people per OD-P
     - _Requirements: CR1-R31.2, CR1-R31.3, CR1-R31.5, CR1-R37.2_
     - _Depends on: 22.1, 19.3, 16.1_
     - Done when an e2e moves a card both ways (menu and drag) at 1440 px, by menu at 360 px, and sees an audit row.
-- [ ] 23. Phase C gate
+- [x] 23. Phase C gate
+  - Verified 2026-12-02: phase C gate on branch cr1/c-dashboards (PR #37): unit 1353 of 1353, e2e 315 (2 locator fixes rerun), build, lint, typecheck and every check script.
   - Done when the full local suite passes.
 
 ### Phase D. Category story
 
-- [ ] 24. Unstitch
-  - [ ] 24.1 Undo merge (restore both people, store keep-apart, audit row); `POST /api/people/[id]/unstitch`;
+- [x] 24. Unstitch
+  - Verified 2026-12-02: phase D gate on branch cr1/d-story (PR #38): unit 1443 of 1443, e2e 357 (desktop fixes rerun), build, lint, typecheck and every check script.
+  - [x] 24.1 Undo merge (restore both people, store keep-apart, audit row); `POST /api/people/[id]/unstitch`;
     the review-history button
     - _Requirements: CR1-R34a.1, CR1-R34a.2, AC-R8.3_
     - _Depends on: 3.1_
     - Done when an e2e merges, then undoes, and both people return.
-- [ ] 25. Stitch_Board
-  - [ ] 25.1 `stitchView(personId)` in `people-store.ts`; `src/views/stitch-geometry.ts`; migration 0025b
+- [x] 25. Stitch_Board
+  - Verified 2026-12-02: phase D gate on branch cr1/d-story (PR #38): unit 1443 of 1443, e2e 357 (desktop fixes rerun), build, lint, typecheck and every check script.
+  - [x] 25.1 `stitchView(personId)` in `people-store.ts`; `src/views/stitch-geometry.ts`; migration 0025b
     (`facts.ai_purpose`, `facts.ai_model`)
     - _Requirements: CR1-R33.2, CR1-R35.3_
     - _Depends on: 7.1, 18.1_
     - Done when the geometry unit tests (1 to 4 sources) and the store Postgres test pass.
-  - [ ] 25.2 Stitch_Board island: header, source nodes, SVG veins, pulses, hub, synapse, fact buttons, status pill,
+  - [x] 25.2 Stitch_Board island: header, source nodes, SVG veins, pulses, hub, synapse, fact buttons, status pill,
     gate states, merge audit card
     - _Requirements: CR1-R33.1 to CR1-R33.4, CR1-R33.6, AC-R34.13_
     - _Depends on: 25.1, 24.1, 13.2_
     - Done when an e2e hovers, focuses and clicks each fact, sees the source line, and passes axe at off and full.
-  - [ ] 25.3 "Test consent gate block" in demo copies (`/api/demo/gate-test`)
+  - [x] 25.3 "Test consent gate block" in demo copies (`/api/demo/gate-test`)
     - _Requirements: CR1-R33.5_
     - _Depends on: 25.2_
     - Done when an e2e in a demo copy blocks the gate, and a real workspace shows no button.
-- [ ] 26. Card X-ray
-  - [ ] 26.1 `components/cards/card-xray.tsx` on the Person page and `/captures/[id]`; reticle on field focus and
+- [x] 26. Card X-ray
+  - Verified 2026-12-02: phase D gate on branch cr1/d-story (PR #38): unit 1443 of 1443, e2e 357 (desktop fixes rerun), build, lint, typecheck and every check script.
+  - [x] 26.1 `components/cards/card-xray.tsx` on the Person page and `/captures/[id]`; reticle on field focus and
     active fact; confirm deletes the photo
     - _Requirements: CR1-R34.1 to CR1-R34.3, AC-R31_
     - _Depends on: 25.2, 4.1_
     - Done when an e2e focuses each field and sees the reticle move.
-  - [ ] 26.2 Seven-day purge of unconfirmed photos (job and the note on the capture page)
+  - [x] 26.2 Seven-day purge of unconfirmed photos (job and the note on the capture page)
     - _Requirements: CR1-R34.4_
     - _Depends on: 26.1_
     - Done when a Postgres test with the Clock purges an 8-day-old photo and keeps a 6-day-old one.
-- [ ] 27. Lens
-  - [ ] 27.1 Sales and Audit lens on Person and Revival (`?lens=`), with the audit data of CR1-R35.3
+- [x] 27. Lens
+  - Verified 2026-12-02: phase D gate on branch cr1/d-story (PR #38): unit 1443 of 1443, e2e 357 (desktop fixes rerun), build, lint, typecheck and every check script.
+  - [x] 27.1 Sales and Audit lens on Person and Revival (`?lens=`), with the audit data of CR1-R35.3
     - _Requirements: CR1-R35.1 to CR1-R35.3_
     - _Depends on: 25.2_
     - Done when an e2e switches lenses and sees each audit item.
-- [ ] 28. Deal_Autopsy
-  - [ ] 28.1 `src/views/seismograph.ts` and the seismograph SVG
+- [x] 28. Deal_Autopsy
+  - Verified 2026-12-02: phase D gate on branch cr1/d-story (PR #38): unit 1443 of 1443, e2e 357 (desktop fixes rerun), build, lint, typecheck and every check script.
+  - [x] 28.1 `src/views/seismograph.ts` and the seismograph SVG
     - _Requirements: CR1-R36.2_
     - _Depends on: 18.1_
     - Done when the unit tests with fixed dates pass.
-  - [ ] 28.2 `src/modules/revival/why-now.ts` (original task 55) and the chips with the editable reason
+  - [x] 28.2 `src/modules/revival/why-now.ts` (original task 55) and the chips with the editable reason
     - _Requirements: CR1-R36.3_
     - _Depends on: 28.1_
     - Done when the unit tests show that only fact chips are preselected.
-  - [ ] 28.3 Autopsy card, channel select, "Update draft on the Approval Desk", preflight strip from `reviveChecks`
+  - [x] 28.3 Autopsy card, channel select, "Update draft on the Approval Desk", preflight strip from `reviveChecks`
     - _Requirements: CR1-R36.1, CR1-R36.4, CR1-R36.5_
     - _Depends on: 28.2, 2.1_
     - Done when an e2e drafts a revival and sees each check; a failed check blocks.
-  - [ ] 28.4 Protected people (`details`, OD-P display rule; active-only revival list)
+  - [x] 28.4 Protected people (`details`, OD-P display rule; active-only revival list)
     - _Requirements: CR1-R37.1 to CR1-R37.3_
     - _Depends on: 28.3_
     - Done when e2e tests cover a demo copy (names) and a real workspace (count only).
-- [ ] 29. Approval Desk
-  - [ ] 29.1 Status pill states, live server number check (`/api/drafts/check`, debounced), Approve, Open in
+- [x] 29. Approval Desk
+  - Verified 2026-12-02: phase D gate on branch cr1/d-story (PR #38): unit 1443 of 1443, e2e 357 (desktop fixes rerun), build, lint, typecheck and every check script.
+  - [x] 29.1 Status pill states, live server number check (`/api/drafts/check`, debounced), Approve, Open in
     WhatsApp, Skip
     - _Requirements: CR1-R38.1 to CR1-R38.3_
     - _Depends on: 20.3_
     - Done when an e2e types an ungrounded number, sees Approve disabled with the reason, and hands over after fixing it.
-- [ ] 30. Phase D gate
+- [x] 30. Phase D gate
+  - Verified 2026-12-02: phase D gate on branch cr1/d-story (PR #38): unit 1443 of 1443, e2e 357 (desktop fixes rerun), build, lint, typecheck and every check script.
   - Done when the full local suite passes. Ticks: original 17.1, 55.
 
 ### Phase E. Trust

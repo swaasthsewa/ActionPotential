@@ -140,7 +140,9 @@ test("the owner's copy lists the stalled deal at score 82, and Revive puts a dra
     const s = await signInAsPersona(store, "owner", { masterKey: MASTER });
     const ws = s.plan.workspace.id;
     const client = createPgTx(app as unknown as PgPool).client;
-    const open = await createPgRevivalStore(client).listOpen(ws);
+    // The copy also holds the dashboard cases' open deals (CR1-R49.1); the stalled deal is Kabir Mehta's, his only one.
+    const kabir = String((await asRole(app, "ap_app", ws, (q) => q("SELECT id FROM people WHERE display_name = 'Kabir Mehta'"))).rows[0]?.id);
+    const open = (await createPgRevivalStore(client).listOpen(ws)).filter((o) => o.personId === kabir);
     assert.equal(open.length, 1);
     const opp = open[0];
     assert.equal(opp.lastMessageClearNo, false, "their last reply was assessed and was not a no");
@@ -168,7 +170,7 @@ test("the owner's copy lists the stalled deal at score 82, and Revive puts a dra
     // An inbound reply that was never assessed hides the deal (fail closed).
     await asRole(app, "ap_app", ws, (q) => q("INSERT INTO interactions (workspace_id, person_id, channel, direction, occurred_at, summary) VALUES ($1::uuid, $2::uuid, 'email', 'inbound', now() - interval '100 days', 'Unassessed reply')", [ws, opp.personId]));
     const after = await createPgRevivalStore(client).listOpen(ws);
-    assert.equal(after[0].lastMessageClearNo, true);
+    assert.equal(after.find((o) => o.id === opp.id)?.lastMessageClearNo, true);
   } finally {
     await app.end();
   }

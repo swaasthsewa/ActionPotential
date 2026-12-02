@@ -57,7 +57,12 @@ test("waiting, unreadable, non-card, failed, photo-less and confirmed cards each
   assert.match(unreadable.sentence, /could not read this card/);
   assert.match(captureReviewPage({ ok: true, capture: input({ status: "not_a_card", card: null }) }).sentence, /does not look like a business card/);
   assert.match(captureReviewPage({ ok: true, capture: input({ status: "failed", card: null }) }).sentence, /could not process/);
-  assert.match(captureReviewPage({ ok: true, capture: input({ hasImage: false }) }).sentence, /no photo to check against/);
+  assert.match(captureReviewPage({ ok: true, capture: input({ card: null, hasImage: false }) }).sentence, /no photo to check against/);
+  // CR1-R34.1, CR1-R34.4: once the seven-day purge took the photo, the reading is still reviewed, on the drawn card.
+  const purged = captureReviewPage({ ok: true, capture: input({ hasImage: false }) });
+  assert.equal(purged.state, "ready");
+  if (purged.state === "ready") assert.equal(purged.imageSrc, null);
+  assert.match(purged.sentence, /deleted after 7 days/);
   const done = captureReviewPage({ ok: true, capture: input({ reviewedAt: "2026-12-01T10:00:00.000Z", card: null, hasImage: false, fields: { name: "Priya Nair", phone: "+91 99999 01234", followUp: "x", title: null } }) });
   assert.equal(done.state, "confirmed");
   if (done.state === "confirmed") assert.deepEqual(done.lines, [{ label: "Name", value: "Priya Nair" }, { label: "Phone number", value: "+91 99999 01234" }]);

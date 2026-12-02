@@ -153,7 +153,8 @@ export async function createEventAction(
   try {
     requireOwnerPage(session.role, "/events/new");
   } catch (e) {
-    if (e instanceof RoleError) return { ok: false, location: "/?error=owner-only", message: e.message };
+    // The page shows the owner-only refusal to a staff member (CR1-R13.1).
+    if (e instanceof RoleError) return { ok: false, location: "/events/new", message: e.message };
     throw e;
   }
   const parsed = parseEvent(input);

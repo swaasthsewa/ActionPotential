@@ -85,6 +85,7 @@ test("in a Demo_Copy the hand-over is labelled Simulated; in a real Workspace it
     approvedBy: "m1",
     handedOverAt: null,
     createdAt: AT.toISOString(),
+    simulated: false,
   };
   const rec: ApprovalRecord = { draft, personName: "Kabir Mehta", personStatus: "active" };
   assert.equal(approvalRow(rec, true).handOver?.simulated, true);

@@ -114,6 +114,7 @@ export function withNoReceiptAnswer(service: DraftService, deps: { consent: Cons
         approvedBy: null,
         handedOverAt: null,
         createdAt: now(ctx, deps.system).toISOString(),
+        simulated: input.simulated === true,
       };
     },
   };

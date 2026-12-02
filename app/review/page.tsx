@@ -1,30 +1,38 @@
 // /review (task 17.4, AC-R7.1 to AC-R7.4). UNVERIFIED: Next.js is not installed here. The logic is in src/views/review.ts; the
 // buttons post to /api/review, which answers with a fixed ?done= or ?error= code mapped to fixed text here.
+// CR-01 task 24.1 (CR1-R34a.2): the "Merged" history lists applied merges, each with "Undo stitch / split source", which posts
+// to /api/people/[id]/unstitch and comes back with ?unstitched=1 or an unstitch ?error= code.
 import "../../components/review-screens.css";
 import { logFailure } from "../../src/web-log.ts";
 import { dataPool, sessionOrRedirect } from "../../src/web-data.ts";
 import { createPgTx } from "../../src/platform/tenancy/pg-tx.ts";
 import { loadAcceptAllRecords, loadDuplicateRecords, loadReviewRecords } from "../../src/views/review-store.ts";
 import { MAX_VALUE_CHARS, reviewDoneMessage, reviewErrorMessage, reviewPageView } from "../../src/views/review.ts";
+import { Simulated, StatusBadge } from "../../components/shell.tsx";
+import { loadMerges } from "../../src/views/unstitch-store.ts";
+import { mergeHistoryRows, unstitchedNotice, unstitchErrorMessage, type MergeHistoryRow } from "../../src/views/unstitch.ts";
 
 export const dynamic = "force-dynamic";
 
 const one = (v: string | string[] | undefined): string | undefined => (Array.isArray(v) ? v[0] : v);
 
-export default async function ReviewPage({ searchParams }: { searchParams?: Promise<{ error?: string | string[]; done?: string | string[] }> }) {
+export default async function ReviewPage({ searchParams }: { searchParams?: Promise<{ error?: string | string[]; done?: string | string[]; unstitched?: string | string[] }> }) {
   const session = await sessionOrRedirect();
   const q = await searchParams;
-  const flash = reviewErrorMessage(one(q?.error));
-  const done = flash ? null : reviewDoneMessage(one(q?.done));
+  const flash = reviewErrorMessage(one(q?.error)) ?? unstitchErrorMessage(one(q?.error));
+  const done = flash ? null : (reviewDoneMessage(one(q?.done)) ?? unstitchedNotice(one(q?.unstitched)));
+  let merged: MergeHistoryRow[] = [];
   let view;
   try {
     // One connection per workspace transaction: the autocommitting dataClient could run set_config and the query on two connections.
     const client = createPgTx(await dataPool()).client;
-    const [records, duplicates, acceptAll] = await Promise.all([
+    const [records, duplicates, acceptAll, merges] = await Promise.all([
       loadReviewRecords(client, session.workspaceId),
       loadDuplicateRecords(client, session.workspaceId),
       loadAcceptAllRecords(client, session.workspaceId),
+      loadMerges(client, session.workspaceId),
     ]);
+    merged = mergeHistoryRows(merges);
     view = reviewPageView({ ok: true, records, duplicates, acceptAll });
   } catch (e) {
     logFailure("/review", e);
@@ -79,10 +87,13 @@ export default async function ReviewPage({ searchParams }: { searchParams?: Prom
             {view.rows.map((r) => (
               <li key={r.id} className="app-card">
                 <h3>{r.reasonLabel}</h3>
+                <p>
+                  <StatusBadge kind={r.badge} />
+                </p>
                 <p>{r.detail}</p>
                 {r.fact ? (
                   <p>
-                    {r.fact.label}: {r.fact.value} ({r.fact.trusted ? "treated as true" : "not treated as true until you confirm it"})
+                    {r.fact.label}: {r.fact.value} ({r.fact.trusted ? "treated as true" : "not treated as true until you confirm it"}) {r.fact.simulated ? <Simulated /> : null}
                   </p>
                 ) : null}
                 {r.evidence ? (
@@ -137,9 +148,12 @@ export default async function ReviewPage({ searchParams }: { searchParams?: Prom
             {view.duplicates.map((d) => (
               <li key={d.proposalId} className="app-card">
                 <h3>{d.reasonLabel}</h3>
+                <p>
+                  <StatusBadge kind={d.badge} />
+                </p>
                 <p>{d.detail}</p>
                 <p className="app-muted">Evidence: {d.evidence}</p>
-                <div className="review-pair">
+                <div className="review-pair seam-rail seam">
                   {d.people.map((p, i) => (
                     <div key={i}>
                       <p>
@@ -169,6 +183,34 @@ export default async function ReviewPage({ searchParams }: { searchParams?: Prom
                     </button>
                   </form>
                 </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+      {merged.length > 0 ? (
+        <section aria-labelledby="merged-h">
+          <h2 id="merged-h">Merged</h2>
+          <p className="app-muted">Every merge keeps both records, so it can be undone. Undone people are kept apart from then on.</p>
+          <ul className="app-list">
+            {merged.map((m) => (
+              <li key={m.id} className="app-card">
+                <h3>{m.title}</h3>
+                <p>
+                  {m.sentence} {m.value ? <span className="mono">{m.value}</span> : null}
+                </p>
+                <p className="app-muted">Merged on {m.at}.</p>
+                {m.undoBlocked ? (
+                  <p>{m.undoBlocked}</p>
+                ) : (
+                  <div className="review-actions">
+                    <form method="post" action={`/api/people/${encodeURIComponent(m.personId)}/unstitch`} className="auth-form">
+                      <input type="hidden" name="mergeId" value={m.id} />
+                      <input type="hidden" name="back" value="/review" />
+                      <button type="submit">Undo stitch / split source</button>
+                    </form>
+                  </div>
+                )}
               </li>
             ))}
           </ul>

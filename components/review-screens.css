@@ -1,6 +1,7 @@
-/* Card review screen (task 21.1, AC-R4.5, AC-R34.13) and Review_Queue actions (task 17.4). Tokens only, no raw colour values.
-   External file, because the CSP forbids style attributes. Touch targets are at least 44px. Card review: photo on the left,
-   fields on the right; stacked below 48rem. */
+/* Card review screen (task 21.1, AC-R4.5, AC-R34.13) and Review_Queue actions (task 17.4); restyled onto AP Visual System v1
+   in CR-01 task 13.1. Tokens only, no raw colour values. External file, because the CSP forbids style attributes. Touch
+   targets are at least 44px. Card review: photo on the left, fields on the right; stacked below 48rem. The photo frame has no
+   padding, so the outline (an SVG on a 0..1000 viewBox stretched over the photo) stays on the region it marks. */
 .cr-screen {
   display: grid;
   gap: var(--space-6);
@@ -13,7 +14,8 @@
   }
   .cr-photo {
     position: sticky;
-    top: var(--space-4);
+    /* Clears the fixed bar, whose measured height the shell writes to --ap-bar-h (one row is 69 px). */
+    top: calc(var(--ap-bar-h, 69px) + var(--space-6));
   }
 }
 .cr-photo {
@@ -24,10 +26,11 @@
 }
 .cr-frame {
   position: relative;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
   overflow: hidden;
-  background: var(--color-surface);
+  border: 1.5px solid var(--line);
+  border-radius: var(--r);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
 }
 .cr-img {
   display: block;
@@ -41,68 +44,88 @@
   height: 100%;
   pointer-events: none;
 }
-.cr-highlight {
-  fill: none;
-  stroke: var(--color-focus);
-  stroke-width: 4px;
-  vector-effect: non-scaling-stroke;
-}
-@media (prefers-reduced-motion: no-preference) {
-  .cr-highlight {
-    transition: x var(--motion-fast), y var(--motion-fast), width var(--motion-fast), height var(--motion-fast);
-  }
-}
+/* The outline is the X-ray reticle (.xray .reticle below); its 0.28 s move is the .reticle transition in styles/motion.css,
+   which the off motion level and reduced motion remove. .cr-highlight marks it while it points at a field. */
 .cr-fields {
   min-width: 0;
+  padding: 20px 22px;
+  border: 1.5px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+@media (max-width: 480px) {
+  .cr-fields {
+    padding: 16px;
+  }
 }
 .cr-field {
   padding: var(--space-2);
-  border-radius: var(--radius-sm);
   border: 2px solid transparent;
+  border-radius: var(--r);
 }
 .cr-field input {
   width: 100%;
-  box-sizing: border-box;
 }
 .cr-focused {
-  border-color: var(--color-focus);
+  border-color: var(--accent-deep);
+  background: var(--accent-bg);
 }
 .cr-check {
-  color: var(--color-danger);
-  font-weight: 600;
+  color: var(--danger);
+  font-weight: 800;
 }
-.cr-other {
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  padding: var(--space-3);
+/* A needs-check hint inside a focused (coral-tinted) row stays readable: --danger is only paired with --surface and --bg. */
+.cr-focused .cr-check {
+  color: var(--accent-deep);
+}
+.auth-form .cr-other {
   min-width: 0;
+  padding: var(--space-3);
+  border: 1.5px solid var(--line-2);
+  border-radius: var(--r-lg);
+}
+.cr-other .app-list {
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
 }
 .auth-form .cr-other-text {
+  justify-content: flex-start;
+  justify-self: stretch;
   width: 100%;
-  min-height: 44px;
+  min-height: var(--layout-target);
+  padding: var(--space-2) var(--space-3);
+  border: 2px solid var(--field-line);
+  border-radius: var(--r);
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: none;
+  font-weight: 600;
   text-align: left;
-  background: var(--color-surface);
-  color: var(--color-text);
-  border: 2px solid var(--color-border);
-  font-weight: 400;
   overflow-wrap: anywhere;
 }
 .auth-form .cr-other-text.cr-focused {
-  border-color: var(--color-focus);
+  border-color: var(--accent-deep);
+  background: var(--accent-bg);
 }
 .cr-saved {
   display: grid;
   grid-template-columns: minmax(0, max-content) minmax(0, 1fr);
-  gap: var(--space-1) var(--space-3);
+  gap: var(--space-1) var(--space-4);
+  padding: 20px 22px;
+  border: 1.5px solid var(--leaf);
+  border-radius: var(--r-lg);
+  background: var(--leaf-bg);
   overflow-wrap: anywhere;
 }
 .cr-saved dt {
-  font-weight: 600;
+  font-weight: 800;
 }
 .cr-saved dd {
   margin: 0;
 }
-/* Review_Queue actions (task 17.4): buttons in a row that wraps at 320px. */
+
+/* ─── Review_Queue actions (task 17.4): buttons in a row that wraps at 320px ─── */
 .review-actions {
   display: flex;
   flex-wrap: wrap;
@@ -114,8 +137,8 @@
 }
 .review-actions button,
 .review-actions summary {
-  min-height: 44px;
-  min-width: 44px;
+  min-height: var(--layout-target);
+  min-width: var(--layout-target);
 }
 .review-actions summary {
   display: inline-flex;
@@ -128,5 +151,129 @@
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
 }
 .review-pair > * {
+  min-width: 0;
+  padding: 14px 16px;
+  border: 1.5px solid var(--line);
+  border-radius: var(--r);
+  background: var(--bg-2);
   overflow-wrap: anywhere;
+}
+.review-pair ul {
+  margin: var(--space-2) 0 0;
+  padding-left: 1.25em;
+}
+
+/* ─── Card X-ray (CR-01 task 26.1, CR1-R34.1 to CR1-R34.3; Addendum 15.14 D3): the shared card review on the Person page and
+   /captures/[id]. The photo, or the card drawn on a 400 x 230 viewBox from what was read; one reticle rect moves between the
+   regions. Colours are tokens on classes, so every theme applies; no transitions here (styles/motion.css owns them). ─── */
+.xray > * + * {
+  margin-block-start: var(--space-5);
+}
+.xray-head {
+  display: grid;
+  gap: var(--space-1);
+}
+.xray .xray-head h2 {
+  font-size: var(--type-h3);
+}
+.xray-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.xray-card {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.xray-card-face {
+  fill: var(--surface);
+  stroke: var(--line-2);
+  stroke-width: 1.5px;
+  vector-effect: non-scaling-stroke;
+}
+.xray-logo {
+  fill: var(--accent-bg);
+  stroke: var(--accent);
+  stroke-width: 2px;
+}
+.xray-initials {
+  fill: var(--accent-deep);
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 900;
+}
+.xray-name {
+  fill: var(--ink);
+  font-family: var(--font-display);
+  font-size: 18px;
+  font-weight: 900;
+}
+.xray-role {
+  fill: var(--ink-2);
+  font-size: 13px;
+  font-weight: 700;
+}
+.xray-org {
+  fill: var(--ink);
+  font-size: 14px;
+  font-weight: 800;
+}
+.xray-contact {
+  fill: var(--glass-ink);
+  font-size: 13px;
+  font-weight: 700;
+}
+.xray-web {
+  fill: var(--ink-2);
+  font-size: 12px;
+  font-weight: 700;
+}
+/* Two classes, so the look wins over the plain .reticle rule whatever order the stylesheets load in. */
+.xray .reticle {
+  fill: var(--sun-bg);
+  fill-opacity: 0.32;
+  stroke: var(--spark);
+  stroke-width: 3px;
+  stroke-dasharray: 6 3;
+  vector-effect: non-scaling-stroke;
+}
+.xray .reticle.is-idle {
+  opacity: 0;
+}
+.xray-rows {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.xray-row {
+  display: grid;
+  grid-template-columns: minmax(0, max-content) minmax(0, 1fr);
+  gap: 2px var(--space-3);
+  width: 100%;
+  min-height: var(--layout-target);
+  padding: var(--space-2) var(--space-3);
+  border: 2px solid transparent;
+  border-radius: var(--r);
+  background: var(--bg-2);
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.xray-row:hover {
+  border-color: var(--spark);
+}
+.xray-row .small {
+  grid-column: 1 / -1;
+}
+.xray-row-label {
+  font-weight: 800;
+}
+.xray-row.cr-focused {
+  border-color: var(--accent-deep);
+  background: var(--accent-bg);
 }

@@ -5,6 +5,7 @@ import { STAGES, type Stage } from "../modules/revival/index.ts";
 import { searchPeople, type SearchablePerson } from "../modules/people/search.ts";
 import { now, type WorkspaceContext } from "../platform/clock/index.ts";
 import type { PageState } from "./imports.ts";
+import type { BadgeKind } from "../../components/shell-model.ts";
 
 export interface PersonRecord {
   personId: string;
@@ -21,7 +22,8 @@ export interface PersonRecord {
 export const STAGE_LABELS: Record<Stage, string> = { new: "New", contacted: "Contacted", quoted: "Quoted", negotiating: "Negotiating" };
 export const NO_DEAL_LABEL = "No open deal";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const ACTION_LABELS: Record<NextAction["kind"], string> = { no_contact: "Do not contact", review: "Ask first", follow_up: "Follow up", revive: "Revive", nurture: "Nothing due" };
+/** The next action's short label, shared with the pipeline board's deal cards (src/views/pipeline-board.ts). */
+export const ACTION_LABELS: Record<NextAction["kind"], string> = { no_contact: "Do not contact", review: "Ask first", follow_up: "Follow up", revive: "Revive", nurture: "Nothing due" };
 
 export interface PersonCardView {
   personId: string;
@@ -31,8 +33,17 @@ export interface PersonCardView {
   organisation: string | null;
   stageLabel: string;
   lastInteraction: string;
-  nextAction: { label: string; reason: string; due: string | null };
+  /** `simulated`: the reason rests on a value a Simulator made (a promise or the stall reason), shown with *Simulated* (CR1-R14.2). */
+  nextAction: { label: string; reason: string; due: string | null; simulated: boolean };
   consent: string;
+  /** The StatusBadge for the consent status; its word is `consent` (CR1-R12.1). */
+  consentBadge: BadgeKind;
+}
+
+export function consentBadge(f: NextActionFacts): BadgeKind {
+  if (f.status === "erased") return "details_erased";
+  if (f.status === "withdrawn") return "withdrew";
+  return f.hasFollowUpBasis ? "agreed_follow_ups" : "no_basis_yet";
 }
 
 export function consentLabel(f: NextActionFacts): string {
@@ -53,8 +64,9 @@ export function personCard(p: PersonRecord, at: Date): PersonCardView {
     organisation: gone ? null : p.organisation,
     stageLabel: p.stage ? STAGE_LABELS[p.stage] : NO_DEAL_LABEL,
     lastInteraction: gone ? "" : day(p.lastInteractionAt) || "No contact recorded",
-    nextAction: { label: ACTION_LABELS[a.kind], reason: a.reason, due: a.dueAt ? day(a.dueAt) : null },
+    nextAction: { label: ACTION_LABELS[a.kind], reason: a.reason, due: a.dueAt ? day(a.dueAt) : null, simulated: a.simulated },
     consent: consentLabel(p.facts),
+    consentBadge: consentBadge(p.facts),
   };
 }
 
@@ -154,7 +166,7 @@ export interface PersonDetailView {
 
 const CHANNEL_LABELS: Record<string, string> = { whatsapp: "WhatsApp", email: "Email", meeting: "Meeting", card: "Business card", event: "Event", call: "Call", capture: "Event capture" };
 // mail_thread and chat_window are the kinds the importers store (src/modules/imports/conversation.ts MAIL_KIND, CHAT_KIND).
-const SOURCE_LABELS: Record<string, string> = { mail_thread: "Mail thread", chat_window: "WhatsApp chat", whatsapp_message: "WhatsApp chat", whatsapp: "WhatsApp chat", email: "Mail thread", mbox: "Mail thread", card: "Business card", capture: "Event capture", image: "Photo" };
+const SOURCE_LABELS: Record<string, string> = { mail_thread: "Mail thread", chat_window: "WhatsApp chat", whatsapp_message: "WhatsApp chat", whatsapp: "WhatsApp chat", email: "Mail thread", mbox: "Mail thread", card: "Business card", capture: "Event capture", image: "Photo", outcome_reply: "Reply you pasted" };
 const MAX_TIMELINE = 200;
 const clip = (s: string, n: number): string => {
   const t = s.replace(/\s+/g, " ").trim();

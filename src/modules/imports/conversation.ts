@@ -200,6 +200,8 @@ export interface PromiseDueRow {
   sourceId: string;
   due: string;
   quote: string;
+  /** Inherited from the promise fact it is derived from (CR1-R14.1). */
+  simulated: boolean;
 }
 
 export interface FollowThroughSummary {
@@ -222,6 +224,8 @@ export interface PromiseFact {
   sourceId: string;
   value: string;
   quote: string;
+  /** facts.simulated: a Simulator port wrote the promise (CR1-R14.1). Absent reads as false. */
+  simulated?: boolean;
 }
 
 export interface FollowThroughPort {
@@ -334,6 +338,8 @@ export interface PromiseLine {
   saidOn: string | null;
   due: string | null;
   quote: string;
+  /** The promise fact was written by a Simulator port (CR1-R14.1). */
+  simulated: boolean;
 }
 
 /** Who promised what and by when, for each promise fact of an import. Pure. */
@@ -348,7 +354,7 @@ export function promiseLines(facts: PromiseFact[], items: ConversationItem[]): P
     const key = `${f.value.trim().toLowerCase()}|${saidOn ?? ""}|${msg?.from ?? ""}`;
     if (seen.has(key)) continue; // the same message read in two overlapping windows
     seen.add(key);
-    out.push({ what: f.value, who: msg?.from ?? null, saidOn, due: promiseDue(f.value, saidOn) ?? (msg ? promiseDue(msg.text, saidOn) : null), quote: f.quote });
+    out.push({ what: f.value, who: msg?.from ?? null, saidOn, due: promiseDue(f.value, saidOn) ?? (msg ? promiseDue(msg.text, saidOn) : null), quote: f.quote, simulated: f.simulated === true });
   }
   return out;
 }
@@ -424,7 +430,7 @@ export function createImportFollowThrough(deps: FollowThroughDeps) {
       if (!item || !owner) continue;
       const [line] = promiseLines([f], [item]);
       if (line?.who !== "You" || !line.due) continue;
-      dues.push({ id: identityUuid(ws, `promise_due:${f.id}`), personId: identityUuid(ws, owner.id), importId, sourceId: f.sourceId, due: line.due, quote: f.quote });
+      dues.push({ id: identityUuid(ws, `promise_due:${f.id}`), personId: identityUuid(ws, owner.id), importId, sourceId: f.sourceId, due: line.due, quote: f.quote, simulated: f.simulated === true });
     }
     await deps.port.savePromiseDues(ws, dues);
     await deps.port.saveSummary(ws, importId, summary);

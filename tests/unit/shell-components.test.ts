@@ -2,12 +2,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   BADGE_KINDS,
-  LEGAL_BANNER,
   SUMMARY_MAX,
   emptyState,
   errorState,
   evidencePopover,
-  legalBanner,
   liveRegion,
   offlineState,
   partialState,
@@ -19,8 +17,9 @@ import {
 } from "../../components/shell-model.ts";
 
 test("every status badge has a plain word, a tone and an icon", () => {
+  // The full map, its pill tints and the six icons are tested in tests/unit/status-badges.test.ts.
   assert.deepEqual(
-    BADGE_KINDS.map((k) => statusBadge(k).word),
+    BADGE_KINDS.slice(0, 8).map((k) => statusBadge(k).word),
     ["Needs review", "Confirmed", "Merged", "Consent valid", "Consent withdrawn", "No basis to contact", "Draft waiting", "Handed over"],
   );
   for (const k of BADGE_KINDS) {
@@ -76,11 +75,6 @@ test("the Evidence popover lists trimmed items or says none was recorded", () =>
   assert.deepEqual(evidencePopover([" said yes ", ""]).items, ["said yes"]);
   assert.equal(evidencePopover([]).empty, "No evidence was recorded.");
   assert.equal(evidencePopover(["a"]).empty, null);
-});
-
-test("the legal banner says Not legal advice", () => {
-  assert.match(legalBanner().text, /^Not legal advice/);
-  assert.equal(legalBanner().text, LEGAL_BANNER);
 });
 
 test("touch targets are at least 44 by 44 px", () => {

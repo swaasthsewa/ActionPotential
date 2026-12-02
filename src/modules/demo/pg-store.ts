@@ -4,16 +4,29 @@
 // - the user and the session go through ap_web_login: demo_create_user (0017) and auth_create_session (0012), the only way to
 //   reach users and sessions.
 // If the second part fails the copy has no user and is purged when it expires (24 hours).
+// The owner's copy also holds the dashboard cases (CR1-R49.1, loadSeedCases). They go through the App's own writers: the
+// PersonWriter (with its audit rows), the BasisRecorder (signed receipts appended to the ledger), the withdrawal service and the
+// pipeline's stage move, all joining the copy's one transaction.
+import { randomUUID } from "node:crypto";
 import { withWorkspace, type TxClient } from "../../platform/tenancy/index.ts";
-import { recordAudit } from "../../platform/audit/index.ts";
+import { createPgAuditWriter, recordAudit } from "../../platform/audit/index.ts";
 import { createKeyService } from "../../platform/keys/index.ts";
+import { cardLineBox, cardPng } from "../../platform/simulators/card-photo.ts";
 import { createLedger } from "../consent/ledger/index.ts";
 import { createPgConsentStore } from "../consent/ledger/pg-store.ts";
 import { createReceiptSigner } from "../consent/receipt/index.ts";
-import { createBasisRecorder } from "../consent/gate/basis.ts";
-import type { SeedCapture, SeedStalledDeal } from "../../../seed/index.ts";
+import { createBasisRecorder, type BasisRecorder } from "../consent/gate/basis.ts";
+import type { Channel, ConsentPurpose } from "../consent/types.ts";
+import { rupees, type SeedCapture, type SeedCardText, type SeedCase, type SeedStalledDeal } from "../../../seed/index.ts";
+import type { CardField, ExtractedCard } from "../cards/index.ts";
+import { createWithdrawalService, type WithdrawalService } from "../drafts/index.ts";
+import { createPgDraftStore } from "../drafts/pg-store.ts";
 import { normaliseEmail, normalisePhone } from "../identity/index.ts";
+import { createPgPersonDirectory } from "../identity/pg-store.ts";
 import { upsertOrganisation } from "../people/organisations.ts";
+import { moveStage } from "../pipeline/pg-store.ts";
+import { createPgPersonWriter } from "../../views/public-store.ts";
+import type { PersonWriter } from "../../views/public-consent.ts";
 import type { DemoCopyPlan, DemoStore } from "./index.ts";
 
 type Row = Record<string, unknown>;
@@ -62,7 +75,9 @@ export function createPgDemoStore(app: TxClient, auth: Pick<TxClient, "query">, 
           }
         }
         if (plan.stalledDeal && opts.masterKey) await loadStalledDeal(tx, app, plan, member, plan.stalledDeal, opts.masterKey);
-        await recordAudit(tx, { workspaceId: w.id, clockOffsetDays: 0 }, { actor: member, action: "demo.create", entity: "workspace", entityId: w.id, before: null, after: { persona: plan.persona, events: plan.events.length } });
+        // After the stalled deal, so its rows and its two receipts come first, as before the cases were added.
+        if (plan.cases.length > 0 && opts.masterKey) await loadSeedCases(tx, app, plan, member, opts.masterKey);
+        await recordAudit(tx, { workspaceId: w.id, clockOffsetDays: 0 }, { actor: member, action: "demo.create", entity: "workspace", entityId: w.id, before: null, after: { persona: plan.persona, events: plan.events.length, cases: plan.cases.length } });
       });
       await auth.query("SELECT demo_create_user($1::uuid, $2, $3::uuid)", [plan.member.userId, plan.member.email, w.id]);
     },
@@ -100,17 +115,21 @@ async function loadSavedCard(tx: TxClient, ws: string, e: DemoCopyPlan["events"]
   for (const [kind, value] of ids) {
     if (value) await tx.query("INSERT INTO identities (workspace_id, person_id, kind, value_normalised) VALUES ($1::uuid, $2::uuid, $3, $4)", [ws, person, kind, value]);
   }
-  const at = `${e.endsOn}T10:00:00Z`;
+  await cardOnTimeline(tx, ws, e.name, `${e.endsOn}T10:00:00Z`, c, person);
+  return person;
+}
+
+/** A captured card on its person's Timeline: the card text as a Source_Item (kind capture) and the meeting it records as Evidence. */
+async function cardOnTimeline(tx: TxClient, ws: string, eventName: string, at: string, c: Pick<SeedCapture, "name" | "title" | "organisation" | "email" | "phone" | "note">, person: string): Promise<void> {
   const card = [c.name, c.title, c.organisation, c.email, c.phone, c.note ? `Note: ${c.note}` : null].filter((x): x is string => !!x).join("\n");
-  const item = String(rowsOf(await tx.query("INSERT INTO source_items (workspace_id, kind, occurred_at, author_label, text) VALUES ($1::uuid, 'capture', $2::timestamptz, $3, $4) RETURNING id", [ws, at, `${e.name}, card of ${c.name}`, card]))[0].id);
+  const item = String(rowsOf(await tx.query("INSERT INTO source_items (workspace_id, kind, occurred_at, author_label, text) VALUES ($1::uuid, 'capture', $2::timestamptz, $3, $4) RETURNING id", [ws, at, `${eventName}, card of ${c.name}`, card]))[0].id);
   await tx.query("INSERT INTO interactions (workspace_id, person_id, source_item_id, channel, direction, occurred_at, summary) VALUES ($1::uuid, $2::uuid, $3::uuid, 'capture', 'met', $4::timestamptz, $5)", [
     ws,
     person,
     item,
     at,
-    `Card given at ${e.name}${c.note ? `: ${c.note}` : ""}`,
+    `Card given at ${eventName}${c.note ? `: ${c.note}` : ""}`,
   ]);
-  return person;
 }
 
 /**
@@ -137,7 +156,9 @@ async function loadStalledDeal(tx: TxClient, app: TxClient, plan: DemoCopyPlan, 
     ]);
   }
   await tx.query(
-    "INSERT INTO opportunities (workspace_id, person_id, organisation_id, stage, value_minor, currency, last_activity_at, stall_reason) VALUES ($1::uuid, $2::uuid, $3::uuid, $4, $5, 'INR', $6::timestamptz, $7)",
+    // The seeded reason is the reading the Simulator gives for this history (tests/unit/simulator-stall-reason.test.ts), so it is
+    // labelled Simulated like one (CR1-R14.1).
+    "INSERT INTO opportunities (workspace_id, person_id, organisation_id, stage, value_minor, currency, last_activity_at, stall_reason, stall_reason_simulated) VALUES ($1::uuid, $2::uuid, $3::uuid, $4, $5, 'INR', $6::timestamptz, $7, true)",
     [ws, person, org, d.stage, d.valueQuoted * 100, d.lastInteractionAt, d.stallReason],
   );
   const consent = createPgConsentStore(app);
@@ -154,4 +175,194 @@ async function loadStalledDeal(tx: TxClient, app: TxClient, plan: DemoCopyPlan, 
       ctx,
     );
   }
+}
+
+// ---- The dashboard cases (CR1-R49.1, OD-V = B) ----
+
+const CARD_FIELD_ORDER = ["name", "title", "organisation", "phone", "email", "website"] as const;
+const CARD_CONFIDENCE: Record<(typeof CARD_FIELD_ORDER)[number], number> = { name: 0.97, title: 0.88, organisation: 0.93, phone: 0.95, email: 0.96, website: 0.9 };
+
+/**
+ * The read card a capture keeps until review, in the form finishCapture stores it (captures.card): each field with the region it
+ * was read from. Line i of the card sits where the card photo draws it (cardLineBox), so the review outline and the card X-ray
+ * line up with the kept photo.
+ */
+export function seedCardReading(cardId: string, c: SeedCardText): ExtractedCard {
+  const field = (name: (typeof CARD_FIELD_ORDER)[number]): CardField => {
+    const i = CARD_FIELD_ORDER.indexOf(name);
+    return { value: c[name], confidence: CARD_CONFIDENCE[name], regionId: `r${i + 1}`, box: cardLineBox(i) };
+  };
+  return { cardId, name: field("name"), title: field("title"), organisation: field("organisation"), phones: [field("phone")], emails: [field("email")], website: field("website"), address: null, other: [] };
+}
+
+/** The kept photo of the seed's read card. Its bytes are the same in every copy, so it is drawn once per process. */
+let seedPhoto: Buffer | null = null;
+const seedCardPhoto = (): Buffer => (seedPhoto ??= cardPng(Buffer.from("seed card, CR1-R49.1")));
+
+/** captures.fields: for a read card as the capture job leaves them (cardFields), otherwise as the seed's other captures hold them. */
+const captureFields = (c: SeedCase, card: SeedCardText | undefined): Record<string, unknown> =>
+  card
+    ? { name: card.name, title: card.title, organisation: card.organisation, email: card.email.toLowerCase(), phone: card.phone, website: card.website }
+    : { name: c.person.name, organisation: c.person.organisation, title: null, email: c.person.email, phone: c.person.phone };
+
+interface CaseDeps {
+  ws: string;
+  ctx: { workspaceId: string; clockOffsetDays: number };
+  member: string;
+  plan: DemoCopyPlan;
+  people: PersonWriter;
+  recorder: BasisRecorder;
+  withdrawal: WithdrawalService;
+  /** The copy's client, for the services that open their own (joined) workspace scope. */
+  app: TxClient;
+}
+
+/**
+ * Writes each case of the seed (CR1-R49.1) into the owner's copy. Every writer runs on `app`, a createPgTx client, so each joins
+ * the copy's one transaction: a failure part-way leaves no copy at all.
+ */
+async function loadSeedCases(tx: TxClient, app: TxClient, plan: DemoCopyPlan, member: string, masterKey: string): Promise<void> {
+  const ws = plan.workspace.id;
+  const consent = createPgConsentStore(app);
+  const recorder = createBasisRecorder({ signer: createReceiptSigner({ keys: createKeyService(masterKey), signingKeyId: plan.workspace.signingKeyId }), ledger: createLedger({ store: consent }), store: consent });
+  const withdrawal = createWithdrawalService({
+    recorder,
+    consent,
+    store: createPgDraftStore(app),
+    people: createPgPersonDirectory(app),
+    // The service runs its steps as one transaction; on `app` that scope is the copy's transaction, already open.
+    tx: { run: (workspaceId, fn) => withWorkspace(app, workspaceId, () => fn()) },
+    audit: createPgAuditWriter(app),
+  });
+  const deps: CaseDeps = { ws, ctx: { workspaceId: ws, clockOffsetDays: 0 }, member, plan, people: createPgPersonWriter(app), recorder, withdrawal, app };
+  for (const c of plan.cases) await loadSeedCase(tx, deps, c);
+}
+
+async function loadSeedCase(tx: TxClient, d: CaseDeps, c: SeedCase): Promise<void> {
+  const { ws, ctx, member } = d;
+  const p = c.person;
+  const email = normaliseEmail(p.email);
+  const phone = normalisePhone(p.phone);
+  const eventKey = c.source.kind === "conversation" ? null : c.source.event;
+  const event = eventKey === null ? null : (d.plan.events.find((e) => e.key === eventKey) ?? null);
+  if (eventKey !== null && !event) throw new Error(`seed case ${c.key} names an event the copy does not hold`);
+
+  // The person, the way they arrived: the Visitor_Form and a card go through the PersonWriter (its audit row names the visitor or
+  // the staff member); an earlier conversation is written as the stalled deal's person is, as an import leaves it.
+  let person: string;
+  if (c.source.kind === "conversation") {
+    const org = await upsertOrganisation(tx, ws, p.organisation);
+    person = String(rowsOf(await tx.query("INSERT INTO people (workspace_id, display_name, organisation_id) VALUES ($1::uuid, $2, $3::uuid) RETURNING id", [ws, p.name, org]))[0].id);
+    for (const [kind, value] of [["email", email], ["phone", phone]] as const) {
+      if (value) await tx.query("INSERT INTO identities (workspace_id, person_id, kind, value_normalised) VALUES ($1::uuid, $2::uuid, $3, $4)", [ws, person, kind, value]);
+    }
+  } else {
+    const by = c.source.kind === "booth_form" ? ({ via: "visitor_form", ctx } as const) : ({ via: "card_capture", actor: member, ctx } as const);
+    person = await d.people.ensure(ws, { name: p.name, organisation: p.organisation, email, phone }, by);
+  }
+  if (c.minor) {
+    // Declared on the booth form, so the visitor is the actor. The guardian request itself is CR1-R46 (a later task).
+    await tx.query("UPDATE people SET minor_flag = true WHERE workspace_id = $1::uuid AND id = $2::uuid", [ws, person]);
+    await recordAudit(tx, ctx, { actor: `person:${person}`, action: "person.minor_flag", entity: "person", entityId: person, before: { minor_flag: false }, after: { minor_flag: true, via: "visitor_form" } });
+  }
+
+  if (c.capture) {
+    if (!event) throw new Error(`seed case ${c.key} has a capture but no event`);
+    const k = c.capture;
+    const id = randomUUID();
+    const card = k.card ? JSON.stringify(seedCardReading(id, k.card)) : null;
+    await tx.query(
+      `INSERT INTO captures (id, workspace_id, event_id, client_capture_id, captured_by, captured_at, tag, agreement, note, status, fields, simulated, person_id, card, image, image_type)
+       VALUES ($1::uuid, $2::uuid, $3::uuid, $4, $5::uuid, $6::timestamptz, $7, $8, $9, 'done', $10::jsonb, true, $11::uuid, $12::jsonb, $13, $14)`,
+      [id, ws, event.id, `seed-case-${c.key}`, member, k.capturedAt, k.tag, k.agreement, k.note, JSON.stringify(captureFields(c, k.card)), person, card, card ? seedCardPhoto() : null, card ? "png" : null],
+    );
+    await cardOnTimeline(tx, ws, event.name, k.capturedAt, { name: p.name, title: k.card?.title ?? null, organisation: p.organisation, email: p.email, phone: p.phone, note: k.note }, person);
+  }
+
+  // The history, oldest first. Their messages were read and are not a no (clear_no = false), as for the stalled deal. The line
+  // that quotes the price is kept as a source item, so the price Fact below quotes words found in it.
+  let priceLine: { itemId: string; quote: string } | null = null;
+  for (const h of c.history) {
+    let item: string | null = null;
+    if (h.quotesPrice) {
+      const kind = h.channel === "whatsapp" ? "chat_window" : "mail_thread";
+      const label = c.source.kind === "conversation" ? c.source.subject : `${p.name}, ${p.organisation ?? "no organisation"}`;
+      item = String(rowsOf(await tx.query("INSERT INTO source_items (workspace_id, kind, occurred_at, author_label, text) VALUES ($1::uuid, $2, $3::timestamptz, $4, $5) RETURNING id", [ws, kind, h.at, label, h.summary]))[0].id);
+      priceLine = { itemId: item, quote: h.summary };
+    }
+    await tx.query("INSERT INTO interactions (workspace_id, person_id, source_item_id, channel, direction, occurred_at, summary, clear_no) VALUES ($1::uuid, $2::uuid, $3::uuid, $4, $5, $6::timestamptz, $7, $8)", [
+      ws,
+      person,
+      item,
+      h.channel,
+      h.direction,
+      h.at,
+      h.summary,
+      h.direction === "inbound" ? false : null,
+    ]);
+  }
+
+  let deal: string | null = null;
+  if (c.deal) {
+    const org = rowsOf(await tx.query("SELECT organisation_id FROM people WHERE workspace_id = $1::uuid AND id = $2::uuid", [ws, person]))[0]?.organisation_id ?? null;
+    const last = [...c.history.map((h) => h.at), ...(c.capture ? [c.capture.capturedAt] : [])].sort().at(-1) ?? null;
+    // A won deal is stored open first; the stage move below closes it, with its history row and audit row (migration 0022).
+    const stage = c.deal.stage === "won" ? "negotiating" : c.deal.stage;
+    deal = String(
+      rowsOf(
+        await tx.query(
+          "INSERT INTO opportunities (workspace_id, person_id, organisation_id, stage, value_minor, currency, last_activity_at, stall_reason, stall_reason_simulated) VALUES ($1::uuid, $2::uuid, $3::uuid, $4, $5, 'INR', $6::timestamptz, $7, $8) RETURNING id",
+          // A seeded stall reason is the reading the Simulator gives for this history (tests/unit/seed-cases.test.ts), so it is
+          // labelled Simulated like the stalled deal's (CR1-R14.1).
+          [ws, person, org, stage, c.deal.valueQuoted === null ? null : c.deal.valueQuoted * 100, last, c.deal.stallReason, c.deal.stallReason !== null],
+        ),
+      )[0].id,
+    );
+    if (priceLine && c.deal.valueQuoted !== null) {
+      // Confirmed in Review earlier, so it is not waiting there; the Today quoted value counts only deals backed by such a Fact.
+      await tx.query(
+        "INSERT INTO facts (workspace_id, person_id, kind, value, quote, source_ref, confidence_label, status, simulated) VALUES ($1::uuid, $2::uuid, 'price', $3::jsonb, $4, $5, 'high', 'confirmed', false)",
+        [ws, person, JSON.stringify(rupees(c.deal.valueQuoted)), priceLine.quote, priceLine.itemId.replace(/-/g, "")],
+      );
+    }
+  }
+
+  await recordCaseBasis(d, c, person, email, phone, event);
+
+  if (c.deal?.stage === "won" && deal) {
+    const moved = await moveStage(d.app, ctx, deal, "won", member);
+    if (!moved.ok) throw new Error(`seed case ${c.key}: the deal could not be moved to won (${moved.code})`);
+  }
+  if (c.withdrawn) await d.withdrawal.withdraw({ personId: person, purpose: "all", actor: `person:${person}` }, ctx);
+}
+
+/**
+ * The follow-up basis each way in records (AC-R36.1, AC-R36.3, AC-R36.7): the booth form's ticked follow-up (one receipt per
+ * contact given, as submitVisitor records them), the card given at the Event, or the earlier conversation. A minor's booth form
+ * records nothing until a guardian agrees.
+ */
+async function recordCaseBasis(d: CaseDeps, c: SeedCase, person: string, email: string | null, phone: string | null, event: DemoCopyPlan["events"][number] | null): Promise<void> {
+  if (c.minor) return;
+  const p = c.person;
+  const personal: Record<string, string> = { name: p.name };
+  if (email) personal.email = email;
+  if (phone) personal.phone = phone;
+  const s = c.source;
+  if (s.kind === "conversation") {
+    const ref = `seed:mailbox:${s.subject.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")}`;
+    await d.recorder.recordImportedConversation({ personId: person, channel: "email", noticeVersion: "v1", conversationRef: ref, subject: s.subject, capturedBy: d.member, personal: { name: p.name, ...(email ? { email } : {}) } }, d.ctx);
+    return;
+  }
+  if (!event) throw new Error(`seed case ${c.key} has no event for its basis`);
+  if (s.kind === "card") {
+    if (c.capture?.agreement !== "card_given") throw new Error(`seed case ${c.key}: a card basis needs a card given for a follow-up`);
+    await d.recorder.recordCardGiven({ personId: person, channel: email ? "email" : "whatsapp", capturedBy: d.member, noticeVersion: event.noticeVersion, personal }, d.ctx);
+    return;
+  }
+  const ticks: { purpose: ConsentPurpose; channel: Channel }[] = [
+    ...(email ? [{ purpose: "follow_up" as const, channel: "email" as const }] : []),
+    ...(phone ? [{ purpose: "follow_up" as const, channel: "whatsapp" as const }] : []),
+  ];
+  if (p.organisation) personal.organisation = p.organisation;
+  await d.recorder.recordSelfQr({ personId: person, noticeVersion: event.noticeVersion, personal, ticks, evidenceRef: `event:${event.id};form:${randomUUID()}` }, d.ctx);
 }

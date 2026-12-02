@@ -9,6 +9,8 @@ import type { ConsentGate } from "../consent/gate/index.ts";
 import type { BasisRecorder } from "../consent/gate/basis.ts";
 import type { ConsentStore } from "../consent/ledger/index.ts";
 import type { Channel, ConsentPurpose } from "../consent/types.ts";
+import { numberEvidence, numbersIn, numbersNotInSources } from "../../platform/ai-gateway/draft-guard.ts";
+import type { SourceItem } from "../../platform/ai-gateway/index.ts";
 
 export const PURPOSES: readonly ConsentPurpose[] = ["follow_up", "marketing_email", "marketing_whatsapp", "event_updates", "admissions_updates"];
 export const CHANNELS: readonly Channel[] = ["email", "whatsapp"];
@@ -31,6 +33,15 @@ export interface Draft {
   approvedBy: string | null;
   handedOverAt: string | null;
   createdAt: string;
+  /** True when a Simulator port wrote the text (CR1-R14.1). Edits keep it: the draft still started as sample text. */
+  simulated: boolean;
+  /**
+   * CR1-R38.2: the evidence sources the AI_Gateway was given for this draft (framing `context:` and `style:` items left out),
+   * so approve, edit and the desk's live check can ground its numbers the way the Gateway's draft guard did. Absent on a draft
+   * no Gateway wrote (a fixed demo text, an MCP draft) and on drafts stored before CR-01 phase D: none of their numbers is
+   * grounded, so a number in them must be removed before Approve (any doubt blocks).
+   */
+  sources?: SourceItem[];
 }
 
 /** Audit_Log actions of a Draft (CR1-R3.1, AC-R26.5), named `<entity>.<verb>` like the other audit rows. */
@@ -82,6 +93,10 @@ export interface DraftInput {
   body: string;
   subject?: string;
   evidenceRefs?: string[];
+  /** Set by the caller from the AI port that wrote `body` (runWithOrigin); false for text a person wrote (CR1-R14.1). */
+  simulated?: boolean;
+  /** The sources the AI_Gateway was given for `body`. Framing sources are dropped before storing (numberEvidence). */
+  sources?: SourceItem[];
 }
 
 export type ApprovalResult = { ok: true; draft: Draft } | { ok: false; draft: Draft; reason: string };
@@ -167,6 +182,49 @@ const stripFooter = (text: string, footer: string): string => {
 };
 export const CHANGED_REASON = "This draft changed while you were working on it. Reload it and try again.";
 
+/**
+ * CR1-R38.2: why approve or edit refused. Fixed words, so the desk can map it to a fixed `?error=` code; the numbers
+ * themselves are shown by the desk's own check, never carried in a URL.
+ */
+export const UNGROUNDED_REASON = "Blocked: a number in this message is not in any source. Remove it or confirm it from a source.";
+
+/** The editable part of a stored body: the text before the generated footer, whose receipt link may itself hold digits. */
+export function editableText(body: string): string {
+  const i = body.lastIndexOf(FOOTER_SEPARATOR);
+  return i >= 0 ? body.slice(0, i) : body;
+}
+
+/**
+ * The text an edit of `draft` would keep: `body` without a pasted or retyped footer, by the same rule `edit` uses. The desk's
+ * live check runs on this, so it judges exactly what Save would store.
+ */
+export function textAfterEdit(draft: Pick<Draft, "body">, body: string): string {
+  const i = draft.body.lastIndexOf(FOOTER_SEPARATOR);
+  return i >= 0 ? stripFooter(body, draft.body.slice(i + FOOTER_SEPARATOR.length)) : body.trimEnd();
+}
+
+/** The result of the number rule on a draft text (CR1-R38.2): the grounded numbers and the ones no source holds, in order. */
+export interface NumberCheck {
+  ok: boolean;
+  /** Numbers of the text that a source holds, each once. */
+  matched: string[];
+  /** Numbers of the text that no source holds, each once. */
+  missing: string[];
+}
+
+const unique = (xs: string[]): string[] => [...new Set(xs)];
+
+/**
+ * The draft guard's number rule on `text` against a draft's stored sources: the same numbersNotInSources the AI_Gateway ran
+ * when the draft was written. A draft without stored sources grounds nothing (fail closed).
+ */
+export function checkNumbers(text: string, sources: readonly SourceItem[] | undefined): NumberCheck {
+  const evidence = numberEvidence(sources ?? []);
+  const missing = unique(numbersNotInSources(text, evidence));
+  const matched = unique(numbersIn(text)).filter((n) => !missing.includes(n));
+  return { ok: missing.length === 0, matched, missing };
+}
+
 /** wa.me wants the number as digits only, so the plus of the E.164 form is dropped. */
 export function whatsappLink(phoneE164: string, text: string): string {
   if (!E164.test(phoneE164)) throw new Error("the WhatsApp number is not a valid E.164 number");
@@ -247,6 +305,8 @@ export function createDraftService(deps: DraftDeps): DraftService {
         approvedBy: null,
         handedOverAt: null,
         createdAt: now(ctx, deps.system).toISOString(),
+        simulated: input.simulated === true,
+        ...(input.sources ? { sources: numberEvidence(input.sources).map((x) => ({ id: x.id, text: x.text })) } : {}),
       };
       await deps.store.insert(draft, by("draft.create", ctx));
       return draft;
@@ -256,6 +316,9 @@ export function createDraftService(deps: DraftDeps): DraftService {
       if (!approvedBy) throw new Error("the approver is required");
       const draft = await load(draftId, ctx);
       needsOpen(draft, ["waiting"], "approved");
+      // CR1-R38.2: the server applies the number rule again, so a client without script cannot approve an ungrounded number.
+      // The draft stays waiting: removing the number and saving is enough.
+      if (!checkNumbers(editableText(draft.body), draft.sources).ok) return { ok: false, draft, reason: UNGROUNDED_REASON };
       const v = await decide(draft, ctx);
       if (!v.ok) return block(draft, v.reason, ctx);
       const r = await commit(draft, { ...draft, status: "approved", approvedBy }, by("draft.approve", ctx, approvedBy));
@@ -292,9 +355,12 @@ export function createDraftService(deps: DraftDeps): DraftService {
       if (!v.ok) return block(draft, v.reason, ctx);
       const i = draft.body.lastIndexOf(FOOTER_SEPARATOR);
       const footer = i >= 0 ? draft.body.slice(i + FOOTER_SEPARATOR.length) : stopLine(await deps.receiptLink(ctx, draft.personId));
+      const text = stripFooter(input.body, footer);
+      // CR1-R38.2: an edit may not add a number no source holds. Nothing is saved, so the stored draft stays approvable.
+      if (!checkNumbers(text, draft.sources).ok) return { ok: false, draft, reason: UNGROUNDED_REASON };
       const next: Draft = {
         ...draft,
-        body: `${stripFooter(input.body, footer)}${FOOTER_SEPARATOR}${footer}`,
+        body: `${text}${FOOTER_SEPARATOR}${footer}`,
         subject: draft.channel === "email" ? (input.subject?.trim() || draft.subject) : null,
         status: "waiting",
         approvedBy: null,

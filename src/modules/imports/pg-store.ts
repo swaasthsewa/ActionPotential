@@ -63,13 +63,14 @@ export function createPgImportWriteStore(client: TxClient): ImportWriteStore {
         if (!row || row.status !== "needs_answer") return false;
         await tx.query("DELETE FROM source_items WHERE workspace_id = $1::uuid AND import_id = $2::uuid AND kind = $3", [ws, id, PENDING_KIND]);
         for (const it of r.items) {
-          await tx.query("INSERT INTO source_items (workspace_id, import_id, kind, occurred_at, author_label, text) VALUES ($1::uuid, $2::uuid, $3, $4::timestamptz, $5, $6)", [
+          await tx.query("INSERT INTO source_items (workspace_id, import_id, kind, occurred_at, author_label, text, raw_ref) VALUES ($1::uuid, $2::uuid, $3, $4::timestamptz, $5, $6, $7)", [
             ws,
             id,
             it.kind,
             it.occurredAt,
             it.authorLabel,
             it.text,
+            it.rawRef ?? null,
           ]);
         }
         await tx.query("UPDATE imports SET status = $3, counts = $4::jsonb, errors = $5::jsonb WHERE workspace_id = $1::uuid AND id = $2::uuid", [ws, id, r.status, JSON.stringify(r.counts), JSON.stringify(r.errors)]);
@@ -98,17 +99,20 @@ export interface ImportFact {
   value: string;
   quote: string;
   confidence: string;
+  /** facts.simulated: a Simulator port wrote it (CR1-R14.1). */
+  simulated: boolean;
 }
 
 /** Facts taken from one import, for the Import result page. */
 export async function importFacts(client: TxClient, ws: string, importId: string, limit = 300): Promise<ImportFact[]> {
   if (!UUID.test(importId)) return [];
   return withWorkspace(client, ws, async (tx) =>
-    rowsOf(await tx.query("SELECT kind, value, quote, confidence_label FROM facts WHERE workspace_id = $1::uuid AND import_ref = $2 ORDER BY ord LIMIT $3", [ws, importId, limit])).map((r) => ({
+    rowsOf(await tx.query("SELECT kind, value, quote, confidence_label, simulated FROM facts WHERE workspace_id = $1::uuid AND import_ref = $2 ORDER BY ord LIMIT $3", [ws, importId, limit])).map((r) => ({
       kind: String(r.kind),
       value: typeof r.value === "string" ? r.value : JSON.stringify(r.value),
       quote: String(r.quote ?? ""),
       confidence: String(r.confidence_label ?? "low"),
+      simulated: r.simulated === true,
     })),
   );
 }

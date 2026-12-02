@@ -57,12 +57,12 @@ test("stallReason returns the reason with its quoting Evidence (AC-R10.2)", asyn
     return { reason: "waiting_for_budget", quote: "after April", sourceId: "msg:1", confidence: "high" };
   }) as Gateway["run"]);
   const r = await stallReason(g, opp(), CTX);
-  assert.deepEqual(r, { reason: "waiting_for_budget", evidence: { quote: "after April", sourceId: "msg:1" }, confidence: "high" });
+  assert.deepEqual(r, { reason: "waiting_for_budget", evidence: { quote: "after April", sourceId: "msg:1" }, confidence: "high", simulated: false });
   assert.deepEqual(seen!.sources, opp().recent);
 });
 
 test("stallReason falls back to unclear with no Evidence on a refusal, unclear or an unknown reason", async () => {
-  const unclear = { reason: "unclear", evidence: null, confidence: "low" };
+  const unclear = { reason: "unclear", evidence: null, confidence: "low", simulated: false };
   const refusing = gw((async () => { throw new GatewayError("evidence", "quote not found"); }) as Gateway["run"]);
   assert.deepEqual(await stallReason(refusing, opp(), CTX), unclear);
   const said = gw((async () => ({ reason: "unclear", quote: "x", sourceId: "msg:1", confidence: "low" })) as Gateway["run"]);
@@ -269,7 +269,7 @@ test("a gateway refusal or an empty body gives a reason and no draft", async () 
 });
 
 test("stallReason falls back to unclear with no Evidence when the quote or source id is empty or missing (AC-R10.2)", async () => {
-  const unclear = { reason: "unclear", evidence: null, confidence: "low" };
+  const unclear = { reason: "unclear", evidence: null, confidence: "low", simulated: false };
   for (const bad of [{ quote: "" }, { quote: "  " }, { sourceId: "" }, { quote: undefined }, { sourceId: undefined }]) {
     const g = gw((async () => ({ reason: "timing", quote: "after April", sourceId: "msg:1", confidence: "high", ...bad })) as Gateway["run"]);
     assert.deepEqual(await stallReason(g, opp(), CTX), unclear, JSON.stringify(bad));

@@ -1,19 +1,39 @@
-/* Public consent pages and the booth poster (tasks 15.1 to 15.3). Tokens only, no raw colour values (ui.md rule 1). External file: the CSP forbids style attributes. */
-.public-page {
-  max-width: 40rem;
-  margin: 0 auto;
+/* Public consent pages and the booth poster (tasks 15.1 to 15.3; restyled onto AP Visual System v1 in CR-01 task 13.1).
+   Tokens only, no raw colour values (ui.md rule 1). External file: the CSP forbids style attributes. */
+
+/* The Visitor_Form and the Receipt_Page stay one narrow, centred column (Addendum 15.3: forms and the receipt). */
+.app-page.public-page {
+  width: min(var(--layout-column), 94vw);
 }
+
+/* One tick box per purpose: a 44 px row; the ticked row takes the coral tint. Every box starts unticked (AC-R36.2). */
 .public-tick {
   display: flex;
   align-items: center;
   gap: var(--space-3);
-  min-height: 44px;
-  font-weight: 400;
+  min-height: var(--layout-target);
+  padding: 8px 14px;
+  border: 1.5px solid var(--line-2);
+  border-radius: var(--r);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: var(--type-size-base);
+  font-weight: 600;
+  line-height: 1.4;
+  cursor: pointer;
 }
 .public-tick input {
   width: 24px;
   height: 24px;
+  margin: 0;
+  flex: none;
 }
+.public-tick:has(input:checked) {
+  background: var(--accent-bg);
+  border-color: var(--accent);
+}
+
+/* Honeypot: off-screen for people and kept out of the accessibility tree by aria-hidden in the markup. */
 .public-trap {
   position: absolute;
   left: -10000px;
@@ -21,32 +41,45 @@
   height: 1px;
   overflow: hidden;
 }
+
+/* ─── Booth poster (A5) ─── */
 .poster {
-  border: 1px solid var(--color-border);
-  padding: var(--space-6);
   max-width: 148mm;
+  padding: var(--space-8) var(--space-6);
+  border: 2px dashed var(--line-2);
+  border-radius: var(--r-xl);
+  background: var(--surface);
+  text-align: center;
 }
-.poster-title {
-  font-size: var(--type-size-xl);
+.poster > * {
+  margin-block: 0;
 }
-/* Booth_QR: fixed dark-on-light in every theme. Many scanners cannot read a light-on-dark (inverted) code, so these two fills
-   are the one place that does not follow the colour tokens. The light rect is the quiet zone, so it must print too. */
+.poster > * + * {
+  margin-block-start: var(--space-3);
+}
+.poster .poster-title {
+  font-size: var(--type-h1);
+}
+/* Booth_QR: fixed dark-on-light in every theme. Many scanners cannot read a light-on-dark (inverted) code, so the two fills
+   use --qr-dark and --qr-light, which are black and white in every theme. The light rect is the quiet zone, so it must print. */
 .poster-qr {
   display: block;
   width: 100%;
   max-width: 70mm;
   height: auto;
   margin: var(--space-4) auto;
+  border-radius: var(--r-sm);
 }
 .poster-qr-light {
-  fill: white;
+  fill: var(--qr-light);
 }
 .poster-qr-dark {
-  fill: black;
+  fill: var(--qr-dark);
 }
 .poster-url {
+  font-family: var(--font-display);
   font-size: var(--type-size-xl);
-  font-weight: 700;
+  font-weight: 800;
   overflow-wrap: anywhere;
 }
 @media print {
@@ -67,8 +100,16 @@
     top: 0;
     border: 0;
     max-width: none;
+    box-shadow: none;
+    /* Paper is white: print dark text on a light page whatever the screen theme is. */
+    background: var(--qr-light);
+    color: var(--qr-dark);
+  }
+  .poster * {
+    color: inherit;
   }
   .poster-qr {
     print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
   }
 }

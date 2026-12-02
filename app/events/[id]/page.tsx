@@ -5,7 +5,7 @@ import { sessionOrRedirect, eventStore, settingsStore, masterKey, appBaseUrl, li
 import { eventDetailView } from "../../../src/views/events.ts";
 import { eventCapturesView } from "../../../src/views/event-captures.ts";
 import { logFailure } from "../../../src/web-log.ts";
-import { LegalBanner, PageSummary, Simulated } from "../../../components/shell.tsx";
+import { PageSummary, Simulated } from "../../../components/shell.tsx";
 
 export const dynamic = "force-dynamic";
 
@@ -108,7 +108,6 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
         <p>{p.grievanceLine}</p>
         <p className="app-muted">{p.legal}</p>
       </article>
-      <LegalBanner />
     </main>
   );
 }

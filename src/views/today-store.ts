@@ -1,14 +1,17 @@
-// Postgres reader for the Today page: per-Person next-action facts, plus the review and draft counts (CR1-R5).
-// Reads only. Basis comes from the Consent_Gate (the one authority), so a Person with no Basis reads as "ask first", never as a follow-up.
+// Postgres reader for the Today page: per-Person next-action facts, plus the review and draft counts (CR1-R5), and the KPI
+// values of the Today header (CR1-R29.2: quoted value, hot captures in 72 h, blocked or withdrawn), and the reminders that a
+// "sent" Outcome created (CR1-R32.5: Today reads Outcomes through the next_actions they write). Reads only. Basis comes from the Consent_Gate (the one authority), so a Person with no Basis reads as "ask first", never as a follow-up.
 import { withWorkspace, type TxClient } from "../platform/tenancy/index.ts";
 import { createConsentGate } from "../modules/consent/gate/index.ts";
 import { createPgConsentStore } from "../modules/consent/ledger/pg-store.ts";
 import { createPgOpportunityStore } from "../modules/revival/pg-store.ts";
 import { loadWorkspaceContext } from "../modules/scheduler-jobs/pg-store.ts";
 import { createPgRevivalStore } from "../job-deps.ts";
-import type { TodayPersonFacts, TodayStore } from "../modules/today/index.ts";
-import type { Opportunity } from "../modules/revival/index.ts";
-import { personFacts, type PersonRaw } from "./today.ts";
+import { FOLLOW_UP_WEEK_DAYS, todaySummary, type TodayPersonFacts, type TodayStore } from "../modules/today/index.ts";
+import { STAGES, type Opportunity } from "../modules/revival/index.ts";
+import { dueOnAfter, SENT_REMINDER_REASON } from "../modules/outcomes/index.ts";
+import { DEFAULT_UTC_OFFSET_MINUTES } from "../modules/next-action/step.ts";
+import { personFacts, quoteBacksValue, type PersonRaw, type PriceEvidence, type TodayDashboard, type TodayReminder } from "./today.ts";
 import { LISTED_PERSON_SQL } from "../modules/identity/pg-store.ts";
 import { now } from "../platform/clock/index.ts";
 import { HOT_WINDOW_DAYS } from "../modules/next-action/index.ts";
@@ -49,10 +52,8 @@ export async function loadPersonFacts(client: TxClient, ws: string, onlyPersonId
     const out: PersonRaw[] = [];
     for (const r of rows) {
       const promises = rowsOf(
-        await tx.query("SELECT value #>> '{}' AS v FROM facts WHERE workspace_id = $1::uuid AND person_id = $2::uuid AND kind = 'promise_due' AND status <> 'rejected'", [ws, r.id]),
-      )
-        .map((x) => String(x.v))
-        .filter((v) => ISO_DATE.test(v) && !Number.isNaN(new Date(v).getTime()));
+        await tx.query("SELECT value #>> '{}' AS v, simulated FROM facts WHERE workspace_id = $1::uuid AND person_id = $2::uuid AND kind = 'promise_due' AND status <> 'rejected'", [ws, r.id]),
+      ).filter((x) => ISO_DATE.test(String(x.v)) && !Number.isNaN(new Date(String(x.v)).getTime()));
       out.push({
         personId: String(r.id),
         status: r.status as PersonRaw["status"],
@@ -60,7 +61,8 @@ export async function loadPersonFacts(client: TxClient, ws: string, onlyPersonId
         withdrawnAt: r.withdrawn_at == null ? null : iso(r.withdrawn_at),
         hasFollowUpBasis: false,
         lastDirection: r.last_dir === "inbound" || r.last_dir === "outbound" ? r.last_dir : null,
-        promiseDueDates: promises,
+        promiseDueDates: promises.map((x) => String(x.v)),
+        promisesSimulated: promises.some((x) => x.simulated === true),
         hotEventTimes: [],
         lastDraftAt: null,
       });
@@ -84,8 +86,12 @@ export async function loadPersonFacts(client: TxClient, ws: string, onlyPersonId
   }
   const opportunities = await createPgRevivalStore(client).listOpen(ws);
   const stallReasons: Record<string, string | null> = {};
-  for (const s of await createPgOpportunityStore(client).listOpen(ws)) stallReasons[s.id] = s.stallReason;
-  return { raw, facts: personFacts(raw, { opportunities, stallReasons, ctx }), opportunities };
+  const stallSimulated = new Set<string>();
+  for (const s of await createPgOpportunityStore(client).listOpen(ws)) {
+    stallReasons[s.id] = s.stallReason;
+    if (s.stallReasonSimulated) stallSimulated.add(s.id);
+  }
+  return { raw, facts: personFacts(raw, { opportunities, stallReasons, stallSimulated, ctx }), opportunities };
 }
 
 /**
@@ -113,13 +119,140 @@ export async function hotCaptureTimes(client: TxClient, ws: string, personIds: r
   return out;
 }
 
-export function createPgTodayStore(client: TxClient): TodayStore {
-  const count = (ws: string, sql: string): Promise<number> =>
-    withWorkspace(client, ws, async (tx) => Number(rowsOf(await tx.query(sql, [ws]))[0]?.n ?? 0));
+/** CR1-R29.2: the "Hot Expo captures (under 72 h)" window, the Next_Action_Engine's hot window in hours. */
+export const HOT_KPI_HOURS = HOT_WINDOW_DAYS * 24;
+
+/**
+ * CR1-R29.2: a price Fact counts as a deal's Evidence when it is not rejected and is either confirmed in Review or a pipeline
+ * Fact accepted at high or medium confidence (the rule ACCEPTED_SQL applies; a low one waits in the Review_Queue), and it has
+ * a quote. It belongs to the deal's person directly (facts.person_id) or through a source item of one of the person's
+ * interactions (pipeline Facts carry source_ref, the source item id without dashes, and no person). Each element also says
+ * whether a Simulator read the Fact (`simulated`), for the pipeline board's evidence peek (src/views/pipeline-board-store.ts).
+ * Use it in a query over `opportunities o`.
+ */
+export const PRICE_EVIDENCE_SQL =
+  "COALESCE((SELECT jsonb_agg(jsonb_build_object('value', f.value #>> '{}', 'quote', f.quote, 'simulated', f.simulated) ORDER BY f.id) FROM facts f " +
+  "WHERE f.workspace_id = o.workspace_id AND f.kind = 'price' AND f.quote IS NOT NULL AND btrim(f.quote) <> '' " +
+  "AND f.status <> 'rejected' AND (f.status = 'confirmed' OR f.confidence_label IN ('high', 'medium')) " +
+  "AND (f.person_id = o.person_id OR EXISTS (SELECT 1 FROM interactions i WHERE i.workspace_id = o.workspace_id AND i.person_id = o.person_id " +
+  "AND i.source_item_id IS NOT NULL AND f.source_ref IN (i.source_item_id::text, replace(i.source_item_id::text, '-', ''))))), '[]'::jsonb)";
+
+const evidenceOf = (v: unknown): PriceEvidence[] =>
+  (Array.isArray(v) ? v : []).map((e: unknown) => {
+    const o = (e ?? {}) as Record<string, unknown>;
+    return { value: typeof o.value === "string" ? o.value : "", quote: typeof o.quote === "string" ? o.quote : "" };
+  });
+
+/** The Today store: the summary counts (TodayStore) plus the KPI reads of CR1-R29.2. Reads only. */
+export interface PgTodayStore extends TodayStore {
+  /**
+   * The quoted value of open rupee deals (stage new to negotiating, value above 0, currency INR or unset) of the given people,
+   * in paise, counting a deal only when a price Fact with a quote states its amount (quoteBacksValue). The caller passes the
+   * active people with a valid follow_up basis, as the Consent_Gate decided them (loadPersonFacts).
+   */
+  quotedValue(workspaceId: string, basisPersonIds: readonly string[]): Promise<{ minor: number; deals: number }>;
+  /** Captures tagged hot in the HOT_KPI_HOURS up to `at` (the Workspace clock), both ends included, as hotCaptureTimes. */
+  hotCaptures72h(workspaceId: string, at: Date): Promise<number>;
+  /**
+   * People whose drafting is blocked: listed people (not merged away, not mention-only), not erased, who are withdrawn
+   * (people.status, set by a full withdrawal) or whose newest Draft is blocked (a withdrawal blocked it while it waited, or
+   * the Consent_Gate refused it when it was made). Each person counts once. A newer Draft after a blocked one clears it.
+   */
+  blockedCount(workspaceId: string): Promise<number>;
+  workspaceName(workspaceId: string): Promise<string>;
+  /**
+   * CR1-R32.5: the open reminders a "sent" Outcome created (next_actions with SENT_REMINDER_REASON), due on or before `until`
+   * (a local YYYY-MM-DD), for listed active people, earliest first, at most REMINDERS_LIMIT. A later replied, won or lost
+   * Outcome closes the reminder, so it leaves the list.
+   */
+  remindersDue(workspaceId: string, until: string): Promise<TodayReminder[]>;
+}
+
+/** Today lists at most this many reminders. */
+export const REMINDERS_LIMIT = 50;
+
+export function createPgTodayStore(client: TxClient): PgTodayStore {
+  const count = (ws: string, sql: string, params: unknown[] = [ws]): Promise<number> =>
+    withWorkspace(client, ws, async (tx) => Number(rowsOf(await tx.query(sql, params))[0]?.n ?? 0));
   return {
     // CR1-R5.1: the same open items and duplicate proposals /review lists.
     reviewsWaiting: (ws) => countReviewWaiting(client, ws),
     draftsWaiting: (ws) => count(ws, "SELECT count(*) AS n FROM drafts WHERE workspace_id = $1::uuid AND status = 'waiting'"),
     people: async (ws) => (await loadPersonFacts(client, ws)).facts,
+    quotedValue: async (ws, basisPersonIds) => {
+      if (basisPersonIds.length === 0) return { minor: 0, deals: 0 };
+      const rows = await withWorkspace(client, ws, async (tx) =>
+        rowsOf(
+          await tx.query(
+            `SELECT o.id, o.value_minor, ${PRICE_EVIDENCE_SQL} AS evidence FROM opportunities o ` +
+              "WHERE o.workspace_id = $1::uuid AND o.stage = ANY($2::text[]) AND o.value_minor > 0 AND (o.currency IS NULL OR o.currency = 'INR') " +
+              "AND o.person_id = ANY($3::uuid[]) ORDER BY o.id",
+            [ws, [...STAGES], [...basisPersonIds]],
+          ),
+        ),
+      );
+      let minor = 0;
+      let deals = 0;
+      for (const r of rows) {
+        const value = Number(r.value_minor);
+        if (!quoteBacksValue(value, evidenceOf(r.evidence))) continue;
+        minor += value;
+        deals++;
+      }
+      return { minor, deals };
+    },
+    hotCaptures72h: (ws, at) =>
+      count(
+        ws,
+        "SELECT count(*) AS n FROM captures WHERE workspace_id = $1::uuid AND tag = 'hot' AND captured_at >= $2::timestamptz AND captured_at <= $3::timestamptz",
+        [ws, new Date(at.getTime() - HOT_KPI_HOURS * 3_600_000).toISOString(), at.toISOString()],
+      ),
+    blockedCount: (ws) =>
+      count(
+        ws,
+        `SELECT count(*) AS n FROM people p WHERE p.workspace_id = $1::uuid AND p.status <> 'erased' AND ${LISTED_PERSON_SQL} AND (p.status = 'withdrawn' OR ` +
+          "(SELECT d.status FROM drafts d WHERE d.workspace_id = p.workspace_id AND d.person_id = p.id ORDER BY d.created_at DESC, d.id DESC LIMIT 1) = 'blocked')",
+      ),
+    workspaceName: (ws) =>
+      withWorkspace(client, ws, async (tx) => String(rowsOf(await tx.query("SELECT name FROM workspaces WHERE id = $1::uuid", [ws]))[0]?.name ?? "")),
+    remindersDue: (ws, until) =>
+      withWorkspace(client, ws, async (tx) =>
+        rowsOf(
+          await tx.query(
+            "SELECT n.person_id, to_char(n.due_on, 'YYYY-MM-DD') AS due_on, p.display_name FROM next_actions n " +
+              "JOIN people p ON p.id = n.person_id AND p.workspace_id = n.workspace_id " +
+              `WHERE n.workspace_id = $1::uuid AND n.status = 'open' AND n.reason = $2 AND n.due_on IS NOT NULL AND n.due_on <= $3::date AND p.status = 'active' AND ${LISTED_PERSON_SQL} ` +
+              "ORDER BY n.due_on, p.display_name, n.id LIMIT $4",
+            [ws, SENT_REMINDER_REASON, until, REMINDERS_LIMIT],
+          ),
+        ).map((r) => ({ personId: String(r.person_id), name: String(r.display_name), dueOn: String(r.due_on) })),
+      ),
+  };
+}
+
+/**
+ * Everything the Today page shows (CR1-R29): the summary counts and the four KPI values. The per-Person facts (and the
+ * Consent_Gate calls) are read once and shared by the summary and the quoted value.
+ */
+export async function loadTodayDashboard(client: TxClient, ws: string): Promise<TodayDashboard> {
+  const ctx = await loadWorkspaceContext(client, ws);
+  const store = createPgTodayStore(client);
+  const loaded = await loadPersonFacts(client, ws);
+  const summary = await todaySummary({ ...store, people: async () => loaded.facts }, ctx);
+  const basis = loaded.raw.filter((p) => p.status === "active" && p.hasFollowUpBasis).map((p) => p.personId);
+  // CR1-R32.5: reminders due by the end of the follow-up week, in the Workspace's local calendar.
+  const at = now(ctx);
+  const today = dueOnAfter(at, 0, DEFAULT_UTC_OFFSET_MINUTES);
+  const [quoted, hotCaptures72h, blockedCount, workspaceName, reminders] = await Promise.all([
+    store.quotedValue(ws, basis),
+    store.hotCaptures72h(ws, at),
+    store.blockedCount(ws),
+    store.workspaceName(ws),
+    store.remindersDue(ws, dueOnAfter(at, FOLLOW_UP_WEEK_DAYS, DEFAULT_UTC_OFFSET_MINUTES)),
+  ]);
+  return {
+    summary,
+    kpis: { workspaceName, quotedValueMinor: quoted.minor, quotedDeals: quoted.deals, hotCaptures72h, blockedCount },
+    reminders: { today, items: reminders },
   };
 }

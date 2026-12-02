@@ -130,6 +130,8 @@ export interface FollowUpInput {
   name: string;
   organisation: string | null;
   eventName: string;
+  /** The card was read by the Vision Simulator, so a draft made from it is Simulated too (CR1-R14.1). */
+  simulated: boolean;
 }
 
 export interface ProcessDeps {
@@ -203,7 +205,7 @@ export async function processCapture(deps: ProcessDeps, ws: string, id: string, 
       if (email) personal.email = email;
       if (phone) personal.phone = phone;
       await deps.recordBasis(ws, { personId, agreement: c.agreement, channel, capturedBy: c.capturedBy, noticeVersion: c.noticeVersion, personal }, ctx);
-      if (deps.followUp) fields.followUp = await deps.followUp(ws, { personId, channel, name: f.name, organisation: f.organisation, eventName: c.eventName }, ctx);
+      if (deps.followUp) fields.followUp = await deps.followUp(ws, { personId, channel, name: f.name, organisation: f.organisation, eventName: c.eventName, simulated }, ctx);
     }
   }
   await deps.finish(ws, id, { status: "done", fields, personId, simulated, card: out.card });

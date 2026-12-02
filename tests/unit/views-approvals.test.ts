@@ -6,7 +6,7 @@ import { WHATSAPP_REMINDER, type Draft, type DraftService } from "../../src/modu
 
 const draft = (over: Partial<Draft> = {}): Draft => ({
   id: "d1", workspaceId: "w", personId: "p1", channel: "whatsapp", purpose: "follow_up", body: "Hi Asha\n\n---\nTo stop further messages, open your receipt and withdraw: https://x/r",
-  subject: null, evidenceRefs: ["You asked for a quote on 3 Mar"], status: "waiting", blockedReason: null, approvedBy: null, handedOverAt: null, createdAt: "2026-03-01T00:00:00Z", ...over,
+  subject: null, evidenceRefs: ["You asked for a quote on 3 Mar"], status: "waiting", blockedReason: null, approvedBy: null, handedOverAt: null, createdAt: "2026-03-01T00:00:00Z", simulated: false, ...over,
 });
 const rec = (over: Partial<Draft> = {}, r: Partial<ApprovalRecord> = {}): ApprovalRecord => ({ draft: draft(over), personName: "Asha", personStatus: "active", ...r });
 

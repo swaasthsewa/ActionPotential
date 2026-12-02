@@ -1078,3 +1078,79 @@ Full options, pros, cons and impact are in `PRD/ActionPotential-prd-addendum-01.
   - Every hook command is `node --experimental-strip-types scripts/hooks/<name>.ts`. The scripts read the payload on stdin and normalise `\`. H7 matches `git … commit` with `-C` and `-c`.
 - **Kiro fetch server (CR1-R10):** `uvx mcp-server-fetch@2026.11.27 --no-readability-js --allowed-hosts …`, using the server's own allow-list, which also checks redirects. The host list is in `mcp.json`.
 - **Demo (CR1-R11):** `DEMO_ENABLED=true` for the public stack in `infra/parameters.json` and `docs/aws-setup.md`.
+
+## 2026-12-01 | CR-01 phase B (visual system), branch cr1/b-visual-system
+
+- **Tokens:**
+  - `styles/tokens.json` is the single source; `scripts/build-tokens.ts` writes `styles/tokens.css`, and `theme.test.ts` fails when the two drift.
+  - v1 names (`--bg`, `--ink`, `--accent` and so on), with the old `--color-*` names kept as aliases.
+  - Added beyond Addendum 15.2: `--field-line` (a 3:1 border for form fields, WCAG 1.4.11), `--danger`, `--on-plum`, `--qr-dark` and `--qr-light`.
+  - `check:contrast` now composites translucent backgrounds and checks UI parts at 3:1.
+- **Theme and motion constants** live in `src/platform/theme/constants.ts` (no imports), so browser islands never bundle `init-script.ts` and its `node:crypto`.
+- **Init script:**
+  - sets `data-theme`, `data-motion` and `data-motion-chosen` (only when a level is stored);
+  - with nothing stored, reduced motion gives off and otherwise full;
+  - sets `data-sandbox` from a readable `ap_sandbox` cookie.
+- **Motion:**
+  - `styles/motion.css` holds full, calm and off, with two separate valid stop rules (off, and reduced motion without a stored choice).
+  - `--sweep-step` is 140 ms at full, 220 ms at calm and 0 at off, matching page spec D5.
+  - The off arrow comes from `marker-end: url(#ap-arrow)` on active paths.
+  - Parallax runs at 640 px and wider; `.seam`, `.seam-rail`, `.seam-line` and `.spark-live` are styled in Kiroween only.
+- **Chrome:**
+  - The top bar holds the brand, the *Simulated demo* tag and the switches. The nav always gets its own row, because neither nav fits beside the switches in 1240 px.
+  - `bar-clearance.tsx` measures the bar into `--ap-bar-h`. Below 640 px the bar scrolls away rather than covering a third of the phone screen, and the switches wrap inside their row.
+  - The tag shows on `isDemoCopy`, not on the `SANDBOX_MODE` config.
+  - The legal strip replaces the per-page legal banners, so "Not legal advice." appears once per page.
+  - The modal is the native `<dialog>`; its first opener is "About this demo" on the tag.
+- **Fonts:** Baloo 2 (800) and Nunito (400 to 900), latin and latin-ext WOFF2, self-hosted from the `@fontsource` 5.3.0 tarballs, under OFL 1.1 (`public/fonts/OFL.txt`, `THIRD_PARTY_NOTICES.md`).
+- **Styles:**
+  - Resets and form rules use `:where()`, so any class wins without `!important`.
+  - Existing page classes (`app-page`, `app-card`, `app-list`, `app-button` and the others) now render in the v1 look, without markup changes.
+  - A badge inside `.app-status` drops the outer pill.
+- **Badges:** six original 14 px icons; tones map to pill tints (good leaf, warn sun, bad coral, neutral glass, simulated plum). The badge words equal the words the pages already used.
+- **Owner-only:** owner pages show the refusal on the page, and staff posts return to the page. Added `app/error.tsx`, `app/not-found.tsx`, a neutral root loading state, and public loading states.
+- **Simulated flags:** migration 0021 adds `drafts.simulated`, `facts.simulated` and `opportunities.stall_reason_simulated`.
+  - The Gateway reads the text port's `kind` in the same turn as the call (`runTagged`), not `AI_MODE`.
+  - A rule-read fact is never simulated, and an edited draft stays simulated.
+- **e2e helper:** axe now waits for theme transitions to settle before it reads colours.
+
+## 2026-12-02 | CR-01 phase C (dashboards), branch cr1/c-dashboards
+
+- **Stages (OD-R = A):**
+  - Migration 0022 adds a CHECK for `new`, `contacted`, `quoted`, `negotiating`, `won` and `lost`.
+  - It adds `closed_value_minor`, `lost_reason` and `closed_at`, with a consistency CHECK.
+  - It adds the append-only `opportunity_stage_history`, which is now in the demo purge.
+- **Board:**
+  - Columns: Captured (`new`), Talked (`contacted`), Quoted (`quoted` and `negotiating`), Quiet or Revival (derived from the stall rule, which takes priority over the stored stage), Handed over or Won, and Lost (with "Show lost" only).
+  - Quiet is never a move target.
+  - A move needs a valid follow-up basis, and writes the stage, one history row and one `opportunity.move` audit row.
+- **Outcomes (OD-M = A):**
+  - Migration 0023 adds `drafts.outcome`, `outcome_at` and `outcome_note`, allowed only on a handed-over draft.
+  - A draft finds its deal through the person's open opportunity with the newest activity.
+  - Sent creates a 3-day reminder; replied, won or lost may replace sent, and the reminder is closed.
+  - The reply is stored as a source item of kind `outcome_reply`, so it shows as a quote.
+  - Outcomes do not check the consent basis, because recording what happened contacts no one.
+  - The audit row holds no reply, note or reason text.
+- **Today:**
+  - The "Quoted value" KPI counts open rupee deals of active people with a valid basis, whose amount a price fact with a quote states.
+  - "Blocked or withdrawn" counts listed, non-erased people who are withdrawn or whose newest draft is blocked.
+  - "Hot captures" uses 72 hours on the workspace clock.
+  - Reminders from the sent outcome are listed under "Reminders due" and counted in the summary sentence.
+  - The brief says drafts without a basis are blocked, not that none were made.
+  - Money uses Indian grouping (`src/views/money.ts`).
+- **Pipeline:**
+  - Filters are GET forms (`?stage=&chip=&q=`).
+  - Funnel counts follow the chip and the search, not the stage.
+  - The "Move to" menu is POST forms; drag and drop submits the same form. With touch, a card drags only from its grip.
+  - Protected people (OD-P = A) are named in demo copies and for the owner; staff see "Protected contact".
+  - Chips and search match only what a card shows, so a filter cannot reveal a hidden name.
+- **Approvals:**
+  - Handed-over drafts move to an "After hand-over" section, with the outcome strip and a log sentence.
+  - The won value is prefilled from the quote.
+  - The reply, won and lost dialogs fall back to `<details>` without script.
+  - The waiting and approved pill words are unchanged, because the existing specs assert them.
+- **Seed (OD-V = B):**
+  - The owner demo copy adds Ananya Rao (withdrawn, stalled, ₹65,000), Aarav Patel (minor), Vikram Desai (won, ₹1,85,000), Suresh Kulkarni (owes a reply, ₹88,000) and Rohan Mehta (hot capture with stored card regions, at a new Mumbai Stationery Expo).
+  - Price facts with quotes were added for the priced deals.
+  - Two e2e counts changed with the seed: 8 ledger events for 7 receipts, and 7 people.
+- **Recommended later:** an index on `consent_receipts (workspace_id, person_id)`, because consent reads scan the table.

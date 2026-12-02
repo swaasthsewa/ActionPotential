@@ -1,0 +1,114 @@
+// Shell chrome models (task 15.1): CR1-R19.1, CR1-R19.2, CR1-R19.3, CR1-R19.4, CR1-R22.1, CR1-R22.2, AC-R35.1, AC-R35.2.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { isCurrentPath, navLinks } from "../../components/nav-model.ts";
+import { SHOWCASE_PATHS, isShowcasePath, showcaseLinks } from "../../components/showcase-nav.ts";
+import {
+  HANDOVER_PILL,
+  LEGAL_LEAD,
+  LEGAL_TEXT,
+  SAMPLE_DATA_TEXT,
+  isSampleContext,
+  legalStripView,
+  topBarView,
+  type ShellInput,
+} from "../../components/shell/chrome-model.ts";
+import { BAR_HEIGHT_VAR, MAIN_ID, TOP_BAR_ID, barHeightValue } from "../../src/platform/ui/bar.ts";
+
+const visitor = (path: string | null): ShellInput => ({ path, role: null, demo: false });
+
+test("a link is current on its own path and below it; / only on /", () => {
+  assert.equal(isCurrentPath("/", "/"), true);
+  assert.equal(isCurrentPath("/", "/people"), false);
+  assert.equal(isCurrentPath("/people", "/people"), true);
+  assert.equal(isCurrentPath("/people", "/people/abc"), true);
+  assert.equal(isCurrentPath("/people", "/peoplex"), false);
+  assert.equal(isCurrentPath("/review", "/revival"), false);
+});
+
+test("member links: owner pages for the owner only, one current link, the same order as before (AC-R35.1, AC-R35.2)", () => {
+  const staff = navLinks("staff", "/people/abc").map((l) => l.label);
+  assert.deepEqual(staff, ["Today", "Events", "Imports", "Review", "People", "Pipeline", "Revival", "Approvals"]);
+  const owner = navLinks("owner", "/settings");
+  assert.deepEqual(owner.slice(-2).map((l) => l.href), ["/consent", "/settings"]);
+  assert.deepEqual(owner.filter((l) => l.current).map((l) => l.href), ["/settings"]);
+  assert.deepEqual(navLinks("owner", "/unknown").filter((l) => l.current), []);
+});
+
+test("showcase links: Product, How it works, Pricing, Trust, Kiro Lab, then Try the demo as the one primary link", () => {
+  const links = showcaseLinks("/trust");
+  assert.deepEqual(
+    links.map((l) => [l.label, l.href]),
+    [
+      ["Product", "/features"],
+      ["How it works", "/how-it-works"],
+      ["Pricing", "/pricing"],
+      ["Trust", "/trust"],
+      ["Kiro Lab", "/lab"],
+      ["Try the demo", "/demo"],
+    ],
+  );
+  assert.deepEqual(links.filter((l) => l.primary).map((l) => l.label), ["Try the demo"]);
+  assert.deepEqual(links.filter((l) => l.current).map((l) => l.href), ["/trust"]);
+  assert.deepEqual(showcaseLinks("/demo").filter((l) => l.current).map((l) => l.href), ["/demo"]);
+});
+
+test("showcase paths are matched exactly, with one trailing slash allowed", () => {
+  for (const p of SHOWCASE_PATHS) assert.equal(isShowcasePath(p), true, p);
+  assert.equal(isShowcasePath("/trust/"), true);
+  for (const p of [null, "", "/", "/demox", "/demo/x", "/trusted", "/people", "/c/r/tok", "/signin"]) assert.equal(isShowcasePath(p), false, String(p));
+});
+
+test("the top bar shows the member nav to a member on product pages (CR1-R19.2)", () => {
+  const v = topBarView({ path: "/people/abc", role: "owner", demo: false });
+  assert.equal(v.nav.kind, "member");
+  assert.ok(v.nav.kind === "member" && v.nav.links.some((l) => l.href === "/people" && l.current));
+  assert.equal(v.simulated, false);
+});
+
+test("the top bar shows the showcase nav on showcase pages, signed in or not (CR1-R19.2)", () => {
+  for (const role of [null, "owner", "staff"] as const) {
+    const v = topBarView({ path: "/demo", role, demo: false });
+    assert.equal(v.nav.kind, "showcase", String(role));
+    assert.equal(v.simulated, true);
+  }
+});
+
+test("sign-in, the visitor form, the receipt, Expo Mode, the docs and a signed-out visitor get the brand and switches only", () => {
+  for (const path of ["/signin", "/signup", "/c/e/tok", "/c/r/tok", "/docs", "/docs/build-log", null]) {
+    assert.equal(topBarView(visitor(path)).nav.kind, "none", String(path));
+  }
+  for (const path of ["/", "/people", "/consent", "/no-such-page"]) assert.equal(topBarView(visitor(path)).nav.kind, "none", path);
+  // A member on a page that never had member navigation keeps the plain bar.
+  assert.equal(topBarView({ path: "/capture/ev", role: "staff", demo: true }).nav.kind, "none");
+});
+
+test("the Simulated demo tag and the sample-data sentence show on showcase pages and in a demo copy only (CR1-R19.1, CR1-R22.2)", () => {
+  assert.equal(isSampleContext(visitor("/demo")), true);
+  assert.equal(isSampleContext({ path: "/people", role: "owner", demo: true }), true);
+  assert.equal(isSampleContext({ path: "/capture/ev", role: "staff", demo: true }), true);
+  assert.equal(isSampleContext({ path: "/people", role: "owner", demo: false }), false);
+  assert.equal(isSampleContext(visitor("/c/r/tok")), false);
+  assert.equal(topBarView({ path: "/", role: "owner", demo: true }).simulated, true);
+  assert.equal(topBarView({ path: "/", role: "owner", demo: false }).simulated, false);
+});
+
+test("the legal strip has the fixed text and pill everywhere, and the sample-data sentence where data is sample (CR1-R22.1, CR1-R22.2)", () => {
+  assert.equal(`${LEGAL_LEAD} ${LEGAL_TEXT}`, "Not legal advice. Keeps signed records of what each person agreed to and lets them withdraw at any time.");
+  assert.equal(HANDOVER_PILL, "Click-to-send hand-over. Nothing is sent automatically.");
+  assert.equal(SAMPLE_DATA_TEXT, "All contact names, quotes and phones here are sample data.");
+  const real = legalStripView({ path: "/consent", role: "owner", demo: false });
+  assert.deepEqual(real, { lead: LEGAL_LEAD, text: LEGAL_TEXT, sample: null, pill: HANDOVER_PILL });
+  assert.equal(legalStripView({ path: "/consent", role: "owner", demo: true }).sample, SAMPLE_DATA_TEXT);
+  assert.equal(legalStripView(visitor("/pricing")).sample, SAMPLE_DATA_TEXT);
+  assert.equal(legalStripView(visitor("/signin")).sample, null);
+});
+
+test("the bar height is written as whole pixels, rounded up; nonsense is dropped", () => {
+  assert.equal(barHeightValue(68.2), "69px");
+  assert.equal(barHeightValue(121), "121px");
+  for (const bad of [0, -4, Number.NaN, Number.POSITIVE_INFINITY]) assert.equal(barHeightValue(bad), null, String(bad));
+  assert.equal(MAIN_ID, "main");
+  assert.equal(TOP_BAR_ID, "ap-topbar");
+  assert.match(BAR_HEIGHT_VAR, /^--/);
+});

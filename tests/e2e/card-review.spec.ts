@@ -66,7 +66,8 @@ test("confirm saves the corrected fields and deletes the photo", async ({ page }
   expect((await page.request.get(imageUrl)).status()).toBe(200);
 
   await page.locator("input[name='title:0']").fill("Head of Purchase and Stores");
-  await page.getByRole("button", { name: "Confirm and delete the photo" }).click();
+  // CR1-R34.3 (CR-01 task 26.1): the button reads "Confirm card and delete raw photo".
+  await page.getByRole("button", { name: "Confirm card and delete raw photo" }).click();
   await page.waitForURL((u) => u.pathname === reviewPath);
   await settled(page);
   await expect(page.locator(".app-lede")).toHaveText("This card is confirmed. Its photo has been deleted.");
@@ -95,7 +96,7 @@ test("a card of another workspace is not found", async ({ page, browser }) => {
   await persona(p2, "Owner");
   // The page streams behind its loading state, so the not-found answer is the page's content rather than the status code.
   await p2.goto(reviewPath);
-  await expect(p2.getByText("This page could not be found.")).toBeVisible();
+  await expect(p2.getByText("This page does not exist.")).toBeVisible();
   await expect(p2.locator("img.cr-img")).toHaveCount(0);
   expect((await p2.request.get(`/api${reviewPath}/image`)).status()).toBe(404);
   await other.close();

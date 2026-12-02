@@ -2,6 +2,7 @@
 import { logFailure } from "../../src/web-log.ts";
 import { importsReader, sessionOrRedirect } from "../../src/web-data.ts";
 import { importsPageView, type ImportsLoad } from "../../src/views/imports.ts";
+import { StatusBadge } from "../../components/shell.tsx";
 
 export const dynamic = "force-dynamic";
 
@@ -40,7 +41,9 @@ export default async function ImportsPage() {
               <h2>
                 <a href={r.href}>{r.sourceLabel}</a>
               </h2>
-              <p className="app-status">{r.statusWord}</p>
+              <p className="app-status">
+                <StatusBadge kind={r.badge} />
+              </p>
               <p>{r.reason}</p>
               {r.progressText ? (
                 <p role="status" aria-live="polite">

@@ -1,110 +1,223 @@
-/* Design tokens. Mirrors styles/tokens.json; tests/unit/theme.test.ts checks they agree. */
+/* GENERATED from styles/tokens.json by scripts/build-tokens.ts. Do not edit by hand: change the JSON and run
+   `node --experimental-strip-types scripts/build-tokens.ts`. AP Visual System v1 (PRD Addendum 01 section 15.2). */
+
 :root {
-  --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-  --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
-  --type-size-sm: 0.875rem;
-  --type-size-base: 1rem;
+  --font-display: ui-rounded, 'Baloo 2', 'Nunito', 'Segoe UI', system-ui, sans-serif;
+  --font-body: 'Nunito', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --font-sans: 'Nunito', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --type-size-xs: 0.75rem;
+  --type-size-sm: 0.8125rem;
+  --type-size-base: 0.96875rem;
   --type-size-lg: 1.25rem;
   --type-size-xl: 1.5rem;
-  --type-line-base: 1.5;
+  --type-line-base: 1.6;
+  --type-h1: clamp(26px, 3.6vw, 42px);
+  --type-h2: clamp(20px, 2.4vw, 28px);
+  --type-h3: clamp(16px, 1.8vw, 20px);
   --space-1: 0.25rem;
   --space-2: 0.5rem;
   --space-3: 0.75rem;
   --space-4: 1rem;
+  --space-5: 1.25rem;
   --space-6: 1.5rem;
   --space-8: 2rem;
-  --radius-sm: 4px;
-  --radius-md: 8px;
-  --radius-lg: 16px;
-  --shadow-sm: 0 1px 2px rgba(0,0,0,0.12);
-  --shadow-md: 0 4px 12px rgba(0,0,0,0.16);
-  --motion-fast: 120ms;
-  --motion-base: 240ms;
+  --space-10: 2.5rem;
+  --space-12: 3rem;
+  --radius-sm: 12px;
+  --radius-md: 16px;
+  --radius-lg: 24px;
+  --radius-xl: 32px;
+  --radius-pill: 99px;
+  --ease-out: cubic-bezier(.22, 1, .36, 1);
+  --ease-bounce: cubic-bezier(.34, 1.56, .64, 1);
+  --motion-fast: 160ms;
+  --motion-base: 250ms;
   --motion-slow: 480ms;
+  --layout-wrap: 1240px;
+  --layout-column: 48rem;
+  --layout-bar-height: 68px;
+  --layout-target: 44px;
+  --r-sm: var(--radius-sm);
+  --r: var(--radius-md);
+  --r-lg: var(--radius-lg);
+  --r-xl: var(--radius-xl);
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-text: var(--ink);
+  --color-text-muted: var(--ink-2);
+  --color-accent: var(--accent);
+  --color-accent-text: var(--accent-ink);
+  --color-border: var(--field-line);
+  --color-danger: var(--danger);
+  --color-focus: var(--accent-deep);
+  --color-spark: var(--spark);
 }
 
 :root,
 :root[data-theme="light"],
 :root[data-theme="system"] {
-  --color-bg: #ffffff;
-  --color-surface: #f6f7f9;
-  --color-text: #14161a;
-  --color-text-muted: #4b5563;
-  --color-accent: #1d4ed8;
-  --color-accent-text: #ffffff;
-  --color-border: #6b7280;
-  --color-danger: #b91c1c;
-  --color-focus: #1d4ed8;
-  --color-spark: #1d4ed8;
+  --bg: #FFF8EC;
+  --bg-2: #FBF1DE;
+  --surface: #FFFFFF;
+  --surface-tint: rgba(255, 255, 255, .88);
+  --nav-bg: rgba(255, 248, 236, .88);
+  --line: #F0E6D4;
+  --line-2: #E3D6BE;
+  --field-line: #8E7F9C;
+  --ink: #3B2E4A;
+  --ink-2: #6E617F;
+  --ink-3: #736988;
+  --accent: #FF7A59;
+  --accent-ink: #3B2E4A;
+  --accent-deep: #C0391A;
+  --accent-bg: #FFEDE5;
+  --glass: #DCEFF5;
+  --glass-deep: #9CCBDE;
+  --glass-ink: #356B82;
+  --glass-bg: #EEF7FA;
+  --leaf: #67A286;
+  --leaf-deep: #3A7159;
+  --leaf-bg: #E7F2EC;
+  --sun: #FFC93C;
+  --sun-deep: #8A6400;
+  --sun-bg: #FFF4D4;
+  --plum-bg: #EFEAF6;
+  --plum-bar: #3B2E4A;
+  --on-plum: #FFFFFF;
+  --danger: #B3261E;
+  --spark: #C0391A;
+  --seam: #9CCBDE;
+  --qr-dark: #000000;
+  --qr-light: #FFFFFF;
+  --shadow-sm: 0 1px 2px rgba(59, 46, 74, .05), 0 4px 14px rgba(59, 46, 74, .06);
+  --shadow: 0 1px 2px rgba(59, 46, 74, .05), 0 10px 28px rgba(59, 46, 74, .09);
+  --shadow-lg: 0 2px 4px rgba(59, 46, 74, .06), 0 22px 56px rgba(59, 46, 74, .14);
+  --glow-spark: 0 0 0 5px rgba(255, 122, 89, .22);
   color-scheme: light;
 }
 
 :root[data-theme="dark"] {
-  --color-bg: #0f1115;
-  --color-surface: #181b21;
-  --color-text: #f3f4f6;
-  --color-text-muted: #b4bac4;
-  --color-accent: #8ab4ff;
-  --color-accent-text: #0f1115;
-  --color-border: #8b93a1;
-  --color-danger: #ff8a8a;
-  --color-focus: #8ab4ff;
-  --color-spark: #8ab4ff;
+  --bg: #14101B;
+  --bg-2: #1D1727;
+  --surface: #241D31;
+  --surface-tint: rgba(36, 29, 49, .92);
+  --nav-bg: rgba(20, 16, 27, .88);
+  --line: #372D4A;
+  --line-2: #4A3E61;
+  --field-line: #7A6C93;
+  --ink: #F7F2FA;
+  --ink-2: #C9BEDB;
+  --ink-3: #A99CBE;
+  --accent: #FF8C6E;
+  --accent-ink: #14101B;
+  --accent-deep: #FFA38C;
+  --accent-bg: rgba(255, 122, 89, .18);
+  --glass: #254352;
+  --glass-deep: #629DB6;
+  --glass-ink: #9DD8EF;
+  --glass-bg: rgba(102, 167, 194, .16);
+  --leaf: #67A286;
+  --leaf-deep: #8AD7B0;
+  --leaf-bg: rgba(103, 162, 134, .18);
+  --sun: #FFC93C;
+  --sun-deep: #FFE07D;
+  --sun-bg: rgba(255, 201, 60, .16);
+  --plum-bg: #2E2540;
+  --plum-bar: #1D1727;
+  --on-plum: #FFFFFF;
+  --danger: #FF8A8A;
+  --spark: #FF8C6E;
+  --seam: #629DB6;
+  --qr-dark: #000000;
+  --qr-light: #FFFFFF;
+  --shadow-sm: 0 2px 6px rgba(0, 0, 0, .28);
+  --shadow: 0 8px 28px rgba(0, 0, 0, .38);
+  --shadow-lg: 0 18px 48px rgba(0, 0, 0, .52);
+  --glow-spark: 0 0 0 5px rgba(255, 140, 110, .2);
   color-scheme: dark;
 }
 
 :root[data-theme="kiroween"] {
-  --color-bg: #0b0713;
-  --color-surface: #150e22;
-  --color-text: #efe9ff;
-  --color-text-muted: #b9aedb;
-  --color-accent: #ff7a1a;
-  --color-accent-text: #0b0713;
-  --color-border: #8f7fc0;
-  --color-danger: #ff8aa0;
-  --color-focus: #b6ff3b;
-  --color-spark: #b6ff3b;
+  --bg: #0B0713;
+  --bg-2: #120B20;
+  --surface: #150E22;
+  --surface-tint: rgba(21, 14, 34, .92);
+  --nav-bg: rgba(11, 7, 19, .9);
+  --line: #34284E;
+  --line-2: #62508D;
+  --field-line: #7D6BAE;
+  --ink: #EFE9FF;
+  --ink-2: #C5BAE6;
+  --ink-3: #A597D0;
+  --accent: #FF7A1A;
+  --accent-ink: #0B0713;
+  --accent-deep: #FF9C54;
+  --accent-bg: rgba(255, 122, 26, .18);
+  --glass: #1F352E;
+  --glass-deep: #B6FF3B;
+  --glass-ink: #C8FF66;
+  --glass-bg: rgba(182, 255, 59, .12);
+  --leaf: #5FD38D;
+  --leaf-deep: #98F5BA;
+  --leaf-bg: rgba(95, 211, 141, .16);
+  --sun: #FFB84D;
+  --sun-deep: #FFD584;
+  --sun-bg: rgba(255, 184, 77, .16);
+  --plum-bg: #211638;
+  --plum-bar: #150E22;
+  --on-plum: #FFFFFF;
+  --danger: #FF8AA0;
+  --spark: #B6FF3B;
+  --seam: #8F7FC0;
+  --qr-dark: #000000;
+  --qr-light: #FFFFFF;
+  --shadow-sm: 0 2px 10px rgba(0, 0, 0, .4);
+  --shadow: 0 10px 30px rgba(0, 0, 0, .52);
+  --shadow-lg: 0 22px 56px rgba(0, 0, 0, .68);
+  --glow-spark: 0 0 0 4px rgba(182, 255, 59, .24), 0 0 20px rgba(182, 255, 59, .32);
   color-scheme: dark;
 }
 
 @media (prefers-color-scheme: dark) {
   :root[data-theme="system"] {
-    --color-bg: #0f1115;
-    --color-surface: #181b21;
-    --color-text: #f3f4f6;
-    --color-text-muted: #b4bac4;
-    --color-accent: #8ab4ff;
-    --color-accent-text: #0f1115;
-    --color-border: #8b93a1;
-    --color-danger: #ff8a8a;
-    --color-focus: #8ab4ff;
-    --color-spark: #8ab4ff;
+    --bg: #14101B;
+    --bg-2: #1D1727;
+    --surface: #241D31;
+    --surface-tint: rgba(36, 29, 49, .92);
+    --nav-bg: rgba(20, 16, 27, .88);
+    --line: #372D4A;
+    --line-2: #4A3E61;
+    --field-line: #7A6C93;
+    --ink: #F7F2FA;
+    --ink-2: #C9BEDB;
+    --ink-3: #A99CBE;
+    --accent: #FF8C6E;
+    --accent-ink: #14101B;
+    --accent-deep: #FFA38C;
+    --accent-bg: rgba(255, 122, 89, .18);
+    --glass: #254352;
+    --glass-deep: #629DB6;
+    --glass-ink: #9DD8EF;
+    --glass-bg: rgba(102, 167, 194, .16);
+    --leaf: #67A286;
+    --leaf-deep: #8AD7B0;
+    --leaf-bg: rgba(103, 162, 134, .18);
+    --sun: #FFC93C;
+    --sun-deep: #FFE07D;
+    --sun-bg: rgba(255, 201, 60, .16);
+    --plum-bg: #2E2540;
+    --plum-bar: #1D1727;
+    --on-plum: #FFFFFF;
+    --danger: #FF8A8A;
+    --spark: #FF8C6E;
+    --seam: #629DB6;
+    --qr-dark: #000000;
+    --qr-light: #FFFFFF;
+    --shadow-sm: 0 2px 6px rgba(0, 0, 0, .28);
+    --shadow: 0 8px 28px rgba(0, 0, 0, .38);
+    --shadow-lg: 0 18px 48px rgba(0, 0, 0, .52);
+    --glow-spark: 0 0 0 5px rgba(255, 140, 110, .2);
     color-scheme: dark;
-  }
-}
-
-/* Kiroween: stitched seam on lines that join sources; spark only on live events. */
-:root[data-theme="kiroween"] .seam {
-  border-style: dashed;
-  border-color: var(--color-border);
-}
-:root[data-theme="kiroween"] .spark-live {
-  color: var(--color-spark);
-}
-
-/* Reduced motion: no animation or transition, and no information carried by motion alone. */
-@media (prefers-reduced-motion: reduce) {
-  :root {
-    --motion-fast: 0ms;
-    --motion-base: 0ms;
-    --motion-slow: 0ms;
-  }
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-    scroll-behavior: auto !important;
   }
 }

@@ -48,15 +48,18 @@ test("0 Drafts for a Person without a valid Basis, and withdrawal blocks in the 
   const eventPath = await openExpoEvent(page);
   await captureAndRead(page, eventPath, { card: 3 });
   await open(page, "/revival");
-  const deal = page.locator("li.app-card").filter({ hasText: "Kabir Mehta" });
+  const deal = page.locator("li.autopsy-card").filter({ hasText: "Kabir Mehta" });
   await deal.locator("select[name=channel]").selectOption("email");
   await deal.locator("input[name=reasonNow]").fill("Our new term prices start next month.");
-  await deal.getByRole("button", { name: "Revive" }).click();
+  await deal.getByRole("button", { name: "Update draft on the Approval Desk" }).click();
   await page.waitForURL((u) => u.pathname === "/approvals");
   // A second revival right after the first is refused (AC-R10.5: revived in the last 90 days), so no second draft is made.
+  // The preflight strip disables the button (CR1-R36.5); a forced post is refused by the server.
   await open(page, "/revival");
-  await page.locator("li.app-card").filter({ hasText: "Kabir Mehta" }).locator("input[name=reasonNow]").fill("A second try by WhatsApp.");
-  await page.locator("li.app-card").filter({ hasText: "Kabir Mehta" }).getByRole("button", { name: "Revive" }).click();
+  const again = page.locator("li.autopsy-card").filter({ hasText: "Kabir Mehta" });
+  await again.locator("input[name=reasonNow]").fill("A second try by WhatsApp.");
+  await expect(again.getByRole("button", { name: "Update draft on the Approval Desk" })).toBeDisabled();
+  await again.locator("form.autopsy-form").evaluate((f: HTMLFormElement) => f.submit());
   await page.waitForURL(/\/revival\?error=/);
   await demoAction(page, "Simulate a visitor consenting at the booth");
   await page.waitForURL(/\/c\/r\//);

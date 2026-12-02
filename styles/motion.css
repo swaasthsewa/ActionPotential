@@ -1,0 +1,285 @@
+/* motion.css: AP Visual System v1 motion layer (PRD Addendum 01 section 15.4; CR1-R23, CR1-P4, AC-R34.3, AC-R34.8).
+   The level is <html data-motion="full | calm | off">, set before first paint by src/platform/theme/init-script.ts.
+   Full is the default. `data-motion-chosen` is present only when the user picked a level, so the reduced-motion rule
+   applies only when nothing was chosen. Order: full effects, calm, static marks at off, then the two off rules last.
+   Every state shown here also has words or a static mark in the markup (CR1-R23.5). */
+
+/* ─── Inputs ─── */
+:root {
+  --px: 0px; /* pointer offset, written by components/shell/parallax-driver.tsx */
+  --py: 0px;
+  --scroll-p: 0;
+  --sweep-step: 140ms; /* delay between ledger sweep steps; read by scripts (src/platform/theme/motion.ts) */
+}
+:root[data-motion="calm"] {
+  --sweep-step: 220ms;
+}
+:root[data-motion="off"] {
+  --sweep-step: 0ms;
+}
+
+/* Smooth scrolling at full and calm only. */
+:root:not([data-motion="off"]) {
+  scroll-behavior: smooth;
+}
+
+/* ─── Parallax (full only, 640 px and wider) ─── */
+.parallax-stage {
+  position: relative;
+  overflow: hidden;
+}
+.plx-back,
+.plx-mid,
+.plx-front {
+  transition: transform 0.15s linear;
+}
+.plx-back {
+  transform: translate3d(calc(var(--px) * 0.35), calc(var(--py) * 0.35), 0);
+}
+.plx-mid {
+  transform: translate3d(calc(var(--px) * 0.65), calc(var(--py) * 0.65), 0);
+}
+.plx-front {
+  transform: translate3d(var(--px), var(--py), 0);
+}
+
+/* ─── Vein path and axon pulse ─── */
+.vein-path {
+  fill: none;
+  stroke: var(--seam);
+  stroke-width: 2.5;
+  stroke-dasharray: 7 5;
+  transition: stroke 0.22s var(--ease-out), stroke-width 0.22s var(--ease-out), opacity 0.22s var(--ease-out);
+}
+.vein-path.active {
+  stroke: var(--spark);
+  stroke-width: 3.5;
+  stroke-dasharray: none;
+}
+/* Fill of the arrow <marker id="ap-arrow"> that components draw for active paths. */
+.vein-arrow {
+  fill: var(--spark);
+}
+.vein-pulse {
+  fill: none;
+  stroke: var(--spark);
+  stroke-width: 4.5;
+  stroke-linecap: round;
+  stroke-dasharray: 22 260;
+  stroke-dashoffset: 282;
+  opacity: 0;
+  pointer-events: none;
+}
+.vein-pulse.firing {
+  opacity: 1;
+  /* Bounded (3 x 1.25 s): no motion runs longer than 5 seconds without a pause control (WCAG 2.2.2, CR1-R23.6). */
+  animation: ap-axon-fire 1.25s var(--ease-out) 3;
+}
+@keyframes ap-axon-fire {
+  from {
+    stroke-dashoffset: 282;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+/* ─── Spark dot ─── */
+.spark-dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--spark);
+  box-shadow: var(--glow-spark);
+  /* Bounded (2 x 2 s), as above; the dot stays visible and still afterwards. */
+  animation: ap-pulse-ring 2s ease-in-out 2;
+}
+@keyframes ap-pulse-ring {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.75;
+  }
+  50% {
+    transform: scale(1.06);
+    opacity: 1;
+  }
+}
+
+/* ─── Ledger chain block (the sweep adds .scanning step by step, every --sweep-step) ─── */
+.chain-block {
+  transition: transform 0.25s var(--ease-bounce), border-color 0.2s var(--ease-out), background-color 0.2s var(--ease-out),
+    box-shadow 0.2s var(--ease-out);
+}
+.chain-block.scanning {
+  transform: translateY(-4px) scale(1.02);
+  box-shadow: var(--glow-spark);
+  border-color: var(--spark);
+}
+.chain-block.broken {
+  border-color: var(--accent-deep);
+  background: var(--accent-bg);
+}
+
+/* ─── Reticle: an SVG <rect> whose x, y, width and height move between card regions ─── */
+.reticle {
+  fill: none;
+  stroke: var(--spark);
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+  transition: x 0.28s var(--ease-out), y 0.28s var(--ease-out), width 0.28s var(--ease-out), height 0.28s var(--ease-out);
+}
+
+/* ─── Button and card lift ─── */
+.btn,
+.lift {
+  transition: transform 0.18s var(--ease-bounce), box-shadow 0.18s var(--ease-out), background-color 0.18s var(--ease-out),
+    border-color 0.18s var(--ease-out), color 0.18s var(--ease-out);
+}
+.btn:hover:not(:disabled):not([aria-disabled="true"]) {
+  transform: translateY(-2px);
+}
+.btn:active:not(:disabled):not([aria-disabled="true"]) {
+  transform: scale(0.97);
+}
+/* The pages built before the v1 classes style their buttons as .app-button; they lift the same way. */
+.app-button {
+  transition: transform 0.18s var(--ease-bounce), box-shadow 0.18s var(--ease-out), background-color 0.18s var(--ease-out);
+}
+.app-button:hover:not(:disabled):not([aria-disabled="true"]) {
+  transform: translateY(-2px);
+}
+.lift:hover {
+  transform: translateY(-3px);
+  box-shadow: var(--shadow);
+}
+
+/* ─── Calm: no parallax, a slower and fainter pulse ─── */
+:root[data-motion="calm"] .plx-back,
+:root[data-motion="calm"] .plx-mid,
+:root[data-motion="calm"] .plx-front {
+  transform: none !important;
+}
+:root[data-motion="calm"] .vein-pulse.firing {
+  animation-duration: 2.8s;
+  /* One 2.8 s pass, under the 5-second limit. */
+  animation-iteration-count: 1;
+  opacity: 0.55;
+}
+
+/* ─── No parallax below 640 px ─── */
+@media (max-width: 639.98px) {
+  .plx-back,
+  .plx-mid,
+  .plx-front {
+    transform: none !important;
+  }
+}
+
+/* ─── Kiroween: stitched seams on lines that join sources; spark only on live events (AC-R34.3) ─── */
+/* .seam stitches the border an element already has; .seam-line and .seam-rail bring their own. */
+.seam-line {
+  border: 0 dashed var(--line-2);
+  border-top-width: 2px;
+}
+/* A vertical seam down the left of a list or group, for example the Timeline on the Person page. */
+.seam-rail {
+  border: 0 dashed var(--line-2);
+  border-left-width: 2px;
+  padding-left: var(--space-4);
+}
+:root[data-theme="kiroween"] .seam,
+:root[data-theme="kiroween"] .seam-card {
+  border-style: dashed;
+  border-color: var(--seam);
+}
+:root[data-theme="kiroween"] .seam-line,
+:root[data-theme="kiroween"] .seam-rail {
+  border-color: var(--seam);
+}
+:root[data-theme="kiroween"] .spark-live {
+  color: var(--spark);
+}
+:root[data-theme="kiroween"] :is(.pill, .badge, .sim-tag).spark-live {
+  box-shadow: var(--glow-spark);
+}
+
+/* ─── Stitch_Board on the Person page (CR1-R33.3, Addendum 15.14 D3) ───
+   A trace is a short signal, not a loop: the vein pulse fires twice and the axon pulse follows the hub, then both stop, so
+   nothing moves for more than 5 seconds without the user (WCAG 2.2.2). Calm fires once, slower and fainter (above). The island
+   (components/stitch/stitch-board.tsx) restarts a pulse by remounting it on each new trace. */
+.stitch .vein-pulse.firing {
+  animation-iteration-count: 2;
+}
+.stitch .axon-pulse.firing {
+  animation-delay: 0.45s;
+}
+:root[data-motion="calm"] .stitch .vein-pulse.firing {
+  animation-iteration-count: 1;
+}
+.source-node,
+.fact-pill {
+  transition: border-color 0.2s var(--ease-out), box-shadow 0.2s var(--ease-out), transform 0.2s var(--ease-out),
+    background-color 0.2s var(--ease-out), color 0.2s var(--ease-out);
+}
+
+/* ─── Off: static marks. Lift and parallax do not move, the pulse is hidden, active paths end in an arrow ─── */
+:root[data-motion="off"] .plx-back,
+:root[data-motion="off"] .plx-mid,
+:root[data-motion="off"] .plx-front,
+:root[data-motion="off"] .btn,
+:root[data-motion="off"] .app-button,
+:root[data-motion="off"] .lift,
+:root[data-motion="off"] .chain-block.scanning {
+  transform: none !important;
+}
+:root[data-motion="off"] .vein-pulse {
+  display: none;
+}
+:root[data-motion="off"] .vein-path.active {
+  marker-end: url(#ap-arrow);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-motion-chosen]) {
+    --sweep-step: 0ms;
+    scroll-behavior: auto !important;
+  }
+  :root:not([data-motion-chosen]) .plx-back,
+  :root:not([data-motion-chosen]) .plx-mid,
+  :root:not([data-motion-chosen]) .plx-front,
+  :root:not([data-motion-chosen]) .btn,
+  :root:not([data-motion-chosen]) .app-button,
+  :root:not([data-motion-chosen]) .lift,
+  :root:not([data-motion-chosen]) .chain-block.scanning {
+    transform: none !important;
+  }
+  :root:not([data-motion-chosen]) .vein-pulse {
+    display: none;
+  }
+  :root:not([data-motion-chosen]) .vein-path.active {
+    marker-end: url(#ap-arrow);
+  }
+}
+
+/* ─── Off and reduced motion: no animation or transition anywhere (CR1-R23.3, CR1-R23.4, CR1-P4). Two separate rules ─── */
+:root[data-motion="off"],
+:root[data-motion="off"] *,
+:root[data-motion="off"] *::before,
+:root[data-motion="off"] *::after {
+  animation: none !important;
+  transition: none !important;
+  scroll-behavior: auto !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-motion-chosen]),
+  :root:not([data-motion-chosen]) *,
+  :root:not([data-motion-chosen]) *::before,
+  :root:not([data-motion-chosen]) *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}

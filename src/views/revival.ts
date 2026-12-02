@@ -4,6 +4,9 @@
 import { now, type WorkspaceContext } from "../platform/clock/index.ts";
 import { detectStalled, score, STALL_REASONS, wordCount, type Opportunity, type RevivalFactor, type RevivalEngine, type StallReason } from "../modules/revival/index.ts";
 import { REVIVE_REFUSALS, refusalOf, reviveChecks, saidNoOf, type ReviveDeal, type RevivePerson } from "../modules/revival/checks.ts";
+import { resolveReason, type WhyNowChip } from "../modules/revival/why-now.ts";
+import { numbersNotInSources } from "../platform/ai-gateway/draft-guard.ts";
+import type { SourceItem } from "../platform/ai-gateway/index.ts";
 import type { ConsentGate } from "../modules/consent/gate/index.ts";
 import type { Channel } from "../modules/consent/types.ts";
 import type { PageState } from "./imports.ts";
@@ -39,6 +42,8 @@ export interface RevivalRowView {
   summary: string;
   /** Plain-words reason; when the score is 0, the reason it was set to 0. */
   stallReason: string;
+  /** A Simulator port read the stall reason, so it and the summary built on it show *Simulated* (CR1-R14.2). */
+  simulated: boolean;
   zeroReason: string | null;
   factors: { label: string; points: number; max: number }[];
   /** Summary lines of the latest interactions: the Evidence behind the reading. */
@@ -58,9 +63,19 @@ export interface RevivalData {
   opportunities: Opportunity[];
   /** Stored stall reason by Opportunity id (written by the daily job). */
   stallReasons: Record<string, string | null>;
+  /** Opportunity ids whose stored stall reason a Simulator port read (opportunities.stall_reason_simulated, CR1-R14.1). */
+  stallSimulated?: ReadonlySet<string>;
   names: Record<string, string>;
+  /**
+   * CR1-R37.3 (CR-S07): status and minor flag of each person with an open deal. When given, only active people who are not
+   * marked as minors are revival candidates; the others are listed as protected (src/views/deal-autopsy.ts).
+   */
+  people?: Record<string, { status: "active" | "withdrawn" | "erased"; minor: boolean }>;
   ctx: WorkspaceContext & { stallWindowDays: number };
 }
+
+/** CR1-R37.3: a person the revival list may show. Unknown people are not shown. */
+export const isRevivable = (p: { status: string; minor: boolean } | undefined): boolean => p !== undefined && p.status === "active" && !p.minor;
 
 /** The stall reason as the start of a sentence about the person, for the summary line. */
 export const STALL_PHRASES: Record<StallReason, string> = {
@@ -99,6 +114,7 @@ export function revivalRows(d: RevivalData, system?: () => Date): RevivalRowView
   const at = now(d.ctx, system);
   const rows: RevivalRowView[] = [];
   for (const o of detectStalled(d.opportunities, d.ctx, d.ctx.stallWindowDays, system)) {
+    if (d.people && !isRevivable(d.people[o.personId])) continue; // withdrawn, erased or a minor: protected (CR1-R37)
     const reason = asReason(d.stallReasons[o.id]);
     const s = score(o, reason, at);
     if (s.score <= 0) continue; // a zero score is not a candidate (AC-R10.3b)
@@ -110,6 +126,7 @@ export function revivalRows(d: RevivalData, system?: () => Date): RevivalRowView
       score: s.score,
       summary: revivalSummary(reason, daysQuiet, s.score),
       stallReason: STALL_LABELS[reason],
+      simulated: d.stallSimulated?.has(o.id) === true,
       zeroReason: s.zeroReason,
       factors: s.factors.map((f) => ({ label: FACTOR_LABELS[f.name], points: round1(f.points), max: f.max })),
       evidence: o.recent.slice(0, 3).map((r) => r.text),
@@ -135,7 +152,18 @@ export const MAX_REASON_CHARS = 500;
 export interface ReviveForm {
   opportunityId?: unknown;
   channel?: unknown;
+  /** "Selected reason (editable)". */
   reasonNow?: unknown;
+  /** The why-now chip chosen (a radio value), CR1-R36.3. */
+  chip?: unknown;
+  /** The text the reason box held when the page was drawn, so a chip chosen without script still wins (resolveReason). */
+  reasonDefault?: unknown;
+}
+
+/** A real email thread with the person: its source item id and subject, for "Email (re: the existing thread)". */
+export interface ReviveThread {
+  id: string;
+  subject: string | null;
 }
 
 export interface ReviveDeps {
@@ -156,6 +184,13 @@ export interface ReviveDeps {
    * deal revived in the last 90 days is refused.
    */
   lastRevivedAt(workspaceId: string, personId: string, since: string): Promise<string | null>;
+  /**
+   * CR1-R36.3: the person's why-now chips, built by the server from their own records (whyNowChips), so a chip id from the
+   * form is looked up here and never trusted as text. Absent: no chips (the typed reason is used, with no fact evidence).
+   */
+  whyNow?(workspaceId: string, opportunity: Opportunity, at: Date): Promise<WhyNowChip[]>;
+  /** CR1-R36.4: the person's newest real email thread, or null. Absent: no thread. */
+  thread?(workspaceId: string, personId: string): Promise<ReviveThread | null>;
   ctx: WorkspaceContext & { stallWindowDays: number };
   /** System time, injectable for tests; the Clock adds the workspace offset. */
   system?: () => Date;
@@ -174,6 +209,8 @@ export const REVIVE_ERRORS = {
   tooLong: `Keep the reason under ${MAX_REASON_CHARS} characters.`,
   unavailable: "Drafting is not available right now. Nothing was changed. Try again later.",
   refused: "A draft was not made. Nothing was changed.",
+  // CR1-R36.4: the reason is user text, so a number in it must already be in the chosen chip's quote or the thread.
+  reason_digits: "The reason has a number that is not in any of this person's sources. Remove it, or choose the chip that quotes it.",
   // CR1-R2.4: the preflight reasons, word for word, so the page and the strip say the same thing.
   ...REVIVE_REFUSALS,
 } as const;
@@ -189,9 +226,8 @@ const back = (code: ReviveErrorCode): ReviveResult => ({ location: `/revival?err
 export async function reviveAction(deps: ReviveDeps, form: ReviveForm): Promise<ReviveResult> {
   const id = typeof form.opportunityId === "string" ? form.opportunityId : "";
   const channel = REVIVE_CHANNELS.find((c) => c === form.channel);
-  const reasonNow = typeof form.reasonNow === "string" ? form.reasonNow.trim() : "";
-  if (!id || !channel || !reasonNow || wordCount(reasonNow) === 0) return back("badForm");
-  if (reasonNow.length > MAX_REASON_CHARS) return back("tooLong");
+  if (!id || !channel) return back("badForm");
+  if (typeof form.reasonNow === "string" && form.reasonNow.trim().length > MAX_REASON_CHARS) return back("tooLong");
   const ws = deps.ctx.workspaceId;
   let result;
   try {
@@ -199,18 +235,40 @@ export async function reviveAction(deps: ReviveDeps, form: ReviveForm): Promise<
     if (!opportunity) return back("notFound");
     const facts = await deps.personFacts(ws, opportunity.personId);
     if (!facts) return back("notFound");
+    const at = now(deps.ctx, deps.system);
+    // CR1-R36.3: the reason is the typed one, or the chosen chip's; the chip's quote is the fact evidence the draft may cite.
+    const { reason: reasonNow, chip } = resolveReason(form, deps.whyNow ? await deps.whyNow(ws, opportunity, at) : []);
+    if (!reasonNow || wordCount(reasonNow) === 0) return back("badForm");
+    if (reasonNow.length > MAX_REASON_CHARS) return back("tooLong");
     const deal: ReviveDeal = { lastMessageClearNo: facts.lastInboundClearNo, stallReason: asReason(await deps.stallReason(ws, id)) };
     const lastRevivedAt = await deps.lastRevivedAt(ws, opportunity.personId, opportunity.lastInteractionAt);
     const basis = await deps.gate.allow({ personId: opportunity.personId, purpose: "follow_up", channel }, deps.ctx).catch(() => ({ allowed: false }));
     const person: RevivePerson = { hasFollowUpBasis: basis.allowed, minor: facts.minor, lastRevivedAt };
     // CR1-R2.4: the same checks as the preflight strip, refused with the first failing reason. Checks 5 and 6 run in the
     // AI_Gateway while the draft is written (the same injectionCheck and numbersNotInSources), before anything is stored.
-    const failed = reviveChecks(person, deal, { at: now(deps.ctx, deps.system) }).find((c) => !c.ok);
+    const failed = reviveChecks(person, deal, { at }).find((c) => !c.ok);
     if (failed) return back(refusalOf(failed) ?? "refused");
     // CR1-R2.2: the engine's own reading of "stalled" (open, quiet past the workspace's stall window, last reply not a no).
     if (detectStalled([opportunity], deps.ctx, deps.ctx.stallWindowDays, deps.system).length === 0) return back("not_stalled");
+    const evidence: SourceItem[] = chip?.evidence ? [{ id: chip.evidence.sourceId, text: chip.evidence.quote }] : [];
+    // CR1-R36.4: email goes on the existing thread when there is one.
+    const thread = channel === "email" && deps.thread ? await deps.thread(ws, opportunity.personId) : null;
+    // The reason is user text and never grounds a number: any number in it must already be in the evidence or the thread.
+    const grounding = thread ? [...evidence, { id: `thread:${thread.id}`, text: thread.subject ?? "" }] : evidence;
+    if (numbersNotInSources(reasonNow, grounding).length > 0) return back("reason_digits");
     result = await deps.engine.draftRevival(
-      { opportunity, stallReason: deal.stallReason, channel, reasonNow, facts: [], threadId: null, saidNo: saidNoOf(deal), isMinor: person.minor, lastRevivedAt },
+      {
+        opportunity,
+        stallReason: deal.stallReason,
+        channel,
+        reasonNow,
+        facts: evidence,
+        threadId: thread?.id ?? null,
+        threadSubject: thread?.subject ?? null,
+        saidNo: saidNoOf(deal),
+        isMinor: person.minor,
+        lastRevivedAt,
+      },
       deps.ctx,
     );
   } catch {

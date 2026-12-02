@@ -7,8 +7,13 @@ import { isMain } from "./lib/files.ts";
 export interface Pair {
   name: string;
   fg: string;
+  /** A hex colour, or an rgba() colour composited over `over` (CR1-R17.4). */
   bg: string;
+  over?: string;
+  /** Large text (18 pt, or 14 pt bold): 3:1. */
   large?: boolean;
+  /** A user-interface part or focus indicator (WCAG 1.4.11): 3:1. */
+  ui?: boolean;
 }
 export interface Failure {
   theme: string;
@@ -17,7 +22,20 @@ export interface Failure {
   required: number;
 }
 export interface Tokens {
-  themes: Record<string, { pairs: Pair[] }>;
+  themes: Record<string, { pairs?: Pair[] }>;
+}
+
+const RGBA = /^rgba\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(0?\.\d+|1|0)\s*\)$/i;
+
+/** The opaque hex colour seen when `colour` (hex or rgba) is drawn over the opaque hex `over`. */
+export function composite(colour: string, over?: string): string {
+  const m = RGBA.exec(colour.trim());
+  if (!m) return colour;
+  if (!over) throw new Error(`translucent colour ${colour} needs an "over" colour`);
+  const base = over.replace(/^#/, "");
+  const a = Number(m[4]);
+  const mix = (i: number, c: number) => Math.round(c * a + parseInt(base.slice(i, i + 2), 16) * (1 - a));
+  return `#${[mix(0, Number(m[1])), mix(2, Number(m[2])), mix(4, Number(m[3]))].map((n) => n.toString(16).padStart(2, "0")).join("")}`;
 }
 
 function channel(v: number): number {
@@ -41,9 +59,9 @@ export function ratio(fg: string, bg: string): number {
 export function checkTokens(tokens: Tokens): Failure[] {
   const out: Failure[] = [];
   for (const [theme, t] of Object.entries(tokens.themes)) {
-    for (const p of t.pairs) {
-      const required = p.large ? 3 : 4.5;
-      const r = ratio(p.fg, p.bg);
+    for (const p of t.pairs ?? []) {
+      const required = p.large || p.ui ? 3 : 4.5;
+      const r = ratio(p.fg, composite(p.bg, p.over));
       if (r < required) out.push({ theme, name: p.name, ratio: Math.round(r * 100) / 100, required });
     }
   }

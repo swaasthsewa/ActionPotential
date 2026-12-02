@@ -130,17 +130,46 @@ export function quoteIsVerbatim(fact: Fact, sources: SourceItem[]): boolean {
 
 const estimateTokens = (s: string): number => Math.ceil(s.length / 4);
 
+/** A checked output and whether the text port that wrote it was a Simulator (CR1-R14.1). */
+export interface TaggedOutput<O> {
+  output: O;
+  simulated: boolean;
+  /** The purpose that ran, and the model the text port reported (null when unknown). Stored as facts.ai_purpose and ai_model (CR1-R35.3). */
+  purpose: string;
+  model: string | null;
+}
+
 export interface Gateway {
   run<O = unknown>(purpose: string, input: PurposeInput, ctx: WorkspaceContext): Promise<O>;
+  /**
+   * Same checks as `run`, and also says whether the text port that answered was a Simulator (`AiTextPort.kind`, read at the
+   * call, so a late-bound port counts as the one that answered). Optional so that hand-written test gateways need not add it;
+   * call it through runWithOrigin.
+   */
+  runTagged?<O = unknown>(purpose: string, input: PurposeInput, ctx: WorkspaceContext): Promise<TaggedOutput<O>>;
   /** Only meaningful when the live adapter is on; returns null for the Simulator. */
   estimateBatchCost(purpose: string, inputs: PurposeInput[], outputAllowanceTokens?: number): { tokens: number; costMicros: number } | null;
+}
+
+/**
+ * Runs a purpose and reports whether a Simulator port wrote the answer, so callers store the `simulated` flag from the port and
+ * not from AI_MODE (CR1-R14.1). A gateway without `runTagged` is not built on a port (a test double), so it reads as false.
+ */
+export async function runWithOrigin<O>(
+  gateway: Pick<Gateway, "run" | "runTagged">,
+  purpose: string,
+  input: PurposeInput,
+  ctx: WorkspaceContext,
+): Promise<TaggedOutput<O>> {
+  if (gateway.runTagged) return gateway.runTagged<O>(purpose, input, ctx);
+  return { output: await gateway.run<O>(purpose, input, ctx), simulated: false, purpose, model: null };
 }
 
 export function createGateway(deps: GatewayDeps): Gateway {
   const rate = deps.costMicrosPer1kTokens ?? 0;
   const cost = (tokens: number) => Math.round((tokens * rate) / 1000);
 
-  async function run<O>(purposeName: string, input: PurposeInput, ctx: WorkspaceContext): Promise<O> {
+  async function runTagged<O>(purposeName: string, input: PurposeInput, ctx: WorkspaceContext): Promise<TaggedOutput<O>> {
     const started = deps.clockMs();
     let tokens = 0;
     const reject = async (code: RejectionCode, reason: string): Promise<never> => {
@@ -171,6 +200,9 @@ export function createGateway(deps: GatewayDeps): Gateway {
     }
 
     let response;
+    // Read in the same turn as generate(): a late-bound port (src/live-gateway.ts) resolves both to the port that answers.
+    const simulated = deps.text.kind === "simulator";
+    const model = deps.text.model ?? null;
     try {
       response = await deps.text.generate({ purpose: purposeName, system: purpose.systemPrompt, data: wrapData(input.sources) });
     } catch (e) {
@@ -198,11 +230,12 @@ export function createGateway(deps: GatewayDeps): Gateway {
     if (guardReason) return reject("guard", guardReason);
 
     await deps.record({ workspaceId: ctx.workspaceId, purpose: purposeName, outcome: "ok", tokens, costMicros: cost(tokens), latencyMs: deps.clockMs() - started });
-    return output;
+    return { output, simulated, purpose: purposeName, model };
   }
 
   return {
-    run,
+    run: async <O>(purposeName: string, input: PurposeInput, ctx: WorkspaceContext): Promise<O> => (await runTagged<O>(purposeName, input, ctx)).output,
+    runTagged,
     estimateBatchCost(purposeName, inputs, outputAllowanceTokens = 500) {
       if (deps.text.kind !== "live") return null;
       const purpose = deps.purposes[purposeName];

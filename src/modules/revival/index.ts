@@ -4,7 +4,7 @@
 // stop line after the body. Nothing is sent. The daily job, the candidate list and the stores that supply Opportunities
 // and facts are not built yet, so nothing calls this module outside tests.
 import { now, type WorkspaceContext } from "../../platform/clock/index.ts";
-import { GatewayError, type Gateway, type SourceItem } from "../../platform/ai-gateway/index.ts";
+import { GatewayError, runWithOrigin, type Gateway, type SourceItem } from "../../platform/ai-gateway/index.ts";
 import type { ConsentGate } from "../consent/gate/index.ts";
 import type { Channel } from "../consent/types.ts";
 import type { Draft, DraftService, PersonDirectory } from "../drafts/index.ts";
@@ -79,6 +79,8 @@ export function detectStalled(opps: Opportunity[], ctx: WorkspaceContext, window
 
 export interface StallReading {
   reason: StallReason;
+  /** A Simulator text port gave the reason (CR1-R14.1). False for `unclear`, which no model stated. */
+  simulated: boolean;
   /** The quoting Evidence. Null for `unclear`. */
   evidence: { quote: string; sourceId: string } | null;
   confidence: Confidence;
@@ -93,10 +95,11 @@ interface StallOutput {
 
 /** AC-R10.2. A refused or unusable model answer reads as `unclear`, never as a guess. */
 export async function stallReason(gateway: Gateway, opp: Opportunity, ctx: WorkspaceContext): Promise<StallReading> {
-  const unclear: StallReading = { reason: "unclear", evidence: null, confidence: "low" };
+  const unclear: StallReading = { reason: "unclear", evidence: null, confidence: "low", simulated: false };
   let out: StallOutput;
+  let simulated: boolean;
   try {
-    out = await gateway.run<StallOutput>("stall_reason", { sources: opp.recent }, ctx);
+    ({ output: out, simulated } = await runWithOrigin<StallOutput>(gateway, "stall_reason", { sources: opp.recent }, ctx));
   } catch (e) {
     if (e instanceof GatewayError) return unclear;
     throw e;
@@ -104,7 +107,7 @@ export async function stallReason(gateway: Gateway, opp: Opportunity, ctx: Works
   if (!out || !(STALL_REASONS as readonly string[]).includes(out.reason) || out.reason === "unclear") return unclear;
   // AC-R10.2: a stated reason needs its quoting Evidence. The schema accepts empty strings, so check here.
   if (typeof out.quote !== "string" || !out.quote.trim() || typeof out.sourceId !== "string" || !out.sourceId.trim()) return unclear;
-  return { reason: out.reason as StallReason, evidence: { quote: out.quote, sourceId: out.sourceId }, confidence: out.confidence };
+  return { reason: out.reason as StallReason, evidence: { quote: out.quote, sourceId: out.sourceId }, confidence: out.confidence, simulated };
 }
 
 export interface RevivalFactor {
@@ -165,7 +168,10 @@ export interface RevivalRequest {
   opportunity: Opportunity;
   stallReason: StallReason;
   channel: Channel;
-  /** The one honest reason to talk now, written by the caller from the user's own notes and dates. */
+  /**
+   * The one honest reason to talk now: the user's chosen or written "why now" (CR1-R36.3, CR1-R36.4). It goes to the model as
+   * the `context:now` source, which is user text: it frames the draft but never grounds a number (numbersNotInSources).
+   */
   reasonNow: string;
   /** Confirmed facts only. Each id starts with `fact:`. */
   facts: SourceItem[];
@@ -225,8 +231,9 @@ export function createRevivalEngine(deps: RevivalDeps): RevivalEngine {
       if (req.style) sources.push({ id: "style:user", text: req.style });
 
       let out: { body: string; evidence_refs: string[] };
+      let simulated: boolean;
       try {
-        out = await deps.gateway.run("revival_draft", { sources }, ctx);
+        ({ output: out, simulated } = await runWithOrigin<{ body: string; evidence_refs: string[] }>(deps.gateway, "revival_draft", { sources }, ctx));
       } catch (e) {
         if (e instanceof GatewayError) return refuse(`The revival could not be written: ${e.message}`);
         throw e;
@@ -245,6 +252,9 @@ export function createRevivalEngine(deps: RevivalDeps): RevivalEngine {
           body,
           subject: req.channel === "email" && req.threadId && req.threadSubject ? `Re: ${req.threadSubject.replace(/^\s*re:\s*/i, "")}` : undefined,
           evidenceRefs: out.evidence_refs ?? [],
+          simulated,
+          // CR1-R38.2: stored so approve, edit and the desk's live check ground numbers as the Gateway's guard did.
+          sources,
         },
         ctx,
       );

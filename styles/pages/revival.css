@@ -1,0 +1,391 @@
+/* revival.css: /revival as the Deal_Autopsy (CR-01 tasks 28.1 to 28.4; CR1-R35, CR1-R36, CR1-R37; Addendum 15.14 D4).
+   Imported by app/revival/page.tsx; markup in components/revival/*.
+   Layout only on top of the design system: .ap-wrap, .kicker, .visually-hidden, .grid2 (styles/base.css); .card.pad and
+   .pad-lg, the tints, .seam-card, .pill, .btn, .chip and .field (styles/components.css); .ap-seg (styles/chrome.css); the vein,
+   pulse and arrow marker (styles/motion.css). Tokens only, no raw colours, no transitions or animations (styles/motion.css
+   owns those, so the off motion level stops every one). Text colours are pairs that pass 4.5:1 in every theme. The page never
+   scrolls sideways at 320 px: tracks are minmax(0, ...), pills and chips wrap, and the seismograph scales to its box. */
+
+/* ─── Page flow ─── */
+.revival-page > * {
+  margin-block: 0;
+}
+.revival-page > * + * {
+  margin-block-start: var(--space-6);
+}
+/* The one arrow marker of the page (components/revival/seismograph.tsx): drawn, never seen. */
+.ap-defs {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+}
+
+/* ─── Header: the kicker and sentence (one h1), the Simulated drafts tag, the lens switch ─── */
+.revival-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-4) var(--space-6);
+}
+.revival-head-text {
+  flex: 1 1 28rem;
+  min-width: 0;
+}
+.revival-title {
+  max-width: 44ch;
+}
+.revival-title .kicker {
+  display: block;
+  font-family: var(--font-body);
+  line-height: 1.3;
+}
+.revival-sentence {
+  display: block;
+}
+.revival-sim {
+  margin: var(--space-2) 0 0;
+}
+.lens-switch {
+  max-width: 100%;
+  flex-wrap: wrap;
+}
+.lens-switch .ap-seg-btn {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}
+.lens-switch .ap-seg-btn[aria-current="true"] {
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow-sm);
+}
+.revival-notice {
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+
+/* ─── Autopsy cards ─── */
+.autopsy-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-6);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.autopsy-card {
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+.autopsy > * {
+  margin-block: 0;
+}
+.autopsy > * + * {
+  margin-block-start: var(--space-4);
+}
+.autopsy-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.autopsy-pills .pill {
+  white-space: normal;
+}
+.autopsy-summary {
+  color: var(--ink-2);
+  font-weight: 700;
+}
+.autopsy-finding {
+  max-width: 70ch;
+}
+
+/* ─── Silence seismograph (bg-2 box, 680 x 96 viewBox) ─── */
+.seismograph {
+  margin: 0;
+  padding: 14px 16px;
+  border: 1.5px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--bg-2);
+}
+.seismograph-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 96px;
+  overflow: visible;
+}
+.seismo-baseline {
+  stroke: var(--line-2);
+  stroke-width: 1.5;
+  stroke-dasharray: 5 5;
+}
+.seismo-activity {
+  fill: none;
+  stroke: var(--ink-2);
+  stroke-width: 2.5;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.seismo-sun {
+  fill: var(--sun);
+  stroke: var(--sun-deep);
+  stroke-width: 1.5;
+}
+.seismo-quote-label,
+.seismo-spark-label {
+  font-family: var(--font-body);
+  font-size: 10.5px;
+  font-weight: 800;
+}
+.seismo-quote-label {
+  fill: var(--ink-2);
+}
+.seismo-quiet {
+  font-family: var(--font-body);
+  font-size: 11px;
+  font-weight: 800;
+  fill: var(--accent-deep);
+}
+.seismo-spark {
+  fill: var(--spark);
+}
+.seismo-spark-label {
+  fill: var(--leaf-deep);
+}
+/* The drawing's words, written out where the drawing is too small to read. */
+.seismograph-caption {
+  display: none;
+  margin-top: var(--space-2);
+}
+@media (max-width: 560px) {
+  .seismograph-caption {
+    display: block;
+  }
+}
+
+/* ─── Why-now form: chips (radio buttons styled as chips), reason, channel, preflight, submit ─── */
+.autopsy-form {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+}
+.why-now {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.why-now legend {
+  margin-bottom: var(--space-2);
+  padding: 0;
+}
+.why-now-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.why-now-chip {
+  position: relative;
+  max-width: 100%;
+  padding-block: 8px;
+  white-space: normal;
+  text-align: left;
+}
+/* The radio stays in the form and in the tab order; the chip shows its state. */
+.why-now-radio {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.why-now-chip:has(.why-now-radio:checked) {
+  background: var(--accent-bg);
+  border-color: var(--accent);
+  color: var(--accent-deep);
+}
+.why-now-chip:has(.why-now-radio:focus-visible) {
+  outline: 3px solid var(--accent-deep);
+  outline-offset: 2px;
+}
+.why-now-chip.is-fact {
+  border-style: solid;
+  border-width: 2px;
+}
+@media (forced-colors: active) {
+  .why-now-radio {
+    position: static;
+    width: 18px;
+    height: 18px;
+    opacity: 1;
+  }
+}
+.why-now-quotes {
+  display: grid;
+  gap: 4px;
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--ink-2);
+  font-weight: 600;
+}
+.why-now-quote-label {
+  font-weight: 800;
+}
+.autopsy-channel {
+  max-width: 28rem;
+}
+
+/* ─── Preflight strip: 3 columns, 2 below 720 px ─── */
+.preflight-title {
+  margin: 0 0 var(--space-2);
+  font-size: var(--type-size-base);
+}
+.preflight-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+@media (max-width: 720px) {
+  .preflight-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.preflight-item {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  min-width: 0;
+}
+.preflight-pill {
+  justify-self: start;
+  white-space: normal;
+}
+.check-mark {
+  flex: none;
+}
+.preflight-reason {
+  color: var(--ink-2);
+  font-weight: 600;
+}
+.autopsy-submit {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-2);
+}
+.autopsy-submit .btn {
+  max-width: 100%;
+  white-space: normal;
+  text-align: center;
+}
+.autopsy-blocked {
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: var(--r);
+  background: var(--accent-bg);
+  color: var(--accent-deep);
+  font-weight: 800;
+}
+
+/* ─── Audit lens ─── */
+.autopsy-audit > * {
+  margin-block: 0;
+}
+.autopsy-audit > * + * {
+  margin-block-start: var(--space-3);
+}
+.audit-list {
+  display: grid;
+  gap: var(--space-2);
+}
+.audit-list > div {
+  display: grid;
+  grid-template-columns: minmax(0, 12rem) minmax(0, 1fr);
+  gap: var(--space-3);
+}
+@media (max-width: 560px) {
+  .audit-list > div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+  }
+}
+.audit-list dt {
+  font-weight: 800;
+}
+.audit-list dd {
+  margin: 0;
+}
+.audit-line {
+  display: block;
+}
+.audit-sub {
+  font-size: var(--type-size-base);
+}
+.audit-checks {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.audit-check-label {
+  font-weight: 800;
+}
+.audit-ac {
+  color: var(--ink-2);
+}
+.audit-dates ol {
+  margin: var(--space-2) 0 0;
+  padding-left: var(--space-6);
+}
+
+/* ─── Protected people: a details card in the sun tint ─── */
+.protected-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: var(--layout-target);
+  font-weight: 900;
+  cursor: pointer;
+}
+.protected-summary::-webkit-details-marker {
+  display: none;
+}
+/* The summary is a flex row, which drops the browser's marker, so it draws its own chevron: right when shut, down when open. */
+.protected-summary > span:first-child::before {
+  content: "";
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 10px;
+  border-right: 2.5px solid currentColor;
+  border-bottom: 2.5px solid currentColor;
+  transform: rotate(-45deg);
+  vertical-align: 0.15em;
+}
+.protected-people[open] > .protected-summary > span:first-child::before {
+  transform: rotate(45deg);
+}
+.protected-list {
+  margin: var(--space-4) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.protected-card > * {
+  margin: 0;
+}
+.protected-card > * + * {
+  margin-top: var(--space-2);
+}
+.protected-name {
+  font-weight: 900;
+}
