@@ -4,7 +4,8 @@ inclusion: always
 
 # Technology standards
 
-Source: PRD sections 4.1, 4.2 and 6.4. Requirements: AC-R16.1, AC-R16.2.
+Source: PRD sections 4.1, 4.2 and 6.4; amended to the stack as built by Addendum 02 section 2.2 (CR1-R50.13, CR-Q03).
+Requirements: AC-R16.1, AC-R16.2, CR2-R4.5.
 
 ## Stack
 
@@ -12,13 +13,16 @@ Source: PRD sections 4.1, 4.2 and 6.4. Requirements: AC-R16.1, AC-R16.2.
 |---|---|---|
 | Language | TypeScript, strict mode | No `any` without a comment that says why; no non-null assertions on external data |
 | Web | Next.js App Router with React | Server components by default; client components only for interaction |
-| Validation | Zod | Every input boundary (HTTP, form, file import, AI output, environment) is parsed by a Zod schema |
-| Database | PostgreSQL 16 with Drizzle | Migrations are SQL files, numbered and forward-only |
+| Validation | Hand-written typed validators (no Zod) | Every input boundary (HTTP, form, file import, AI output, environment) is parsed by a validator in the module that owns it; AI output schemas live in `prompts/<purpose>/schema.ts` |
+| Database | PostgreSQL 16 through `pg` with raw, parameterised SQL (no ORM) | Migrations are SQL files in `db/migrations/`, numbered and forward-only, applied by `npm run db:migrate` |
 | Jobs | Postgres-backed queue in a separate worker process | Every job is idempotent |
-| Tests | node:test with a seeded property helper, Playwright with axe | Property tests for every invariant |
+| Tests | `node:test` run by Node 22 with `--experimental-strip-types`; a seeded PRNG property helper (no fast-check); Playwright with axe | Property tests for every invariant; Postgres tests run when `AP_TEST_DATABASE_URL` is set |
 | Offline | Service worker and IndexedDB for Expo Mode | Captures survive no network and a browser restart |
-| Auth | Email and password with better-auth (MIT) and its Drizzle adapter | No magic link: the App sends no email |
+| Auth | Own email and password auth: scrypt (`src/platform/auth/password.ts`), hashed session tokens, an HttpOnly cookie; a separate `/ops` zone with TOTP | No magic link: the App sends no email (CR-02 D1: password reset by issued link) |
 | Time | One clock port | Direct reads of system time outside the clock module are blocked by lint |
+
+Packages: npm with `package-lock.json`; CI and the Docker image install with `npm ci`. Runtime dependencies are
+`next`, `react`, `react-dom`, `pg`, `qrcode-generator` and `jsqr`; anything new needs a reason in `docs/decisions.md`.
 
 Dependencies must be permissive (MIT, Apache-2.0, BSD, ISC). No AGPL, GPL, LGPL, SSPL, BUSL or Commons Clause.
 

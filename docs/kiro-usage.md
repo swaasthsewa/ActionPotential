@@ -19,7 +19,8 @@ it serves and the tasks it depends on). The original spec's `.config.kiro` recor
 | Spec | Requirements | Acceptance criteria | Correctness properties | Tasks | Sub-tasks |
 |---|---|---|---|---|---|
 | [ActionPotential](https://github.com/swaasthsewa/ActionPotential/tree/main/.kiro/specs/action-potential) | 46 | 427 (AC-R ids) | 15 (AC-P1 to AC-P14, with AC-P8 split in two) | 58 | 117 |
-| [Change request 01](https://github.com/swaasthsewa/ActionPotential/tree/main/.kiro/specs/action-potential-cr-01) | 60 | 222 (CR1-R ids) | 12 (CR1-P1 to CR1-P12) | 66 | 100 |
+| [Change request 01](https://github.com/swaasthsewa/ActionPotential/tree/main/.kiro/specs/action-potential-cr-01) | 60 | 222 (CR1-R ids) | 12 (CR1-P1 to CR1-P12) | 66 | 113 |
+| [Change request 02](https://github.com/swaasthsewa/ActionPotential/tree/main/.kiro/specs/action-potential-cr-02) | 47 | 124 (CR2-R ids) | 13 (CR2-P1 to CR2-P13) | 86 | 0 |
 
 - Tests name the requirement ids they cover in a comment at the top of the file.
 - `npm run spec:sync` (hook H8) reports the tasks and tests that cite each changed requirement id.
@@ -37,7 +38,7 @@ them always, when a matching file is open, or when asked by name.
 | [`product.md`](https://github.com/swaasthsewa/ActionPotential/blob/main/.kiro/steering/product.md) | Always | Who the product is for, its promise, the non-goals and the rule that splits [GP] from [Post-GP] work |
 | [`tech.md`](https://github.com/swaasthsewa/ActionPotential/blob/main/.kiro/steering/tech.md) | Always | The stack and the backend rules: tenancy and RLS, append-only records, audit, provider ports, the AI gateway, the consent gate and secrets |
 | [`structure.md`](https://github.com/swaasthsewa/ActionPotential/blob/main/.kiro/steering/structure.md) | Always | The folder layout, naming, where tests go and the working rules for every task |
-| [`build-workflow.md`](https://github.com/swaasthsewa/ActionPotential/blob/main/.kiro/steering/build-workflow.md) | Always | How the CR-01 spec is built: a whole phase at a time, a gate at the end of each phase, park and continue, one report per phase |
+| [`build-workflow.md`](https://github.com/swaasthsewa/ActionPotential/blob/main/.kiro/steering/build-workflow.md) | Always | How the specs are built: a whole wave at a time, a gate at the end of each wave, park and continue, one report per wave; CR-02's zones, contracts, migration slots and branches |
 | [`compliance.md`](https://github.com/swaasthsewa/ActionPotential/blob/main/.kiro/steering/compliance.md) | Consent, import and draft code | Consent and import rules: lawful bases under the DPDP Act, minors, channels, what may never be done or claimed, and retention |
 | [`prompts.md`](https://github.com/swaasthsewa/ActionPotential/blob/main/.kiro/steering/prompts.md) | Files under `prompts/` | How each AI purpose is laid out, with its rules: untrusted data blocks, schema-only output, verbatim quotes, guards and red-team cases |
 | [`ui.md`](https://github.com/swaasthsewa/ActionPotential/blob/main/.kiro/steering/ui.md) | Pages, components and styles | Design tokens, themes, contrast, accessibility, motion, phone-first layout and the Simulated labels |
@@ -57,7 +58,7 @@ Ten files in [`.kiro/hooks/`](https://github.com/swaasthsewa/ActionPotential/tre
 | [H5 Copy and claims](https://github.com/swaasthsewa/ActionPotential/blob/main/.kiro/hooks/h5-copy-and-claims.json) | File saved | A page, a component or a doc | Checks the file for banned words and claims |
 | [H6 Contrast and axe](https://github.com/swaasthsewa/ActionPotential/blob/main/.kiro/hooks/h6-contrast-and-axe.json) | File saved | A file under `styles/` | Recomputes every declared text and background pair, then runs the axe suite at 1440 px and 360 px |
 | [H7 Secret scan](https://github.com/swaasthsewa/ActionPotential/blob/main/.kiro/hooks/h7-secret-scan.json) | Before a tool runs | The agent's shell tool | Before a `git commit`, scans the staged changes for secrets and personal data and blocks the commit when it finds any |
-| [H8 Spec sync](https://github.com/swaasthsewa/ActionPotential/blob/main/.kiro/hooks/h8-spec-sync.json) | File saved | The original spec's `requirements.md` | Reports the tasks and tests that cite each changed requirement id |
+| [H8 Spec sync](https://github.com/swaasthsewa/ActionPotential/blob/main/.kiro/hooks/h8-spec-sync.json) | File saved | The original spec's `requirements.md` | Reports the tasks and tests that cite each changed requirement id, for the original, CR-01 and CR-02 specs |
 | [H9 Demo seed refresh](https://github.com/swaasthsewa/ActionPotential/blob/main/.kiro/hooks/h9-demo-seed-refresh.json) | File saved | A file under `seed/` | Rebuilds the demo seed, checks its sample files parse to the promised counts, then runs the demo and seed tests |
 | [H10 Docs page](https://github.com/swaasthsewa/ActionPotential/blob/main/.kiro/hooks/h10-docs-page.json) | After a spec task | Every task | Reminds the agent to update the feature's docs page and the build log |
 
