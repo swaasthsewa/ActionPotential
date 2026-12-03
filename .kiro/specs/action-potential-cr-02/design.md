@@ -110,6 +110,8 @@ The repo is at 0036. Each zone writes only its reserved file. 0042 and 0047 to 0
 | `0044_card_batches.sql` | ZE | `card_batches (id, workspace_id, event_id, count, estimate_micros, confirmed_at)`, `captures.batch_id` | Forced |
 | `0045_workspace_locks.sql` | ZL | Trigger that refuses `ap_app` updates of `sandbox`, `signing_key_id`, and `clock_offset_days` outside the demo function; ledger and 0032 locks on `hashtextextended`; `jobs.priority` and `claim_job` ordering | Existing tables |
 | `0046_retention.sql` | ZL | `retention_runs` bookkeeping; the purge function | Forced |
+| `0047_morning_brief.sql` | ZD (spare assigned by Z0, Wave 2) | `workspaces.brief_*` settings (the URL sealed), for the opt-in morning brief | Existing table |
+| `0048_upload_keys.sql` | ZL (spare assigned by Z0, Wave 3) | `captures.image_key`, `audio_key` and their byte counts; the `captures_drop_upload` trigger enqueues `storage_delete` | Existing table |
 
 The full gate applies every migration twice; the second run applies nothing. Every new SECURITY DEFINER function
 updates the count in `tests/unit/migrations.test.ts`.

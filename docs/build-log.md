@@ -653,3 +653,16 @@ Written on 2026-12-01 during the task status audit. The deploy itself happened o
   (see `docs/decisions.md`). The failed spec files were rerun until green, then each width ran in full: desktop-1440 302
   passed (3 skipped), mobile-360 299 passed and narrow-320 299 passed (6 skipped each).
 - **Final:** unit 2730 of 2730 with Postgres; lint, typecheck, build and every check script pass.
+
+### 2026-12-03 | CR-02 Wave 3 (cr2/w3-next16)
+
+- **Built:** all 15 Wave 3 tasks. Zones ran in two batches in their own worktrees (`/projects/sandbox/wt/*`, branches
+  `cr2/w3-*`): ZL in two worktrees (`zl`: W3-L1, L2, L6, L8; `zl2`: W3-L3, L4, L5, L7) with ZA (W3-A7), then ZE (W3-E10,
+  W3-E11), ZG (W3-G7) and ZC (W3-C8). Z0 merged them on `cr2/integration`, applied every cross-zone request, built W3-Z2, and
+  upgraded Next.js to 16.5 last and alone on `cr2/w3-next16` (W3-Z3).
+- **Wave checks during building:** lint, typecheck and unit tests only, no Playwright (owner rule).
+- **End-of-Wave-3 local e2e (the third and last of the three allowed):** desktop-1440 298 passed, 7 failed, 3 skipped. Both
+  causes fixed (see `docs/decisions.md`) and the failed specs rerun green (10 passed). Mobile-360 302 passed and narrow-320
+  302 passed (6 skipped each).
+- **Final:** unit 2915 of 2915 with Postgres; infra 24 of 24; lint, typecheck, the Next.js 16 build and every check script
+  pass; `npm audit --omit=dev` reports no vulnerability.
