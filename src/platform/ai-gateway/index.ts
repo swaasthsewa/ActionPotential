@@ -4,6 +4,7 @@ import type { WorkspaceContext } from "../clock/index.ts";
 import { injectionCheck } from "../injection-check/index.ts";
 import type { AiTextPort } from "../ports/index.ts";
 import type { BudgetRefusal, ReserveAnswer } from "./budget-contracts.ts";
+import { InsideJobTransaction } from "../jobs/index.ts";
 
 export interface Schema<T> {
   safeParse(value: unknown): { success: true; data: T } | { success: false; error: unknown };
@@ -144,6 +145,12 @@ export interface GatewayDeps {
   costMicrosPer1kTokens?: number;
   /** Rupees per 1,000 input and output tokens, from config (CR-A01). */
   costRates?: AiCostRates;
+  /**
+   * CR2-P9 (W3-L1): answers true while a database transaction is open on the caller's call chain. Then the call is refused
+   * with InsideJobTransaction before anything is reserved or sent, so no transaction (and no row lock of the budget) is held
+   * across a model call. The Worker passes jobTransactionOpen from src/platform/jobs.
+   */
+  transactionOpen?: () => boolean;
 }
 
 export const OPEN = "<untrusted_data>";
@@ -245,6 +252,7 @@ export function createGateway(deps: GatewayDeps): Gateway {
 
     const purpose = deps.purposes[purposeName] as Purpose<O> | undefined;
     if (!purpose) throw new Error(`unknown AI purpose ${purposeName}`);
+    if (deps.transactionOpen?.()) throw new InsideJobTransaction(`AI purpose ${purposeName}`);
 
     const inputTokens = estimateTokens(purpose.systemPrompt) + input.sources.reduce((n, s) => n + estimateTokens(s.text), 0);
     if (purpose.maxInputTokens !== undefined && inputTokens > purpose.maxInputTokens) {

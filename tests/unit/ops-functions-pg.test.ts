@@ -82,9 +82,10 @@ async function fixture(q: Q): Promise<Fixture> {
   const errorText = `could not send to ${email} at +91 99999 01234`;
   const kind = `pgt_ops_${tag}`;
   const owner = randomUUID();
+  // A live workspace is made only by Go live (migration 0045), so the fixture inserts it as the superuser it connects as.
+  await q("INSERT INTO workspaces (id, name, signing_key_id, sandbox) VALUES ($1::uuid, 'Ops fixture traders', 'k1', false)", [ws]);
   await q("SET LOCAL ROLE ap_app");
   await q("SELECT set_config('app.workspace_id', $1, true)", [ws]);
-  await q("INSERT INTO workspaces (id, name, signing_key_id, sandbox) VALUES ($1::uuid, 'Ops fixture traders', 'k1', false)", [ws]);
   await q("INSERT INTO members (workspace_id, user_id, role) VALUES ($1::uuid, $2::uuid, 'owner')", [ws, owner]);
   await q("INSERT INTO members (workspace_id, user_id, role, removed_at) VALUES ($1::uuid, $2::uuid, 'staff', now())", [ws, randomUUID()]);
   const event = (await q("INSERT INTO events (workspace_id, name, kind) VALUES ($1::uuid, 'Ops expo', 'expo') RETURNING id", [ws])).rows[0]?.id;

@@ -1,4 +1,10 @@
 // Job queue (AC-R33.4, AC-R14.5): idempotent enqueue, claim through the definer function, run inside the job's workspace.
+// CR-02 W3-L2 (CR2-R36.2): each job has a priority, and claim_job hands out the most urgent due job first (migration 0045).
+// CR-02 W3-L1 (CR2-R36.1, CR2-P9): a staged handler holds no transaction while it calls the AI or the network. It reads in one
+// short transaction (scope.tx), does the slow work in steps (scope.step) whose results are kept on the job row, and writes in a
+// second short transaction that runs at most once (scope.once). A retry reuses every finished step, so it neither calls the AI
+// again nor writes twice. Budget reservations made inside a step commit at once, so a retry never rolls back tokens spent.
+import { AsyncLocalStorage } from "node:async_hooks";
 import { maskUrl } from "../log/index.ts";
 import { withWorkspace, type TxClient } from "../tenancy/index.ts";
 
@@ -7,7 +13,48 @@ export interface JobInput {
   queue: string;
   payload?: Record<string, unknown>;
   runAfter?: Date;
+  /** 0 is the most urgent. Defaults to the queue's priority (priorityFor). */
+  priority?: number;
 }
+
+/** Priority bands (migration 0045: 0 to 1000, lower first). */
+export const PRIORITY = {
+  /** A person is waiting on the screen: a captured card or a voice note. */
+  interactive: 10,
+  /** Bound to a time of day the owner chose: the morning brief. */
+  timed: 40,
+  /** Started by a person, finished in the background: an import. */
+  background: 50,
+  /** The default: scheduled work such as revival scoring and ledger checkpoints. */
+  scheduled: 100,
+  /** Housekeeping nobody waits for: purges and retention. */
+  housekeeping: 200,
+} as const;
+
+/**
+ * The priority of each queue that has one other than the default. The names are the queues' constants in their modules
+ * (tests/unit/jobs-priority.test.ts checks they still exist); the platform layer does not import the modules.
+ */
+export const QUEUE_PRIORITY: Readonly<Record<string, number>> = {
+  capture_process: PRIORITY.interactive,
+  capture_voice: PRIORITY.interactive,
+  morning_brief_check: PRIORITY.timed,
+  morning_brief_send: PRIORITY.timed,
+  pipeline_extract: PRIORITY.background,
+  pipeline_resolve: PRIORITY.background,
+  pipeline_basis: PRIORITY.background,
+  card_photo_purge: PRIORITY.housekeeping,
+  demo_cleanup: PRIORITY.housekeeping,
+  retention_daily: PRIORITY.housekeeping,
+};
+
+/** The priority enqueue() stores for a queue when the caller gives none. */
+export const priorityFor = (queue: string): number => QUEUE_PRIORITY[queue] ?? PRIORITY.scheduled;
+
+const validPriority = (p: number): number => {
+  if (!Number.isInteger(p) || p < 0 || p > 1000) throw new Error("job priority must be a whole number from 0 to 1000");
+  return p;
+};
 
 export interface ClaimedJob {
   id: string;
@@ -29,10 +76,11 @@ const rowsOf = (r: unknown): Record<string, unknown>[] =>
 
 /** Enqueues once per (workspace, queue, idempotency key). Returns true when a row was inserted. Run inside withWorkspace. */
 export async function enqueue(client: TxClient, job: JobInput, idempotencyKey: string): Promise<boolean> {
+  const priority = validPriority(job.priority ?? priorityFor(job.queue));
   const r = await client.query(
-    "INSERT INTO jobs (workspace_id, queue, payload, idempotency_key, run_after) VALUES ($1, $2, $3::jsonb, $4, COALESCE($5::timestamptz, now())) " +
+    "INSERT INTO jobs (workspace_id, queue, payload, idempotency_key, run_after, priority) VALUES ($1, $2, $3::jsonb, $4, COALESCE($5::timestamptz, now()), $6::smallint) " +
       "ON CONFLICT (workspace_id, queue, idempotency_key) DO NOTHING RETURNING id",
-    [job.workspaceId, job.queue, JSON.stringify(job.payload ?? {}), idempotencyKey, job.runAfter ? job.runAfter.toISOString() : null],
+    [job.workspaceId, job.queue, JSON.stringify(job.payload ?? {}), idempotencyKey, job.runAfter ? job.runAfter.toISOString() : null, priority],
   );
   return rowsOf(r).length > 0;
 }
@@ -101,10 +149,137 @@ export const systemScheduler: Scheduler = {
   },
 };
 
+/** A handler that runs entirely inside one workspace transaction. Use it only for work with no AI or network call. */
 export type Handler = (job: ClaimedJob, tx: TxClient) => Promise<void>;
 
+/**
+ * What a staged handler is given instead of a transaction (W3-L1). Nothing is open between calls.
+ * - `tx` runs `fn` in one short workspace transaction (reads, or writes that are idempotent by themselves).
+ * - `step` runs `fn` with no transaction open, for an AI or network call. Its result is stored on the job row, and a retry of
+ *   the job returns the stored result instead of running `fn` again. `fn` may open its own short transactions (a budget
+ *   reservation does). Results go through JSON, also on the first run, so the first run and a retry see the same value.
+ * - `once` runs `fn` in one short workspace transaction together with the record that it ran, so its writes happen at most
+ *   once for the job, however often the job is retried; a retry returns the stored result.
+ * `step` and `once` throw when called inside `tx` or `once`: a step must never run inside a transaction.
+ */
+export interface JobScope {
+  tx<T>(fn: (tx: TxClient) => Promise<T>): Promise<T>;
+  step<T>(name: string, fn: () => Promise<T>): Promise<T>;
+  once<T>(name: string, fn: (tx: TxClient) => Promise<T>): Promise<T>;
+}
+
+export interface StagedHandler {
+  readonly staged: true;
+  run(job: ClaimedJob, scope: JobScope): Promise<void>;
+}
+
+/** Either kind of handler, as RunDeps and the composition hold them. */
+export type JobHandler = Handler | StagedHandler;
+
+/** Wraps a staged handler (W3-L1): runJob gives it a JobScope and opens no transaction around it. */
+export const staged = (run: StagedHandler["run"]): StagedHandler => ({ staged: true, run });
+
+export const isStaged = (h: JobHandler): h is StagedHandler => typeof h === "object" && h !== null && (h as StagedHandler).staged === true;
+
+/** Thrown when a staged job's step or once is called inside a transaction, or an AI call is made inside a job transaction. */
+export class InsideJobTransaction extends Error {
+  constructor(what: string) {
+    super(`${what} ran inside a job's database transaction`);
+    this.name = "InsideJobTransaction";
+  }
+}
+
+/** Thrown when the job's lease was lost while a step was being recorded: another worker owns the job now. */
+export class JobLeaseLost extends Error {
+  constructor() {
+    super("job lease lost while a step was recorded");
+    this.name = "JobLeaseLost";
+  }
+}
+
+// Marks the async call chain of every transaction runJob opens for a job: a whole classic handler, and each scope.tx and once.
+const inJobTx = new AsyncLocalStorage<true>();
+
+/**
+ * True while the current call chain is inside a transaction runJob opened for a job. The AI Gateway's guard
+ * (GatewayDeps.transactionOpen) reads it, so an AI call from a classic handler or from inside scope.tx is refused (CR2-P9).
+ */
+export const jobTransactionOpen = (): boolean => inJobTx.getStore() === true;
+
+/** Throws InsideJobTransaction when called inside a job transaction. For ports that call a provider outside the Gateway. */
+export function assertNoJobTransaction(what: string): void {
+  if (jobTransactionOpen()) throw new InsideJobTransaction(what);
+}
+
+const STEP_NAME = /^[A-Za-z0-9][A-Za-z0-9_:.-]{0,199}$/;
+/** The largest stored step result, as JSON text. A step result is a model answer or a short status, never a file. */
+export const MAX_STEP_CHARS = 256 * 1024;
+
+const stepJson = (name: string, value: unknown): { json: string; value: unknown } => {
+  const json = JSON.stringify({ v: value });
+  if (json.length > MAX_STEP_CHARS) throw new Error(`step ${name} result is larger than ${MAX_STEP_CHARS} characters`);
+  return { json, value: (JSON.parse(json) as { v?: unknown }).v };
+};
+
+const SAVE_STEP =
+  "UPDATE jobs SET steps = coalesce(steps, '{}'::jsonb) || jsonb_build_object($2::text, $3::jsonb) " +
+  "WHERE id = $1::uuid AND lease_token = $4::uuid AND status = 'running' RETURNING id";
+
+function scopeFor(client: TxClient, job: ClaimedJob): JobScope {
+  let stored: Record<string, { v?: unknown }> | null = null;
+  const checkName = (name: string): void => {
+    if (!STEP_NAME.test(name)) throw new Error("a step name is 1 to 200 letters, digits, _ : . or -");
+  };
+  const tx = <T>(fn: (tx: TxClient) => Promise<T>): Promise<T> => inJobTx.run(true, () => withWorkspace(client, job.workspaceId, fn));
+  const load = async (): Promise<Record<string, { v?: unknown }>> => {
+    if (stored) return stored;
+    const row = rowsOf(
+      await tx((t) => t.query("SELECT steps FROM jobs WHERE id = $1::uuid AND lease_token = $2::uuid AND status = 'running'", [job.id, job.leaseToken])),
+    )[0];
+    if (!row) throw new JobLeaseLost();
+    const steps = row.steps;
+    stored = steps && typeof steps === "object" && !Array.isArray(steps) ? (steps as Record<string, { v?: unknown }>) : {};
+    return stored;
+  };
+  const save = async (t: TxClient, name: string, json: string): Promise<void> => {
+    if (rowsOf(await t.query(SAVE_STEP, [job.id, name, json, job.leaseToken])).length === 0) throw new JobLeaseLost();
+  };
+  return {
+    tx,
+    async step<T>(name: string, fn: () => Promise<T>): Promise<T> {
+      checkName(name);
+      if (jobTransactionOpen()) throw new InsideJobTransaction(`step ${name}`);
+      const steps = await load();
+      if (Object.hasOwn(steps, name)) return steps[name].v as T;
+      const out = stepJson(name, await fn());
+      await tx((t) => save(t, name, out.json));
+      steps[name] = { v: out.value };
+      return out.value as T;
+    },
+    async once<T>(name: string, fn: (tx: TxClient) => Promise<T>): Promise<T> {
+      checkName(name);
+      if (jobTransactionOpen()) throw new InsideJobTransaction(`once ${name}`);
+      const steps = await load();
+      if (Object.hasOwn(steps, name)) return steps[name].v as T;
+      const out = await tx(async (t) => {
+        // The row lock orders this with another worker that took the job over; the stored marker is re-read under it.
+        const row = rowsOf(
+          await t.query("SELECT steps -> $2::text AS done FROM jobs WHERE id = $1::uuid AND lease_token = $3::uuid AND status = 'running' FOR UPDATE", [job.id, name, job.leaseToken]),
+        )[0];
+        if (!row) throw new JobLeaseLost();
+        if (row.done && typeof row.done === "object") return { json: null, value: (row.done as { v?: unknown }).v };
+        const result = stepJson(name, await fn(t));
+        await save(t, name, result.json);
+        return result;
+      });
+      steps[name] = { v: out.value };
+      return out.value as T;
+    },
+  };
+}
+
 export interface RunDeps {
-  handlers: Record<string, Handler>;
+  handlers: Record<string, JobHandler>;
   /** Single attempt ceiling: drain passes it to claim() and runJob uses it for retry versus failed. */
   maxAttempts?: number;
   leaseSeconds?: number;
@@ -181,7 +356,8 @@ function startRenewal(job: ClaimedJob, deps: RunDeps): () => Promise<void> {
 }
 
 /**
- * Runs a claimed job inside its own workspace, then records the outcome. A throwing handler schedules a retry and
+ * Runs a claimed job inside its own workspace, then records the outcome. A classic handler runs inside one workspace
+ * transaction; a staged handler gets a JobScope and no transaction (W3-L1). A throwing handler schedules a retry and
  * stores the reason in last_error. If the bookkeeping itself throws, the error is reported and the job stays
  * `running` until its lease expires, when claim_job() hands it out again, and the result is "unsettled".
  */
@@ -199,7 +375,8 @@ export async function runJob(client: TxClient, job: ClaimedJob, deps: RunDeps): 
   const stopRenewing = startRenewal(job, deps);
   try {
     if (!handler) throw new Error(`no handler for queue ${job.queue}`);
-    await withWorkspace(client, job.workspaceId, (tx) => handler(job, tx));
+    if (isStaged(handler)) await handler.run(job, scopeFor(client, job));
+    else await inJobTx.run(true, () => withWorkspace(client, job.workspaceId, (tx) => handler(job, tx)));
   } catch (e) {
     failure = e ?? new Error("job failed");
     deps.onError?.(job, failure);
