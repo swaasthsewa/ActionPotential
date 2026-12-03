@@ -1,10 +1,15 @@
 // Card review (task 21.1): AC-R4.3, AC-R4.4, AC-R4.5, AC-R34.13, AC-R35.1. The owner persona captures one card in Expo_Mode;
 // the Vision Simulator reads it as "Kavya Reddy" (tests/e2e/demo-helpers.ts cardPhoto(0)). The review screen shows the photo
 // with the fields, outlines where a field was read when it has focus, and confirming saves the fields and deletes the photo.
+// CR-02 W2-E6 (CR2-R22.1, CR2-R22.2; AC-R4.1, AC-R4.2a, AC-R4.2b, AC-R4.8): a card batch shows its estimated AI cost first (₹0
+// and Simulated here, where the Simulator reads cards), reads nothing until it is confirmed, sends the photos one per
+// request, records card_given only when ticked, and every card goes to this same review; the no-script form works with
+// JavaScript off; "Upload 12 sample cards" in a demo copy (ZK's demo action, which calls startSampleCardBatch). W2-E9: the h1
+// is AppPage's "Card review: Review this card" and the sentence is the lede. Written for the end-of-wave run, not run here.
 import { randomBytes } from "node:crypto";
 import type { Page } from "@playwright/test";
 import { expect, expectNoAxeViolationsInAllThemes, expectNoHorizontalScroll, test } from "./fixtures.ts";
-import { captureAndRead, openExpoEvent, persona, settled } from "./demo-helpers.ts";
+import { captureAndRead, cardPhoto, demoAction, open, openExpoEvent, persona, settled } from "./demo-helpers.ts";
 
 test.describe.configure({ timeout: 150_000 });
 
@@ -22,7 +27,7 @@ async function openReview(page: Page): Promise<{ eventPath: string; reviewPath: 
 
 test("the card opens from the event page with its photo and fields; a focused field outlines its region", async ({ page }) => {
   const { reviewPath } = await openReview(page);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText(/^Review this card/);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(/^Card review: Review this card/);
   await expect(page.getByRole("heading", { level: 1 }).getByText("Simulated")).toBeVisible();
   const photo = page.locator("figure.cr-photo img.cr-img");
   await expect(photo).toHaveAttribute("src", `/api${reviewPath}/image`);
@@ -74,7 +79,7 @@ test("confirm saves the corrected fields and deletes the photo", async ({ page }
   await page.getByRole("button", { name: "Confirm card and delete raw photo" }).click();
   await page.waitForURL((u) => u.pathname === reviewPath);
   await settled(page);
-  await expect(page.locator(".app-lede")).toHaveText("This card is confirmed. Its photo has been deleted.");
+  await expect(page.locator(".ap-page-lede")).toHaveText("This card is confirmed. Its photo has been deleted.");
   await expect(page.locator("dl.cr-saved")).toContainText("Head of Purchase and Stores");
   await expect(page.locator("dl.cr-saved")).toContainText("Kavya Reddy");
   await expect(page.locator("img.cr-img")).toHaveCount(0);
@@ -105,3 +110,158 @@ test("a card of another workspace is not found", async ({ page, browser }) => {
   expect((await p2.request.get(`/api${reviewPath}/image`)).status()).toBe(404);
   await other.close();
 });
+
+/** Reloads a batch page until no card waits to be read. */
+async function waitBatchRead(page: Page, batchPath: string, cards: number): Promise<void> {
+  await expect(async () => {
+    await open(page, batchPath);
+    await expect(page.getByRole("region", { name: "Cards in this batch" }).locator("li.app-card")).toHaveCount(cards, { timeout: 1_000 });
+    await expect(page.getByText("Waiting to be read")).toHaveCount(0, { timeout: 1_000 });
+  }).toPass({ timeout: 90_000, intervals: [1_000, 2_000] });
+}
+
+test("a card batch shows the estimate first, reads nothing before the confirm, then each card goes to the card review", async ({ page }) => {
+  await persona(page, "Owner");
+  const eventPath = await openExpoEvent(page);
+  await page.getByRole("link", { name: "Upload a card batch" }).click();
+  await page.waitForURL((u) => u.pathname === `${eventPath}/cards`);
+  await expect(page.getByRole("heading", { level: 1, name: "Card batch: Upload business cards for Delhi Stationery Expo" })).toBeVisible();
+  const island = page.getByRole("region", { name: "Pick the card photos" });
+  await expect(island).toHaveAttribute("data-ready", "true");
+
+  await island.getByLabel(/^Card photos/).setInputFiles([cardPhoto(1), cardPhoto(2), cardPhoto(3)]);
+  // AC-R4.2a, AC-R4.2b: the estimate before anything is sent; zero and Simulated where the Simulator reads the cards.
+  await expect(island.locator(".cb-estimate-words")).toContainText(/^Estimated AI cost for 3 cards: ₹0\. (Sandbox mode is on|AI is not live on this site), so the Simulator reads these cards/);
+  await expect(island.locator(".cb-estimate-words .sim-tag")).toHaveText("Simulated");
+  // AC-R4.8: card_given is not ticked unless the member ticks it.
+  const given = island.getByLabel("These people gave me their cards for a follow-up");
+  await expect(given).not.toBeChecked();
+  await expectNoHorizontalScroll(page);
+  await expectNoAxeViolationsInAllThemes(page);
+
+  const uploads: string[] = [];
+  page.on("request", (r) => {
+    if (r.method() === "POST" && r.url().includes("/api/captures?batch=")) uploads.push(r.url());
+  });
+  await island.getByRole("button", { name: "Confirm and read 3 cards" }).click();
+  await expect(island.getByRole("status")).toHaveText("Uploaded 3 of 3 cards. Each card is read in the background and then waits for your review.", { timeout: 30_000 });
+  expect(uploads, "one photo per request").toHaveLength(3);
+  await island.getByRole("link", { name: "Open this batch" }).click();
+  await page.waitForURL(new RegExp(`${eventPath}/cards/[0-9a-f-]{36}$`));
+  const batchPath = new URL(page.url()).pathname;
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Card batch: All 3 cards uploaded");
+  await expect(page.locator(".ap-page-lede")).toContainText('No basis is recorded for these cards: each person shows "No basis to contact yet: ask first".');
+  await waitBatchRead(page, batchPath, 3);
+  const cards = page.getByRole("region", { name: "Cards in this batch" }).locator("li.app-card");
+  await expect(cards.first()).toContainText("Read: waiting for your review");
+  await expectNoHorizontalScroll(page);
+  await expectNoAxeViolationsInAllThemes(page);
+
+  // The event page lists them as captures from a card batch, not asked; the booth number still counts Expo Mode only.
+  await open(page, eventPath);
+  const listed = page.getByRole("region", { name: "Captured cards" }).locator("li.app-card").filter({ hasText: "From a card batch" });
+  await expect(listed).toHaveCount(3);
+  await expect(listed.first()).toContainText("Not asked");
+  await expect(page.getByRole("list", { name: "Booth numbers" }).getByRole("listitem").nth(1).locator(".kpi-value")).toHaveText("5");
+
+  // Each card opens the same review as an Expo Mode card.
+  await open(page, batchPath);
+  await cards.first().getByRole("link", { name: "Review this card" }).click();
+  await page.waitForURL(/\/captures\/[0-9a-f-]{36}$/);
+  await settled(page);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(/^Card review: Review this card/);
+  await expect(page.getByRole("button", { name: "Confirm card and delete raw photo" })).toBeVisible();
+});
+
+test("ticking card_given records it on every card of the batch", async ({ page }) => {
+  await persona(page, "Owner");
+  const eventPath = await openExpoEvent(page);
+  await open(page, `${eventPath}/cards`);
+  const island = page.getByRole("region", { name: "Pick the card photos" });
+  await expect(island).toHaveAttribute("data-ready", "true");
+  await island.getByLabel(/^Card photos/).setInputFiles([cardPhoto(4)]);
+  await island.getByLabel("These people gave me their cards for a follow-up").check();
+  await island.getByRole("button", { name: "Confirm and read 1 card" }).click();
+  await expect(island.getByRole("status")).toContainText("Uploaded 1 of 1 card.", { timeout: 30_000 });
+  await island.getByRole("link", { name: "Open this batch" }).click();
+  await expect(page.locator(".ap-page-lede")).toContainText("You confirmed these people gave you their cards for a follow-up");
+  await open(page, eventPath);
+  await expect(page.getByRole("region", { name: "Captured cards" }).locator("li.app-card").filter({ hasText: "From a card batch" }).first()).toContainText("They gave me their card for a follow-up");
+});
+
+test("with JavaScript off a batch starts by its number of cards, confirms on its page and takes the photos a few per post", async ({ page, browser, clientIp }) => {
+  await persona(page, "Owner");
+  const eventPath = await openExpoEvent(page);
+  const off = await browser.newContext({ storageState: await page.context().storageState(), javaScriptEnabled: false, extraHTTPHeaders: { "x-forwarded-for": clientIp } });
+  try {
+    const p = await off.newPage();
+    await p.goto(`${eventPath}/cards`);
+    // No loading state sits above the batch pages, so they render without script; the island's picker stays disabled.
+    await expect(p.getByRole("heading", { level: 1, name: /^Card batch: Upload business cards/ })).toBeVisible();
+    await expect(p.getByLabel(/^Card photos/)).toBeDisabled();
+    await p.getByLabel("How many cards are in this batch").fill("2");
+    await p.getByRole("button", { name: "See the estimate" }).click();
+    await p.waitForURL(new RegExp(`${eventPath}/cards/[0-9a-f-]{36}$`));
+    await expect(p.getByRole("heading", { level: 1 })).toHaveText("Card batch: 2 cards: confirm the estimate before any card is read");
+    await expect(p.locator(".cb-estimate-words")).toContainText("Estimated AI cost for 2 cards: ₹0.");
+    await expect(p.getByLabel("These people gave me their cards for a follow-up")).not.toBeChecked();
+    await expect(p.getByLabel(/^Add card photos/)).toHaveCount(0, { timeout: 1_000 });
+    await p.getByRole("button", { name: "Confirm and read 2 cards" }).click();
+    await p.waitForURL(/\?done=confirmed$/);
+    await expect(p.locator("main").getByRole("status")).toHaveText("Confirmed. Upload the photos below; each card is read once it arrives.");
+    await p.getByLabel(/^Add card photos/).setInputFiles([cardPhoto(0), cardPhoto(5)]);
+    await p.getByRole("button", { name: "Upload these photos" }).click();
+    await p.waitForURL(/\?done=added$/);
+    await expect(p.getByRole("heading", { level: 1 })).toHaveText("Card batch: All 2 cards uploaded");
+    await expect(p.getByLabel(/^Add card photos/)).toHaveCount(0);
+  } finally {
+    await off.close();
+  }
+});
+
+test("the routes refuse a batch over 200 cards, a photo before the confirm, and a batch of another event", async ({ page }) => {
+  await persona(page, "Owner");
+  const eventPath = await openExpoEvent(page);
+  const eventId = eventPath.split("/").pop() ?? "";
+  const origin = new URL(page.url()).origin;
+  const big = await page.request.post(`/api/events/${eventId}/cards`, { form: { count: "201" }, headers: { origin }, maxRedirects: 0 });
+  expect(big.headers()["location"]).toBe(`${eventPath}/cards?error=count`);
+  const made = await page.request.post(`/api/events/${eventId}/cards`, { form: { count: "1" }, headers: { origin, accept: "application/json" } });
+  const body = (await made.json()) as { ok: boolean; batchId: string; simulated: boolean; estimateMicros: number };
+  expect(body).toMatchObject({ ok: true, simulated: true, estimateMicros: 0 });
+  const photo = cardPhoto(2);
+  const early = await page.request.post(`/api/captures?batch=${body.batchId}&event=${eventId}`, {
+    multipart: { index: "0", image: { name: photo.name, mimeType: photo.mimeType, buffer: photo.buffer } },
+    headers: { origin, accept: "application/json" },
+  });
+  expect(early.status()).toBe(422);
+  expect(await early.json()).toMatchObject({ ok: false, code: "not_confirmed" });
+  const wrong = await page.request.post(`/api/captures?batch=${body.batchId}&event=${randomUUIDish()}`, {
+    multipart: { index: "0", image: { name: photo.name, mimeType: photo.mimeType, buffer: photo.buffer } },
+    headers: { origin, accept: "application/json" },
+  });
+  expect(wrong.status()).toBe(404);
+});
+
+test("in a demo copy, Upload 12 sample cards opens a batch that is read only after its confirm", async ({ page }) => {
+  await persona(page, "Owner");
+  await demoAction(page, "Upload 12 sample cards");
+  await page.waitForURL(/\/events\/[0-9a-f-]{36}\/cards\/[0-9a-f-]{36}$/);
+  const batchPath = new URL(page.url()).pathname;
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Card batch: 12 cards ready: confirm the estimate to read them");
+  await expect(page.locator(".cb-estimate-words")).toContainText("Estimated AI cost for 12 cards: ₹0.");
+  await expect(page.getByRole("region", { name: "Cards in this batch" })).toHaveCount(0);
+  await expectNoHorizontalScroll(page);
+  await expectNoAxeViolationsInAllThemes(page);
+  await page.getByRole("button", { name: "Confirm and read 12 cards" }).click();
+  await page.waitForURL(/\?done=confirmed$/);
+  await waitBatchRead(page, batchPath, 12);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Card batch: All 12 cards uploaded");
+  await expect(page.getByLabel(/^Add card photos/)).toHaveCount(0);
+});
+
+/** A well-formed id that names no event. */
+function randomUUIDish(): string {
+  const h = randomBytes(16).toString("hex");
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-7${h.slice(13, 16)}-8${h.slice(17, 20)}-${h.slice(20, 32)}`;
+}

@@ -3,6 +3,7 @@
 // instead of the photo) and audio (a voice note, up to 5 MB) since CR-01 tasks 50.2 and 50.3. Answers JSON, because the caller
 // is the page's sync script, not a form.
 // The same clientCaptureId sent again answers { ok: true, duplicate: true } and stores nothing new (AC-P7).
+// CR-02 W2-E6: ?batch=<batchId>&event=<eventId> is a card batch upload, handled by ./batch-upload.ts.
 import { logFailure } from "../../../src/web-log.ts";
 import { crossSite, requireSession } from "../../../src/auth-server.ts";
 import { apiLimitResponse } from "../../../src/api-limit.ts";
@@ -11,6 +12,8 @@ import { MAX_IMAGE_BYTES, syncCapture } from "../../../src/modules/capture/index
 import { MAX_AUDIO_BYTES } from "../../../src/modules/capture/voice-note.ts";
 import { systemNow } from "../../../src/platform/clock/index.ts";
 import { UPLOAD_BODY_LIMITS, checkContentLength, megabytes } from "../../../src/modules/upload/content-length.ts";
+import { see, wantsJson } from "../../../src/views/event-cards-http.ts";
+import { batchUpload } from "./batch-upload.ts";
 
 export const dynamic = "force-dynamic";
 
@@ -29,6 +32,13 @@ export async function POST(req: Request): Promise<Response> {
   const gate = await requireSession();
   // CR1-R56.3: over the workspace's API limit the phone keeps the capture and sends it again later (a 429, as when busy).
   if (!gate.ok && gate.limited) return apiLimitResponse(gate.limited);
+  // CR2-R22.2 (W2-E6): a card batch's photos come here too, so they share this path's body limit (./batch-upload.ts).
+  const batch = new URL(req.url).searchParams.get("batch");
+  if (batch !== null) {
+    if (!gate.ok && !wantsJson(req)) return see(gate.redirect);
+    if (!gate.ok) return json(401, { ok: false, code: "signed_out", message: "You are signed out. Sign in again and upload the rest of this batch." });
+    return batchUpload(req, gate.session, batch, new URL(req.url).searchParams.get("event"));
+  }
   if (!gate.ok) return json(401, { ok: false, code: "signed_out", message: "You are signed out. Sign in again; your captures stay saved on this phone." });
   try {
     // Refuse a missing, malformed or oversize Content-Length before reading the body (CR1-R8.1).

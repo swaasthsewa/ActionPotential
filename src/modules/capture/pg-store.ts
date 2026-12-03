@@ -8,6 +8,9 @@
 // CR-02 W1-E5 (CR2-R12.5): finishCapture can keep the photo of a capture with no readable name (fields.review "no_name") for
 // review, and a minor's guardian contact with it. reviewNamelessCapture records the member's review: the name typed (the job
 // runs again to make the person) or the card removed; either way the photo is deleted in that transaction.
+// CR-02 W2-E6 (CR2-R22.2): insertCapture is the upsert's body, inside the caller's transaction, so a card batch upload
+// (src/modules/cards/batch-pg.ts) stores each card as an ordinary capture with its batch_id, through the same counting,
+// enqueue and audit row.
 import { withWorkspace, type TxClient } from "../../platform/tenancy/index.ts";
 import { countAlways } from "../../platform/limits/enforce.ts";
 import { enqueue } from "../../platform/jobs/index.ts";
@@ -29,7 +32,7 @@ import type { ExtractedCard } from "../cards/index.ts";
 import { now } from "../../platform/clock/index.ts";
 import { createMinorPerson, createPgGuardianStore } from "../guardian/pg-store.ts";
 import { asksAge } from "../../views/events.ts";
-import { CAPTURE_QUEUE, MINOR_CAPTURE_WORDS, processCapture, reviewStateOf, type Agreement, type CaptureSource, type CaptureStore, type FollowUpInput, type ProcessDeps, type ReviewedDetails, type StoredCapture } from "./index.ts";
+import { CAPTURE_QUEUE, MINOR_CAPTURE_WORDS, processCapture, reviewStateOf, type Agreement, type CaptureSource, type CaptureStore, type FollowUpInput, type NewCapture, type ProcessDeps, type ReviewedDetails, type StoredCapture } from "./index.ts";
 import { asBadgeContact } from "../cards/badge-qr.ts";
 import { voiceStatusOf, type VoiceStatus } from "./voice-note.ts";
 
@@ -44,58 +47,73 @@ async function offsetOf(tx: TxClient, ws: string): Promise<number> {
   return Number(rowsOf(await tx.query("SELECT clock_offset_days FROM workspaces WHERE id = $1::uuid", [ws]))[0]?.clock_offset_days ?? 0);
 }
 
+/**
+ * Stores one capture inside the caller's transaction (`tx` already scoped to the workspace) and enqueues capture_process (and
+ * capture_voice for a voice note) in it. A repeat of the same client id stores nothing. `batchId` names the card batch the
+ * capture came from (CR2-R22.2, migration 0044), whose guard trigger refuses a batch that is not confirmed or already full.
+ */
+export async function insertCapture(
+  tx: TxClient,
+  ws: string,
+  memberId: string,
+  c: NewCapture,
+  batchId: string | null = null,
+): Promise<{ id: string; created: boolean } | { unknownEvent: true } | { needsAge: true }> {
+  const ev = rowsOf(await tx.query("SELECT id, kind FROM events WHERE workspace_id = $1::uuid AND id = $2::uuid", [ws, c.eventId]))[0];
+  if (!ev) return { unknownEvent: true as const };
+  // AC-R2.3, AC-R38.6: the age answer is required at a college fair and never kept anywhere else.
+  const fair = asksAge(String(ev.kind));
+  if (fair && c.adult === null) return { needsAge: true as const };
+  const adult = fair ? c.adult : null;
+  const guardianContact = adult === false ? c.guardianContact : null;
+  // AC-R38.8: a minor's capture keeps no voice note (the sync drops it too; migration 0033 refuses it).
+  const audio = adult === false ? null : c.audio;
+  // The same capture again (AC-P7) is answered before anything is counted.
+  const sent = rowsOf(await tx.query("SELECT id FROM captures WHERE workspace_id = $1::uuid AND client_capture_id = $2", [ws, c.clientCaptureId]))[0];
+  if (sent) return { id: String(sent.id), created: false };
+  const clockOffsetDays = await offsetOf(tx, ws);
+  const at = now({ clockOffsetDays });
+  const bytes = (c.image?.length ?? 0) + (audio?.length ?? 0);
+  if (bytes > 0) await countAlways(tx, ws, "storage_mb", bytes / 1_048_576, at);
+  const inserted = rowsOf(
+    await tx.query(
+      `INSERT INTO captures (workspace_id, event_id, client_capture_id, captured_by, captured_at, tag, agreement, note, image, image_type, started_at, saved_at,
+         adult, guardian_contact, source, badge, audio, audio_type, voice_status, batch_id)
+       VALUES ($1::uuid, $2::uuid, $3, $4::uuid, $5::timestamptz, $6, $7, $8, $9, $10, $11::timestamptz, $12::timestamptz, $13, $14, $15, $16::jsonb, $17, $18, $19, $20::uuid)
+       ON CONFLICT (workspace_id, client_capture_id) DO NOTHING RETURNING id`,
+      [
+        ws, c.eventId, c.clientCaptureId, memberId, c.capturedAt, c.tag, c.agreement, c.note, c.image ? Buffer.from(c.image) : null, c.image ? c.imageType : null, c.startedAt, c.savedAt, adult, guardianContact,
+        c.source, c.badge ? JSON.stringify(c.badge) : null, audio ? Buffer.from(audio) : null, audio ? c.audioType : null, audio ? "waiting" : null, batchId,
+      ],
+    ),
+  )[0];
+  if (!inserted) {
+    const row = rowsOf(await tx.query("SELECT id FROM captures WHERE workspace_id = $1::uuid AND client_capture_id = $2", [ws, c.clientCaptureId]))[0];
+    return { id: String(row?.id), created: false };
+  }
+  const id = String(inserted.id);
+  await countAlways(tx, ws, "captures_month", 1, at);
+  await enqueue(tx, { workspaceId: ws, queue: CAPTURE_QUEUE, payload: { captureId: id, clockOffsetDays } }, `${CAPTURE_QUEUE}:${id}`);
+  if (audio) await enqueue(tx, { workspaceId: ws, queue: VOICE_QUEUE, payload: { captureId: id, clockOffsetDays } }, `${VOICE_QUEUE}:${id}`);
+  await recordAudit(tx, { workspaceId: ws, clockOffsetDays }, {
+    actor: memberId,
+    action: "capture.sync",
+    entity: "capture",
+    entityId: id,
+    before: null,
+    // Kinds only: the badge's details and the recording stay out of the audit row (CR1-R3.3).
+    after: {
+      tag: c.tag, agreement: c.agreement, event: c.eventId, source: c.source,
+      ...(audio ? { voice_note: true } : {}), ...(adult === null ? {} : { adult }), ...(batchId === null ? {} : { batch: batchId }),
+    },
+  });
+  return { id, created: true };
+}
+
 /** `client` must support `scoped` (createPgTx(pool).client) so the insert and the enqueue are one transaction. */
 export function createPgCaptureStore(client: TxClient): CaptureStore {
   return {
-    upsert: (ws, memberId, c) =>
-      withWorkspace(client, ws, async (tx) => {
-        const ev = rowsOf(await tx.query("SELECT id, kind FROM events WHERE workspace_id = $1::uuid AND id = $2::uuid", [ws, c.eventId]))[0];
-        if (!ev) return { unknownEvent: true as const };
-        // AC-R2.3, AC-R38.6: the age answer is required at a college fair and never kept anywhere else.
-        const fair = asksAge(String(ev.kind));
-        if (fair && c.adult === null) return { needsAge: true as const };
-        const adult = fair ? c.adult : null;
-        const guardianContact = adult === false ? c.guardianContact : null;
-        // AC-R38.8: a minor's capture keeps no voice note (the sync drops it too; migration 0033 refuses it).
-        const audio = adult === false ? null : c.audio;
-        // The same capture again (AC-P7) is answered before anything is counted.
-        const sent = rowsOf(await tx.query("SELECT id FROM captures WHERE workspace_id = $1::uuid AND client_capture_id = $2", [ws, c.clientCaptureId]))[0];
-        if (sent) return { id: String(sent.id), created: false };
-        const clockOffsetDays = await offsetOf(tx, ws);
-        const at = now({ clockOffsetDays });
-        const bytes = (c.image?.length ?? 0) + (audio?.length ?? 0);
-        if (bytes > 0) await countAlways(tx, ws, "storage_mb", bytes / 1_048_576, at);
-        const inserted = rowsOf(
-          await tx.query(
-            `INSERT INTO captures (workspace_id, event_id, client_capture_id, captured_by, captured_at, tag, agreement, note, image, image_type, started_at, saved_at,
-               adult, guardian_contact, source, badge, audio, audio_type, voice_status)
-             VALUES ($1::uuid, $2::uuid, $3, $4::uuid, $5::timestamptz, $6, $7, $8, $9, $10, $11::timestamptz, $12::timestamptz, $13, $14, $15, $16::jsonb, $17, $18, $19)
-             ON CONFLICT (workspace_id, client_capture_id) DO NOTHING RETURNING id`,
-            [
-              ws, c.eventId, c.clientCaptureId, memberId, c.capturedAt, c.tag, c.agreement, c.note, c.image ? Buffer.from(c.image) : null, c.image ? c.imageType : null, c.startedAt, c.savedAt, adult, guardianContact,
-              c.source, c.badge ? JSON.stringify(c.badge) : null, audio ? Buffer.from(audio) : null, audio ? c.audioType : null, audio ? "waiting" : null,
-            ],
-          ),
-        )[0];
-        if (!inserted) {
-          const row = rowsOf(await tx.query("SELECT id FROM captures WHERE workspace_id = $1::uuid AND client_capture_id = $2", [ws, c.clientCaptureId]))[0];
-          return { id: String(row?.id), created: false };
-        }
-        const id = String(inserted.id);
-        await countAlways(tx, ws, "captures_month", 1, at);
-        await enqueue(tx, { workspaceId: ws, queue: CAPTURE_QUEUE, payload: { captureId: id, clockOffsetDays } }, `${CAPTURE_QUEUE}:${id}`);
-        if (audio) await enqueue(tx, { workspaceId: ws, queue: VOICE_QUEUE, payload: { captureId: id, clockOffsetDays } }, `${VOICE_QUEUE}:${id}`);
-        await recordAudit(tx, { workspaceId: ws, clockOffsetDays }, {
-          actor: memberId,
-          action: "capture.sync",
-          entity: "capture",
-          entityId: id,
-          before: null,
-          // Kinds only: the badge's details and the recording stay out of the audit row (CR1-R3.3).
-          after: { tag: c.tag, agreement: c.agreement, event: c.eventId, source: c.source, ...(audio ? { voice_note: true } : {}), ...(adult === null ? {} : { adult }) },
-        });
-        return { id, created: true };
-      }),
+    upsert: (ws, memberId, c) => withWorkspace(client, ws, (tx) => insertCapture(tx, ws, memberId, c)),
   };
 }
 
@@ -114,6 +132,8 @@ export interface CaptureRow {
   /** The note's text came from the speech Simulator (a voice note), so it is labelled Simulated. */
   noteSimulated: boolean;
   voiceStatus: VoiceStatus | null;
+  /** The card batch it came from (migration 0044), or null for an Expo Mode capture. */
+  batchId?: string | null;
 }
 
 const sourceOf = (v: unknown): CaptureSource => (v === "badge_qr" ? "badge_qr" : "card_photo");
@@ -123,7 +143,7 @@ export async function listCaptures(client: TxClient, ws: string, eventId: string
   return withWorkspace(client, ws, async (tx) =>
     rowsOf(
       await tx.query(
-        "SELECT id, event_id, tag, agreement, note, status, fields, simulated, captured_at, person_id, source, note_simulated, voice_status FROM captures " +
+        "SELECT id, event_id, tag, agreement, note, status, fields, simulated, captured_at, person_id, source, note_simulated, voice_status, batch_id FROM captures " +
           "WHERE workspace_id = $1::uuid AND event_id = $2::uuid ORDER BY captured_at DESC, id DESC LIMIT $3",
         [ws, eventId, limit],
       ),
@@ -141,6 +161,7 @@ export async function listCaptures(client: TxClient, ws: string, eventId: string
       source: sourceOf(r.source),
       noteSimulated: r.note_simulated === true,
       voiceStatus: voiceStatusOf(r.voice_status),
+      batchId: r.batch_id == null ? null : String(r.batch_id),
     })),
   );
 }

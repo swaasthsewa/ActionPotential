@@ -1,0 +1,52 @@
+/* Card batch upload, /events/[id]/cards and /events/[id]/cards/[batchId] (CR-02 task W2-E6). Layout only on top of the design
+   system: .card.pad, .stack, .field, .btn (styles/components.css), the AppPage head (styles/shell.css). Tokens only, no raw
+   colour values, no animation. Every control is at least 44 px high (--layout-target). */
+
+.cards-page .cb-island,
+.cards-page .cb-nojs {
+  max-width: var(--layout-column);
+}
+
+/* The card_given question: the box and its label on one line, wrapping on a phone, the whole row a 44 px target. */
+.cb-given {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  min-height: var(--layout-target);
+}
+.cb-given input {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  margin-top: 2px;
+}
+.cb-given label {
+  min-width: 0;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.cb-estimate-words {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.cb-progress-bar {
+  width: 100%;
+  height: 12px;
+  accent-color: var(--accent-deep);
+}
+.cb-progress-words,
+.cb-failed-h {
+  margin: 0;
+}
+.cb-failed {
+  margin: 0;
+  padding-left: var(--space-5);
+  overflow-wrap: anywhere;
+}
+
+.cards-page input[type="file"] {
+  max-width: 100%;
+  min-height: var(--layout-target);
+}

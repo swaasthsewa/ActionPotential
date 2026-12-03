@@ -9,6 +9,8 @@
 // CR-02 W1-E5 (CR2-R12.5, CR2-P5): a capture kept because no name could be read shows its photo and a form for the name (an
 // adult's also for the phone and email that were read; a minor's the name only), and "Remove this card". Both post to
 // /api/captures/[id]/review, which deletes the photo.
+// CR-02 W2-E9 (CR2-R32.1): on the V1 shell. The h1 reads "Card review: Review this card" (with the Simulated label when a
+// Simulator read the card), and the card's status sentence is the lede (.ap-page-lede).
 import "../../../components/review-screens.css";
 import "../../../styles/pages/capture-review.css";
 import { Fragment } from "react";
@@ -19,6 +21,7 @@ import { loadCaptureForReview } from "../../../src/modules/capture/pg-store.ts";
 import { captureReviewPage, cardReviewErrorMessage, type CaptureReviewPage } from "../../../src/views/card-review.ts";
 import { logFailure } from "../../../src/web-log.ts";
 import { Simulated } from "../../../components/shell.tsx";
+import { AppPage } from "../../../components/shell/app-page.tsx";
 import { CardXray } from "../../../components/cards/card-xray.tsx";
 import { PHOTO_PURGE_NOTE } from "../../../src/views/card-xray.ts";
 import { captureNoteFlash, MAX_NOTE_CHARS } from "../../../src/views/capture-note.ts";
@@ -51,14 +54,23 @@ export default async function CaptureReviewPage({
   if (loaded === null) notFound();
   const view: CaptureReviewPage = loaded === undefined ? captureReviewPage({ ok: false }) : captureReviewPage({ ok: true, capture: loaded });
   return (
-    <main className="app-page">
-      <h1>Review this card {view.state === "ready" && view.simulated ? <Simulated /> : null}</h1>
-      <p className="app-lede">{view.sentence}</p>
-      {flash ? (
-        <p className="app-error" role="alert">
-          {flash}
-        </p>
-      ) : null}
+    <AppPage
+      kicker="Card review"
+      title={
+        <>
+          Review this card {view.state === "ready" && view.simulated ? <Simulated /> : null}
+        </>
+      }
+      lede={view.sentence}
+      className="capture-review-page"
+      notice={
+        flash ? (
+          <p className="app-error" role="alert">
+            {flash}
+          </p>
+        ) : null
+      }
+    >
       {view.state === "error" ? (
         <a className="app-button" href={`/captures/${id}`}>
           Try again
@@ -156,6 +168,6 @@ export default async function CaptureReviewPage({
           <a href={view.backHref}>Back to the event</a>
         </p>
       ) : null}
-    </main>
+    </AppPage>
   );
 }

@@ -258,7 +258,7 @@ test("a HEIC photo is converted to JPEG on the phone, or refused with a request 
 
 test("the D6 layout at phone width: pill, mode chips, 48 px tags, note, capture button and queue card; tag first works too", async ({ page }) => {
   await openExpo(page);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Expo Mode · Delhi Stationery Expo");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Expo Mode: Delhi Stationery Expo");
   await expect(page.locator(".expo-net")).toHaveText("Online");
   // CR1-R44.2 (CR-01 phase J): Badge QR and Voice note work, so all three chips are offered; Card photo is chosen first.
   const modes = page.getByRole("group", { name: "Step 1: choose capture mode" });

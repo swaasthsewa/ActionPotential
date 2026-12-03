@@ -6,16 +6,23 @@
 // Booth_QR, black on white, for a tablet or a lock screen. Printing the page still prints only the A5 poster.
 // CR-02 W1-E1 (CR2-R12.1): the summary counts the not-asked captures with an "Ask via QR" action, which goes to the standee QR
 // (id visitor-qr). W1-E5 (CR2-R12.5): a card kept for review because no name was read is listed as such.
-import "../../../styles/pages/expo.css";
+// CR-02 W2-E9 (CR2-R32.1): the page is on the V1 shell (AppPage: kicker "Event", the event's name, its kind and dates), with
+// "Open Expo Mode" and "Upload a card batch" (W2-E6, /events/[id]/cards) in the head's actions. W2-E8 (CR2-R24.1): the owner
+// also sees the staff attribution (captures, consent rate, drafts approved per member) and the event's quoted pipeline
+// (staffRecapView in src/views/event-recap.ts); staff see the booth recap as before.
+import "../../../../styles/pages/expo.css";
 import { notFound } from "next/navigation";
-import { sessionOrRedirect, eventStore, settingsStore, masterKey, appBaseUrl, listCaptures, eventRecapFor } from "../../../src/web-data.ts";
-import { eventDetailView } from "../../../src/views/events.ts";
-import { eventCapturesView, VISITOR_QR_ANCHOR } from "../../../src/views/event-captures.ts";
-import { boothPath, recapMetrics, STANDEE_NOTE, standeeTitle, type RecapMetricView } from "../../../src/views/event-recap.ts";
-import { logFailure } from "../../../src/web-log.ts";
-import { PageSummary, Simulated } from "../../../components/shell.tsx";
-import { BoothQrImage } from "../../../components/booth-qr-image.tsx";
-import { CopyVisitorLink } from "../../../components/expo/copy-visitor-link.tsx";
+import { sessionOrRedirect, eventStore, settingsStore, masterKey, appBaseUrl, listCaptures, eventRecapFor, workspaceClient } from "../../../../src/web-data.ts";
+import { eventDetailView } from "../../../../src/views/events.ts";
+import { eventCapturesView, VISITOR_QR_ANCHOR } from "../../../../src/views/event-captures.ts";
+import { boothPath, recapMetrics, STANDEE_NOTE, standeeTitle, staffRecapView, type RecapMetricView, type StaffRecapView } from "../../../../src/views/event-recap.ts";
+import { loadStaffRecap } from "../../../../src/views/event-recap-store.ts";
+import { cardsPath } from "../../../../src/views/event-cards.ts";
+import { AppPage } from "../../../../components/shell/app-page.tsx";
+import { logFailure } from "../../../../src/web-log.ts";
+import { Simulated } from "../../../../components/shell.tsx";
+import { BoothQrImage } from "../../../../components/booth-qr-image.tsx";
+import { CopyVisitorLink } from "../../../../components/expo/copy-visitor-link.tsx";
 
 export const dynamic = "force-dynamic";
 
@@ -42,15 +49,33 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
   } catch (e) {
     logFailure("/events/[id] recap", e);
   }
+  // CR2-R24.1: only the owner reads the staff attribution; staff see the booth recap only.
+  let staff: StaffRecapView | null = null;
+  let staffFailed = false;
+  if (session.role === "owner") {
+    try {
+      staff = staffRecapView(await loadStaffRecap(await workspaceClient(), session.workspaceId, id));
+    } catch (e) {
+      staffFailed = true;
+      logFailure("/events/[id] staff recap", e);
+    }
+  }
   return (
-    <main className="app-page">
-      <h1>{view.event.name}</h1>
-      <PageSummary sentence={`${view.event.kindLabel}. ${view.event.when}.`} fallback="Event." />
-      <p>
-        <a className="app-button" href={`/capture/${view.event.id}`}>
-          Open Expo Mode
-        </a>
-      </p>
+    <AppPage
+      kicker="Event"
+      title={view.event.name}
+      lede={`${view.event.kindLabel}. ${view.event.when}.`}
+      actions={
+        <>
+          <a className="app-button" href={`/capture/${view.event.id}`}>
+            Open Expo Mode
+          </a>
+          <a className="btn line" href={cardsPath(view.event.id)}>
+            Upload a card batch
+          </a>
+        </>
+      }
+    >
       <section aria-labelledby="summary-h">
         <h2 id="summary-h">Event summary</h2>
         {caps ? (
@@ -118,6 +143,70 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
           Copy visitor link copies this booth form address ({boothPath(p.url)}), never a visitor&apos;s receipt link.
         </p>
       </section>
+      {session.role === "owner" ? (
+        <section className="card pad stack staff-recap" aria-labelledby="staff-h">
+          <div>
+            <p className="kicker">Owner only</p>
+            <h2 id="staff-h">Staff and quoted pipeline</h2>
+          </div>
+          {staff ? (
+            <>
+              <p>{staff.sentence}</p>
+              <div className="kpi staff-quoted">
+                <p className="kpi-value">{staff.quoted.value}</p>
+                <p className="kpi-label">{staff.quoted.detail}</p>
+              </div>
+              {staff.rows.length > 0 ? (
+                <div className="staff-table-wrap" role="region" aria-labelledby="staff-table-caption" tabIndex={0}>
+                  <table className="staff-table">
+                    <caption id="staff-table-caption">Per staff member at this event</caption>
+                    <thead>
+                      <tr>
+                        <th scope="col">Member</th>
+                        <th scope="col">Captures</th>
+                        <th scope="col">Consent rate</th>
+                        <th scope="col">Under 18</th>
+                        <th scope="col">Drafts approved</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {staff.rows.map((r) => (
+                        <tr key={r.key}>
+                          <th scope="row">{r.name}</th>
+                          <td>{r.captures}</td>
+                          <td>{r.consent}</td>
+                          <td>{r.minors}</td>
+                          <td>{r.drafts}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                    {staff.totals ? (
+                      <tfoot>
+                        <tr>
+                          <th scope="row">{staff.totals.name}</th>
+                          <td>{staff.totals.captures}</td>
+                          <td>{staff.totals.consent}</td>
+                          <td>{staff.totals.minors}</td>
+                          <td>{staff.totals.drafts}</td>
+                        </tr>
+                      </tfoot>
+                    ) : null}
+                  </table>
+                </div>
+              ) : null}
+              <ul className="small muted staff-definitions">
+                {staff.definitions.map((d) => (
+                  <li key={d}>{d}</li>
+                ))}
+              </ul>
+            </>
+          ) : staffFailed ? (
+            <p role="alert" className="app-error">
+              The staff numbers could not be loaded right now. Nothing was changed.
+            </p>
+          ) : null}
+        </section>
+      ) : null}
       {caps && caps.rows.length > 0 ? (
         <section aria-labelledby="captures-h">
           <h2 id="captures-h">Captured cards</h2>
@@ -165,6 +254,6 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
         <p>{p.grievanceLine}</p>
         <p className="app-muted">{p.legal}</p>
       </article>
-    </main>
+    </AppPage>
   );
 }
