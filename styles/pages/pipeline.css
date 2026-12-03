@@ -475,3 +475,11 @@
   min-width: 0;
   overflow-wrap: anywhere;
 }
+
+/* ─── CR-02 W2-C6: the empty board's two ways in, an import and "Add a person" (the quick lead) ─── */
+.pipeline-empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}

@@ -91,3 +91,15 @@ export async function loadPersonDetail(client: TxClient, ws: string, id: string)
   );
   return { ok: true, person, timeline, ctx };
 }
+
+/**
+ * The name of one person for the quick lead's result (CR-02 W2-C4), or null when the id is not an active person of this
+ * workspace (a person who withdrew is not named again, AC-R12.4a).
+ */
+export async function activePersonName(client: TxClient, ws: string, id: string): Promise<string | null> {
+  if (!UUID.test(id)) return null;
+  return withWorkspace(client, ws, async (tx) => {
+    const r = rowsOf(await tx.query("SELECT display_name FROM people WHERE workspace_id = $1::uuid AND id = $2::uuid AND status = 'active'", [ws, id]))[0];
+    return r ? String(r.display_name) : null;
+  });
+}

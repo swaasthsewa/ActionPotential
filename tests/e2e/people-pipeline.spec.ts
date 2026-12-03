@@ -1,8 +1,11 @@
 // People, Person and Pipeline_Board (task 23.3): AC-R9.1, AC-R9.3, AC-R9.4a, AC-R46.5, AC-R46.6, AC-R35.1; CR2-R10.1 (W1-C1).
+// CR-02 Wave 2: W2-C6 (CR2-R20.5) the pages are on AppPage, so the status sentence is the h1 after the kicker ("People: 7 people
+// in your pipeline", "People: Sunita Verma"); W2-C5 (CR2-R20.4) the person page's actions: Draft message (the composer, back
+// to the person page), Add reminder, Edit deal value. WRITTEN FOR WAVE 2, NOT RUN (Z0 runs e2e at the gate).
 // A Demo_Copy (owner persona) holds the stalled deal (Kabir Mehta, negotiating) and Priya Nair, saved from her card at an earlier
 // expo; the sample mailbox adds more people with their mail threads (Kabir's and Priya's join them), so the Timeline has imported
 // items with Evidence.
-import { expect, test } from "./fixtures.ts";
+import { expect, expectNoAxeViolationsInAllThemes, expectNoHorizontalScroll, test } from "./fixtures.ts";
 import { captureAndRead, demoImport, open, openExpoEvent, persona, settled } from "./demo-helpers.ts";
 
 test.describe.configure({ timeout: 150_000 });
@@ -13,7 +16,7 @@ test("the people list shows each person with organisation, stage, next action an
   await persona(page, "Owner");
   await open(page, "/people");
   // Kabir Mehta and Priya Nair, plus the five dashboard cases (CR1-R49.1; tests/unit/demo-seed-cases-pg.test.ts).
-  await expect(page.locator(".app-lede")).toHaveText("7 people in your pipeline");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(/^People:\s?7 people in your pipeline$/);
   const kabir = cards(page).filter({ hasText: "Kabir Mehta" });
   await expect(kabir.getByRole("link", { name: "Kabir Mehta" })).toHaveAttribute("href", /^\/people\/[0-9a-f-]{36}$/);
   await expect(kabir).toContainText("Mehta Stationers");
@@ -26,13 +29,13 @@ test("the people list shows each person with organisation, stage, next action an
 
   await demoImport(page, "mailbox");
   await open(page, "/people");
-  await expect(page.locator(".app-lede")).toHaveText(/^\d+ people in your pipeline$/);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(/^People:\s?\d+ people in your pipeline$/);
   const search = page.getByRole("search");
   await search.getByLabel("Search by name, organisation, event or tag").fill("Sunita");
   await search.getByRole("button", { name: "Search" }).click();
   await page.waitForURL(/\/people\?q=Sunita/);
   await settled(page);
-  await expect(page.locator(".app-lede")).toHaveText("1 match");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(/^People:\s?1 match$/);
   await expect(cards(page)).toHaveCount(1);
   await expect(cards(page).first()).toContainText("Sunita Verma");
 
@@ -40,8 +43,10 @@ test("the people list shows each person with organisation, stage, next action an
   await expect(cards(page).filter({ hasText: "Kabir Mehta" }).first()).toBeVisible();
 
   await open(page, "/people?q=nobody-by-this-name");
-  await expect(page.locator(".app-lede")).toHaveText("No one matches that search");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(/^People:\s?No one matches that search$/);
   await expect(page.getByRole("link", { name: "See everyone" })).toHaveAttribute("href", "/people");
+  // CR2-R20.5: an empty list offers Add a person (the quick lead) too.
+  await expect(page.locator(".people-empty-actions").getByRole("button", { name: "Add a person" })).toBeVisible();
 });
 
 test("a person's Timeline lists every item newest first, each with its Evidence", async ({ page }) => {
@@ -51,9 +56,9 @@ test("a person's Timeline lists every item newest first, each with its Evidence"
   await cards(page).getByRole("link", { name: "Sunita Verma" }).click();
   await page.waitForURL(/\/people\/[0-9a-f-]{36}$/);
   await settled(page);
-  await expect(page.getByRole("heading", { level: 1, name: "Sunita Verma" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(/^People:\s?Sunita Verma( · .+)?$/);
   // The seed thread has six mails, alternating: three from her and three from the owner.
-  await expect(page.locator(".app-lede")).toHaveText("6 items across your sources");
+  await expect(page.locator(".person-timeline-lede")).toHaveText("6 items across your sources");
   const items = page.locator("main ol.app-list > li");
   await expect(items).toHaveCount(6);
   await expect(items.filter({ hasText: "Email, from them" })).toHaveCount(3);
@@ -108,7 +113,7 @@ test("a person captured from a card, at a booth or in an import shows their orga
     await card.getByRole("link", { name }).click();
     await page.waitForURL(/\/people\/[0-9a-f-]{36}$/);
     await settled(page);
-    await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(new RegExp(`^People:\\s?${name}( · .+)?$`));
     await expect(page.locator("main")).toContainText(organisation);
   }
   // Captured in Expo Mode: the Vision Simulator reads card 0 as Kavya Reddy of Reddy International School (card-review.spec.ts).
@@ -120,4 +125,53 @@ test("a person captured from a card, at a booth or in an import shows their orga
   // Imported: the sample chat's counterpart names her school in her own message.
   await demoImport(page, "chat");
   await showsOrganisation("Meera Kapoor", "Kapoor Public School");
+});
+
+// CR-02 W2-C5 (CR2-R20.4): the person page's actions, for the seed's Kabir Mehta (an open, negotiating deal).
+test("a person's page offers Draft message, Add reminder and Edit deal value, each coming back to the person", async ({ page }) => {
+  await persona(page, "Owner");
+  await open(page, "/people?q=Kabir");
+  await cards(page).getByRole("link", { name: "Kabir Mehta" }).first().click();
+  await page.waitForURL(/\/people\/[0-9a-f-]{36}$/);
+  await settled(page);
+  const path = new URL(page.url()).pathname;
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(/^People:\s?Kabir Mehta/);
+  const actions = page.getByRole("navigation", { name: "Actions for this person" });
+  await expect(actions.getByRole("link")).toHaveText(["Draft message", "Add reminder", "Edit deal value"]);
+  await expect(actions.getByRole("link", { name: "Draft message" })).toHaveAttribute("href", "#draft-composer");
+
+  // Draft message: zone ZB's composer, whose Save comes back to this page.
+  const composer = page.locator("#draft-composer");
+  await expect(composer.getByRole("heading", { level: 2 })).toHaveText("Write a message to Kabir Mehta");
+  await expect(composer.locator("input[name=back]")).toHaveValue(path);
+  // Add reminder: zone ZD's form.
+  await expect(page.locator("#add-reminder").getByRole("heading", { level: 2 })).toBeVisible();
+
+  // Edit deal value: rupees as typed, saved in paise, shown with Indian grouping.
+  const value = page.getByRole("region", { name: "Deal value" });
+  await value.getByLabel("Value in ₹").fill("485000");
+  await value.getByRole("button", { name: "Save value" }).click();
+  await page.waitForURL(new RegExp(`${path}\\?done=value_saved#deal-value$`));
+  await settled(page);
+  await expect(page.locator("main [role=status]").filter({ hasText: "Deal value saved." }).first()).toBeVisible();
+  await expect(page.getByRole("region", { name: "Deal value" })).toContainText("Quoted now: ₹4,85,000");
+  await expect(page.getByRole("region", { name: "Deal value" }).getByLabel("Value in ₹")).toHaveValue("4,85,000");
+  await page.getByRole("region", { name: "Deal value" }).getByLabel("Value in ₹").fill("five lakh");
+  await page.getByRole("region", { name: "Deal value" }).getByRole("button", { name: "Save value" }).click();
+  await page.waitForURL(/\?error=value_bad#deal-value$/);
+  await settled(page);
+  await expect(page.getByRole("alert").filter({ hasText: "Type the value in rupees" })).toBeVisible();
+  await expectNoHorizontalScroll(page);
+  await expectNoAxeViolationsInAllThemes(page);
+});
+
+// CR-02 W2-C4 (CR2-R20.1): the drawer opens from the Pipeline too.
+test("the Pipeline offers Add a person beside the quoted total", async ({ page }) => {
+  await persona(page, "Owner");
+  await open(page, "/pipeline");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(/^Pipeline:\s?/);
+  await page.locator(".ap-page-actions").getByRole("button", { name: "Add a person" }).click();
+  await expect(page.getByRole("dialog", { name: "Add a person" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog", { name: "Add a person" })).toBeHidden();
 });

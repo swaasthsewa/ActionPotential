@@ -34,7 +34,8 @@ test("the header, the network and every fact: hover, focus and click each trace 
   await openPerson(page, "Priya Nair");
 
   await expect(page.getByRole("link", { name: "Back to pipeline" })).toHaveAttribute("href", "/pipeline");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText(/^Priya Nair · Nair Books$/);
+  // CR-02 W2-C6: the person page is on AppPage, so the h1 is "People: <name · organisation>".
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(/^People:\s?Priya Nair · Nair Books$/);
   await expect(page.locator(".person-summary")).toHaveText(/^\d sources? stitched into 1 timeline/);
   await expect(page.getByRole("navigation", { name: "Lens" }).getByRole("link")).toHaveText(["Sales action lens", "DPDP audit lens"]);
   await expect(board(page).locator(".kicker").first()).toHaveText("Axon and vein evidence view");

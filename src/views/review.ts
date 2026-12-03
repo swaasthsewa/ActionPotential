@@ -4,6 +4,7 @@
 import type { WorkspaceContext } from "../platform/clock/index.ts";
 import type { IdentityPerson, IdentityState } from "../modules/identity/index.ts";
 import { sourceLabel, type PageState } from "./imports.ts";
+import { ADD_PERSON } from "./people.ts";
 import type { BadgeKind } from "../../components/shell-model.ts";
 
 export type ReviewReasonCode = "low_confidence" | "flagged_source" | "extraction_refused";
@@ -65,8 +66,12 @@ export interface ReviewPageView {
   sentence: string;
   rows: ReviewRowView[];
   duplicates: DuplicateRowView[];
+  /** People added by hand whose details someone already has (CR2-R20.2): one decision each. */
+  matches: PendingMatchRowView[];
   acceptAll: AcceptAllView[];
   action: { label: string; href: string } | null;
+  /** The empty state's second button: add a person by hand (CR2-R20.5). */
+  addPerson: { label: string; href: string } | null;
 }
 
 export const REASON_LABELS: Record<ReviewReasonCode, string> = {
@@ -174,6 +179,82 @@ export function duplicateRow(d: DuplicateRecord): DuplicateRowView {
   };
 }
 
+// ---- Possible matches of a person added by hand (CR-02 W2-C4; CR2-R20.2, CR2-P8) ----
+
+export type PendingMatchKind = "email" | "phone" | "name_organisation";
+
+/** One side of a possible match, as the store read it. */
+export interface PendingMatchPerson {
+  id: string;
+  name: string;
+  organisation: string | null;
+  status: "active" | "withdrawn";
+  emails: string[];
+  phones: string[];
+}
+
+/** An open review item for a quick lead's possible match (review_items reason possible_duplicate, import_ref "manual"). */
+export interface PendingMatchRecord {
+  itemId: string;
+  /** ISO time the person was added. */
+  at: string;
+  kinds: PendingMatchKind[];
+  added: PendingMatchPerson;
+  existing: PendingMatchPerson;
+}
+
+export interface PendingMatchRowView {
+  itemId: string;
+  reasonLabel: string;
+  badge: BadgeKind;
+  detail: string;
+  /** What was not done while the item waits. */
+  held: string;
+  people: [DuplicatePersonView & { href: string | null; role: string }, DuplicatePersonView & { href: string | null; role: string }];
+  sameLabel: string;
+  keepLabel: string;
+}
+
+const MATCH_KIND_WORDS: Record<PendingMatchKind, string> = {
+  email: "the same email address",
+  phone: "the same phone number",
+  name_organisation: "the same name at the same organisation",
+};
+export const PENDING_MATCH_LABEL = "Added by hand: this may be someone you already have";
+export const PENDING_MATCH_HELD = "No consent was recorded and no draft was made for the new person while this waits. Their matching details stay with the person who already had them.";
+/** A person who withdrew is not named again (AC-R12.4a): the row says so and shows none of their details. */
+export const WITHDRAWN_MATCH_NAME = "A person who withdrew";
+
+function joinWords(xs: string[]): string {
+  if (xs.length <= 1) return xs[0] ?? "";
+  return `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`;
+}
+
+const matchPerson = (p: PendingMatchPerson, role: string): DuplicatePersonView & { href: string | null; role: string } =>
+  p.status === "withdrawn"
+    ? { name: WITHDRAWN_MATCH_NAME, lines: ["They withdrew their consent. Nothing about them changes whatever you decide."], href: null, role }
+    : {
+        name: clip(p.name || "No name"),
+        lines: [p.organisation, ...p.emails, ...p.phones].filter((x): x is string => typeof x === "string" && x.trim() !== "").slice(0, 6).map(clip),
+        href: UUID.test(p.id) ? `/people/${p.id.toLowerCase()}` : null,
+        role,
+      };
+
+export function pendingMatchRow(r: PendingMatchRecord): PendingMatchRowView {
+  const kinds = r.kinds.length > 0 ? r.kinds : (["name_organisation"] as PendingMatchKind[]);
+  const existingName = r.existing.status === "withdrawn" ? WITHDRAWN_MATCH_NAME.toLowerCase() : clip(r.existing.name || "someone in your people");
+  return {
+    itemId: r.itemId,
+    reasonLabel: PENDING_MATCH_LABEL,
+    badge: "possible_duplicate",
+    detail: `${clip(r.added.name || "The new person")} was added by hand with ${joinWords(kinds.map((k) => MATCH_KIND_WORDS[k]))} as ${existingName}. They were not merged.`,
+    held: PENDING_MATCH_HELD,
+    people: [matchPerson(r.added, "Added by hand"), matchPerson(r.existing, "Already in your people")],
+    sameLabel: "Same person: merge into the one you had",
+    keepLabel: "Keep as two people",
+  };
+}
+
 // ---- Accept all high-confidence proposals of one Import ----
 
 export interface AcceptAllRecord {
@@ -196,15 +277,17 @@ export function reviewSentence(n: number): string {
 }
 
 export function reviewPageView(
-  load: { ok: true; records: ReviewRecord[]; duplicates?: DuplicateRecord[]; acceptAll?: AcceptAllRecord[] } | { ok: false },
+  load: { ok: true; records: ReviewRecord[]; duplicates?: DuplicateRecord[]; matches?: PendingMatchRecord[]; acceptAll?: AcceptAllRecord[] } | { ok: false },
 ): ReviewPageView {
-  if (!load.ok) return { state: "error", sentence: "The review list could not be loaded", rows: [], duplicates: [], acceptAll: [], action: { label: "Try again", href: "/review" } };
+  if (!load.ok) return { state: "error", sentence: "The review list could not be loaded", rows: [], duplicates: [], matches: [], acceptAll: [], action: { label: "Try again", href: "/review" }, addPerson: null };
   const rows = load.records.map(reviewRow);
   const duplicates = (load.duplicates ?? []).map(duplicateRow);
+  const matches = (load.matches ?? []).map(pendingMatchRow);
   const acceptAll = (load.acceptAll ?? []).filter((a) => a.count > 0).map(acceptAllView);
-  const n = rows.length + duplicates.length;
-  if (n === 0 && acceptAll.length === 0) return { state: "empty", sentence: reviewSentence(0), rows, duplicates, acceptAll, action: { label: "See your imports", href: "/imports" } };
-  return { state: "ready", sentence: reviewSentence(n), rows, duplicates, acceptAll, action: null };
+  const n = rows.length + duplicates.length + matches.length;
+  if (n === 0 && acceptAll.length === 0)
+    return { state: "empty", sentence: reviewSentence(0), rows, duplicates, matches, acceptAll, action: { label: "See your imports", href: "/imports" }, addPerson: { ...ADD_PERSON } };
+  return { state: "ready", sentence: reviewSentence(n), rows, duplicates, matches, acceptAll, action: null, addPerson: null };
 }
 
 // ---- Actions: confirm, edit, reject, merge, accept all (AC-R7.2, AC-R7.3) ----
@@ -225,6 +308,10 @@ export interface ReviewActionStore {
   rejectDuplicate(proposalId: string, memberId: string, ctx: WorkspaceContext): Promise<ReviewOutcome>;
   /** Confirms every high-confidence, still proposed Fact of one Import. Returns how many. */
   acceptAll(importId: string, memberId: string, ctx: WorkspaceContext): Promise<number>;
+  /** A quick lead's possible match is the same person: the new one is merged into the existing one (undoable). */
+  sameMatch(itemId: string, memberId: string, ctx: WorkspaceContext): Promise<ReviewOutcome>;
+  /** A quick lead's possible match is someone else: both stay as they are. */
+  keepMatch(itemId: string, memberId: string, ctx: WorkspaceContext): Promise<ReviewOutcome>;
 }
 
 export interface ReviewActionDeps {
@@ -262,6 +349,8 @@ export const REVIEW_DONE = {
   merged: "Merged into one person. The merge keeps both records, so it can be undone.",
   kept: "Kept as two people.",
   accepted: "The high-confidence details of that import are confirmed.",
+  match_merged: "Merged into the person you already had. Their deal moved with them, and the merge can be undone below. No consent was recorded.",
+  match_kept: "Kept as two people. The matching details stay with the person who already had them, and no consent was recorded for the new person.",
 } as const;
 export type ReviewDoneCode = keyof typeof REVIEW_DONE;
 
@@ -272,7 +361,7 @@ export const reviewErrorMessage = (code: string | undefined): string | null => p
 export const reviewDoneMessage = (code: string | undefined): string | null => pick(REVIEW_DONE, code);
 
 export const MAX_VALUE_CHARS = 500;
-const ACTIONS = ["confirm", "edit", "reject", "merge", "accept_all"] as const;
+const ACTIONS = ["confirm", "edit", "reject", "merge", "accept_all", "match_same", "match_keep"] as const;
 const PROPOSAL_ID = /^prop_[\s\S]{1,1000}$/;
 const IMPORT_ID = /^[A-Za-z0-9_:.-]{1,200}$/;
 
@@ -297,6 +386,8 @@ export async function reviewAction(deps: ReviewActionDeps, form: ReviewFormInput
     if (action === "merge") return proposalId ? outcome(await store.merge(proposalId, memberId, ctx), "merged") : fail("badForm");
     if (action === "reject" && proposalId && !itemId) return outcome(await store.rejectDuplicate(proposalId, memberId, ctx), "kept");
     if (!itemId) return fail("badForm");
+    if (action === "match_same") return outcome(await store.sameMatch(itemId, memberId, ctx), "match_merged");
+    if (action === "match_keep") return outcome(await store.keepMatch(itemId, memberId, ctx), "match_kept");
     if (action === "confirm") return outcome(await store.confirm(itemId, memberId, ctx), "confirmed");
     if (action === "reject") return outcome(await store.reject(itemId, memberId, ctx), "rejected");
     const value = typeof form.value === "string" ? form.value.replace(/\s+/g, " ").trim() : "";

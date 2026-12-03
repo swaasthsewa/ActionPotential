@@ -398,3 +398,8 @@
 .protected-name {
   font-weight: 900;
 }
+
+/* CR-02 W2-C6: on AppPage the theme kicker and the Simulated line sit in the lede, each on its own line. */
+.revival-page .ap-page-lede .revival-sim {
+  display: block;
+}

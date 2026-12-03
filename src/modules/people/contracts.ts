@@ -3,7 +3,7 @@
 // into an existing person, never adds an identity to one, and never re-activates a withdrawn one. With `ask_via_qr` no basis
 // is recorded until the visitor submits the booth form.
 import type { WorkspaceContext } from "../../platform/clock/index.ts";
-import { NotBuilt } from "../../platform/contracts.ts";
+import { manualPeopleService } from "./manual.ts";
 import type { PersonRef } from "../consent/contracts.ts";
 
 export const MANUAL_CONSENT_METHODS = ["staff_verbal", "card_given", "ask_via_qr"] as const;
@@ -26,6 +26,11 @@ export interface ManualPersonResult {
   matched?: PersonRef;
 }
 
-export async function createPersonManual(_input: ManualPersonInput, _ctx: WorkspaceContext): Promise<ManualPersonResult> {
-  throw new NotBuilt("createPersonManual", "ZC");
+/**
+ * Built by ZC in W2-C4 (src/modules/people/manual.ts, manual-pg.ts): the service this process wired with configureManualPeople.
+ * Name the member who adds the person with `enteredBy(ctx, memberId)` (manual.ts); staff_verbal and card_given need one. Input
+ * it does not take throws ManualPersonRefused with a fixed code, and nothing is stored.
+ */
+export async function createPersonManual(input: ManualPersonInput, ctx: WorkspaceContext): Promise<ManualPersonResult> {
+  return (await manualPeopleService())(input, ctx);
 }

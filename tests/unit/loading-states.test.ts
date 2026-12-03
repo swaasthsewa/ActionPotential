@@ -22,6 +22,9 @@ const NO_SCRIPT_SIGNED_IN = new Set([
   // state sits above them: the event list and event page keep theirs inside the (list) and (detail) route groups.
   "app/events/[id]/cards/page.tsx",
   "app/events/[id]/cards/[batchId]/page.tsx",
+  // CR-02 W2-C4 (CR2-R20.1): the quick lead's own page is the drawer's form without script, and every quick lead's result;
+  // the /people list keeps its loading state inside the (list) route group, and /people/[id] has its own.
+  "app/people/new/page.tsx",
 ]);
 /** Public pages that must render without script (CR2-R8.3 names / and /pricing; the marketing pages and sign-in go with them). */
 // /reset (CR-02 W2-A6) is a signed-out form like sign-in.

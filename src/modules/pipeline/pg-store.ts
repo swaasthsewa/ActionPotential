@@ -194,3 +194,47 @@ export async function moveStage(client: TxClient, ctx: WorkspaceContext, opportu
     return { ok: true, opportunityId: deal.id, personId: deal.personId, personName: deal.personName, from: deal.stage, to };
   });
 }
+
+export type DealValueResult = { ok: true; opportunityId: string; personId: string; changed: boolean } | { ok: false; code: "not_found" | "closed" };
+
+/**
+ * CR2-R20.4 (W2-C5, "Edit deal value" on the person page): sets an open deal's quoted value (paise, or null to clear it) in
+ * one workspace transaction with one audit row `opportunity.value_change` (the old and new value; amounts are not personal
+ * data). A won or lost deal keeps its value: its closed value is the record of what was agreed. The same value writes nothing.
+ */
+export async function setDealValue(client: TxClient, ctx: WorkspaceContext, opportunityId: string, valueMinor: number | null, actor: string, opts: { system?: () => Date } = {}): Promise<DealValueResult> {
+  if (!UUID.test(opportunityId)) return { ok: false, code: "not_found" };
+  if (valueMinor !== null && (!Number.isSafeInteger(valueMinor) || valueMinor < 0)) throw new RangeError("a deal value is a whole number of paise");
+  const ws = ctx.workspaceId;
+  return withWorkspace(client, ws, async (tx) => {
+    const deal = await lockDeal(tx, ws, opportunityId);
+    if (!deal) return { ok: false, code: "not_found" };
+    if (isClosedStage(deal.stage)) return { ok: false, code: "closed" };
+    if (deal.valueMinor === valueMinor) return { ok: true, opportunityId: deal.id, personId: deal.personId, changed: false };
+    const at = now(ctx, opts.system).toISOString();
+    await tx.query("UPDATE opportunities SET value_minor = $3::bigint, currency = 'INR', last_activity_at = $4::timestamptz WHERE id = $1::uuid AND workspace_id = $2::uuid", [deal.id, ws, valueMinor, at]);
+    await recordAudit(
+      tx,
+      ctx,
+      { actor, action: "opportunity.value_change", entity: "opportunity", entityId: deal.id, before: { valueMinor: deal.valueMinor }, after: { valueMinor, person: deal.personId } },
+      opts.system,
+    );
+    return { ok: true, opportunityId: deal.id, personId: deal.personId, changed: true };
+  });
+}
+
+/** The person's open deal the person page edits: the one with the latest activity (then the newest). Null when none is open. */
+export async function openDealOf(client: TxClient, ws: string, personId: string): Promise<{ id: string; stage: DealStage; valueMinor: number | null } | null> {
+  if (!UUID.test(personId)) return null;
+  return withWorkspace(client, ws, async (tx) => {
+    const r = rowsOf(
+      await tx.query(
+        "SELECT id, stage, value_minor FROM opportunities WHERE workspace_id = $1::uuid AND person_id = $2::uuid AND stage NOT IN ('won', 'lost') " +
+          "ORDER BY last_activity_at DESC NULLS LAST, created_at DESC, id DESC LIMIT 1",
+        [ws, personId],
+      ),
+    )[0];
+    if (!r || !isDealStage(r.stage)) return null;
+    return { id: String(r.id), stage: r.stage, valueMinor: numOrNull(r.value_minor) };
+  });
+}

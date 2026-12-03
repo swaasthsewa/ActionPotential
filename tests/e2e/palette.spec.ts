@@ -77,7 +77,8 @@ test("Ctrl K opens it; typing Kabir finds him (no contact details); Enter opens 
   await expect(kabir).toHaveAttribute("aria-selected", "true");
   await page.keyboard.press("Enter");
   await page.waitForURL(/\/people\/[0-9a-f-]{36}$/);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText(/^Kabir Mehta/);
+  // CR-02 W2-C6: the person page is on AppPage ("People: <name>").
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(/^People:\s?Kabir Mehta/);
 });
 
 test("Cmd K opens it too; the arrow keys walk the pages and actions; a miss shows the empty state; Enter runs an action", async ({ page }) => {

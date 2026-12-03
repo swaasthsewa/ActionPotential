@@ -1,6 +1,6 @@
 // One Person on the pipeline and people pages. UNVERIFIED under Next.js. The data comes from personCard in src/views/people.ts.
-import type { PersonCardView } from "../../src/views/people.ts";
-import { Simulated, StatusBadge } from "../../components/shell.tsx";
+import type { PersonCardView } from "../../../src/views/people.ts";
+import { Simulated, StatusBadge } from "../../../components/shell.tsx";
 
 export function PersonCard({ card }: { card: PersonCardView }) {
   return (

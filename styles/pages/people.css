@@ -1,0 +1,50 @@
+/* people.css: /people, /people/new and the person page's actions (CR-02 W2-C4 to W2-C6; CR2-R20, CR2-R32.6). Imported by
+   app/people/page.tsx, app/people/new/page.tsx and app/people/[id]/page.tsx, after person.css. Layout only on top of the design
+   system (.card, .pad, .btn, .field in styles/components.css; AppPage's head in styles/shell.css). Tokens only, no raw colours,
+   no transitions. Nothing scrolls sideways at 320 px: rows wrap and every track is minmax(0, ...). */
+
+.people-page > * + *,
+.people-new-page > * + * {
+  margin-block-start: var(--space-5);
+}
+.people-empty-actions,
+.person-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+.people-notice {
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+
+/* ─── The person page ─── */
+.person-page .person-summary {
+  display: block;
+}
+.person-actions .btn {
+  min-height: var(--layout-target);
+}
+.person-work {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-5);
+  min-width: 0;
+}
+.person-deal-value > * + * {
+  margin-block-start: var(--space-3);
+}
+.person-deal-form {
+  display: grid;
+  gap: var(--space-3);
+  max-width: 24rem;
+}
+.person-deal-form input {
+  width: 100%;
+  min-height: var(--layout-target);
+}
+.person-timeline-lede {
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}

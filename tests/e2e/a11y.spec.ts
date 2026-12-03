@@ -3,6 +3,7 @@
 // Data comes from a Demo_Copy (owner persona) plus the demo actions, so every page has content rather than its empty state.
 // CR-02 W2-B6 (CR2-R19.3, CR2-R32.6): the Approval desk is on AppPage (h1 "Approvals: <sentence>"), checked with its
 // "Keyboard shortcuts" list open; W2-B4 (CR2-R19.1): the composer page. WRITTEN FOR WAVE 2, NOT RUN (Z0 runs e2e at the gate).
+// W2-C6 (CR2-R20.5, CR2-R32.6): Review, People, a Person, /people/new, the Pipeline and Revival on AppPage.
 import type { Page } from "@playwright/test";
 import { expect, expectNoAxeViolationsInAllThemes, expectNoHorizontalScroll, test } from "./fixtures.ts";
 import { captureAndRead, demoAction, demoImport, open, openExpoEvent, persona, settled } from "./demo-helpers.ts";
@@ -45,12 +46,14 @@ test("Imports (list, new, result), Review, People, a Person and the Pipeline", a
   await demoImport(page, "mailbox");
   await check(page, null, /^Imports: Mailbox file$/);
   await check(page, "/imports", /^Imports: /);
-  await check(page, "/review", "Review");
-  await check(page, "/people", "People");
+  // CR2-R20.5, CR2-R32.6 (W2-C6): Review, People, a Person, the quick lead page and the Pipeline are on AppPage.
+  await check(page, "/review", /^Review: /);
+  await check(page, "/people", /^People: /);
   await page.locator("main").getByRole("link", { name: "Kabir Mehta" }).first().click();
   await page.waitForURL(/\/people\/[0-9a-f-]{36}$/);
-  await check(page, null, "Kabir Mehta");
-  await check(page, "/pipeline", "Pipeline");
+  await check(page, null, /^People: Kabir Mehta/);
+  await check(page, "/people/new", /^People: Add a person$/);
+  await check(page, "/pipeline", /^Pipeline: /);
 });
 
 test("Revival, Approvals (with a waiting and a blocked draft), Consent and Admin", async ({ page }) => {
