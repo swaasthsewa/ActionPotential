@@ -1,19 +1,31 @@
 // Live AiTextPort and AiVisionPort over the Bedrock Converse API. SigV4 via fetch, no AWS SDK (same approach as
 // storage/s3.ts). UNVERIFIED against real Bedrock (no network here); tests use an injected fetch.
+// CR-02 W3-L4 (CR2-R38.1, CR-A02, CR-A03): the model ids come from config (AI_TEXT_MODEL_ID, AI_VISION_MODEL_ID) and default
+// to Claude Haiku 4.5 through the India inference profile (./models.ts); each call's maxTokens is its purpose's
+// maxOutputTokens from prompts/<purpose>/budget.json (./output-limits.ts), the amount the AI Gateway reserved; usage that
+// Bedrock does not report in full comes back as 0 tokens with no split, which the Gateway counts as the reserved amount.
 import { systemNow } from "../clock/index.ts";
 import type { AiTextPort, AiTextRequest, AiTextResponse, AiVisionPort, AiVisionRequest } from "../ports/index.ts";
 import { signJsonRequest, type CredentialSource, type S3Credentials } from "../storage/s3.ts";
+import { DEFAULT_TEXT_MODEL_ID, DEFAULT_VISION_MODEL_ID, isModelId } from "./models.ts";
+import { outputLimitFor } from "./output-limits.ts";
 
 type FetchLike = (url: string, init?: { method?: string; headers?: Record<string, string>; body?: string; signal?: AbortSignal }) => Promise<Response>;
 
-export const DEFAULT_TEXT_MODEL_ID = "anthropic.claude-3-haiku-20240307-v1:0";
-export const DEFAULT_VISION_MODEL_ID = "anthropic.claude-3-haiku-20240307-v1:0";
+export { DEFAULT_TEXT_MODEL_ID, DEFAULT_VISION_MODEL_ID } from "./models.ts";
+
+/** maxTokens for a purpose with no output limit of its own. */
+export const DEFAULT_MAX_TOKENS = 1024;
 
 export interface BedrockOptions {
   region: string;
   credentials: CredentialSource;
+  /** A Bedrock model id, inference profile id or ARN (./models.ts). Default: the India Claude Haiku 4.5 profile. */
   modelId?: string;
+  /** maxTokens for a purpose that has no entry in `outputLimits`. Default 1024. */
   maxTokens?: number;
+  /** Each purpose's maxOutputTokens (readOutputLimits over prompts/), sent as that call's maxTokens. */
+  outputLimits?: Readonly<Record<string, number>>;
   /** Override for tests. Default `bedrock-runtime.<region>.amazonaws.com`. */
   host?: string;
   fetch?: FetchLike;
@@ -51,17 +63,36 @@ function parseJsonReply(text: string): unknown {
   }
 }
 
-function converse(opts: BedrockOptions, defaultModel: string): (system: string, content: unknown[]) => Promise<AiTextResponse> {
+const isCount = (v: unknown): v is number => typeof v === "number" && Number.isSafeInteger(v) && v >= 0;
+
+/**
+ * The tokens of one reply from Bedrock's `usage`. The total is `totalTokens`, else input plus output when both are whole
+ * numbers; the split is passed on only when both are given and add up (CR-A01). Anything less is reported as 0 tokens with no
+ * split: the usage is unknown, and the AI Gateway then keeps the reserved amount instead of refunding it (CR-A03).
+ */
+export function usageOf(u: { totalTokens?: unknown; inputTokens?: unknown; outputTokens?: unknown } | undefined): Pick<AiTextResponse, "tokens" | "inputTokens" | "outputTokens"> {
+  const i = u?.inputTokens;
+  const o = u?.outputTokens;
+  const both = isCount(i) && isCount(o);
+  const total = isCount(u?.totalTokens) ? u.totalTokens : both ? i + o : 0;
+  if (total === 0) return { tokens: 0 };
+  return both && i + o === total ? { tokens: total, inputTokens: i, outputTokens: o } : { tokens: total };
+}
+
+function converse(opts: BedrockOptions, defaultModel: string): (purpose: string, system: string, content: unknown[]) => Promise<AiTextResponse> {
   const host = opts.host ?? `bedrock-runtime.${opts.region}.amazonaws.com`;
   const doFetch: FetchLike = opts.fetch ?? ((u, i) => fetch(u, i));
   const now = opts.now ?? systemNow;
-  const path = `/model/${enc(opts.modelId ?? defaultModel)}/converse`;
+  const modelId = opts.modelId ?? defaultModel;
+  // The id goes into the request path; one that is not a model id, profile id or ARN is refused when the adapter is built.
+  if (!isModelId(modelId)) throw new Error("Bedrock model id is not a model id, inference profile id or ARN");
+  const path = `/model/${enc(modelId)}/converse`;
   const creds = async (): Promise<S3Credentials> => (typeof opts.credentials === "function" ? opts.credentials() : opts.credentials);
-  return async (system, content) => {
+  return async (purpose, system, content) => {
     const body = JSON.stringify({
       system: [{ text: system }],
       messages: [{ role: "user", content }],
-      inferenceConfig: { maxTokens: opts.maxTokens ?? 1024, temperature: 0 },
+      inferenceConfig: { maxTokens: outputLimitFor(opts.outputLimits, purpose, opts.maxTokens ?? DEFAULT_MAX_TOKENS), temperature: 0 },
     });
     const headers = signJsonRequest({ service: "bedrock", host, path, body, region: opts.region, credentials: await creds(), now: now() });
     const res = await doFetch(`https://${host}${path}`, { method: "POST", headers, body, signal: AbortSignal.timeout(opts.timeoutMs ?? 30_000) });
@@ -72,11 +103,7 @@ function converse(opts: BedrockOptions, defaultModel: string): (system: string, 
     };
     const text = j.output?.message?.content?.find((c) => typeof c.text === "string")?.text;
     if (typeof text !== "string") throw new Error("Bedrock reply had no text");
-    const u = j.usage ?? {};
-    const tokens = typeof u.totalTokens === "number" ? u.totalTokens : Number(u.inputTokens ?? 0) + Number(u.outputTokens ?? 0);
-    // The split is passed on only when Bedrock reported both counts (CR-A01); otherwise the Gateway estimates it.
-    const split = typeof u.inputTokens === "number" && typeof u.outputTokens === "number" && u.inputTokens >= 0 && u.outputTokens >= 0 ? { inputTokens: u.inputTokens, outputTokens: u.outputTokens } : {};
-    return { output: parseJsonReply(text), tokens: Number.isFinite(tokens) ? tokens : 0, ...split };
+    return { output: parseJsonReply(text), ...usageOf(j.usage) };
   };
 }
 
@@ -85,7 +112,7 @@ export function createBedrockText(opts: BedrockOptions): AiTextPort {
   return {
     kind: "live",
     model: opts.modelId ?? DEFAULT_TEXT_MODEL_ID,
-    generate: (req: AiTextRequest) => call(req.system, [{ text: req.data }]),
+    generate: (req: AiTextRequest) => call(req.purpose, req.system, [{ text: req.data }]),
   };
 }
 
@@ -95,6 +122,6 @@ export function createBedrockVision(opts: BedrockOptions): AiVisionPort {
     kind: "live",
     model: opts.modelId ?? DEFAULT_VISION_MODEL_ID,
     read: async (req: AiVisionRequest) =>
-      call(req.system, [{ image: { format: imageFormat(req.image), source: { bytes: Buffer.from(req.image).toString("base64") } } }]),
+      call(req.purpose, req.system, [{ image: { format: imageFormat(req.image), source: { bytes: Buffer.from(req.image).toString("base64") } } }]),
   };
 }

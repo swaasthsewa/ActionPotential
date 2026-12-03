@@ -31,8 +31,8 @@ test("CR2-R22.1: one card's tokens are the budgets of card_read and card_extract
   assert.deepEqual(cardTokens({ maxInputTokens: 100, maxOutputTokens: 50 }, { maxInputTokens: 10, maxOutputTokens: 5 }), { inputTokens: 110, outputTokens: 55 });
   assert.deepEqual(cardTokens(null, null), { inputTokens: 4000, outputTokens: 0 });
   assert.deepEqual(cardTokens({ maxInputTokens: -1 }, { maxInputTokens: 1.5 }), { inputTokens: 4000, outputTokens: 0 }, "a broken budget reads as the reserve");
-  // The shipped prompts: card_read 2,500 and card_extract 1,500 input tokens.
-  assert.deepEqual(siteCardTokens(), { inputTokens: 4000, outputTokens: 0 });
+  // The shipped prompts: card_read 2,500 and card_extract 1,500 input tokens, and 1,000 and 600 output tokens (CR-02 W3-L4).
+  assert.deepEqual(siteCardTokens(), { inputTokens: 4000, outputTokens: 1600 });
 });
 
 test("CR2-R22.1, AC-R4.2a: the estimate is cards x the token budget x the configured rate, exact and rounded half up once per batch", () => {
