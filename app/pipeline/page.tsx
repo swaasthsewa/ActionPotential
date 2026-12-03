@@ -55,6 +55,14 @@ export default async function PipelinePage({ searchParams }: { searchParams?: Pr
             </p>
           ) : null}
           <QuickLead />
+          {/* CR2-R28.1 (W2-H3): the owner's CSV export. */}
+          {session.role === "owner" ? (
+            <form method="post" action="/api/exports/pipeline">
+              <button type="submit" className="btn line">
+                Download pipeline (CSV)
+              </button>
+            </form>
+          ) : null}
         </>
       }
     >

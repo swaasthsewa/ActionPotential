@@ -26,7 +26,20 @@ export default async function PeoplePage({ searchParams }: { searchParams?: Prom
   }
   const view = await peoplePageView(load, q.slice(0, MAX_QUERY_CHARS));
   return (
-    <AppPage kicker="People" title={view.sentence} className="people-page" actions={<QuickLead />}>
+    <AppPage kicker="People" title={view.sentence} className="people-page" actions={
+        <>
+          <QuickLead />
+          {/* CR2-R28.1 (W2-H3): the owner's CSV export. */}
+          {session.role === "owner" ? (
+            <form method="post" action="/api/exports/people">
+              <button type="submit" className="btn line">
+                Download people (CSV)
+              </button>
+            </form>
+          ) : null}
+        </>
+      }
+    >
       <form method="get" action="/people" className="auth-form people-search" role="search">
         <label>
           Search by name, organisation, event or tag

@@ -116,12 +116,16 @@ DECLARE
     -- 0040 (W2-J5, W2-J6): kept, because this replacement runs after 0040 (CR-02 Wave 2 integration).
     'go_live_events', 'workspace_own_identifiers',
     'reminders',
+    -- 0039 (W2-H1, W2-H2): campaign members and waves reference campaigns, people, drafts and members.
+    'campaign_members', 'campaign_waves',
     'plan_requests', 'workspace_charges', 'workspace_plans', 'usage_counters',
     'guardian_requests', 'review_items', 'consent_events', 'ledger_checkpoints', 'audit_log', 'erasure_requests', 'consent_receipts',
     -- 0041 (W2-F4): handshake tokens reference captures.
     'capture_handshake_tokens', 'captures',
     'card_batches',
     'interactions', 'opportunity_stage_history', 'opportunities', 'next_actions', 'drafts', 'merges', 'facts', 'identities',
+    -- 0039: campaigns, after the drafts that name them and before members.
+    'campaigns',
     'source_items', 'imports', 'people', 'organisations', 'events', 'public_tokens', 'ai_usage_calls', 'ai_usage', 'invites',
     'jobs', 'members'
   ];
@@ -146,12 +150,16 @@ DECLARE
     -- 0040 (W2-J5, W2-J6): kept, because this replacement runs after 0040 (CR-02 Wave 2 integration).
     'go_live_events', 'workspace_own_identifiers',
     'reminders',
+    -- 0039 (W2-H1, W2-H2): campaign members and waves reference campaigns, people, drafts and members.
+    'campaign_members', 'campaign_waves',
     'plan_requests', 'workspace_charges', 'workspace_plans', 'usage_counters',
     'guardian_requests', 'review_items', 'consent_events', 'ledger_checkpoints', 'audit_log', 'erasure_requests', 'consent_receipts',
     -- 0041 (W2-F4): handshake tokens reference captures.
     'capture_handshake_tokens', 'captures',
     'card_batches',
     'interactions', 'opportunity_stage_history', 'opportunities', 'next_actions', 'drafts', 'merges', 'facts', 'identities',
+    -- 0039: campaigns, after the drafts that name them and before members.
+    'campaigns',
     'source_items', 'imports', 'people', 'organisations', 'events', 'public_tokens', 'ai_usage_calls', 'ai_usage', 'invites',
     'jobs', 'members'
   ];

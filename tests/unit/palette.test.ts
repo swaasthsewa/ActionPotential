@@ -50,12 +50,15 @@ const labels = (entries: readonly PaletteEntry[]): string[] => entries.map((e) =
 
 test("pages are the member nav in nav order, plus the /admin tabs for an owner only", () => {
   const o = owner().filter((e) => e.kind === "page");
+  // The owner nav has Campaigns since Wave 2 (CR2-R33.1), so its length is read rather than fixed.
+  const nav = navLinks("owner", "/");
+  assert.ok(nav.some((l) => l.href === "/campaigns"));
   assert.deepEqual(
-    o.slice(0, 10).map((e) => [e.label, e.href]),
-    navLinks("owner", "/").map((l) => [l.label, l.href]),
+    o.slice(0, nav.length).map((e) => [e.label, e.href]),
+    nav.map((l) => [l.label, l.href]),
   );
   assert.deepEqual(
-    o.slice(10).map((e) => e.href),
+    o.slice(nav.length).map((e) => e.href),
     ["workspace", "business", "members", "integrations", "ai", "privacy", "audit", "plan"].map((t) => `/admin?tab=${t}`),
   );
   assert.equal(o.find((e) => e.href === "/admin?tab=members")?.label, "Admin: Members and roles");

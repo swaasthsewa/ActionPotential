@@ -21,6 +21,8 @@ export const DEMO_NEXT_PATHS: readonly string[] = [
   "/imports",
   "/review",
   "/lab",
+  // CR-02 W2-K5: a visitor's "Start a demo copy to paste" on /demo opens the new copy back on the paste box.
+  "/demo#paste",
   // CR2-R5.2: the deep links of /features and /how-it-works (src/views/marketing.ts).
   "/admin?tab=integrations",
   "/trust#trust-passport-h",

@@ -83,6 +83,8 @@ export interface LedgerEventView {
   channel: string;
   at: string;
   receipt: string;
+  /** The full receipt id, for the printable receipt (/exports/receipt/<id>, CR2-R28.2). */
+  receiptId: string;
   hash: string;
 }
 
@@ -171,6 +173,7 @@ export function ledgerEvents(events: ConsentEvent[], receipts: SignedReceipt[], 
         channel: r ? (CHANNEL_LABELS[r.channel] ?? r.channel) : "Unknown",
         at: fmt(e.at),
         receipt: e.receiptId.slice(0, 8),
+        receiptId: e.receiptId,
         hash: e.hash.slice(0, 16),
       };
     });

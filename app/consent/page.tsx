@@ -199,7 +199,8 @@ export default async function ConsentPage({ searchParams }: { searchParams?: Pro
                 <dd>{e.at}</dd>
                 <dt>Receipt</dt>
                 <dd>
-                  <code>{e.receipt}</code>
+                  <code>{e.receipt}</code>{" "}
+                  <a href={`/exports/receipt/${e.receiptId}`}>Print this receipt</a>
                 </dd>
                 <dt>Hash</dt>
                 <dd>

@@ -149,6 +149,10 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
             <p className="kicker">Owner only</p>
             <h2 id="staff-h">Staff and quoted pipeline</h2>
           </div>
+          {/* CR2-R28.2 (W2-H4): the printable event packet. */}
+          <a className="btn line" href={`/exports/event/${id}`}>
+            Print the event packet
+          </a>
           {staff ? (
             <>
               <p>{staff.sentence}</p>
