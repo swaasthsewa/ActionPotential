@@ -14,7 +14,7 @@ import { verifyLedger, type LedgerExport, type LedgerExporter, type LedgerVerifi
 import type { ConsentStore } from "../consent/ledger/index.ts";
 import type { Seed } from "../../../seed/index.ts";
 
-export const DEMO_ACTIONS = ["import_chat", "import_mailbox", "visitor_consent", "visitor_withdraw", "tamper_ledger"] as const;
+export const DEMO_ACTIONS = ["import_chat", "import_mailbox", "visitor_consent", "visitor_withdraw", "tamper_ledger", "upload_sample_cards"] as const;
 export type DemoAction = (typeof DEMO_ACTIONS)[number];
 
 export const DEMO_ACTION_LABELS: Record<DemoAction, string> = {
@@ -23,6 +23,8 @@ export const DEMO_ACTION_LABELS: Record<DemoAction, string> = {
   visitor_consent: "Simulate a visitor consenting at the booth",
   visitor_withdraw: "Withdraw as a visitor",
   tamper_ledger: "Tamper with the ledger",
+  // CR-02 W2-E6 (CR2-R22.2, AC-R13.3b): a sample card batch on the copy's newest event, opened at its estimate.
+  upload_sample_cards: "Upload 12 sample cards",
 };
 
 /** The visitor the booth simulation creates: reserved phone range and a reserved email domain. */
@@ -49,6 +51,11 @@ export interface DemoActionDeps {
   boothToken(ctx: WorkspaceContext): Promise<string>;
   powSecret: string;
   nowMs: () => number;
+  /**
+   * "Upload 12 sample cards" (CR-02 W2-E6): ZE's startSampleCardBatch on the copy's client. Absent where a process does not
+   * wire it; the action then fails with the fixed words.
+   */
+  sampleCards?: (ctx: WorkspaceContext) => Promise<{ ok: true; location: string } | { ok: false; code: "not_demo" | "no_event" }>;
 }
 
 export type ActionResult<T> = ({ ok: true } & T) | { ok: false; message: string };
