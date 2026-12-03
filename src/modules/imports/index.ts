@@ -37,8 +37,15 @@ export interface ImportRow {
 }
 
 export interface ImportWriteStore {
-  /** Inserts the import with its pending text. Returns the existing id instead when the same file was imported before (AC-R29.7). */
-  create(ws: string, i: { source: ImportSourceKind; fileHash: string; startedBy: string; pendingText: string | null; status: string; counts: Record<string, unknown>; errors: string[] }): Promise<{ id: string; created: boolean }>;
+  /**
+   * Inserts the import with its pending text. Returns the existing id instead when the same file was imported before (AC-R29.7).
+   * `sizeBytes` is the uploaded file's size, for the plan's import_max_mb; the Postgres store throws LimitRefused at a hard
+   * plan limit (CR1-R56.5), and nothing is stored.
+   */
+  create(
+    ws: string,
+    i: { source: ImportSourceKind; fileHash: string; startedBy: string; pendingText: string | null; status: string; counts: Record<string, unknown>; errors: string[]; sizeBytes?: number },
+  ): Promise<{ id: string; created: boolean }>;
   get(ws: string, id: string): Promise<ImportRow | null>;
   /**
    * One transaction: drop the pending text, write the items, set status, counts and errors, and enqueue pipeline_extract when there
@@ -75,7 +82,7 @@ export async function startImport(store: ImportWriteStore, ws: string, memberId:
   const fileHash = sha256Hex(bytes);
   const text = decodeFor(source, bytes, checked.sniffed);
   if (!text.ok) return { ok: false, code: "unreadable", message: text.message };
-  const r = await store.create(ws, { source, fileHash, startedBy: memberId, pendingText: text.text, status: "needs_answer", counts: {}, errors: [] });
+  const r = await store.create(ws, { source, fileHash, startedBy: memberId, pendingText: text.text, status: "needs_answer", counts: {}, errors: [], sizeBytes: bytes.length });
   return { ok: true, id: r.id, duplicate: !r.created };
 }
 

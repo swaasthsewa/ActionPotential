@@ -28,6 +28,8 @@ export interface EnvShape {
   /** Rupees per 1,000 output tokens of the configured model (CR-A01). Optional, default 0. */
   AI_COST_PER_1K_OUTPUT_INR: number;
   DEMO_ENABLED: boolean;
+  /** Demo sign-ins per client address per minute (CR1-R56.9, Addendum 16.12). Optional, default 30, 1 to 10,000. */
+  DEMO_SIGNIN_PER_MINUTE: number;
   MCP_KEY_PEPPER: string | undefined;
   /** The sales and pricing contact shown on /pricing (CR1-R52.5). Optional: without it the page says the contact is not set. */
   PUBLIC_CONTACT_EMAIL: string | undefined;
@@ -108,6 +110,10 @@ export function parseEnv(env: Env): Config {
   const budgetRaw = val("AI_DAILY_TOKEN_BUDGET");
   const budget = budgetRaw === undefined ? 100_000 : Number(budgetRaw);
   if (!Number.isInteger(budget) || budget < 0) problems.push("AI_DAILY_TOKEN_BUDGET must be a non-negative integer");
+  // A judging team on one network shares an address, so the demo sign-in limit is set here (CR1-R56.9).
+  const demoRaw = val("DEMO_SIGNIN_PER_MINUTE")?.trim();
+  const demoPerMinute = demoRaw === undefined ? 30 : /^\d+$/.test(demoRaw) ? Number(demoRaw) : Number.NaN;
+  if (!Number.isInteger(demoPerMinute) || demoPerMinute < 1 || demoPerMinute > 10_000) problems.push("DEMO_SIGNIN_PER_MINUTE must be a whole number from 1 to 10000");
   // A rate in rupees, for example 0.25: a finite number of at least 0, at most 10,000 per 1,000 tokens.
   const rate = (k: string): number => {
     const v = val(k)?.trim();
@@ -137,6 +143,7 @@ export function parseEnv(env: Env): Config {
     AI_COST_PER_1K_INPUT_INR: rate("AI_COST_PER_1K_INPUT_INR"),
     AI_COST_PER_1K_OUTPUT_INR: rate("AI_COST_PER_1K_OUTPUT_INR"),
     DEMO_ENABLED: bool("DEMO_ENABLED", false),
+    DEMO_SIGNIN_PER_MINUTE: Number.isInteger(demoPerMinute) ? demoPerMinute : 30,
     MCP_KEY_PEPPER: val("MCP_KEY_PEPPER"),
     PUBLIC_CONTACT_EMAIL: email("PUBLIC_CONTACT_EMAIL"),
     ...ops,

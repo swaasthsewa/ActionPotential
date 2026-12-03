@@ -2,7 +2,11 @@
 // Capture modes (CR-01 tasks 50.2 and 50.3, migration 0033): a badge capture is stored with its contact and no photo; a capture
 // with a voice note is stored with the recording and enqueues capture_voice (src/modules/capture/voice-pg-store.ts) in the same
 // transaction as the capture.
+// Plan limits (CR-01 task 63.2; CR1-R56.3, CR1-R56.6, CR1-R56.7, CR1-P11): a new capture is counted on captures_month and its
+// photo and recording on storage_mb, in the transaction that stores it, and is never refused for a limit (countAlways). Both
+// keys are soft by OD-Z = A; the use past a limit is recorded as overage. A capture sent again counts nothing.
 import { withWorkspace, type TxClient } from "../../platform/tenancy/index.ts";
+import { countAlways } from "../../platform/limits/enforce.ts";
 import { enqueue } from "../../platform/jobs/index.ts";
 import { recordAudit } from "../../platform/audit/index.ts";
 import { linkPersonOrganisation } from "../people/organisations.ts";
@@ -54,6 +58,13 @@ export function createPgCaptureStore(client: TxClient): CaptureStore {
         const guardianContact = adult === false ? c.guardianContact : null;
         // AC-R38.8: a minor's capture keeps no voice note (the sync drops it too; migration 0033 refuses it).
         const audio = adult === false ? null : c.audio;
+        // The same capture again (AC-P7) is answered before anything is counted.
+        const sent = rowsOf(await tx.query("SELECT id FROM captures WHERE workspace_id = $1::uuid AND client_capture_id = $2", [ws, c.clientCaptureId]))[0];
+        if (sent) return { id: String(sent.id), created: false };
+        const clockOffsetDays = await offsetOf(tx, ws);
+        const at = now({ clockOffsetDays });
+        const bytes = (c.image?.length ?? 0) + (audio?.length ?? 0);
+        if (bytes > 0) await countAlways(tx, ws, "storage_mb", bytes / 1_048_576, at);
         const inserted = rowsOf(
           await tx.query(
             `INSERT INTO captures (workspace_id, event_id, client_capture_id, captured_by, captured_at, tag, agreement, note, image, image_type, started_at, saved_at,
@@ -71,7 +82,7 @@ export function createPgCaptureStore(client: TxClient): CaptureStore {
           return { id: String(row?.id), created: false };
         }
         const id = String(inserted.id);
-        const clockOffsetDays = await offsetOf(tx, ws);
+        await countAlways(tx, ws, "captures_month", 1, at);
         await enqueue(tx, { workspaceId: ws, queue: CAPTURE_QUEUE, payload: { captureId: id, clockOffsetDays } }, `${CAPTURE_QUEUE}:${id}`);
         if (audio) await enqueue(tx, { workspaceId: ws, queue: VOICE_QUEUE, payload: { captureId: id, clockOffsetDays } }, `${VOICE_QUEUE}:${id}`);
         await recordAudit(tx, { workspaceId: ws, clockOffsetDays }, {

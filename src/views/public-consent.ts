@@ -125,6 +125,11 @@ export interface VisitorDeps {
    * and is refused as unavailable.
    */
   guardian?: Pick<GuardianStore, "createMinor">;
+  /**
+   * Counts the stored form as one capture of the month, inside the form's transaction (CR1-R56.6, CR1-P11). It never refuses:
+   * a visitor form over the capture limit is stored and counted. Optional so test doubles need not count.
+   */
+  countVisit?(workspaceId: string, ctx: WorkspaceContext): Promise<void>;
   tx: TxRunner;
   powSecret: string;
   nowMs: () => number;
@@ -310,6 +315,7 @@ export async function submitVisitor(deps: VisitorDeps, token: string, input: Vis
     );
     if (made.length === 0) throw new Error("no receipt was recorded");
     await deps.issueReceiptToken(workspaceId, made[0].id, hash);
+    await deps.countVisit?.(workspaceId, ctx);
     return made;
   });
   return { ok: true, kind: "receipt", receiptToken, receiptCount: receipts.length };
@@ -328,7 +334,11 @@ async function submitMinor(deps: VisitorDeps, workspaceId: string, ec: EventCont
   if (!contact) return { ok: false, error: FORM_ERRORS.guardian, code: "guardian", status: 400 };
   if (!deps.guardian) return { ok: false, error: FORM_ERRORS.unavailable, code: "unavailable", status: 400 };
   const guardian = deps.guardian;
-  const made = await deps.tx.run(workspaceId, () => guardian.createMinor(workspaceId, { name, eventId: ec.event.id, contact }, ec.business.ctx));
+  const made = await deps.tx.run(workspaceId, async () => {
+    const m = await guardian.createMinor(workspaceId, { name, eventId: ec.event.id, contact }, ec.business.ctx);
+    await deps.countVisit?.(workspaceId, ec.business.ctx);
+    return m;
+  });
   return { ok: true, kind: "guardian", guardianToken: made.token, personId: made.personId };
 }
 

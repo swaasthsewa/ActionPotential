@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createSqlBudgetStore } from "../../src/platform/ai-gateway/budget-store.ts";
 
-const ctx = { workspaceId: "11111111-1111-4111-8111-111111111111" } as never;
+const ctx = { workspaceId: "11111111-1111-4111-8111-111111111111", clockOffsetDays: 0 };
 
 // Emulates the conditional upsert: the row exists with `tokens` and the cap decides.
 function fakeDb() {

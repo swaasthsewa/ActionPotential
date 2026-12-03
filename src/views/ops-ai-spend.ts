@@ -1,15 +1,18 @@
 // View-model for the operator console AI spend tab (CR-01 task 59.1; CR1-R54.3). Pure.
 // Input: ops_ai_usage(from, to) through src/ops/pg-store.ts (per workspace, UTC day, purpose and model: provider-reported
-// input and output tokens and calls), the workspace names from ops_workspace_summary(), the cost rates of the config
-// (aiCostRates: AI_COST_PER_1K_INPUT_INR and AI_COST_PER_1K_OUTPUT_INR) and the daily ceiling AI_DAILY_TOKEN_BUDGET, which
-// the AI Gateway applies to each workspace per UTC day.
-// Every cost is an estimate (aiCostInr: the Simulators cost nothing) and is labelled so.
+// input and output tokens and calls), the workspace names from ops_workspace_summary(), the AI rates (src/ops/unit-cost-rates.ts:
+// the Unit costs tab's rates per model and effective date, or the config's AI_COST_PER_1K_INPUT_INR and
+// AI_COST_PER_1K_OUTPUT_INR while the tab has none) and the daily ceiling AI_DAILY_TOKEN_BUDGET, which the AI Gateway applies to
+// each workspace per UTC day.
+// The cost maths is src/ops/costing.ts (aiCostBy: each row at the rate in force on its day, each group rounded once to paise;
+// the Simulators cost nothing). Every cost is an estimate and is labelled so, with the source of the rates.
 // The window is GET ?from=YYYY-MM-DD&to=YYYY-MM-DD in UTC days, both included. The default is the last 30 days up to today.
 // A value that is not a real day, a reversed range, a To day after today or a window over 366 days is refused with one fixed
 // message (nothing from the URL is shown) and the default window is shown instead.
-import { aiCostInr, type AiCostRates } from "../platform/ai-gateway/index.ts";
+import { aiCostBy, ESTIMATE_LABEL, formatRupeesPaise, missingRateWords, type AiCostGroups } from "../ops/costing.ts";
 import type { OpsAiUsageRow, OpsWorkspaceSummary } from "../ops/pg-store.ts";
-import { costNoteFor, costText, purposeWords, tokensText } from "./admin-ai-usage.ts";
+import { AI_RATE_SOURCE_WORDS, type CostingRates } from "../ops/unit-cost-rates.ts";
+import { purposeWords, tokensText } from "./admin-ai-usage.ts";
 import { addDays, countText, daysFrom, isRealDay, utcDay, utcDayWords } from "./ops-format.ts";
 
 export const DEFAULT_DAYS = 30;
@@ -58,14 +61,12 @@ interface Sum {
   input: number;
   output: number;
   calls: number;
-  cost: number;
 }
-const zero = (): Sum => ({ input: 0, output: 0, calls: 0, cost: 0 });
-const add = (s: Sum, r: OpsAiUsageRow, rates: AiCostRates): void => {
+const zero = (): Sum => ({ input: 0, output: 0, calls: 0 });
+const add = (s: Sum, r: OpsAiUsageRow): void => {
   s.input += Math.max(0, r.inputTokens);
   s.output += Math.max(0, r.outputTokens);
   s.calls += Math.max(0, r.calls);
-  s.cost += aiCostInr(r.model, r.inputTokens, r.outputTokens, rates);
 };
 
 export interface SpendCells {
@@ -73,15 +74,15 @@ export interface SpendCells {
   input: string;
   output: string;
   tokens: string;
-  /** Estimated cost, "Rs 0.42". */
+  /** Estimated cost, "₹0.42". */
   cost: string;
 }
-const cells = (s: Sum): SpendCells => ({
+const cells = (s: Sum, costs: AiCostGroups, key: string): SpendCells => ({
   calls: countText(s.calls),
   input: tokensText(s.input),
   output: tokensText(s.output),
   tokens: tokensText(s.input + s.output),
-  cost: costText(s.cost),
+  cost: formatRupeesPaise(costs.groups.get(key)?.cost.paise ?? 0),
 });
 
 export interface DayRow extends SpendCells {
@@ -131,36 +132,44 @@ const ceilingShare = (tokens: number, ceiling: number): string => {
   return tokens > 0 && pct === 0 ? "under 1% of the ceiling" : `${pct}% of the ceiling`;
 };
 
+const purposeKey = (r: Pick<OpsAiUsageRow, "purpose" | "model">): string => `${r.purpose}\u0000${r.model}`;
+
 export function aiSpendView(
   rows: readonly OpsAiUsageRow[],
   workspaces: readonly OpsWorkspaceSummary[],
   window: AiSpendWindow,
-  rates: AiCostRates,
+  rates: CostingRates,
   ceiling: number,
 ): AiSpendView {
   const total = zero();
   const days = new Map<string, Sum>();
   const purposes = new Map<string, Sum & { purpose: string; model: string }>();
   const perWs = new Map<string, { sum: Sum; daily: Map<string, number> }>();
+  const costs = {
+    total: aiCostBy(rows, rates.rates, () => "all"),
+    day: aiCostBy(rows, rates.rates, (r) => r.day),
+    purpose: aiCostBy(rows, rates.rates, purposeKey),
+    workspace: aiCostBy(rows, rates.rates, (r) => r.workspaceId),
+  };
   for (const r of rows) {
-    add(total, r, rates);
+    add(total, r);
     const d = days.get(r.day) ?? zero();
-    add(d, r, rates);
+    add(d, r);
     days.set(r.day, d);
-    const pk = `${r.purpose}\u0000${r.model}`;
+    const pk = purposeKey(r);
     const p = purposes.get(pk) ?? { ...zero(), purpose: r.purpose, model: r.model };
-    add(p, r, rates);
+    add(p, r);
     purposes.set(pk, p);
     const w = perWs.get(r.workspaceId) ?? { sum: zero(), daily: new Map<string, number>() };
-    add(w.sum, r, rates);
+    add(w.sum, r);
     w.daily.set(r.day, (w.daily.get(r.day) ?? 0) + Math.max(0, r.inputTokens) + Math.max(0, r.outputTokens));
     perWs.set(r.workspaceId, w);
   }
   const names = new Map(workspaces.map((w) => [w.id, w]));
-  const byDay = [...days.entries()].sort((a, b) => b[0].localeCompare(a[0])).map(([day, s]) => ({ day, label: utcDayWords(day), ...cells(s) }));
+  const byDay = [...days.entries()].sort((a, b) => b[0].localeCompare(a[0])).map(([day, s]) => ({ day, label: utcDayWords(day), ...cells(s, costs.day, day) }));
   const byPurpose = [...purposes.entries()]
     .sort((a, b) => b[1].input + b[1].output - (a[1].input + a[1].output) || a[1].purpose.localeCompare(b[1].purpose) || a[1].model.localeCompare(b[1].model))
-    .map(([key, s]) => ({ key, purpose: purposeWords(s.purpose), model: modelWords(s.model), ...cells(s) }));
+    .map(([key, s]) => ({ key, purpose: purposeWords(s.purpose), model: modelWords(s.model), ...cells(s, costs.purpose, key) }));
   const byWorkspace = [...perWs.entries()]
     .map(([id, w]) => {
       const busiest = Math.max(0, ...w.daily.values());
@@ -174,20 +183,20 @@ export function aiSpendView(
       tag: workspaceTag(ws),
       busiestDay: `${tokensText(busiest)} tokens, ${ceilingShare(busiest, ceiling)}`,
       atCeiling: ceiling > 0 ? busiest >= ceiling : busiest > 0,
-      ...cells(w.sum),
+      ...cells(w.sum, costs.workspace, id),
     }));
   const windowText = window.from === window.to ? utcDayWords(window.from) : `${utcDayWords(window.from)} to ${utcDayWords(window.to)}`;
   return {
     window,
     windowText,
     error: window.error ? AI_SPEND_ERRORS[window.error] : null,
-    totals: cells(total),
+    totals: cells(total, costs.total, "all"),
     ceiling: tokensText(ceiling),
     ceilingNote: `The AI Gateway stops a workspace's AI calls for the rest of a UTC day once it has used ${tokensText(ceiling)} tokens that day (AI_DAILY_TOKEN_BUDGET).`,
     byDay,
     byPurpose,
     byWorkspace,
     empty: rows.length === 0 ? `No AI calls were recorded ${window.from === window.to ? "on" : "from"} ${windowText}.` : null,
-    costNote: costNoteFor(rates),
+    costNote: [`${ESTIMATE_LABEL}: AWS billing is not read.`, AI_RATE_SOURCE_WORDS[rates.aiSource], "Calls the Simulators answered cost nothing.", ...costs.total.missing.map(missingRateWords)].join(" "),
   };
 }

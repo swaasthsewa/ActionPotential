@@ -10,6 +10,7 @@ import { logFailure } from "../../src/web-log.ts";
 import { isDemoCopy, membersStore } from "../../src/web-data.ts";
 import { ROLE_OPTIONS, membersTabView, type MembersTabView } from "../../src/views/admin-members.ts";
 import { InviteLink } from "./invite-link.tsx";
+import { LimitRefusalNotice } from "../limit-notices.tsx";
 import type { AdminTabProps } from "./tab-props.ts";
 
 function Confirm({ label, hidden, who, sentence, yes, action }: { label: string; hidden: Record<string, string>; who: string; sentence: string; yes: string; action: string }) {
@@ -68,6 +69,7 @@ export async function MembersTab({ session, query }: AdminTabProps) {
           {view.error}
         </p>
       ) : null}
+      <LimitRefusalNotice session={session} error={query.error} />
       {view.demoNote ? <p className="card pad tint-sun small admin-demo-note">{view.demoNote}</p> : null}
       <InviteLink />
 

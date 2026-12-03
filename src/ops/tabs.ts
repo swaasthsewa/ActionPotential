@@ -13,6 +13,12 @@ export const OPS_TABS: readonly OpsTab[] = [
   { slug: "demo-copies", label: "Demo copies" },
   { slug: "flags", label: "Flags" },
   { slug: "workspaces", label: "Workspaces" },
+  // Phase M (CR-01 tasks 62.1, 63.1, 64.1, 65.1, 65.2; Addendum 16.3).
+  { slug: "plans", label: "Plans and pricing" },
+  { slug: "limits", label: "Limits" },
+  { slug: "unit-costs", label: "Unit costs" },
+  { slug: "service-charges", label: "Service charges" },
+  { slug: "plan-requests", label: "Plan requests" },
   { slug: "audit", label: "Operator audit" },
 ];
 

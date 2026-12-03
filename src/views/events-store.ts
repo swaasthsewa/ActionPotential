@@ -1,7 +1,10 @@
 // Postgres store for /events. UNVERIFIED: written without a database. Columns follow db/migrations/0003 and 0015.
+// create() checks the plan's events_active limit before the insert, in the same transaction (CR-01 task 63.2; CR1-R56.3,
+// CR1-R56.5): a hard limit throws LimitRefused and nothing is written.
 import { withWorkspace, type TxClient } from "../platform/tenancy/index.ts";
 import { recordAudit } from "../platform/audit/index.ts";
-import type { WorkspaceContext } from "../platform/clock/index.ts";
+import { now, type WorkspaceContext } from "../platform/clock/index.ts";
+import { enforce } from "../platform/limits/enforce.ts";
 import { STANDARD_NOTICE, type EventKind, type EventRow, type EventStore } from "./events.ts";
 
 type Row = Record<string, unknown>;
@@ -35,14 +38,15 @@ export function createPgEventStore(client: TxClient): EventStore {
       }),
     create: (ws, actor, e) =>
       withWorkspace(client, ws, async (tx) => {
+        const offset = rowsOf(await tx.query("SELECT clock_offset_days FROM workspaces WHERE id = $1::uuid", [ws]))[0];
+        const ctx: WorkspaceContext = { workspaceId: ws, clockOffsetDays: Number(offset?.clock_offset_days ?? 0) };
+        await enforce(tx, ws, "events_active", 1, now(ctx));
         await tx.query(
           `INSERT INTO events (id, workspace_id, name, kind, venue, starts_on, ends_on, notice_version, notice_text, qr_token_hash)
            VALUES ($1::uuid, $2::uuid, $3, $4, $5, $6::date, $7::date, $8, $9, $10)`,
           [e.id, ws, e.name, e.kind, e.venue, e.startsOn, e.endsOn, e.noticeVersion, e.noticeText, e.tokenHash],
         );
         await tx.query("INSERT INTO public_tokens (workspace_id, token_hash, kind, target_id) VALUES ($1::uuid, $2, 'visitor_form', $3::uuid)", [ws, e.tokenHash, e.id]);
-        const offset = rowsOf(await tx.query("SELECT clock_offset_days FROM workspaces WHERE id = $1::uuid", [ws]))[0];
-        const ctx: WorkspaceContext = { workspaceId: ws, clockOffsetDays: Number(offset?.clock_offset_days ?? 0) };
         await recordAudit(tx, ctx, {
           actor,
           action: "event.create",

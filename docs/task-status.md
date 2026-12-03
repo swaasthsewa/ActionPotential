@@ -13,8 +13,8 @@ Source: `.kiro/specs/action-potential-cr-01/tasks.md`.
 
 | Checkboxes | Ticked | Open | Total |
 |---|---|---|---|
-| Parent tasks | 56 | 10 | 66 |
-| Sub-tasks | 91 | 9 | 100 |
+| Parent tasks | 63 | 3 | 66 |
+| Sub-tasks | 100 | 0 | 100 |
 
 | Task | Title | Status | Note |
 |---|---|---|---|
@@ -68,7 +68,7 @@ Source: `.kiro/specs/action-potential-cr-01/tasks.md`.
 | 45 | Phase H gate | Done | Verified 2026-12-02: phase H gate on branch cr1/h-minors: unit 1834 of 1834 with Postgres (Property 12, 100 iterations), e2e 588 on three viewports (582 passed, 6 skipped by design), build, lint, typecheck and every che… |
 | 46 | Command palette | Done | Verified 2026-12-02: phase I gate on branch cr1/i-finish: unit 1879 of 1879 with Postgres, e2e 603 on three viewports (597 passed, 6 skipped by design; the two new demo-path steps fixed and rerun 12 of 12), build, lint,… |
 | 47 | Gallery | Done | Verified 2026-12-02: phase I gate on branch cr1/i-finish: unit 1879 of 1879 with Postgres, e2e 603 on three viewports (597 passed, 6 skipped by design; the two new demo-path steps fixed and rerun 12 of 12), build, lint,… |
-| 48 | CI, demo-path assertions, docs and dates | Open (2 of 3 sub-tasks done) |  |
+| 48 | CI, demo-path assertions, docs and dates | Done | Verified 2026-12-02: ci.yml runs checks, Postgres unit tests, Windows unit tests, the Docker image build, infra tests and the build on every PR to main (OD-D = A). Green on PRs #46, #47, #48 and #49. No ci run was recor… |
 | 49 | Redeploy and submission checks | Open |  |
 | 50 | Badge QR and voice notes | Done |  |
 | 55 | Operator platform tables and role | Done |  |
@@ -77,12 +77,12 @@ Source: `.kiro/specs/action-potential-cr-01/tasks.md`.
 | 58 | Definer functions | Done |  |
 | 59 | Operator views | Done |  |
 | 60 | Phase L gate | Done |  |
-| 61 | Plan and billing tables | Open |  |
-| 62 | Plans in `/ops` | Open |  |
-| 63 | Limits | Open |  |
-| 64 | Costing | Open |  |
-| 65 | Service charges and the owner's view | Open |  |
-| 66 | Phase M gate | Open |  |
+| 61 | Plan and billing tables | Done |  |
+| 62 | Plans in `/ops` | Done |  |
+| 63 | Limits | Done |  |
+| 64 | Costing | Done |  |
+| 65 | Service charges and the owner's view | Done |  |
+| 66 | Phase M gate | Done |  |
 | 51 | Remaining SHOULD change requests, one sub-task per criterion of CR1-R50, in this order: | Open |  |
 
 ## Original plan

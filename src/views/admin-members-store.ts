@@ -3,9 +3,12 @@
 // and every change writes its one masked audit row in that transaction (recordAudit masks the email).
 // The last-owner rule is checked here under the same advisory lock the members_keep_an_owner trigger takes, so the owner gets
 // the plain refusal; the trigger is the guarantee, and its restrict_violation (23001) maps to the same refusal.
+// A new invite takes a member place: createInvite checks the plan's members limit (members plus open invites) before the
+// insert, in the same transaction (CR-01 task 63.2; CR1-R56.3, CR1-R56.5); a hard limit throws LimitRefused, nothing written.
 import { withWorkspace, type TxClient } from "../platform/tenancy/index.ts";
 import { recordAudit } from "../platform/audit/index.ts";
-import type { WorkspaceContext } from "../platform/clock/index.ts";
+import { now, type WorkspaceContext } from "../platform/clock/index.ts";
+import { enforce } from "../platform/limits/enforce.ts";
 import { isRole, type Role } from "../platform/auth/roles.ts";
 import type { AdminSummary } from "./admin.ts";
 import type { ChangeResult, InviteRow, MemberRow, MembersStore } from "./admin-members.ts";
@@ -123,6 +126,7 @@ export function createPgMembersStore(client: TxClient): MembersStore {
           ),
         );
         if (open.length > 0) return { ok: false as const, code: "invite_open" as const };
+        await enforce(tx, ws, "members", 1, now(await contextOf(tx, ws)));
         const row = rowsOf(
           await tx.query(
             "INSERT INTO invites (workspace_id, email, role, invited_by, expires_at) VALUES ($1::uuid, $2, $3, $4::uuid, now() + interval '7 days') RETURNING id, expires_at",

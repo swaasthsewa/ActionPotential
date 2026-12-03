@@ -1,7 +1,13 @@
 // Postgres store for the import start and answer flow (tasks 18.3, 19.3, 20.2). Each call is one workspace transaction (RLS).
 // While a question is open the decoded file text is one source_items row of kind 'pending_export'; finish() deletes it in the same
 // transaction that writes the real Source_Items and enqueues pipeline_extract, so a crash leaves either the question or the result.
+// Plan limits (CR-01 task 63.2; CR1-R56.3, CR1-R56.5, CR1-P11): a new import is checked, in the transaction that inserts it,
+// against import_max_mb (the file's size), storage_mb (the decoded text it keeps) and imports_month (one per accepted
+// import, counted after the insert, so a file sent again counts nothing). A hard limit throws LimitRefused and nothing is
+// written; the server's own upload size limits (SIZE_LIMITS) are checked before this and still apply.
 import { withWorkspace, type TxClient } from "../../platform/tenancy/index.ts";
+import { now } from "../../platform/clock/index.ts";
+import { enforce } from "../../platform/limits/enforce.ts";
 import { enqueue } from "../../platform/jobs/index.ts";
 import { recordAudit } from "../../platform/audit/index.ts";
 import { QUEUES } from "../extract/pipeline/index.ts";
@@ -11,6 +17,7 @@ type Row = Record<string, unknown>;
 const rowsOf = (r: unknown): Row[] => ((r as { rows?: Row[] })?.rows ?? []) as Row[];
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const PENDING_KIND = "pending_export";
+const MIB = 1_048_576;
 
 async function offsetOf(tx: TxClient, ws: string): Promise<number> {
   return Number(rowsOf(await tx.query("SELECT clock_offset_days FROM workspaces WHERE id = $1::uuid", [ws]))[0]?.clock_offset_days ?? 0);
@@ -21,6 +28,13 @@ export function createPgImportWriteStore(client: TxClient): ImportWriteStore {
   return {
     create: (ws, i) =>
       withWorkspace(client, ws, async (tx) => {
+        // The same file again is the existing import (AC-R29.7): not a new import, so no limit applies to it.
+        const before = rowsOf(await tx.query("SELECT id FROM imports WHERE workspace_id = $1::uuid AND source = $2 AND file_hash = $3", [ws, i.source, i.fileHash]))[0];
+        if (before) return { id: String(before.id), created: false };
+        const ctx = { workspaceId: ws, clockOffsetDays: await offsetOf(tx, ws) };
+        const at = now(ctx);
+        if (i.sizeBytes !== undefined) await enforce(tx, ws, "import_max_mb", i.sizeBytes / MIB, at);
+        if (i.pendingText !== null) await enforce(tx, ws, "storage_mb", Buffer.byteLength(i.pendingText, "utf8") / MIB, at);
         const inserted = rowsOf(
           await tx.query(
             `INSERT INTO imports (workspace_id, source, file_hash, status, counts, errors, started_by)
@@ -38,7 +52,7 @@ export function createPgImportWriteStore(client: TxClient): ImportWriteStore {
         if (i.pendingText !== null) {
           await tx.query("INSERT INTO source_items (workspace_id, import_id, kind, text) VALUES ($1::uuid, $2::uuid, $3, $4)", [ws, id, PENDING_KIND, i.pendingText]);
         }
-        const ctx = { workspaceId: ws, clockOffsetDays: await offsetOf(tx, ws) };
+        await enforce(tx, ws, "imports_month", 1, at);
         await recordAudit(tx, ctx, { actor: i.startedBy, action: "import.start", entity: "import", entityId: id, before: null, after: { source: i.source, status: i.status } });
         return { id, created: true };
       }),

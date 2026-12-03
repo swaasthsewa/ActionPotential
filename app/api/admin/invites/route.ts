@@ -7,6 +7,8 @@ import { crossSite, requireSession } from "../../../../src/auth-server.ts";
 import { membersStore } from "../../../../src/web-data.ts";
 import { MEMBERS_TAB_HREF, inviteAction } from "../../../../src/views/admin-members.ts";
 import { newToken } from "../../../../src/platform/security/tokens.ts";
+import { isLimitRefused } from "../../../../src/platform/limits/enforce.ts";
+import { limitErrorCode } from "../../../../src/views/limit-notices.ts";
 
 export const dynamic = "force-dynamic";
 
@@ -30,6 +32,8 @@ export async function POST(req: Request): Promise<Response> {
     );
     return see(location);
   } catch (e) {
+    // CR1-R56.5: the plan's hard members limit refused the invite inside the store's transaction; nothing was written.
+    if (isLimitRefused(e)) return see(`${MEMBERS_TAB_HREF}&error=${limitErrorCode(e.key)}`);
     logFailure("/api/admin/invites", e);
     return see(`${MEMBERS_TAB_HREF}&error=unavailable`);
   }

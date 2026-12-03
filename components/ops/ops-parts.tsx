@@ -1,6 +1,7 @@
 // Shared pieces of the operator console tab pages (CR-01 tasks 59.1 and 59.2; CR1-R54): the page heading with its one-line
 // lede, a labelled scroll region for a wide table (focusable, so a keyboard can scroll it, as the Members tab's permission
-// table does), and the status pill. Server components; styles in app/ops/ops.css.
+// table does), the status pill, and the notice or error after a form post (phase M tabs). Server components; styles in
+// app/ops/ops.css.
 import type { ReactNode } from "react";
 
 export function OpsHead({ title, lede }: { title: string; lede: string }) {
@@ -31,5 +32,26 @@ export function LoadFailed({ children }: { children: ReactNode }) {
     <p role="alert" className="card pad tint-coral">
       {children}
     </p>
+  );
+}
+
+/**
+ * The result of a form post, after the 303 back to the tab: the fixed words of its ?notice= code (a status) or ?error= code
+ * (an alert). The words come from the tab's view-model, never from the URL.
+ */
+export function Notices({ notice, error }: { notice: string | null; error: string | null }) {
+  return (
+    <>
+      {notice ? (
+        <p role="status" className="card pad tint-leaf" data-notice="">
+          {notice}
+        </p>
+      ) : null}
+      {error ? (
+        <p role="alert" className="card pad tint-coral" data-error="">
+          {error}
+        </p>
+      ) : null}
+    </>
   );
 }

@@ -1,32 +1,64 @@
 // Daily token budget in Postgres (AC-R28.5). reserve() is one conditional upsert, so concurrent runs cannot overshoot by what they reserve (the gateway reserves input plus an output allowance).
 // recordCall() adds each answered call to ai_usage_calls, per purpose and model (CR-A01, migration 0031).
-import type { WorkspaceContext } from "../clock/index.ts";
+// Plan limits (CR-01 task 63.2; CR1-R56.3, CR1-R56.5, CR1-P11): reserve() reads the workspace's plan once per Gateway call, in
+// the same transaction as the reservation, and caps the day at dailyTokenCap(plan, AI_DAILY_TOKEN_BUDGET): a hard
+// ai_tokens_day value lowers the global budget, never raises it. The same transaction counts the reserved tokens on the month's
+// ai_tokens_month counter; a hard month limit that would be passed refuses the call and rolls the day's reservation back with
+// it. adjust() moves the month counter by the same delta as the day, so the counter follows the tokens actually spent (a soft
+// month limit records the overage; spent tokens are counted past a hard one, because they were spent). A workspace with no
+// plan is capped by AI_DAILY_TOKEN_BUDGET alone, and its month is still counted.
+import { now, type WorkspaceContext } from "../clock/index.ts";
 import { withWorkspace, type TxClient } from "../tenancy/index.ts";
+import { dailyTokenCap, limitFor } from "../limits/index.ts";
+import { checkAndCount, count as countUsage, planLimits } from "../limits/pg-store.ts";
+import { countAlways } from "../limits/enforce.ts";
 import { UNKNOWN_MODEL, type AiCall, type BudgetStore } from "./index.ts";
+
+/** Thrown inside reserve()'s transaction when the month limit refuses, so the day's reservation is rolled back too. */
+class MonthRefused extends Error {}
 
 const DAY = "(now() AT TIME ZONE 'utc')::date";
 
 export function createSqlBudgetStore(client: TxClient): BudgetStore {
   return {
     async reserve(ctx: WorkspaceContext, tokens: number, cap: number): Promise<boolean> {
-      const r = await withWorkspace(client, ctx.workspaceId, (tx) =>
-        tx.query(
-          `INSERT INTO ai_usage (workspace_id, day, tokens) SELECT $1::uuid, ${DAY}, $2::bigint WHERE $2::bigint <= $3::bigint ` +
-            "ON CONFLICT (workspace_id, day) DO UPDATE SET tokens = ai_usage.tokens + EXCLUDED.tokens " +
-            "WHERE ai_usage.tokens + EXCLUDED.tokens <= $3::bigint RETURNING tokens",
-          [ctx.workspaceId, tokens, cap],
-        ),
-      );
-      return Array.isArray((r as { rows?: unknown[] } | undefined)?.rows) && (r as { rows: unknown[] }).rows.length > 0;
+      const ws = ctx.workspaceId;
+      try {
+        return await withWorkspace(client, ws, async (tx) => {
+          const limits = await planLimits(tx, ws);
+          const r = await tx.query(
+            `INSERT INTO ai_usage (workspace_id, day, tokens) SELECT $1::uuid, ${DAY}, $2::bigint WHERE $2::bigint <= $3::bigint ` +
+              "ON CONFLICT (workspace_id, day) DO UPDATE SET tokens = ai_usage.tokens + EXCLUDED.tokens " +
+              "WHERE ai_usage.tokens + EXCLUDED.tokens <= $3::bigint RETURNING tokens",
+            [ws, tokens, dailyTokenCap(limits, cap)],
+          );
+          const reserved = Array.isArray((r as { rows?: unknown[] } | undefined)?.rows) && (r as { rows: unknown[] }).rows.length > 0;
+          if (!reserved) return false;
+          const at = now(ctx);
+          const units = count(tokens);
+          // With no month limit there is nothing to check, so the plan is not read a second time.
+          if (!limitFor(limits, "ai_tokens_month")) await countUsage(tx, ws, "ai_tokens_month", units, at);
+          else if ((await checkAndCount(tx, ws, "ai_tokens_month", units, at)).outcome === "refuse") throw new MonthRefused();
+          return true;
+        });
+      } catch (e) {
+        if (e instanceof MonthRefused) return false;
+        throw e;
+      }
     },
     async adjust(ctx: WorkspaceContext, delta: number): Promise<void> {
-      await withWorkspace(client, ctx.workspaceId, (tx) =>
-        tx.query(
+      await withWorkspace(client, ctx.workspaceId, async (tx) => {
+        await tx.query(
           `INSERT INTO ai_usage (workspace_id, day, tokens) VALUES ($1::uuid, ${DAY}, GREATEST(0, $2::bigint)) ` +
             "ON CONFLICT (workspace_id, day) DO UPDATE SET tokens = GREATEST(0, ai_usage.tokens + $2::bigint)",
           [ctx.workspaceId, delta],
-        ),
-      );
+        );
+        const units = Number.isFinite(delta) ? Math.trunc(delta) : 0;
+        if (units === 0) return;
+        // A correction down, or more tokens with no month limit, is a plain count; past a limit the overage is recorded.
+        if (units < 0 || !limitFor(await planLimits(tx, ctx.workspaceId), "ai_tokens_month")) await countUsage(tx, ctx.workspaceId, "ai_tokens_month", units, now(ctx));
+        else await countAlways(tx, ctx.workspaceId, "ai_tokens_month", units, now(ctx));
+      });
     },
     async recordCall(ctx: WorkspaceContext, call: AiCall): Promise<void> {
       // One upsert per answered call, on the same UTC day as the budget (CR-A01, migration 0031).

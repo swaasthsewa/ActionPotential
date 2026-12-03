@@ -1371,3 +1371,41 @@ Full options, pros, cons and impact are in `PRD/ActionPotential-prd-addendum-01.
 - Workspaces shows "Not assigned", "Not priced" and "No plan" until phase M adds plans; "Assign plan" and "Add service charge" come with tasks 62.1 and 65.1.
 
 **Deploy docs:** `docs/aws-setup.md` covers `OPS_DATABASE_URL`, `OPS_ALLOWED_EMAILS`, `OPS_ALLOWED_CIDRS`, `OPS_TOTP_KEY`, the `ap_ops_login` user and `ops:add-operator`.
+
+## 2026-12-02 | CR-01 phase M (pricing, limits and costing), branch cr1/m-pricing
+
+**Numbering:** the design names migration 0030 for these tables; that number was taken, so they are in 0036.
+
+**Plans (CR1-R55):**
+- Triggers make a published or retired version immutable (prices, features, name, limits). Only its state may move from published to retired, and its display order may change. One draft per plan code.
+- `workspace_plans` copies the version's code, prices and limits when it is assigned, so the Web process reads its plan with no grant on the platform tables.
+- Demo v1 is published by 0036 with no price, and every new demo copy gets it in the same transaction (`assign_demo_plan`). Starter, Growth and Custom stay drafts until an operator prices and publishes them.
+- **Workspaces with no plan, options:**
+  - **A. No limits except `AI_DAILY_TOKEN_BUDGET` (chosen).** Pro: existing workspaces keep working after the deploy; nothing is refused by surprise. Con: an unassigned workspace is unmetered until an operator assigns a plan.
+  - **B. Treat no plan as Starter.** Con: Starter is an unpriced draft, so its limits are not final; existing users could be refused.
+  - Recommendation and choice: A. The Workspaces tab shows "Not assigned", so an operator sees which ones need a plan.
+
+**Limits (CR1-R56):**
+- Month keys are counted in `usage_counters` in the action's own transaction (CR1-P11). Standing keys (members plus open invites, active events, MCP keys, storage) are measured live under a per-workspace advisory lock. Minute keys use per-process limiters. `ai_tokens_day` stays in the Gateway's `ai_usage`.
+- A hard refusal throws inside the store's transaction, so everything the action wrote rolls back. Routes redirect with a fixed `limit_<key>` code; the page builds the words from the current plan values.
+- The capture sync and the visitor consent form never refuse; they count and record any overage. A visitor's details are never left stuck on a phone.
+- The API limiter (`api_calls_minute`) reads the plan through a per-process cache of up to 60 seconds and lets requests through if the plan cannot be read. It skips `/api/auth`, `/api/ops`, `/api/health` and every never-limited route.
+- A per-key MCP limiter was added (none existed); with no plan there is no MCP call limit.
+- `DEMO_SIGNIN_PER_MINUTE` (default 30) replaces the fixed 5 for the demo sign-in.
+- Notices: sun at 80%, coral at the limit, on Today and `/admin`; never on a demo copy; none for a workspace with no plan.
+
+**Costing (CR1-R57):**
+- Money is integer paise; rates are ten-thousandths of a rupee, as `unit_costs.value numeric(14,4)` stores them. AI cost uses the rate in force on each usage day; storage and the fixed stack cost use the rate in force on the month's last day. A GB is 2^30 bytes.
+- Once any AI rate is entered on the Unit costs tab, the tab alone decides AI rates. Until then the config rates are used, and the page says which source it used.
+- Stack sharing: even among non-demo workspaces, or by each workspace's share of AI plus storage cost; remainders are split so the shares add up exactly.
+
+**Service charges (CR1-R58):**
+- The price is copied when a charge is added, so later catalogue changes do not touch it.
+- **Monthly charges, options:**
+  - **A. The operator adds a monthly charge each month (chosen).** Pro: nothing is billed that an operator did not add that month; matches the table design. Con: a manual step each month.
+  - **B. A monthly charge repeats automatically from the month it was added.** Pro: no manual step. Con: needs an end date and a stop action, which were not asked for.
+  - Recommendation: A now. If B is wanted later, `src/ops/costing.ts` already counts a monthly charge in later months when it is given those rows; the store would add an end date.
+
+**Plan and usage (CR1-R59):** one open plan request per workspace (a second is refused with fixed words); demo copies cannot request a change. The audit row records whether there was a message, never its text.
+
+**e2e isolation:** each phase M spec makes its own workspace and plan codes. Specs that publish test plans hold a shared lock, and the `/pricing` "nothing published yet" check takes it exclusively, so they never race.

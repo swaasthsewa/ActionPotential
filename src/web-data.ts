@@ -199,7 +199,8 @@ import { createReceiptSigner } from "./modules/consent/receipt/index.ts";
 import { createBasisRecorder } from "./modules/consent/gate/basis.ts";
 import { createWithdrawalService } from "./modules/drafts/index.ts";
 import { createPgAuditWriter } from "./platform/audit/index.ts";
-import { systemNow } from "./platform/clock/index.ts";
+import { now, systemNow } from "./platform/clock/index.ts";
+import { countVisitorForm } from "./platform/limits/enforce.ts";
 import {
   createPgEventContextLoader,
   createPgPersonWriter,
@@ -274,6 +275,8 @@ export async function publicDeps(): Promise<{ visitor: VisitorDeps; receipt: Rec
       recorderFor,
       issueReceiptToken: (ws, receiptId, hash) => issueReceiptToken(tx.client, ws, receiptId, hash),
       guardian: guardians,
+      // CR1-R56.6: one capture of the month per stored form, in the form's transaction; never refused.
+      countVisit: (ws, ctx) => countVisitorForm(tx.client, ws, now(ctx)),
       tx: tx.runner,
       powSecret: masterKey(),
       nowMs: () => systemNow().getTime(),
@@ -435,11 +438,15 @@ export async function receiptErasureDeps(): Promise<ReceiptErasureDeps & { isDem
 
 import { authDeps, authLoginClient } from "./auth-server.ts";
 import { createPgMembersStore } from "./views/admin-members-store.ts";
+import { createPgPlanUsageStore } from "./views/admin-plan-store.ts";
 import { createPgInviteStore } from "./views/invite-accept-store.ts";
 import type { InviteAcceptDeps, InviteStore } from "./views/invite-accept.ts";
 
 /** The Members and roles tab and the /admin header counts. Each call is one workspace transaction. */
 export const membersStore = async () => createPgMembersStore((await workspaceTx()).client);
+
+/** The Plan and usage tab and "Request a plan change" (CR-01 task 65.2). Each call is one workspace transaction. */
+export const planUsageStore = async () => createPgPlanUsageStore((await workspaceTx()).client);
 
 /**
  * The invite lookup for /invite/[token] and its POST route: the token resolver of publicDeps (the only user of the unscoped

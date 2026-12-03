@@ -4,6 +4,7 @@ import { ownerOnlyView } from "../../../src/views/error-pages.ts";
 import { OwnerOnly } from "../../../components/owner-only.tsx";
 import { eventErrorText, newEventView } from "../../../src/views/events.ts";
 import { Field, PageSummary } from "../../../components/shell.tsx";
+import { LimitRefusalNotice } from "../../../components/limit-notices.tsx";
 
 export const dynamic = "force-dynamic";
 
@@ -21,6 +22,7 @@ export default async function NewEventPage({ searchParams }: { searchParams?: Pr
       <h1>Add an event</h1>
       <PageSummary sentence="A poster and a sign-up page are made for each event." fallback="Add an event." />
       {errorText ? <p role="alert" className="app-error">{errorText}</p> : null}
+      <LimitRefusalNotice session={session} error={Array.isArray(q.error) ? q.error[0] : q.error} />
       {view.blocked ? (
         <p role="alert" className="app-error">
           {view.blocked.reason} <a href={view.blocked.href}>Open workspace settings</a>

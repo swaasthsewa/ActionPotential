@@ -5,6 +5,7 @@
 // The same clientCaptureId sent again answers { ok: true, duplicate: true } and stores nothing new (AC-P7).
 import { logFailure } from "../../../src/web-log.ts";
 import { crossSite, requireSession } from "../../../src/auth-server.ts";
+import { apiLimitResponse } from "../../../src/api-limit.ts";
 import { captureStore } from "../../../src/web-data.ts";
 import { MAX_IMAGE_BYTES, syncCapture } from "../../../src/modules/capture/index.ts";
 import { MAX_AUDIO_BYTES } from "../../../src/modules/capture/voice-note.ts";
@@ -26,6 +27,8 @@ const json = (status: number, body: unknown): Response => new Response(JSON.stri
 export async function POST(req: Request): Promise<Response> {
   if (crossSite(req)) return json(403, { ok: false, code: "cross_site", message: "Requests from another site are refused." });
   const gate = await requireSession();
+  // CR1-R56.3: over the workspace's API limit the phone keeps the capture and sends it again later (a 429, as when busy).
+  if (!gate.ok && gate.limited) return apiLimitResponse(gate.limited);
   if (!gate.ok) return json(401, { ok: false, code: "signed_out", message: "You are signed out. Sign in again; your captures stay saved on this phone." });
   try {
     // Refuse a missing, malformed or oversize Content-Length before reading the body (CR1-R8.1).

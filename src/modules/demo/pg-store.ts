@@ -58,6 +58,9 @@ export function createPgDemoStore(app: TxClient, auth: Pick<TxClient, "query">, 
           "INSERT INTO workspaces (id, name, sandbox, signing_key_id, timezone, demo_expires_at, grievance_contact, clock_offset_days) VALUES ($1::uuid, $2, true, $3, $4, $5::timestamptz, $6, 0)",
           [w.id, w.name, w.signingKeyId, w.timezone, w.demoExpiresAt, DEMO_GRIEVANCE_CONTACT],
         );
+        // CR1-R56.8: the copy gets the Demo plan (Addendum 16.12) in its own transaction, so a copy never exists without it
+        // while a Demo version is published (assign_demo_plan, migration 0036).
+        await tx.query("SELECT assign_demo_plan($1::uuid)", [w.id]);
         const member = String(rowsOf(await tx.query("INSERT INTO members (workspace_id, user_id, role) VALUES ($1::uuid, $2::uuid, $3) RETURNING id", [w.id, plan.member.userId, plan.member.role]))[0].id);
         for (const e of plan.events) {
           await tx.query(

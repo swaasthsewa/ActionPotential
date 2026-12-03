@@ -43,7 +43,11 @@ test("the app role has no BYPASSRLS and the definer functions are narrow", () =>
   // the Guardian_Requests) and purge_demo_workspace (guardian_requests first): no new definer.
   // Plus, in 0035 (CR1-R53.6, CR1-P9), the seven operator functions owned by ap_ops_definer and run by ap_ops only:
   // ops_workspace_summary, ops_usage, ops_ai_usage, ops_storage_bytes, ops_job_stats, ops_demo_stats, ops_queue_demo_purge.
-  assert.equal((all.match(/SECURITY DEFINER/g) ?? []).length, 40);
+  // Plus, in 0036 (CR1-R55.4, CR1-R58.3, CR1-R59.2, CR1-R56.8): six new operator functions (ops_assign_plan, ops_add_charge,
+  // ops_close_plan_request, ops_plan_requests, ops_workspace_charges, ops_usage_counters), ops_workspace_summary made again
+  // with the plan columns, the ops_storage_bytes and purge_demo_workspace replacements with the new tables, and
+  // assign_demo_plan (owned by ap_definer, run by ap_app for a demo copy only).
+  assert.equal((all.match(/SECURITY DEFINER/g) ?? []).length, 50);
   assert.match(all, /CREATE OR REPLACE FUNCTION claim_job[\s\S]*?locked_until/);
   // The only UPDATE any role holds on an append-only table is the erasure exception of AC-R26.3: two columns, to ap_eraser.
   const erasureGrant = "GRANT SELECT, UPDATE (guardian, field_salts) ON consent_receipts TO ap_eraser;";
