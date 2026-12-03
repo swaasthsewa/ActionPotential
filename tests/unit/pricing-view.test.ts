@@ -9,7 +9,7 @@ import {
   PAYMENT_TEXT,
   PROPOSED_CHARGES,
   PROPOSED_PLANS,
-  SIGNUP_OPEN,
+  SIGNUP_OPEN_DEFAULT,
   chargeFromRow,
   limitValueText,
   parseBilling,
@@ -116,7 +116,7 @@ test("a plan with no price is priced per team; the Demo plan is never listed; pl
 });
 
 test("'Request this plan' opens /signup only when sign-up is open; with OD-F = A it is closed", () => {
-  assert.equal(SIGNUP_OPEN, false);
+  assert.equal(SIGNUP_OPEN_DEFAULT, false);
   const open = pricingView({ ...none, signupOpen: true, source: { ok: true, plans: [starter], charges: [] } });
   assert.deepEqual(open.plans[0]?.cta, { text: "Request this plan", href: "/signup" });
   const noContact = pricingView({ ...none, contact: null, source: { ok: true, plans: [starter], charges: [] } });

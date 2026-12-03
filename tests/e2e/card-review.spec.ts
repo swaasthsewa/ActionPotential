@@ -37,11 +37,15 @@ test("the card opens from the event page with its photo and fields; a focused fi
   await expect(page.locator(".cr-highlight")).toHaveCount(1);
   await expect(page.locator("figure.cr-photo figcaption")).toHaveText('Outlined on the photo: where "Name" was read.');
   await expect(page.locator("label.cr-focused")).toContainText("Name");
-  // Positions are taken relative to the photo, since focusing a field can scroll the page on a phone.
-  const onPhoto = async () => {
-    const [b, i] = [await page.locator(".cr-highlight").boundingBox(), await photo.boundingBox()];
-    return { top: b!.y - i!.y, left: b!.x - i!.x, bottom: b!.y + b!.height - i!.y, height: i!.height };
-  };
+  // Positions are taken relative to the photo, since focusing a field can scroll the page on a phone. Both boxes are read in
+  // one frame, so a smooth scroll step cannot fall between the two reads (CR2-R1.2).
+  const onPhoto = () =>
+    page.locator("figure.cr-photo").evaluate((fig) => {
+      const b = fig.querySelector(".cr-highlight")?.getBoundingClientRect();
+      const i = fig.querySelector("img.cr-img")?.getBoundingClientRect();
+      if (!b || !i) return { top: 0, left: 0, bottom: 0, height: 0 };
+      return { top: b.y - i.y, left: b.x - i.x, bottom: b.y + b.height - i.y, height: i.height };
+    });
   const nameBox = await onPhoto();
 
   // Another field moves the outline to its own region (the Simulator puts each line lower on the card).

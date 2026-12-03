@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | **Approved for planning by the owner on 2026-12-03** (the unified build plan CR-02). Decisions D1 to D9 (section 9) proceed on the recommended default until the owner answers. |
+| Status | **Approved for planning by the owner on 2026-12-03** (the unified build plan CR-02). D1 and D2 answered by the owner on 2026-12-03; D3 to D9 left to the builder's judgement at each phase (section 9.0). |
 | Date | 2026-12-03 |
 | Applies to | `PRD/ActionPotential-prd.md`, Addendum 01, `.kiro/specs/action-potential-cr-02/{requirements,design,tasks}.md`, `.kiro/steering/*.md` |
 | Inputs | (1) The owner's three priorities: Priority 1 bugs and loop breaks, Priority 2 features, Priority 3 persona fixes. (2) The uploaded audit (ids LM, ACT, PLUG, WIN, UX) and its Phase K hardening list. (3) CR-01 phase K (CR1-R50.1 to CR1-R50.13), which this addendum absorbs. (4) A claim check of 35 file and line claims against `main` at `476408c` (PR #49 merged), section 11. |
@@ -32,7 +32,7 @@ The source column of every task (section 5 and `tasks.md`) lists every item it c
 
 ### 2.1 Principles every task keeps
 
-1. The App never sends a message. Drafts wait for a person; hand-over opens the person's own WhatsApp or mail.
+1. The App never sends a message to a contact. Drafts wait for a person; hand-over opens the person's own WhatsApp or mail. The only mail the App sends is account mail to a user about their own account (D1).
 2. Every draft goes through `composeDraft` and the Consent_Gate for its own purpose and channel.
 3. Numbers in drafts must be grounded in sources or in the workspace's own identifiers; otherwise the check fails closed.
 4. Consent records are append-only, signed and hash-chained. Ledger rows are never updated or deleted.
@@ -48,7 +48,7 @@ The source column of every task (section 5 and `tasks.md`) lists every item it c
 | Where | Was | Becomes | Why |
 |---|---|---|---|
 | `product.md` non-goals | "No bulk marketing. It drafts one-to-one follow-ups that a person approves and sends." | "No bulk sending. Campaigns (CR-02) prepare one waiting draft per eligible person through the Consent_Gate for that purpose and channel. Each draft is approved and opened in the user's own WhatsApp or mail by a person." | Campaigns (CR2-R27) build many drafts at once. Nothing is sent by the App, so principle 1 holds. |
-| Original PRD, "the App sends no email" | No outbound call of any kind | One opt-in outbound call: the morning brief webhook (D3), counts and first names only, to an HTTPS address the owner gives | D3 default. Password reset sends nothing by default (D1). |
+| Original PRD, "the App sends no email" | No outbound call of any kind | Two outbound paths, neither to a contact: the opt-in morning brief webhook (D3), counts and first names only, to an HTTPS address the owner gives; and account mail (D1), a password reset link to the user's own address, once the owner sets up the sender | D1 and D3. |
 | Draft status | `handed_over` meant "sent" for Outcomes, Today counts and reminders | `handed_over` means "opened in WhatsApp or mail"; a separate "I sent it" sets `sent_confirmed_at`, and only that counts as sent | D6 default; Loop A BREAK 3. |
 | Next action | One open next action per person | Unchanged for the engine's suggestion (`next_actions`, one open); a new `reminders` table holds any number of user reminders | Loop B BREAK 2. |
 | Sign-up | Live at `/signup` while `/pricing` says demo only | One flag, `SIGNUP_OPEN`, read by `/signup`, `/api/auth/signup`, `/signin`, `/pricing` and `/admin` | D5 default; Loop D BREAK 1; CR1-R50.5. |
@@ -146,7 +146,7 @@ Each row is one task. "Done when" is the acceptance test; the spec turns it into
 
 | Id | Zone | What | Done when | Source |
 |---|---|---|---|---|
-| W2-A6 | ZA | Password reset | Default: the owner issues a one-time reset link for a member from `/admin`; an operator issues one for an owner from `/ops`; links are single use, hashed, expire after 30 minutes and are audited | Persona 1; D1 |
+| W2-A6 | ZA | Password reset | "Forgot password" mails a one-time link through the account mail port (placeholder sender until the owner sets one up; Simulator outbox in tests and demo copies); owner-issued and operator-issued links stay; links single use, hashed, 30 minutes, audited | Persona 1; D1 |
 | W2-B4 ▶ | ZB | Manual draft composer | Purpose (only consented purposes enabled, with the reason for the others), channel and text; numbers checked live; saves a waiting draft; ZC mounts it on the person page | PLUG-01; persona 1 |
 | W2-B5 | ZB | "I sent it · remind me on …" with a date | Replaces the fixed 3 days with 1, 3 or 7 days or a date; creates a reminder through `scheduleReminder` | Persona 1; PLUG-03 (part) |
 | W2-B6 ▶ | ZB | Approval desk on the V1 shell, with keyboard shortcuts | Uses `AppPage`; J and K move, A approves, E edits, S skips, with a visible hint and no conflict with screen readers | UX-1; WIN-05 (part); PRD F8 P1 |
@@ -169,7 +169,7 @@ Each row is one task. "Done when" is the acceptance test; the spec turns it into
 | W2-H2 ▶ | ZH | Wave composer and launch queue | One template becomes one waiting draft per eligible person through `composeDraft` (with a withdraw link); drafts appear on the desk filtered by campaign; progress per wave | PLUG-04 |
 | W2-H3 | ZH | CSV exports | People, pipeline and audience as CSV (UTF-8 BOM, formula-injection safe); owner only; each export audited | Persona 2; original task 49 |
 | W2-H4 | ZH | Printable receipt and event packet | Print-styled pages (the browser's Save as PDF; no PDF library); the receipt shows hashes and the verify QR; the packet shows recap and pipeline | Persona 2; original task 45; WIN-05 (export) |
-| W2-I2 ▶ | ZI | Verify real workspace exports and a trust badge | D2 default: the owner publishes the workspace verification key; `/verify` accepts any export whose key id is published; a badge snippet and QR link to a public verification page | Loop E BREAK 3; WIN-03; D2 |
+| W2-I2 ▶ | ZI | Verify real workspace exports inside the workspace | D2: nothing public; signed-in `/verify` checks an export of the user's own workspace against its key bundle; a Trust panel on `/consent`, highlighted in a judge's demo copy | Loop E BREAK 3; WIN-03; D2 |
 | W2-I3 | ZI | Consent page on the V1 shell | `AppPage`; the wallet from W1-I1 kept | UX-1 |
 | W2-J5 | ZJ | Sandbox graduation ("Go live") | The operator sees preflight checks (grievance contact, plan, owner MFA, domain if required) and a Go live action with a reason; the owner sees the status; audited; reversible by an operator | Loop D BREAK 2; PLUG-05; persona 1 |
 | W2-J6 | ZJ | Own numbers settings | The owner lists business phones, emails, GSTIN and SKU codes; `ownIdentifiers` returns them; the number check uses them; the MCP key page renders inside `/admin` instead of bare HTML | PLUG-05 (allow-list); CR1-R50.13 (CR-U07 key page) |
@@ -260,10 +260,11 @@ Each row is one task. "Done when" is the acceptance test; the spec turns it into
 - CSV of people, pipeline and an audience: UTF-8 with a BOM, every cell that starts with `=`, `+`, `-`, `@`, tab or carriage return escaped. Owner only; each export writes an audit row.
 - Print-styled receipt (hashes and verify QR) and event packet (recap and pipeline), saved with the browser's Save as PDF.
 
-### 6.10 Verification keys and the trust badge (WIN-03)
+### 6.10 Verification inside the workspace (WIN-03, D2)
 
-- D2 default: the owner opts in to publish the workspace's verification public key (`published_verification_keys`, migration 0042). `/verify` accepts an export whose key id is published and not revoked.
-- A badge snippet and QR link to a public verification page that shows the workspace name, key id, published date and the latest checkpoint. It shows no person data.
+- D2 (owner): nothing is public. No key is published, and there is no public verification page or badge.
+- `/verify` for a signed-in user checks an export of their own workspace against its key bundle (`verificationKeyBundle`), and says which line breaks the chain if one was changed.
+- `/consent` gets a "Trust" panel: the chain head, the checkpoints and a verify button. In a judge's demo copy it carries the Judge Mode highlight, so judges see the feature in their own sign-in.
 
 ### 6.11 Go live and own identifiers
 
@@ -272,8 +273,11 @@ Each row is one task. "Done when" is the acceptance test; the spec turns it into
 
 ### 6.12 Password reset (D1)
 
-- Default: the owner issues a one-time reset link for a member from `/admin`; an operator issues one for an owner from `/ops`. The link is shown once to the issuer, who passes it on.
-- Tokens are stored as hashes, expire after 30 minutes, work once, and every issue and use is audited (migration 0043).
+- D1 (owner): email, with placeholders until the owner arranges the sender. "Forgot password" on `/signin` mails a one-time link through the account mail port. Until a sender is set up, the placeholder refuses and the page says "Email is not set up for this site yet. Ask your workspace owner for a reset link."
+- Development, tests and demo copies use a Simulator outbox, so the flow is testable end to end.
+- Owner-issued links (for a member, from `/admin`) and operator-issued links (for an owner, from `/ops`) stay as the way in while there is no sender. The link is shown once to the issuer.
+- Tokens are stored as hashes, expire after 30 minutes, work once, and every issue, mail and use is audited (migration 0043). Using a link ends the user's other sessions.
+- Account mail goes only to a user about their own account. It never carries a message to a contact, so principle 1 holds for people, visitors and guardians.
 
 ### 6.13 Time travel in demo copies (WIN-04)
 
@@ -294,12 +298,12 @@ The repo is at migration 0036. Each new table has forced RLS and passes `check:m
 | `0039_campaigns.sql` | ZH | `campaigns`, `campaign_members` (person, purpose, channel, eligibility reason) with RLS; foreign key from `drafts.campaign_id`. |
 | `0040_workspace_go_live.sql` | ZJ | `workspaces.live_since`, go-live check rows, `workspace_own_identifiers` (phones, emails, GSTIN, SKU codes) with RLS. |
 | `0041_guardian_handover.sql` | ZF | The guardian hand-over channel on `guardian_requests` (the contact used as the draft target after confirmation), if D4 is yes. |
-| `0042_published_keys.sql` | ZI | `published_verification_keys` (workspace, key id, public key, published, revoked), if D2 is yes. |
+| `0042` | — | Released to the spares by D2 (no published keys). |
 | `0043_password_reset.sql` | ZA | `password_reset_tokens` (hash only, expiry, issued by), shaped by D1. |
 | `0044_card_batches.sql` | ZE | `card_batches` (count, estimate, confirmed) for batch upload. |
 | `0045_workspace_locks.sql` | ZL | Trigger guarding `workspaces.sandbox`, `signing_key_id` and `clock_offset_days`; ledger and 0032 locks on `hashtextextended`; `claim_job` priority. |
 | `0046_retention.sql` | ZL | Retention purge bookkeeping (original task 36). |
-| `0047` to `0049` | Z0 | Spare. A zone asks Z0 for a number and never picks one. |
+| `0047` to `0049` | Z0 | Spare, with 0042. A zone asks Z0 for a number and never picks one. |
 
 ## 8. Build method
 
@@ -311,6 +315,20 @@ The repo is at migration 0036. Each new table has forced RLS and passes `check:m
 ## 9. Decisions for the owner
 
 Each has a recommended default; builders start on it, and a task that depends on an open decision follows the default unless the owner answers otherwise. The same analysis is in `docs/decisions.md`.
+
+### 9.0 Owner answers (2026-12-03) and the action taken for each
+
+| Id | Owner answer | Action |
+|---|---|---|
+| D1 | **B, with placeholders:** the owner arranges the email sender | W0-03 adds the account mail contract (`src/platform/account-mail/contracts.ts`) with a placeholder sender that refuses with "Email is not set up for this site yet.". W2-A6 builds "Forgot password" on `/signin` that mails a one-time link through it, a Simulator outbox for development, tests and demo copies, and keeps the owner-issued and operator-issued links as the way in until the sender is set up. When the owner has the sender, a config key and a live adapter are added; the tokens and pages do not change. |
+| D2 | **No public verification:** nothing is public; judges see their workspace items and the site's features highlighted inside their own sign-in | No key is published and no public verification page or badge is built; migration slot 0042 goes back to the spares. W2-I2 builds verification inside the signed-in workspace: `/verify` (signed in) checks an export of this workspace against its own key bundle, and a "Trust" panel on `/consent` shows the chain, the checkpoints and a verify button. A judge's demo copy shows the same panel with the Judge Mode highlight. The existing public `/trust` page keeps showing Sample_Data only. |
+| D3 | Builder's judgement at W2-D4 | Build A (opt-in webhook, counts and first names only, SSRF guard). If W2-D4 cannot pass its zone check in the wave, ship the calendar files (W2-D3) alone and park the webhook. |
+| D4 | Builder's judgement at W2-F3 | Build A (an `admissions_updates` draft to the guardian's contact after confirmation; migration 0041). |
+| D5 | Builder's judgement at W1-A2 | A: `SIGNUP_OPEN` (default false) added in W0-03 and read by `/pricing`; W1-A2 makes `/signup`, the API and `/signin` follow it. |
+| D6 | Builder's judgement at W1-B1 | A: "Open" records `handed_over`; "I sent it" sets `sent_confirmed_at`, which alone counts as sent. |
+| D7 | Builder's judgement at W3-G7 | A: build group chats with the user choosing the buyers. If the zone check fails, keep refusing groups with the current words and park W3-G7. |
+| D8 | Builder's judgement at W3-E10 | A: build the Transcribe adapter after W3-L3, switched off by config until the owner grants the IAM role and S3 prefix; the sandbox Simulator stays the default. |
+| D9 | Builder's judgement at each gate | A: a gate that passes before the `submission` tag merges to `main`; every later gate merges to `develop`. |
 
 ### D1. Password reset without an email sender (blocks W2-A6)
 

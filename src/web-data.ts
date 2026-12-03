@@ -191,6 +191,8 @@ export const masterKey = (): string => loadConfig().get("CONSENT_MASTER_KEY");
 export const appBaseUrl = (): string => loadConfig().get("APP_BASE_URL");
 /** The sales and pricing contact for /pricing (CR1-R52.5), or null when PUBLIC_CONTACT_EMAIL is not set. */
 export const publicContact = (): string | null => loadConfig().get("PUBLIC_CONTACT_EMAIL") ?? null;
+/** The one sign-up rule (CR2-R8.2, D5): every page that offers sign-up reads this. */
+export const signupOpen = (): boolean => loadConfig().get("SIGNUP_OPEN");
 
 import { createPgTx } from "./platform/tenancy/pg-tx.ts";
 import { createKeyService } from "./platform/keys/index.ts";

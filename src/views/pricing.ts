@@ -148,10 +148,10 @@ export const PROPOSED_CHARGES: readonly ProposedCharge[] = [
 export const DEMO_PLAN_CODE = "demo";
 
 /**
- * OD-F = A: sign-up stays demo-only until the sign-up flag of CR1-R50.5 (phase K) exists, so "Request this plan" writes to
- * the public contact instead of opening /signup. When that flag ships, the page passes its value in place of this constant.
+ * The default of the SIGNUP_OPEN setting (CR2-R2.9, D5 = A): closed, so "Request this plan" writes to the public contact
+ * instead of opening /signup. The page passes `signupOpen()` from src/web-data.ts, which reads the setting.
  */
-export const SIGNUP_OPEN = false;
+export const SIGNUP_OPEN_DEFAULT = false;
 
 // ─── Words ───
 

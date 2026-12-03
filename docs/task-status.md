@@ -13,18 +13,18 @@ Source: `.kiro/specs/action-potential-cr-02/tasks.md`.
 
 | Checkboxes | Ticked | Open | Total |
 |---|---|---|---|
-| Parent tasks | 3 | 83 | 86 |
+| Parent tasks | 8 | 78 | 86 |
 | Sub-tasks | 0 | 0 | 0 |
 
 | Task | Title | Status | Note |
 |---|---|---|---|
-| W0-01 | Baseline on a fresh clone | Open |  |
-| W0-02 | Fix the mobile-360 card X-ray reticle (red CI job) | Open |  |
-| W0-03 | Write every contract with `NotBuilt` stubs | Open |  |
+| W0-01 | Baseline on a fresh clone | Done | Verified 2026-12-03: baseline run 47060106620 on main ae58db8 timed (docs/build-log.md); gate G0 run 47067654927 on cr2/w0-build green in every job, e2e included (desktop-1440 18 m, mobile-360 15 m, narrow-320 18 m). |
+| W0-02 | Fix the mobile-360 card X-ray reticle (red CI job) | Done | Verified 2026-12-03 on branch cr2/w0-build: both reticle specs (stitch-board, card-review) read the two boxes in one frame; card-xray.tsx sets its remembered box in an effect; 4 to 5 repeated runs pass at 320, 360 and 1… |
+| W0-03 | Write every contract with `NotBuilt` stubs | Done | Verified 2026-12-03 on branch cr2/w0-build: ten contract files listed in `src/platform/contracts.ts`, `tests/unit/cr2-contracts.test.ts` (every stub throws NotBuilt with its zone); `SIGNUP_OPEN` read from config by /pri… |
 | W0-04 | Reserve migration numbers and the RLS checklist | Done | Verified 2026-12-03 on branch cr2/w0: design.md "Migration slots" (0037 to 0046 by zone, 0047 to 0049 spare) and the agent brief carry the RLS and twice-applied rules. |
 | W0-05 | Add the CR-02 spec so every new id exists before builders start | Done | Verified 2026-12-03 on branch cr2/w0: spec:sync reports all three specs with no uncovered CR-02 criterion (`tests/unit/spec-sync.test.ts` pins 86 tasks and 22 ▶ video); task-status has a CR-02 section; CR-01 task 51 has… |
-| W0-06 | Navigation, deep links and the judge tour | Open |  |
-| W0-07 | V1 page wrapper for the shell migration | Open |  |
+| W0-06 | Navigation, deep links and the judge tour | Done | Verified 2026-12-03 on branch cr2/w0-build: `CAMPAIGNS_IN_NAV` hides /campaigns; two deep links allowed; step 8 pinned; tests in shell-chrome, demo-next and judge-tour. |
+| W0-07 | V1 page wrapper for the shell migration | Done | Verified 2026-12-03 on branch cr2/w0-build: `AppPage` and `styles/shell.css`; a scratch /review conversion (reverted) matched the /pipeline head and passed axe in four themes at three widths. |
 | W0-08 | Agent brief and branch rules | Done | Verified 2026-12-03 on branch cr2/w0: design.md "Agent brief" holds the principles, working rules, JSON report shape, the zone prompt template and Z0 duties; branches `cr2/w<wave>-z<letter>`. |
 | W1-A1 | Rate limit answers 429, not "session ended" | Open |  |
 | W1-A2 | One sign-up rule everywhere | Open |  |
@@ -78,7 +78,7 @@ Source: `.kiro/specs/action-potential-cr-02/tasks.md`.
 | W2-H2 | Wave composer and launch queue ▶ video | Open |  |
 | W2-H3 | CSV exports | Open |  |
 | W2-H4 | Printable receipt and event packet | Open |  |
-| W2-I2 | Verify real workspace exports and a trust badge (WIN-03) ▶ video | Open |  |
+| W2-I2 | Verify real workspace exports inside the workspace (WIN-03) ▶ video | Open |  |
 | W2-I3 | Consent page on the V1 shell | Open |  |
 | W2-J5 | Sandbox graduation ("Go live") | Open |  |
 | W2-J6 | Own numbers settings | Open |  |

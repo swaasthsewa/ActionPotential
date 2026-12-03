@@ -11,6 +11,7 @@ import "../styles/motion.css";
 import "../styles/chrome.css";
 import "./auth.css";
 import "../components/shell.css";
+import "../styles/shell.css";
 import "../components/public.css";
 import { INIT_SCRIPT } from "../src/platform/theme/init-script.ts";
 import { TopBar } from "../components/shell/top-bar.tsx";
