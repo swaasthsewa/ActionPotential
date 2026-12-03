@@ -2,7 +2,7 @@
 // composeDraft runs the Consent_Gate for the draft's own purpose and channel, the injection check and the number check
 // (sources plus the workspace's Own_Identifiers), stores a waiting draft with its origin, and never sends anything.
 import type { WorkspaceContext } from "../../platform/clock/index.ts";
-import { NotBuilt } from "../../platform/contracts.ts";
+import { boundComposer } from "./compose.ts";
 import type { SourceItem } from "../../platform/ai-gateway/index.ts";
 import type { Channel, ConsentPurpose } from "../consent/types.ts";
 import type { Draft } from "./index.ts";
@@ -35,6 +35,11 @@ export interface ComposeDraftInput {
 
 export type ComposeResult = { ok: true; draft: Draft } | { ok: false; blocked: Blocked };
 
-export async function composeDraft(_input: ComposeDraftInput, _ctx: WorkspaceContext): Promise<ComposeResult> {
-  throw new NotBuilt("composeDraft", "ZB");
+/**
+ * Built by ZB in W1-B3 (src/modules/drafts/compose.ts): the composer this process bound with bindComposeDraft, or the Postgres
+ * default (compose-pg.ts), loaded only when nothing is bound.
+ */
+export async function composeDraft(input: ComposeDraftInput, ctx: WorkspaceContext): Promise<ComposeResult> {
+  const compose = boundComposer() ?? (await import("./compose-pg.ts")).defaultPgComposer();
+  return (await compose)(input, ctx);
 }

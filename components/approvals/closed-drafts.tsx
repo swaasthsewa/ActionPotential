@@ -1,7 +1,8 @@
 // The Approval Desk after hand-over (CR-01 task 20.3; CR1-R32.2, CR1-R32.4; Addendum 15.14 D4): each Draft that left the desk
 // with its status pill, the outcome strip (leaf tint) while an Outcome may be recorded, and the outcome log card once one is.
 // A server component: the logic is in src/views/approval-outcomes.ts, and only the dialogs run script (outcome-dialog.tsx).
-// Every button is a form posting to /api/drafts/[id]/outcome, so the strip works without script. Styles:
+// Every button is a form posting to /api/drafts/[id]/outcome ("I sent it" to /api/drafts/[id]/sent, CR2-R9.1), so the strip
+// works without script. Styles:
 // styles/pages/approvals.css.
 import { StatusBadge } from "../shell.tsx";
 import { CountedTextarea, OutcomeDialog } from "./outcome-dialog.tsx";
@@ -84,9 +85,9 @@ function OutcomeStrip({ id, strip }: { id: string; strip: OutcomeStripView }) {
       <p className="muted">{strip.explainer}</p>
       <div className="outcome-actions">
         {strip.sent ? (
-          <form method="post" action={strip.action}>
-            {kind("sent")}
-            <button type="submit" className="btn sm line">
+          // CR2-R9.1: "I sent it" has its own route; it sets sent_confirmed_at and the reminder.
+          <form method="post" action={strip.sent.action}>
+            <button type="submit" className="btn sm leaf">
               {strip.sent.label}
             </button>
           </form>

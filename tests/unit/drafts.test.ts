@@ -174,10 +174,13 @@ test("edit rebuilds the footer, returns to waiting after a gate check, and skip 
 
 test("the service has no send operation and the module imports no network client", async () => {
   const b = await withConsent();
-  assert.deepEqual(Object.keys(b.drafts).sort(), ["approve", "create", "edit", "handOver", "skip"]);
+  // CR2-P2: createIfAllowed is composeDraft's write; it stores a waiting draft or nothing, and sends nothing either way.
+  assert.deepEqual(Object.keys(b.drafts).sort(), ["approve", "create", "createIfAllowed", "edit", "handOver", "skip"]);
   const { readFileSync } = await import("node:fs");
-  const src = readFileSync(new URL("../../src/modules/drafts/index.ts", import.meta.url), "utf8");
-  assert.doesNotMatch(src, /fetch\(|node:http|node:https|node:net|smtp|nodemailer/i);
+  for (const f of ["index.ts", "compose.ts", "compose-pg.ts", "contracts.ts", "pg-store.ts"]) {
+    const src = readFileSync(new URL(`../../src/modules/drafts/${f}`, import.meta.url), "utf8");
+    assert.doesNotMatch(src, /fetch\(|node:http|node:https|node:net|smtp|nodemailer/i, f);
+  }
 });
 
 test("an erased person's draft is blocked", async () => {

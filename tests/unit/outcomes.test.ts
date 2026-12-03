@@ -1,7 +1,10 @@
 // Outcome rules (task 20.2): the second-Outcome rule, the input limits and the fixed texts. CR1-R32.1, CR1-R32.3, OD-M = A.
+// CR-02 W1-B1 (CR2-R9.1, CR2-P7): "I sent it" is the sent Outcome, and only sent_confirmed_at counts as sent.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  countsAsSent,
+  I_SENT_IT_LABEL,
   dueOnAfter,
   isOutcome,
   OUTCOME_NOTICES,
@@ -98,4 +101,13 @@ test("the refusals and notices are fixed plain sentences", () => {
   const all = [...Object.values(OUTCOME_REFUSALS), ...Object.values(OUTCOME_NOTICES)];
   for (const t of all) assert.ok(!t.includes("!"), t);
   assert.deepEqual(checkText("outcomes.ts", all.join("\n")), []);
+});
+
+test("CR2-P7: only sent_confirmed_at counts as sent; the button says I sent it", () => {
+  assert.equal(countsAsSent({ sentConfirmedAt: "2026-12-09T06:00:00.000Z" }), true);
+  for (const v of [null, undefined, ""]) assert.equal(countsAsSent({ sentConfirmedAt: v }), false, String(v));
+  assert.equal(countsAsSent({}), false, "a handed-over draft read without the column is not sent");
+  assert.equal(I_SENT_IT_LABEL, "I sent it · remind me in 3 days");
+  assert.equal(OUTCOME_NOTICES.sent, "Recorded that you sent it. A reminder to check for their reply is due in 3 days.");
+  assert.deepEqual(checkText("outcomes.ts", `${OUTCOME_NOTICES.sent} ${I_SENT_IT_LABEL}`), []);
 });

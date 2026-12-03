@@ -1,14 +1,18 @@
 // Outcome loop rules (CR1-R32.1, CR1-R32.3, CR1-R32.5, OD-M = A). Pure: no I/O.
 // After a Draft is handed over the user records what happened: sent, replied, clear_no, won or lost. recordOutcome
 // (pg-store.ts) writes it; this module holds the rule for a second Outcome, the input limits, and every fixed text.
+// CR2-R9.1, CR2-R9.2, CR2-P7 (W1-B1, D6 = A): "sent" is the user's "I sent it". It alone sets drafts.sent_confirmed_at, and a
+// draft counts as sent only from that column; a hand-over only opened the user's own WhatsApp or mail app.
 export const OUTCOMES = ["sent", "replied", "clear_no", "won", "lost"] as const;
 export type Outcome = (typeof OUTCOMES)[number];
 export const isOutcome = (v: unknown): v is Outcome => typeof v === "string" && (OUTCOMES as readonly string[]).includes(v);
 
 export const MAX_NOTE_CHARS = 2000;
 export const MAX_LOST_REASON_CHARS = 500;
-/** "Sent" asks to be reminded after this many days (D4: "Sent · remind me in 3 days"). */
+/** "I sent it" asks to be reminded after this many days (D4: "I sent it · remind me in 3 days"; W2-B5 offers a choice). */
 export const SENT_REMINDER_DAYS = 3;
+/** CR2-R9.1: the button that confirms the user sent the message from their own app. */
+export const I_SENT_IT_LABEL = `I sent it · remind me in ${SENT_REMINDER_DAYS} days`;
 /** The reason on the next action a "sent" Outcome creates. A later replied, won or lost closes that action. */
 export const SENT_REMINDER_REASON = "You sent the message 3 days ago. Check whether they replied.";
 /** Largest value accepted, in rupees (₹1,00,000 crore), so a typing slip cannot store an absurd number. */
@@ -31,7 +35,7 @@ export type OutcomeRefusal = keyof typeof OUTCOME_REFUSALS;
 
 /** What changed, in plain words, for the confirmation after an Outcome is recorded. */
 export const OUTCOME_NOTICES: Record<Outcome, string> = {
-  sent: `Recorded as sent. A reminder to check for their reply is due in ${SENT_REMINDER_DAYS} days.`,
+  sent: `Recorded that you sent it. A reminder to check for their reply is due in ${SENT_REMINDER_DAYS} days.`,
   replied: "Their reply was added to their timeline.",
   clear_no: "Recorded their clear no. This deal will not be offered for revival.",
   won: "Marked the deal as won. It left the revival queue.",
@@ -87,6 +91,14 @@ export function rupeesField(valueMinor: number | null): string {
   const r = Math.floor(valueMinor / 100);
   const p = Math.round(valueMinor % 100);
   return p === 0 ? String(r) : `${r}.${String(p).padStart(2, "0")}`;
+}
+
+/**
+ * CR2-P7: true only when the user confirmed with "I sent it" (sent_confirmed_at). A handed-over draft, or one with a reply, won
+ * or lost recorded without that confirmation, is not counted as sent.
+ */
+export function countsAsSent(d: { sentConfirmedAt?: string | null }): boolean {
+  return typeof d.sentConfirmedAt === "string" && d.sentConfirmedAt !== "";
 }
 
 /** Checks the fields an Outcome needs: a reply for replied, a value for won, a reason for lost; every note within its limit. */

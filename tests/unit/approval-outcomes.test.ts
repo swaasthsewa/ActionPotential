@@ -1,7 +1,8 @@
 // CR-01 task 20.3 and the Today part of CR1-R32.5: the Approval Desk after hand-over (src/views/approval-outcomes.ts) and the
 // reminders on Today (src/views/today.ts). CR1-R32.2 (the outcome strip and which buttons show when), CR1-R32.4 (the outcome
 // log card in plain words), CR1-R32.5 (Today reads the reminders "sent" sets), CR1-R12.1 and AC-R34.12 (the status pills),
-// Addendum 15.14 D4.
+// Addendum 15.14 D4. CR-02 W1-B1 (CR2-R9.1, CR2-R9.2, CR2-P7): a hand-over is "not marked as sent" until "I sent it", which
+// has its own route; the pill and the log say sent only from sent_confirmed_at.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -45,9 +46,11 @@ test("the pill moves through the D4 states: open desk badges, then handed over, 
   assert.equal(text(deskStatus("waiting", null)), "Waiting for you");
   assert.equal(text(deskStatus("approved", null)), "Approved");
   assert.equal(text(deskStatus("blocked", null)), "Blocked");
-  assert.equal(text(deskStatus("handed_over", null)), "Handed over");
+  assert.equal(text(deskStatus("handed_over", null)), "Handed over · not marked as sent");
   assert.equal(text(deskStatus("skipped", null)), "Skipped · recorded");
-  assert.equal(text(deskStatus("handed_over", "sent")), "Sent · reminder in 3 days");
+  assert.equal(text(deskStatus("handed_over", "sent", null, "2026-12-09T06:00:00.000Z")), "Sent · reminder in 3 days");
+  // CR2-P7: a "sent" Outcome without sent_confirmed_at (a row the 0038 backfill could not reach) is not shown as sent.
+  assert.equal(text(deskStatus("handed_over", "sent")), "Handed over · not marked as sent");
   assert.equal(text(deskStatus("handed_over", "replied")), "Reply recorded");
   assert.equal(text(deskStatus("handed_over", "clear_no")), "Clear no · revival blocked");
   assert.equal(text(deskStatus("handed_over", "won", 14_500_000)), "Won · ₹1,45,000");
@@ -87,9 +90,13 @@ test("a handed-over Draft with no Outcome shows all five buttons in the D4 order
   assert.equal(s.title, STRIP_TITLE);
   assert.equal(s.title, "Close the loop: what happened after you handed it over?");
   assert.equal(s.explainer, STRIP_EXPLAINER);
-  assert.equal(s.explainer, "Recording it adds to their timeline, moves the deal and sets the next reminder. Nothing is sent.");
-  assert.deepEqual(labels(s), ["Sent · remind me in 3 days", "They replied · add a note", "Won deal (₹1,45,000)", "Said a clear no", "Lost"]);
+  assert.equal(
+    s.explainer,
+    "Opening it in your app does not count as sent. Choose I sent it once you have sent it. Recording what happened adds to their timeline, moves the deal and sets the next reminder. Nothing is sent by ActionPotential.",
+  );
+  assert.deepEqual(labels(s), ["I sent it · remind me in 3 days", "They replied · add a note", "Won deal (₹1,45,000)", "Said a clear no", "Lost"]);
   assert.equal(s.action, `/api/drafts/${DRAFT_ID}/outcome`);
+  assert.equal(s.sent?.action, `/api/drafts/${DRAFT_ID}/sent`, "I sent it posts to its own route (CR2-R9.1)");
   assert.equal(s.noDealNote, null);
 });
 
@@ -114,7 +121,7 @@ test("the dialogs: the reply is required up to 2000 characters, the value is pre
 
 test("without an open deal, Won and Lost are hidden and the strip says why", () => {
   const s = strip({ deal: null });
-  assert.deepEqual(labels(s), ["Sent · remind me in 3 days", "They replied · add a note", "Said a clear no"]);
+  assert.deepEqual(labels(s), ["I sent it · remind me in 3 days", "They replied · add a note", "Said a clear no"]);
   assert.equal(s?.noDealNote, NO_DEAL_NOTE);
   assert.equal(NO_DEAL_NOTE, "There is no open deal for this person.");
 });
@@ -138,9 +145,14 @@ test("the log sentence says what changed, in plain words", () => {
   // Recorded at 20:00 UTC on 9 Dec, which is 01:30 on 10 Dec in India: the reminder is 3 local days later.
   assert.equal(
     outcomeLogSentence({ outcome: "sent", outcomeAt: "2026-12-09T20:00:00.000Z", deal: deal(), wonValueMinor: null }),
-    "Marked as sent. Today will remind you on 13 Dec 2026 to check whether they replied.",
+    "You marked it as sent. Today will remind you on 13 Dec 2026 to check whether they replied.",
   );
-  assert.equal(outcomeLogSentence({ outcome: "sent", outcomeAt: "not a time", deal: null, wonValueMinor: null }), "Marked as sent. Today will remind you in 3 days to check whether they replied.");
+  assert.equal(
+    outcomeLogSentence({ outcome: "sent", outcomeAt: "2026-12-01T20:00:00.000Z", sentConfirmedAt: "2026-12-09T20:00:00.000Z", deal: null, wonValueMinor: null }),
+    "You marked it as sent. Today will remind you on 13 Dec 2026 to check whether they replied.",
+    "the reminder counts from sent_confirmed_at",
+  );
+  assert.equal(outcomeLogSentence({ outcome: "sent", outcomeAt: "not a time", deal: null, wonValueMinor: null }), "You marked it as sent. Today will remind you in 3 days to check whether they replied.");
   assert.equal(outcomeLogSentence({ outcome: "replied", outcomeAt: null, deal: deal(), wonValueMinor: null }), "Added their reply to their timeline. The deal stays at Negotiating.");
   assert.equal(outcomeLogSentence({ outcome: "replied", outcomeAt: null, deal: null, wonValueMinor: null }), "Added their reply to their timeline.");
   assert.equal(
@@ -193,7 +205,7 @@ const states = (d = deal()) => new Map<string, DraftOutcomeState>([[DRAFT_ID, { 
 test("a handed-over row: heading, Handed over pill and date, the message, the strip and a link to the person's timeline", () => {
   const r = closedDraftRow(closed(), states().get(DRAFT_ID));
   assert.equal(r.heading, "Kabir Mehta: Follow-up by WhatsApp");
-  assert.deepEqual(r.status, { badge: "handed_over", detail: null });
+  assert.deepEqual(r.status, { badge: "handed_over", detail: "not marked as sent" });
   assert.equal(r.when, "Handed over on 9 Dec 2026");
   assert.equal(r.text, "Namaste Kabir, our new term prices start next month.", "the footer is not repeated");
   assert.equal(r.personHref, `/people/${PERSON_ID}`);
@@ -211,6 +223,18 @@ test("after an Outcome: the log card, the pill, and the notice only on the Draft
   assert.equal(r.notice, OUTCOME_NOTICES.won);
   assert.equal(closedDraftRow(rec, undefined, { outcome: "won", draft: "another" }).notice, null);
   assert.equal(closedDraftRow(rec, undefined, { outcome: "<b>hi</b>", draft: DRAFT_ID }).notice, null, "only a known kind has a text");
+});
+
+test("CR2-P7: the row says sent only from sent_confirmed_at, read from the outcome state or the draft", () => {
+  const rec = closed({}, { outcome: "sent", outcomeAt: "2026-12-09T06:00:00.000Z" });
+  const confirmed = { draftId: DRAFT_ID, outcome: "sent" as const, outcomeAt: rec.outcomeAt, sentConfirmedAt: "2026-12-09T06:00:00.000Z", deal: deal() };
+  assert.equal(statusBadgeText(closedDraftRow(rec, confirmed).status.badge, closedDraftRow(rec, confirmed).status.detail), "Sent · reminder in 3 days");
+  const fromDraft = closedDraftRow(closed({ sentConfirmedAt: "2026-12-09T06:00:00.000Z" }, { outcome: "sent", outcomeAt: rec.outcomeAt }), undefined);
+  assert.equal(fromDraft.status.badge, "outcome_sent");
+  const unconfirmed = closedDraftRow(rec, { ...confirmed, sentConfirmedAt: null });
+  assert.deepEqual(unconfirmed.status, { badge: "handed_over", detail: "not marked as sent" });
+  // A hand-over alone never reads as sent, whatever else is recorded.
+  assert.equal(closedDraftRow(closed(), states().get(DRAFT_ID)).status.badge, "handed_over");
 });
 
 test("a skipped row and a withdrawn person's row show no message, link or strip", () => {
