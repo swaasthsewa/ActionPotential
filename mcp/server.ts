@@ -12,14 +12,14 @@ import { limitFor, refusalText, type PlanLimits } from "../src/platform/limits/i
 import type { MinuteLimiter } from "../src/platform/limits/minute-limiter.ts";
 import { checkMcpKey, type McpKeyStore } from "../src/modules/mcp-key/index.ts";
 import { todaySummary, type TodayStore } from "../src/modules/today/index.ts";
-import { searchPeople, type PeopleSearchStore } from "../src/modules/people/search.ts";
+import type { PersonHit } from "../src/modules/people/search.ts";
 import { PURPOSES, CHANNELS, type DraftService, type PersonDirectory } from "../src/modules/drafts/index.ts";
 import type { ConsentStore } from "../src/modules/consent/ledger/index.ts";
 import type { LedgerVerifier } from "../src/modules/consent/verifier/index.ts";
 import type { Basis, Channel, ConsentPurpose, Method } from "../src/modules/consent/types.ts";
-import type { WorkspaceContext } from "../src/platform/clock/index.ts";
+import { now, type WorkspaceContext } from "../src/platform/clock/index.ts";
 
-export const TOOL_NAMES = ["today", "search_people", "get_timeline", "import_status", "explain_consent", "revival_candidates", "draft_follow_up", "verify_ledger"] as const;
+export const TOOL_NAMES = ["today", "search_people", "people_without_basis", "get_timeline", "import_status", "explain_consent", "revival_candidates", "draft_follow_up", "verify_ledger"] as const;
 export type ToolName = (typeof TOOL_NAMES)[number];
 
 export const SIMULATED_LABEL = "Simulated";
@@ -28,6 +28,44 @@ export const NO_KEY_MESSAGE = "No MCP key was given. The workspace owner creates
 export const BAD_KEY_MESSAGE = "This MCP key is not recognised. It may be wrong, or a newer key may have replaced it. The workspace owner can create a new key on the Admin page, Integrations tab.";
 /** The refusal for a key the owner revoked (original task 34, AC-R19.3). */
 export const REVOKED_KEY_MESSAGE = "This MCP key was revoked by the workspace owner. Ask them for a new key.";
+
+/**
+ * People search for the MCP_Server (CR2-R39.1, CR-M01): the store matches in SQL over the people the web lists
+ * (LISTED_PERSON_SQL: no merged-away or mention-only person), so no candidate cap applies before matching. A withdrawn or erased
+ * person is found but comes back as the status alone (AC-R9.5, AC-R19.5).
+ */
+export interface PeopleFinder {
+  search(workspaceId: string, query: string): Promise<PersonHit[]>;
+}
+
+/** Why a listed person has no basis: no consent record at all, or records of which none is in force (withdrawn, erased, or a minor's without a guardian). */
+export type NoBasisReason = "no_record" | "none_in_force";
+export interface NoBasisPerson {
+  personId: string;
+  name: string;
+  organisation: string | null;
+  /** Names of the Events the person was met at, newest first. */
+  events: string[];
+  reason: NoBasisReason;
+}
+/** Active, listed people with no consent in force for any purpose (CR2-R39.1, CR-M02). Read only. */
+export interface NoBasisStore {
+  /** At most `limit` people, newest first, and how many there are in all. */
+  list(workspaceId: string, limit: number): Promise<{ total: number; people: NoBasisPerson[] }>;
+}
+
+export interface RecentEvent {
+  eventId: string;
+  name: string;
+  /** ISO dates (YYYY-MM-DD) as entered on the Event, or null when not set. */
+  startsOn: string | null;
+  endsOn: string | null;
+}
+/** The Events of the last RECENT_EVENT_DAYS days and the coming ones, for `today` (CR2-R39.1, CR-M02). */
+export interface RecentEventsStore {
+  /** `today` is the workspace's own date (the Clock with its demo offset), YYYY-MM-DD. */
+  recent(workspaceId: string, today: string, days: number, limit: number): Promise<RecentEvent[]>;
+}
 
 export interface TimelineEntry {
   at: string;
@@ -73,7 +111,9 @@ export interface McpScope {
   limits?(): Promise<PlanLimits | null>;
   sandbox: boolean;
   today: TodayStore;
-  people: PeopleSearchStore;
+  events: RecentEventsStore;
+  people: PeopleFinder;
+  noBasis: NoBasisStore;
   directory: PersonDirectory;
   timeline: TimelineStore;
   imports: ImportStatusStore;
@@ -104,8 +144,9 @@ export interface McpServer {
 }
 
 export const TOOL_DESCRIPTIONS: Record<ToolName, string> = {
-  today: "What needs you: reviews waiting, follow-ups due, revival candidates, drafts waiting.",
+  today: "What needs you: reviews waiting, follow-ups due, revival candidates, drafts waiting, and the recent and coming Events with their dates.",
   search_people: "Find people by name, organisation, event or tag. A withdrawn person shows only the status withdrawn.",
+  people_without_basis: "List the people with no consent in force for any purpose, so no message can be drafted for them. Reads only; consent is recorded in the App.",
   get_timeline: "One person's timeline across sources, with evidence.",
   import_status: "Progress and findings of an import. Without an id, the newest import.",
   explain_consent: "The basis, receipts and history of consent for a person, in plain words. Changes nothing.",
@@ -118,6 +159,11 @@ const WRITE_VERB = /(approv|hand[\s_-]?over|send|withdraw|delete|erase|remov|pur
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_TEXT = 4000;
 const MAX_CANDIDATES = 20;
+/** `today` lists the Events that ended in the last 30 days or have not ended yet, at most 10 (CR-M02). */
+export const RECENT_EVENT_DAYS = 30;
+export const RECENT_EVENT_LIMIT = 10;
+/** `people_without_basis` lists at most this many people and gives the total. */
+export const NO_BASIS_LIMIT = 100;
 
 const bad = (message: string): McpResult => ({ ok: false, kind: "bad_request", message });
 const argsOf = (a: unknown): Record<string, unknown> => (a && typeof a === "object" && !Array.isArray(a) ? (a as Record<string, unknown>) : {});
@@ -139,6 +185,14 @@ const PURPOSE_WORDS: Record<ConsentPurpose, string> = {
   admissions_updates: "admissions updates",
 };
 
+/** "3 people have no consent in force, so no message can be drafted for them. ..." (copy-voice: what happened, what it means, what to do). */
+export function noBasisSentence(total: number, shown: number): string {
+  if (total === 0) return "Every listed person has consent in force for at least one purpose.";
+  const who = total === 1 ? "1 person has" : `${total} people have`;
+  const more = shown < total ? ` The ${shown} newest are listed.` : "";
+  return `${who} no consent in force, so no message can be drafted for them. Record their consent in the App first.${more}`;
+}
+
 /** Marks a value with the Simulated label when Sandbox_Mode is on and a Simulator produced it (AC-R19.9). */
 const labelled = <T extends object>(sandbox: boolean, simulated: boolean | undefined, v: T): T & { label?: string } => (sandbox && simulated ? { ...v, label: SIMULATED_LABEL } : v);
 
@@ -147,12 +201,19 @@ export function createMcpServer(deps: McpDeps): McpServer {
     const ok = (data: Record<string, unknown>): McpResult => ({ ok: true, tool, data });
     const { ctx } = scope;
     switch (tool) {
-      case "today":
-        return ok({ ...(await todaySummary(scope.today, ctx)) });
+      case "today": {
+        const summary = await todaySummary(scope.today, ctx);
+        const recentEvents = await scope.events.recent(ctx.workspaceId, now(ctx).toISOString().slice(0, 10), RECENT_EVENT_DAYS, RECENT_EVENT_LIMIT);
+        return ok({ ...summary, recentEvents });
+      }
       case "search_people": {
         const q = str(a.query, 200);
         if (!q) return bad("search_people needs a non-empty text `query` of at most 200 characters.");
-        return ok({ hits: await searchPeople(scope.people, ctx.workspaceId, q) });
+        return ok({ hits: await scope.people.search(ctx.workspaceId, q) });
+      }
+      case "people_without_basis": {
+        const r = await scope.noBasis.list(ctx.workspaceId, NO_BASIS_LIMIT);
+        return ok({ total: r.total, shown: r.people.length, sentence: noBasisSentence(r.total, r.people.length), people: r.people });
       }
       case "get_timeline": {
         const id = str(a.personId, 64);

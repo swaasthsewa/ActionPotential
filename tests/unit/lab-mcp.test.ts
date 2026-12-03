@@ -8,6 +8,7 @@ import assert from "node:assert/strict";
 import { createMcpServer, type McpScope, type McpServer } from "../../mcp/server.ts";
 import { MCP_KEY_PREFIX } from "../../src/modules/mcp-key/index.ts";
 import { hashToken } from "../../src/platform/security/tokens.ts";
+import { searchPeople } from "../../src/modules/people/search.ts";
 import {
   LAB_CALLS,
   LAB_ERRORS,
@@ -41,11 +42,20 @@ function server(opts: { leak?: boolean } = {}): { server: McpServer; scopes: str
     ctx: { workspaceId: WS, clockOffsetDays: 0 },
     sandbox: true,
     today: { reviewsWaiting: async () => 1, draftsWaiting: async () => 0, people: async () => [] },
+    events: { recent: async () => [] },
+    // The MCP_Server's people port (CR2-R39.1) over the shared matching rule; the Postgres finder matches in SQL.
     people: {
-      people: async () => [
-        { personId: "22222222-2222-4222-8222-222222222222", status: "active" as const, name: "Rohan Mehta", organisation: "Apex Engineering", events: ["Mumbai Stationery Expo"], tags: ["hot"] },
-        { personId: "33333333-3333-4333-8333-333333333333", status: "withdrawn" as const, name: ANANYA.name, organisation: "Lotus Public Trust", events: [], tags: [] },
-      ],
+      search: (ws: string, q: string) =>
+        searchPeople(
+          {
+            people: async () => [
+              { personId: "22222222-2222-4222-8222-222222222222", status: "active" as const, name: "Rohan Mehta", organisation: "Apex Engineering", events: ["Mumbai Stationery Expo"], tags: ["hot"] },
+              { personId: "33333333-3333-4333-8333-333333333333", status: "withdrawn" as const, name: ANANYA.name, organisation: "Lotus Public Trust", events: [], tags: [] },
+            ],
+          },
+          ws,
+          q,
+        ),
     },
     directory: { get: unused, setStatus: unused },
     timeline: { entries: unused },

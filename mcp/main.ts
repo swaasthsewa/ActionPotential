@@ -5,7 +5,6 @@
 // ap_app pool), CONSENT_MASTER_KEY (verifier keys), APP_BASE_URL (receipt links in Drafts), SANDBOX_MODE, and MCP_KEY. A missing
 // MCP_KEY does not stop the process: each call is then refused with the reason (AC-R19.3), which Kiro shows to the user.
 // The process ends when stdin ends or on SIGTERM or SIGINT, after the reply in progress is written; then the pool is closed.
-import { createInterface } from "node:readline";
 import { ConfigError, loadConfig, mcpKeyFromEnv, type Config } from "../src/platform/config/index.ts";
 import { createLogger, type Logger } from "../src/platform/log/index.ts";
 import { createPgClient, type PgClient } from "../src/pg-client.ts";
@@ -16,6 +15,48 @@ import { isMain } from "../src/platform/entry/index.ts";
 
 /** A longer line is answered with an error and not parsed. */
 export const MAX_LINE_CHARS = 1_000_000;
+
+/** What readFrames yields: one line without its line ending, or a marker for a line that passed MAX_LINE_CHARS. */
+export type Frame = { line: string } | { tooLarge: true };
+
+/**
+ * Splits newline-delimited input into frames without holding an over-long line (CR2-R39.1, CR-M01). A line that passes
+ * `maxChars` before its newline is dropped as it streams in and yields one `tooLarge` frame, so a client that never sends a
+ * newline cannot make the process buffer without bound. CRLF line endings are accepted; a last line without a newline counts.
+ */
+export async function* readFrames(input: AsyncIterable<string | Uint8Array>, maxChars = MAX_LINE_CHARS): AsyncGenerator<Frame> {
+  const decoder = new TextDecoder("utf-8");
+  let pending = "";
+  let dropping = false;
+  const frame = (raw: string): Frame => ({ line: raw.endsWith("\r") ? raw.slice(0, -1) : raw });
+  for await (const chunk of input) {
+    let text = typeof chunk === "string" ? chunk : decoder.decode(chunk, { stream: true });
+    for (;;) {
+      const nl = text.indexOf("\n");
+      if (nl < 0) break;
+      const part = text.slice(0, nl);
+      text = text.slice(nl + 1);
+      if (dropping) {
+        dropping = false;
+        pending = "";
+        continue;
+      }
+      const raw = pending + part;
+      pending = "";
+      // The line ending's CR does not count against the limit.
+      yield raw.length - (raw.endsWith("\r") ? 1 : 0) > maxChars ? { tooLarge: true } : frame(raw);
+    }
+    if (dropping) continue;
+    pending += text;
+    if (pending.length > maxChars + 1) {
+      pending = "";
+      dropping = true;
+      yield { tooLarge: true };
+    }
+  }
+  const rest = pending + decoder.decode();
+  if (!dropping && rest !== "") yield rest.length > maxChars ? { tooLarge: true } : frame(rest);
+}
 
 const rpcError = (id: unknown, code: number, message: string): string => JSON.stringify({ jsonrpc: "2.0", id: id ?? null, error: { code, message } });
 
@@ -54,27 +95,26 @@ export function withErrorLog(server: McpServer, log: Logger): McpServer {
 
 /**
  * Reads newline-delimited JSON-RPC from `input` and writes each reply with `write`, one request at a time, in order. Blank lines
- * are skipped and CRLF is accepted. Resolves when the input ends or `signal` aborts (after the reply in progress).
+ * are skipped and CRLF is accepted; an over-long line is answered with "Request too large" without being kept (readFrames).
+ * Resolves when the input ends or `signal` aborts (after the reply in progress).
  */
 export async function serveStdio(server: McpServer, key: string | null, input: NodeJS.ReadableStream, write: (line: string) => void, signal?: AbortSignal): Promise<void> {
-  const rl = createInterface({ input, crlfDelay: Infinity, terminal: false });
-  const stop = () => rl.close();
-  if (signal?.aborted) {
-    rl.close();
-    return;
-  }
-  signal?.addEventListener("abort", stop, { once: true });
+  if (signal?.aborted) return;
+  // Aborting ends the wait for the next chunk, so a signal stops the loop while stdin is still open.
+  const aborted = new Promise<"aborted">((resolve) => signal?.addEventListener("abort", () => resolve("aborted"), { once: true }));
+  const frames = readFrames(input as AsyncIterable<string | Uint8Array>);
   try {
-    for await (const raw of rl) {
-      const line = raw.trim();
-      if (line === "") continue;
-      const reply = await answerLine(server, key, line);
+    for (;;) {
+      const next = await Promise.race([frames.next(), aborted]);
+      if (next === "aborted" || next.done) break;
+      const f = next.value;
+      const reply = "tooLarge" in f ? rpcError(null, -32600, "Request too large") : f.line.trim() === "" ? null : await answerLine(server, key, f.line.trim());
       if (reply !== null) write(reply);
       if (signal?.aborted) break;
     }
   } finally {
-    signal?.removeEventListener("abort", stop);
-    rl.close();
+    // Ends the generator (and its read of `input`) without waiting for more input.
+    void frames.return(undefined);
   }
 }
 
