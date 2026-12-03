@@ -13,7 +13,7 @@ Source: `.kiro/specs/action-potential-cr-01/tasks.md`.
 
 | Checkboxes | Ticked | Open | Total |
 |---|---|---|---|
-| Parent tasks | 61 | 5 | 66 |
+| Parent tasks | 62 | 4 | 66 |
 | Sub-tasks | 99 | 1 | 100 |
 
 | Task | Title | Status | Note |
@@ -82,7 +82,7 @@ Source: `.kiro/specs/action-potential-cr-01/tasks.md`.
 | 63 | Limits | Done |  |
 | 64 | Costing | Done |  |
 | 65 | Service charges and the owner's view | Done |  |
-| 66 | Phase M gate | Open |  |
+| 66 | Phase M gate | Done |  |
 | 51 | Remaining SHOULD change requests, one sub-task per criterion of CR1-R50, in this order: | Open |  |
 
 ## Original plan

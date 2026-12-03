@@ -671,7 +671,7 @@ Task numbers are unique but not in reading order: tasks 52 to 66 were added for 
     - _Requirements: CR1-R59.1, CR1-R59.2_
     - _Depends on: 65.1, 63.1, 52.1_
     - Done when an e2e shows a request made by an owner, closed by an operator, with the note seen by the owner.
-- [ ] 66. Phase M gate
+- [x] 66. Phase M gate
   - Done when the full local suite passes and CI is green.
 
 ### Phase K. Before real customers (after the `submission` tag, on `develop`)
