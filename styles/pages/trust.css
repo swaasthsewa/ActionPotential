@@ -463,6 +463,37 @@
   margin-top: var(--space-3);
 }
 
+/* ─── The workspace's Passport wallet on /consent (CR-02 W1-I1, #passport-wallet) ─── */
+.workspace-wallet {
+  scroll-margin-top: var(--space-6);
+}
+.wallet-body {
+  display: grid;
+  gap: var(--space-3);
+  padding-bottom: 8px;
+}
+.wallet-body > .pill {
+  justify-self: start;
+  white-space: normal;
+}
+.wallet-latest-h {
+  font-size: var(--type-size-base);
+}
+.wallet-latest .passport-purpose-words a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 480px) {
+  .wallet-body .passport-dl {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .wallet-body .passport-dl dd + dt {
+    margin-top: var(--space-2);
+  }
+}
+
 /* ─── Today: the erasure requests card ─── */
 .today-erasure .erasure-list {
   margin-top: var(--space-3);
