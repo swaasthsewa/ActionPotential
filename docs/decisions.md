@@ -1658,3 +1658,19 @@ zone's main design choices:
   note now keeps a digit run only when it is a real date: one separator used twice, a month from 1 to 12, a day from 1 to 31,
   and a year of two digits or from 1900 to 2099 (`isCalendarDate` in `src/modules/next-action/calendar.ts`). The property
   allows exactly those dates, and a fixed test holds the CI cases. 150 extra seeds passed locally.
+
+## Wave 4 preparation (cr2/w4-release, 2026-12-03)
+
+**Scheduling the second live scan for 05:00 IST.**
+- (a) A background process in the agent's sandbox. No setup, but it dies with the session, and a test showed it did not
+  survive past the command that started it.
+- (b) A scheduled GitHub workflow (`schedule:`). Durable, but GitHub runs a schedule only from the file on `main`, so it
+  needs a merge before 05:00, and it would then run every day until removed.
+- (c) A push-triggered workflow on its own branch (`ops/live-scan`) whose job waits until 05:00 IST and then until the
+  Wave 3 build is live. Durable, nothing on `main`, runs once; it holds a GitHub runner while it waits (up to 5.5 hours).
+- Chose (c). The branch is not merged; delete it after the submission.
+
+**Video clips.** Recorded by Playwright from the live site (`playwright.video.config.ts`, `tests/video/`), not by hand, so
+every take shows the same steps on a fresh demo copy and can be redone after each deploy. The default theme is Kiroween, to
+match the feature graph (`docs/video/feature-graph.html`); `VIDEO_THEME=light` records the light theme. The voice-over stays
+the PRD's (section 15.3).

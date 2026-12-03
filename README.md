@@ -6,8 +6,9 @@ WhatsApp and by email, where no CRM reads them.
 
 - **Category:** Kiroween 2026, Frankenstein (stitching cards, chats, mail and consent records into one pipeline).
   Dead Deal Revival also fits Resurrection. `OWNER TODO: confirm the category against the live rules page.`
-- **Public URL:** <https://13-234-126-183.sslip.io> (provisional). The stack was deployed once and answered its health
-  check on the host. Public HTTPS from outside, sign-in on the public site and the golden path there are not confirmed yet.
+- **Public URL:** <https://13-234-126-183.sslip.io>. Sign in on `/demo` as one of the demo personas: no account and no
+  payment needed. On 2026-12-03 the golden demo path below passed on this site at 1440, 360 and 320 px
+  (`tests/e2e/demo-path.spec.ts` with `E2E_BASE_URL`; [docs/submission.md](docs/submission.md)).
 - **Licence:** MIT ([LICENSE](LICENSE)).
 
 Not legal advice. ActionPotential helps a business keep its own consent records. It is not a registered consent manager
@@ -75,9 +76,8 @@ These are the steps of requirement 15 (AC-R46.1 to AC-R46.11):
 11. In Kiro, through the Kiro Power: "Using ActionPotential, tell me who from yesterday's expo I should follow up first and
     draft the messages for my approval."
 
-Steps 1 to 3, 9 and 10, and step 7 up to the draft on the Approval desk, are covered by `tests/e2e/demo.spec.ts`; step 8
-by `tests/e2e/expo.spec.ts`. These browser tests passed on a local build. The full path, including steps 4 to 6 and 11,
-has not been run end to end, and nothing has been run on the public site yet.
+Steps 1 to 10 run in order in `tests/e2e/demo-path.spec.ts`, which passed on the public site on 2026-12-03 at all three
+widths, as well as on local builds. Step 11 runs in Kiro and is shown in the video.
 
 `OWNER TODO: demo video link (3 minutes or less).`
 

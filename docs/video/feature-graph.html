@@ -1,0 +1,518 @@
+<!doctype html>
+<!--
+  The ActionPotential feature graph for the submission video (CR-02 W4-02/W4-03). A 1920 x 1080 stage in the Kiroween theme:
+  six lanes from left to right (capture, understand, one person, the consent gate, act, hand over) with the build layer
+  (Kiro) underneath, and the loop back from an outcome to Today. scripts/video/feature-graph.ts renders it with Playwright:
+  the full graph, one picture per video section with that lane lit, an end card, and a reveal clip.
+  ?step=0 shows everything; ?step=N lights lane N and dims the rest; ?reveal=1 draws the lanes in, one after another;
+  ?card=end shows the end card. Self-contained: the fonts are the app's own files under public/fonts.
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>ActionPotential feature graph</title>
+    <style>
+      @font-face {
+        font-family: "Baloo 2";
+        font-weight: 800;
+        src: url("../../public/fonts/baloo-2-latin-800-normal.woff2") format("woff2");
+      }
+      @font-face {
+        font-family: "Nunito";
+        font-weight: 700;
+        src: url("../../public/fonts/nunito-latin-700-normal.woff2") format("woff2");
+      }
+      @font-face {
+        font-family: "Nunito";
+        font-weight: 900;
+        src: url("../../public/fonts/nunito-latin-900-normal.woff2") format("woff2");
+      }
+      :root {
+        --bg: #0b0713;
+        --bg-2: #120b20;
+        --surface: #150e22;
+        --plum: #211638;
+        --line: #34284e;
+        --line-2: #62508d;
+        --ink: #efe9ff;
+        --ink-2: #c5bae6;
+        --ink-3: #a597d0;
+        --accent: #ff7a1a;
+        --leaf: #5fd38d;
+        --sun: #ffb84d;
+        --spark: #b6ff3b;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        background: var(--bg);
+      }
+      .stage {
+        position: relative;
+        width: 1920px;
+        height: 1080px;
+        overflow: hidden;
+        color: var(--ink);
+        font-family: "Nunito", system-ui, sans-serif;
+        background:
+          radial-gradient(1200px 600px at 50% 46%, rgba(182, 255, 59, 0.07), transparent 70%),
+          radial-gradient(900px 500px at 12% 10%, rgba(255, 122, 26, 0.1), transparent 70%),
+          linear-gradient(180deg, var(--bg), var(--bg-2));
+      }
+      header {
+        position: absolute;
+        left: 72px;
+        top: 44px;
+        right: 72px;
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+      }
+      h1 {
+        margin: 0;
+        font-family: "Baloo 2", system-ui, sans-serif;
+        font-weight: 800;
+        font-size: 54px;
+        letter-spacing: -0.5px;
+      }
+      h1 b {
+        color: var(--accent);
+        font-weight: 800;
+      }
+      .tagline {
+        font-size: 24px;
+        font-weight: 700;
+        color: var(--ink-2);
+      }
+      svg.wires {
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+      }
+      .wire {
+        fill: none;
+        stroke: var(--line-2);
+        stroke-width: 3;
+        stroke-linecap: round;
+        opacity: 0.55;
+      }
+      .wire.hot {
+        stroke: var(--spark);
+        opacity: 0.95;
+        filter: drop-shadow(0 0 6px rgba(182, 255, 59, 0.6));
+      }
+      .wire.loop {
+        stroke: var(--accent);
+        stroke-dasharray: 10 10;
+        opacity: 0.9;
+      }
+      .lane {
+        position: absolute;
+        top: 136px;
+        width: 268px;
+        height: 690px;
+        border-radius: 28px;
+        padding: 18px 16px;
+        background: rgba(21, 14, 34, 0.72);
+        border: 2px solid var(--line);
+        transition:
+          opacity 0.5s ease,
+          transform 0.5s ease,
+          border-color 0.5s ease;
+      }
+      .lane h2 {
+        margin: 0 0 4px;
+        font-family: "Baloo 2", system-ui, sans-serif;
+        font-size: 30px;
+        font-weight: 800;
+        line-height: 1.1;
+      }
+      .lane .n {
+        display: inline-grid;
+        place-items: center;
+        width: 34px;
+        height: 34px;
+        margin-right: 8px;
+        border-radius: 50%;
+        background: var(--plum);
+        border: 2px solid var(--line-2);
+        font-size: 18px;
+        font-weight: 900;
+        vertical-align: 4px;
+      }
+      .lane p.sub {
+        margin: 0 0 14px;
+        font-size: 17px;
+        color: var(--ink-3);
+        font-weight: 700;
+      }
+      .node {
+        position: relative;
+        margin: 0 0 10px;
+        padding: 10px 12px 10px 14px;
+        border-radius: 16px;
+        background: var(--plum);
+        border: 2px solid var(--line);
+        font-size: 18px;
+        font-weight: 700;
+        line-height: 1.25;
+      }
+      .node small {
+        display: block;
+        margin-top: 2px;
+        font-size: 14px;
+        color: var(--ink-3);
+        font-weight: 700;
+      }
+      .node.key {
+        border-color: var(--accent);
+      }
+      .lane.gate {
+        background: rgba(33, 22, 56, 0.9);
+        border-color: var(--spark);
+        box-shadow: 0 0 40px rgba(182, 255, 59, 0.18);
+      }
+      .lane.gate h2 {
+        color: var(--spark);
+      }
+      .pill {
+        display: inline-block;
+        margin: 2px 4px 0 0;
+        padding: 2px 10px;
+        border-radius: 999px;
+        font-size: 13px;
+        font-weight: 900;
+        background: rgba(95, 211, 141, 0.16);
+        color: var(--leaf);
+      }
+      .pill.sim {
+        background: rgba(255, 184, 77, 0.16);
+        color: var(--sun);
+      }
+      .proof {
+        position: absolute;
+        left: 16px;
+        right: 16px;
+        bottom: 16px;
+        padding-top: 12px;
+        border-top: 2px dashed var(--line-2);
+        font-size: 16px;
+        font-weight: 700;
+        line-height: 1.35;
+        color: var(--ink-2);
+      }
+      .proof b {
+        display: block;
+        font-family: "Baloo 2", system-ui, sans-serif;
+        font-size: 26px;
+        font-weight: 800;
+        color: var(--sun);
+        line-height: 1.1;
+      }
+      .lane.gate .proof b {
+        color: var(--spark);
+      }
+      .kiro {
+        position: absolute;
+        left: 72px;
+        right: 72px;
+        bottom: 26px;
+        height: 136px;
+        border-radius: 28px;
+        border: 2px dashed var(--line-2);
+        background: rgba(18, 11, 32, 0.8);
+        display: grid;
+        grid-template-columns: 220px repeat(4, 1fr);
+        align-items: center;
+        gap: 18px;
+        padding: 0 26px;
+        transition: opacity 0.5s ease;
+      }
+      .kiro h2 {
+        margin: 0;
+        font-family: "Baloo 2", system-ui, sans-serif;
+        font-size: 32px;
+        color: var(--accent);
+      }
+      .kiro .k {
+        border-radius: 18px;
+        padding: 12px 14px;
+        background: var(--plum);
+        border: 2px solid var(--line);
+        font-size: 18px;
+        font-weight: 700;
+        line-height: 1.25;
+      }
+      .kiro .k b {
+        display: block;
+        font-size: 20px;
+        color: var(--ink);
+      }
+      .kiro .k span {
+        color: var(--ink-3);
+        font-size: 15px;
+      }
+      .loop-label {
+        position: absolute;
+        left: 0;
+        top: 0;
+        font-size: 18px;
+        font-weight: 900;
+        color: var(--accent);
+        white-space: nowrap;
+      }
+      /* Step and reveal states */
+      .stage[data-step]:not([data-step="0"]) .lane,
+      .stage[data-step]:not([data-step="0"]) .kiro {
+        opacity: 0.28;
+      }
+      .stage[data-step="1"] .lane[data-lane="1"],
+      .stage[data-step="2"] .lane[data-lane="2"],
+      .stage[data-step="3"] .lane[data-lane="3"],
+      .stage[data-step="4"] .lane[data-lane="4"],
+      .stage[data-step="5"] .lane[data-lane="5"],
+      .stage[data-step="6"] .lane[data-lane="6"],
+      .stage[data-step="7"] .kiro {
+        opacity: 1;
+        transform: scale(1.03);
+        border-color: var(--spark);
+      }
+      .stage.reveal .lane,
+      .stage.reveal .kiro,
+      .stage.reveal .loop-label {
+        opacity: 0;
+        transform: translateY(18px);
+      }
+      .stage.reveal .lane.in,
+      .stage.reveal .kiro.in,
+      .stage.reveal .loop-label.in {
+        opacity: 1;
+        transform: none;
+      }
+      .stage.reveal .wire {
+        stroke-dasharray: var(--len);
+        stroke-dashoffset: var(--len);
+        transition: stroke-dashoffset 0.7s ease;
+      }
+      .stage.reveal .wire.in {
+        stroke-dashoffset: 0;
+      }
+      .stage.reveal .wire.loop.in {
+        stroke-dasharray: 10 10;
+      }
+      /* End card */
+      .end {
+        position: absolute;
+        inset: 0;
+        display: none;
+        place-content: center;
+        text-align: center;
+        gap: 22px;
+      }
+      .stage[data-card="end"] > :not(.end) {
+        display: none;
+      }
+      .stage[data-card="end"] .end {
+        display: grid;
+      }
+      .end .logo {
+        font-family: "Baloo 2", system-ui, sans-serif;
+        font-size: 120px;
+        font-weight: 800;
+        letter-spacing: -1px;
+      }
+      .end .logo b {
+        color: var(--accent);
+      }
+      .end .url {
+        font-size: 40px;
+        font-weight: 900;
+        color: var(--spark);
+      }
+      .end .cat {
+        font-size: 30px;
+        font-weight: 700;
+        color: var(--ink-2);
+      }
+    </style>
+  </head>
+  <body>
+    <div class="stage" id="stage">
+      <header>
+        <h1>Action<b>Potential</b></h1>
+        <div class="tagline">Every conversation becomes a follow-up you are allowed to send.</div>
+      </header>
+
+      <svg class="wires" id="wires" width="1920" height="1080" viewBox="0 0 1920 1080" aria-hidden="true"></svg>
+
+      <section class="lane" data-lane="1" style="left: 72px">
+        <h2><span class="n">1</span>Capture</h2>
+        <p class="sub">Where buyers already are</p>
+        <div class="node key" id="n-expo">Expo Mode, offline<small>A card in two taps; front and back</small></div>
+        <div class="node" id="n-qr">Booth QR and handshake<small>The visitor agrees themselves</small></div>
+        <div class="node key" id="n-wa">WhatsApp chat export<small>Hinglish, group chats: pick the buyers</small></div>
+        <div class="node" id="n-mail">Mailbox file<small>Newsletters skipped, one person per sender</small></div>
+        <div class="node" id="n-paste">Paste a chat, card batch, quick lead</div>
+        <div class="proof"><b>600 + 140</b>WhatsApp messages and mails in the sample, read in one go</div>
+      </section>
+
+      <section class="lane" data-lane="2" style="left: 372px">
+        <h2><span class="n">2</span>Understand</h2>
+        <p class="sub">Facts with the exact line</p>
+        <div class="node key" id="n-gw">AI Gateway<small>Budgets, injection check, quote check</small></div>
+        <div class="node" id="n-facts">People, prices, promises<small>Each with its Evidence</small></div>
+        <div class="node" id="n-review">Review queue<small>Pending matches, never merged on their own</small></div>
+        <div class="node" id="n-names">Devanagari and Tamil names<small>Kept as written, with a Latin form</small></div>
+        <span class="pill sim">Simulated in the demo</span>
+        <div class="proof"><b>Every fact</b>quotes the line it came from</div>
+      </section>
+
+      <section class="lane" data-lane="3" style="left: 672px">
+        <h2><span class="n">3</span>One person</h2>
+        <p class="sub">Three places, one timeline</p>
+        <div class="node key" id="n-stitch">Stitch board<small>Card, chat and mail join one person</small></div>
+        <div class="node" id="n-timeline">Timeline<small>Every source with its Evidence</small></div>
+        <div class="node" id="n-pipeline">Pipeline board<small>Next action and its reason</small></div>
+        <div class="proof"><b>3 sources, 1 person</b>Priya Nair: a booth card, a chat and a mail thread</div>
+      </section>
+
+      <section class="lane gate" data-lane="4" style="left: 972px">
+        <h2><span class="n">4</span>Consent gate</h2>
+        <p class="sub">Nothing moves without a basis</p>
+        <div class="node key" id="n-receipt">Signed receipt<small>Withdraw in one tap</small></div>
+        <div class="node" id="n-guardian">Under 18: the guardian agrees<small>Admissions updates only</small></div>
+        <div class="node" id="n-ledger">Hash-linked ledger<small>Tamper check names the break</small></div>
+        <div class="node" id="n-verify">Verify an export<small>Inside your own workspace</small></div>
+        <span class="pill">Not legal advice</span>
+        <div class="proof"><b>Change one record</b>and the check finds it</div>
+      </section>
+
+      <section class="lane" data-lane="5" style="left: 1272px">
+        <h2><span class="n">5</span>Act</h2>
+        <p class="sub">Who to follow up, and why</p>
+        <div class="node" id="n-today">Today<small>Reminders, calendar files, the brief</small></div>
+        <div class="node key" id="n-revival">Revival<small>Deal autopsy; move the clock 30 days</small></div>
+        <div class="node" id="n-campaign">Campaigns<small>Waves to people who agreed</small></div>
+        <div class="proof"><b>Score 82</b>Kabir Mehta went quiet after the price</div>
+      </section>
+
+      <section class="lane" data-lane="6" style="left: 1572px">
+        <h2><span class="n">6</span>Hand over</h2>
+        <p class="sub">You send it, from your own app</p>
+        <div class="node key" id="n-desk">Approval desk<small>Edit, number check, J K A E S</small></div>
+        <div class="node" id="n-open">Open in WhatsApp or mail<small>Nothing is sent automatically</small></div>
+        <div class="node" id="n-sent">I sent it, remind me<small>The outcome closes the loop</small></div>
+        <div class="proof"><b>Nothing is sent</b>by ActionPotential. You press send.</div>
+      </section>
+
+      <div class="loop-label" id="loop-label">Outcome back to Today</div>
+
+      <section class="kiro">
+        <h2>Built in Kiro</h2>
+        <div class="k"><b>Specs</b><span>Three specs; requirements, design and tasks in waves</span></div>
+        <div class="k"><b>Steering</b><span>Copy voice, compliance and UI rules on every change</span></div>
+        <div class="k"><b>Ten hooks</b><span>On save: parser tests, row-level security, red-team, copy, secrets</span></div>
+        <div class="k"><b>MCP server and Power</b><span>Ask your assistant who to call first</span></div>
+      </section>
+
+      <div class="end">
+        <div class="logo">Action<b>Potential</b></div>
+        <div class="url" id="end-url">13-234-126-183.sslip.io</div>
+        <div class="cat">Frankenstein category</div>
+      </div>
+    </div>
+
+    <script>
+      // Wires between lanes: from the right edge of one node to the left edge of the next, as smooth curves.
+      const EDGES = [
+        ["n-expo", "n-gw"],
+        ["n-wa", "n-gw"],
+        ["n-mail", "n-gw"],
+        ["n-qr", "n-receipt"],
+        ["n-gw", "n-facts"],
+        ["n-facts", "n-stitch"],
+        ["n-review", "n-stitch"],
+        ["n-stitch", "n-receipt"],
+        ["n-timeline", "n-receipt"],
+        ["n-receipt", "n-today"],
+        ["n-receipt", "n-revival"],
+        ["n-ledger", "n-campaign"],
+        ["n-revival", "n-desk"],
+        ["n-campaign", "n-desk"],
+        ["n-today", "n-desk"],
+      ];
+      const params = new URLSearchParams(location.search);
+      const stage = document.getElementById("stage");
+      const svg = document.getElementById("wires");
+      const NS = "http://www.w3.org/2000/svg";
+      const box = (id) => document.getElementById(id).getBoundingClientRect();
+      const laneOf = (id) => Number(document.getElementById(id).closest(".lane").dataset.lane);
+
+      function curve(a, b) {
+        const x1 = a.right, y1 = a.top + a.height / 2, x2 = b.left, y2 = b.top + b.height / 2;
+        const dx = Math.max(40, (x2 - x1) / 2);
+        return `M ${x1} ${y1} C ${x1 + dx} ${y1}, ${x2 - dx} ${y2}, ${x2} ${y2}`;
+      }
+
+      function draw() {
+        svg.textContent = "";
+        const step = Number(params.get("step") ?? "0");
+        for (const [from, to] of EDGES) {
+          const p = document.createElementNS(NS, "path");
+          p.setAttribute("d", curve(box(from), box(to)));
+          const lane = laneOf(from);
+          p.setAttribute("class", "wire" + (step === 0 || step === lane || step === laneOf(to) ? " hot" : ""));
+          p.dataset.lane = String(lane);
+          svg.appendChild(p);
+        }
+        // The loop: from the foot of the "Hand over" lane back to the foot of the "Act" lane, under the lanes.
+        const s = document.querySelector('.lane[data-lane="6"]').getBoundingClientRect();
+        const t = document.querySelector('.lane[data-lane="5"]').getBoundingClientRect();
+        const loop = document.createElementNS(NS, "path");
+        const y = s.bottom + 46;
+        const x1 = s.left + s.width / 2, x2 = t.left + t.width / 2;
+        loop.setAttribute("d", `M ${x1} ${s.bottom} C ${x1} ${y}, ${x1 - 40} ${y}, ${(x1 + x2) / 2} ${y} S ${x2} ${y}, ${x2} ${t.bottom}`);
+        loop.setAttribute("class", "wire loop");
+        loop.dataset.lane = "6";
+        svg.appendChild(loop);
+        const label = document.getElementById("loop-label");
+        label.style.left = `${(x1 + x2) / 2 - label.offsetWidth / 2}px`;
+        label.style.top = `${y + 2}px`;
+        for (const p of svg.querySelectorAll("path")) p.style.setProperty("--len", String(Math.ceil(p.getTotalLength())));
+      }
+
+      if (params.get("card") === "end") stage.dataset.card = "end";
+      if (params.get("url")) document.getElementById("end-url").textContent = params.get("url");
+      if (params.has("step")) stage.dataset.step = params.get("step");
+
+      document.fonts.ready.then(() => {
+        draw();
+        if (params.get("reveal") === "1") {
+          stage.classList.add("reveal");
+          const lanes = [...document.querySelectorAll(".lane")];
+          let i = 0;
+          const next = () => {
+            if (i < lanes.length) {
+              const n = Number(lanes[i].dataset.lane);
+              lanes[i].classList.add("in");
+              for (const p of svg.querySelectorAll(`path[data-lane="${n - 1}"]`)) p.classList.add("in");
+              i++;
+              setTimeout(next, 900);
+            } else {
+              for (const p of svg.querySelectorAll("path")) p.classList.add("in");
+              document.getElementById("loop-label").classList.add("in");
+              setTimeout(() => document.querySelector(".kiro").classList.add("in"), 700);
+              setTimeout(() => (document.body.dataset.done = "1"), 1800);
+            }
+          };
+          setTimeout(next, 400);
+        } else {
+          document.body.dataset.done = "1";
+        }
+      });
+    </script>
+  </body>
+</html>
