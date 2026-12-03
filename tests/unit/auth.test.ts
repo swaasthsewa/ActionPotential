@@ -53,6 +53,8 @@ function fakeStore() {
 }
 const deps = (store: AuthStore) => ({ store, now: () => NOW, params: CHEAP });
 const PW = "a long enough phrase";
+/** Sign-up open (SIGNUP_OPEN=true); the closed rule is tested in tests/unit/auth-cr2.test.ts (CR2-R8.2). */
+const OPEN = { open: true };
 /** Sign-up does not sign in, so tests that need a session sign up and then sign in. */
 async function account(f: ReturnType<typeof fakeStore>, email = "a@b.co") {
   await signUp(deps(f.store), { email, password: PW });
@@ -126,8 +128,8 @@ test("sign-up for a registered email gives the same result and changes nothing (
   assert.equal(f.users.length, 1);
   assert.ok(await verifyPassword(PW, f.users[0].hash), "the stored password is untouched");
   const h = { ...deps(f.store), limiter: limiterOf() };
-  const a = await handleSignUp(h, { form: { email: "new@b.co", password: PW }, ip: "1.1.1.1" });
-  const b = await handleSignUp(h, { form: { email: "a@b.co", password: PW }, ip: "1.1.1.1" });
+  const a = await handleSignUp(h, { form: { email: "new@b.co", password: PW }, ip: "1.1.1.1" }, OPEN);
+  const b = await handleSignUp(h, { form: { email: "a@b.co", password: PW }, ip: "1.1.1.1" }, OPEN);
   assert.deepEqual(a, b);
   assert.equal(a.location, "/signin?notice=account_ready");
   assert.equal(a.setCookie, undefined);
@@ -233,14 +235,14 @@ const limiterOf = (limit = 10) => createRateLimiter(limit, 60_000, () => NOW.get
 test("sign-in redirects home with a cookie, sign-up redirects to sign-in, and a refusal redirects back with an error code", async () => {
   const f = fakeStore();
   const h = { ...deps(f.store), limiter: limiterOf() };
-  const up = await handleSignUp(h, { form: { email: "a@b.co", password: PW }, ip: "1.2.3.4" });
+  const up = await handleSignUp(h, { form: { email: "a@b.co", password: PW }, ip: "1.2.3.4" }, OPEN);
   assert.deepEqual(up, { status: 303, location: "/signin?notice=account_ready" });
   const ok = await handleSignIn(h, { form: { email: "a@b.co", password: PW }, ip: "1.2.3.4" });
   assert.equal(ok.location, "/");
   assert.match(ok.setCookie ?? "", /^ap_session=/);
   const bad = await handleSignIn(h, { form: { email: "a@b.co", password: "wrong wrong wrong" }, ip: "1.2.3.4" });
   assert.deepEqual(bad, { status: 303, location: "/signin?error=credentials" });
-  const short = await handleSignUp(h, { form: { email: "c@b.co", password: "short" }, ip: "1.2.3.4" });
+  const short = await handleSignUp(h, { form: { email: "c@b.co", password: "short" }, ip: "1.2.3.4" }, OPEN);
   assert.equal(short.location, "/signup?error=password_short");
 });
 
@@ -260,7 +262,7 @@ test("a request with no client address is refused, not put in a shared bucket", 
   const logged: string[] = [];
   const h = { ...deps(f.store), limiter: limiterOf(1), log: (m: string) => logged.push(m) };
   for (let i = 0; i < 3; i++) assert.equal((await handleSignIn(h, { form: { email: "a@b.co", password: PW }, ip: null })).location, "/signin?error=no_address");
-  assert.equal((await handleSignUp(h, { form: { email: "a@b.co", password: PW }, ip: "  " })).location, "/signup?error=no_address");
+  assert.equal((await handleSignUp(h, { form: { email: "a@b.co", password: PW }, ip: "  " }, OPEN)).location, "/signup?error=no_address");
   assert.equal(logged.length, 4);
   assert.equal((await handleSignIn(h, { form: { email: "a@b.co", password: "wrong wrong wrong" }, ip: "1.1.1.1" })).location, "/signin?error=credentials", "a real address is not locked out by the others");
   assert.ok(messageForCode("no_address"));

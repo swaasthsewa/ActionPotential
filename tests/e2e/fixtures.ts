@@ -97,9 +97,10 @@ export async function submitVisitorForm(page: Page, formPath: string): Promise<s
 
 /**
  * Blocks the App's script bundles (/_next/static/…/*.js), so the page stays exactly what the server sent and is never
- * hydrated: links and forms are plain HTML and no island runs. React's small inline scripts still run. Every page streams
- * behind the root loading state (app/loading.tsx, CR1-R13.2), and those inline scripts are what swap the streamed page in for
- * "Loading…", so a browser with all script turned off keeps showing "Loading…"; this is the way to test the server render.
+ * hydrated: links and forms are plain HTML and no island runs. React's small inline scripts still run. A page under a
+ * loading.tsx streams behind it, and those inline scripts are what swap the streamed page in, so on such a page a browser with
+ * all script turned off keeps showing the skeleton; this is the way to test the server render there. Since CR2-R8.3 there is
+ * no root loading state, so / and the public pages without their own also render with script off (showcase.spec.ts).
  */
 export async function withoutAppScript(target: Page | BrowserContext): Promise<void> {
   await target.route(/\/_next\/static\/.+\.js(\?.*)?$/, (route) => route.abort());

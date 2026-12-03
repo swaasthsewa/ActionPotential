@@ -1,5 +1,11 @@
 // /signin (task 11.1). UNVERIFIED: Next.js is not installed here. Posts to /api/auth/signin, which redirects back with ?error=<code>.
+// "Create an account" shows only while SIGNUP_OPEN is true; while it is false the line offers "Ask for an invite", which opens
+// the closed /signup notice (CR2-R8.2, D5; signInSwitch in src/platform/auth/signup-page.ts).
 import { messageForCode, noticeForCode } from "../../src/platform/auth/handlers.ts";
+import { signInSwitch } from "../../src/platform/auth/signup-page.ts";
+import { signUpOpen } from "../../src/auth-server.ts";
+
+export const dynamic = "force-dynamic";
 
 type Search = { error?: string | string[]; notice?: string | string[] };
 
@@ -8,6 +14,7 @@ export default async function SignInPage({ searchParams }: { searchParams?: Prom
   const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
   const error = messageForCode(first(params?.error));
   const notice = noticeForCode(first(params?.notice));
+  const newHere = signInSwitch(signUpOpen());
   return (
     <main className="auth-page">
       <h1>Sign in</h1>
@@ -34,7 +41,7 @@ export default async function SignInPage({ searchParams }: { searchParams?: Prom
         <button type="submit">Sign in</button>
       </form>
       <p className="auth-switch">
-        New here? <a href="/signup">Create an account</a>
+        {newHere.lead} <a href={newHere.link.href}>{newHere.link.text}</a>
       </p>
     </main>
   );
