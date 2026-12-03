@@ -41,8 +41,9 @@ flowchart LR
   numbers and adds this spec before any builder starts. Zones meet only through fixed signatures.
 - **Ownership by path.** Each zone edits only its Owns list. A change needed elsewhere goes in the zone's JSON report
   as a request with the exact diff; Z0 applies it after that zone reports.
-- **Zone checks and gates.** During a wave, a zone runs only the checks named on its tasks. The full suite runs once at
-  each gate on `cr2/integration`, in GitHub CI.
+- **Zone checks and gates.** During a wave, a zone runs only lint, typecheck and the unit tests named on its tasks; no
+  zone runs Playwright. The full suite runs once at each gate on `cr2/integration`, in GitHub CI. Local e2e at three
+  widths runs only at the end of Waves 1, 2 and 3 (owner rule, `build-workflow.md`).
 - **Branches.** `cr2/integration` from `main`. Zone branches `cr2/w<wave>-z<letter>` (for example `cr2/w1-za`) from
   `cr2/integration`. Wave 0 is `cr2/w0`.
 - **Merge order** (providers of contracts first): ZJ, ZA, ZB, ZD, ZF, ZC, ZE, ZG, ZI, ZH, ZK, then ZL in Wave 3.
@@ -290,7 +291,8 @@ Working rules:
 - Edit only your zone's Owns paths. Need a change elsewhere? Put the exact diff in `requests[]`; Z0 applies it.
 - Do not install packages or change `package.json`, `scripts/`, `.github/`, `.kiro/`, README or `docs/`. Ask Z0.
 - Use only your reserved migration file name. Never renumber.
-- Run only your zone checks (the ones on your tasks), not the full suite. The full gate runs once per wave.
+- Run only lint, typecheck and the unit tests of your tasks. Never run Playwright, `next build` or `next start`; e2e runs
+  only at the end of a wave, by Z0. Write or update the e2e specs your tasks name, but do not run them.
 - Add or update tests for every task: unit for logic, e2e for any screen change (all three widths).
 - No secrets, real phone numbers or real names: use the sample business data, `example.com`, `.test` and
   `+91 99999 0xxxx`.

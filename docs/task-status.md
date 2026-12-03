@@ -13,12 +13,12 @@ Source: `.kiro/specs/action-potential-cr-02/tasks.md`.
 
 | Checkboxes | Ticked | Open | Total |
 |---|---|---|---|
-| Parent tasks | 7 | 79 | 86 |
+| Parent tasks | 8 | 78 | 86 |
 | Sub-tasks | 0 | 0 | 0 |
 
 | Task | Title | Status | Note |
 |---|---|---|---|
-| W0-01 | Baseline on a fresh clone | Open |  |
+| W0-01 | Baseline on a fresh clone | Done | Verified 2026-12-03: baseline run 47060106620 on main ae58db8 timed (docs/build-log.md); gate G0 run 47067654927 on cr2/w0-build green in every job, e2e included (desktop-1440 18 m, mobile-360 15 m, narrow-320 18 m). |
 | W0-02 | Fix the mobile-360 card X-ray reticle (red CI job) | Done | Verified 2026-12-03 on branch cr2/w0-build: both reticle specs (stitch-board, card-review) read the two boxes in one frame; card-xray.tsx sets its remembered box in an effect; 4 to 5 repeated runs pass at 320, 360 and 1… |
 | W0-03 | Write every contract with `NotBuilt` stubs | Done | Verified 2026-12-03 on branch cr2/w0-build: ten contract files listed in `src/platform/contracts.ts`, `tests/unit/cr2-contracts.test.ts` (every stub throws NotBuilt with its zone); `SIGNUP_OPEN` read from config by /pri… |
 | W0-04 | Reserve migration numbers and the RLS checklist | Done | Verified 2026-12-03 on branch cr2/w0: design.md "Migration slots" (0037 to 0046 by zone, 0047 to 0049 spare) and the agent brief carry the RLS and twice-applied rules. |

@@ -33,7 +33,8 @@ It adds to the original and CR-01 plans and does not change them, except that CR
 
 ### Wave 0. Contracts and a green baseline (Z0 alone)
 
-- [ ] W0-01 Baseline on a fresh clone
+- [x] W0-01 Baseline on a fresh clone
+  - Verified 2026-12-03: baseline run 47060106620 on main ae58db8 timed (docs/build-log.md); gate G0 run 47067654927 on cr2/w0-build green in every job, e2e included (desktop-1440 18 m, mobile-360 15 m, narrow-320 18 m).
   - Zone: Z0 · Size: S · Source: Gate G0
   - Files: none (read only)
   - _Requirements: CR2-R1.1_
