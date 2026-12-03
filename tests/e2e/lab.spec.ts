@@ -20,7 +20,8 @@ const RUN = "/api/lab/mcp-run";
 /** The counts the files hold, worked out here line by line (src/views/lab.ts does the same with its own parser). */
 function specCounts(dir: string): { requirements: number; tasks: number; tasksDone: number } {
   const req = read(`${dir}/requirements.md`).split("\n");
-  const tasks = read(`${dir}/tasks.md`).split("\n").filter((l) => /^- \[[ x]\] \d+\. /.test(l));
+  // CR-02 names its tasks by wave and zone (- [ ] W2-K4), the earlier specs by number (- [ ] 12.).
+  const tasks = read(`${dir}/tasks.md`).split("\n").filter((l) => /^- \[[ x]\] (\d+\.|W\d-[A-Z]?\d+) /.test(l));
   return { requirements: req.filter((l) => l.startsWith("### Requirement ")).length, tasks: tasks.length, tasksDone: tasks.filter((l) => l.startsWith("- [x]")).length };
 }
 const fmt = (n: number): string => n.toLocaleString("en-IN");
@@ -36,7 +37,7 @@ test.describe("/lab signed out", () => {
     await expect(page.getByText("Kiro Lab", { exact: true }).first()).toBeVisible();
     for (const name of [
       "What the Kiro power receives through MCP, with personal data removed",
-      "Two specs, each written as requirements, then design, then tasks",
+      "Three specs, each written as requirements, then design, then tasks",
       /steering files Kiro reads while it works$/,
       /^Hooks H1 to H10/,
       "The servers Kiro uses to build, and the one the App gives Kiro",
@@ -50,6 +51,7 @@ test.describe("/lab signed out", () => {
     for (const [key, dir] of [
       ["original", ".kiro/specs/action-potential"],
       ["cr-01", ".kiro/specs/action-potential-cr-01"],
+      ["cr-02", ".kiro/specs/action-potential-cr-02"],
     ] as const) {
       const c = specCounts(dir);
       const card = page.locator(`[data-spec="${key}"]`);

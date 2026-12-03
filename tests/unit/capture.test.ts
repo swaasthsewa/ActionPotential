@@ -162,8 +162,9 @@ test("the Event summary counts tags and names the consent gaps (AC-R3.9)", () =>
 });
 
 test("demo actions: staff get the visitor actions only, and unknown or owner actions are refused before any port is used", async () => {
-  assert.deepEqual(demoActionsFor("staff").map((a) => a.action), ["visitor_consent", "visitor_withdraw"]);
-  assert.equal(demoActionsFor("owner").length, 5);
+  // CR-02 W2-E6: "Upload 12 sample cards" is for staff too (booth staff upload the cards at the stall).
+  assert.deepEqual(demoActionsFor("staff").map((a) => a.action), ["visitor_consent", "visitor_withdraw", "upload_sample_cards"]);
+  assert.equal(demoActionsFor("owner").length, 6);
   const deps = new Proxy({}, { get: () => { throw new Error("no port may be touched"); } }) as never;
   const ctx = { workspaceId: WS, clockOffsetDays: 0 };
   assert.deepEqual(await runDemoAction("drop_tables", "owner", ctx, deps, null), { ok: false, code: "unknown" });

@@ -37,7 +37,7 @@ const link = (path: string, label: string = path): LabLink => ({ label, path, hr
 // ---------- specs ----------
 
 export interface SpecFacts {
-  key: "original" | "cr-01";
+  key: "original" | "cr-01" | "cr-02";
   title: string;
   dir: string;
   dirHref: string;
@@ -58,9 +58,20 @@ export interface SpecFacts {
 export const SPECS = [
   // The original spec states each correctness property as a "### Property n:" heading of design.md (AC-P8 is split into AC-P8a
   // and AC-P8b, so there are 15). CR-01 lists its properties as rows of a table in requirements.md (| CR1-P1 | ... |).
-  { key: "original", dir: ".kiro/specs/action-potential", title: "ActionPotential (the original spec)", criterion: /\*\*(AC-R\d+[a-z]?\.\d+(?:\.\d+)?[a-z]?)\*\*/g, propertyIn: "design.md", property: /^### Property (\d+):/gm },
-  { key: "cr-01", dir: ".kiro/specs/action-potential-cr-01", title: "Change request 01 (CR-01)", criterion: /\*\*(CR1-R\d+[a-z]?\.\d+(?:\.\d+)?[a-z]?)\*\*/g, propertyIn: "requirements.md", property: /^\| (CR1-P\d+) \|/gm },
+  { key: "original", dir: ".kiro/specs/action-potential", title: "ActionPotential (the original spec)", criterion: /\*\*(AC-R\d+[a-z]?\.\d+(?:\.\d+)?[a-z]?)\*\*/g, propertyIn: "design.md", property: /^### Property (\d+):/gm, taskIds: "number" },
+  { key: "cr-01", dir: ".kiro/specs/action-potential-cr-01", title: "Change request 01 (CR-01)", criterion: /\*\*(CR1-R\d+[a-z]?\.\d+(?:\.\d+)?[a-z]?)\*\*/g, propertyIn: "requirements.md", property: /^\| (CR1-P\d+) \|/gm, taskIds: "number" },
+  // CR-02 (W2-Z1 request to ZK): the same table rows for its properties (| CR2-P1 | ... |); its tasks are named by wave and
+  // zone (- [x] W0-01, - [ ] W2-K4), with no sub-tasks.
+  { key: "cr-02", dir: ".kiro/specs/action-potential-cr-02", title: "Change request 02 (CR-02)", criterion: /\*\*(CR2-R\d+[a-z]?\.\d+(?:\.\d+)?[a-z]?)\*\*/g, propertyIn: "requirements.md", property: /^\| (CR2-P\d+) \|/gm, taskIds: "wave" },
 ] as const;
+
+const COUNT_WORDS = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine"];
+
+/** The Specs section's heading, with the number of specs in words: "Three specs, each written as requirements, then ...". */
+export function specsHeading(count: number): string {
+  const word = COUNT_WORDS[count] ?? String(count);
+  return `${word} ${count === 1 ? "spec" : "specs"}, each written as requirements, then design, then tasks`;
+}
 
 const uniqueMatches = (text: string, re: RegExp): number => new Set([...text.matchAll(new RegExp(re.source, re.flags.includes("g") ? re.flags : `${re.flags}g`))].map((m) => m[1])).size;
 
@@ -75,10 +86,14 @@ export const countDesignSections = (md: string): number => (md.match(/^## /gm) ?
 /** Correctness properties: the distinct definitions `property` finds (a heading or a table row, see SPECS). */
 export const countProperties = (md: string, property: RegExp): number => uniqueMatches(md, property);
 
-/** Top-level tasks are `- [ ] 12.` lines; sub-tasks are indented `- [ ] 12.1` lines. `[x]` marks a task done. */
-export function countTasks(md: string): { tasks: number; tasksDone: number; subTasks: number; subTasksDone: number } {
-  const top = [...md.matchAll(/^- \[([ x])\] \d+\. /gm)];
-  const sub = [...md.matchAll(/^\s+- \[([ x])\] \d+\.\d+ /gm)];
+/**
+ * Top-level tasks are `- [ ] 12.` lines; sub-tasks are indented `- [ ] 12.1` lines. `[x]` marks a task done. With `ids`
+ * "wave" (CR-02), top-level tasks are `- [ ] W2-K4` lines (a wave, a dash, then the zone letter and number, or two digits for
+ * Z0's wave 0 and 4 tasks), and indented `- [ ] W2-K4.1` lines are sub-tasks.
+ */
+export function countTasks(md: string, ids: "number" | "wave" = "number"): { tasks: number; tasksDone: number; subTasks: number; subTasksDone: number } {
+  const top = [...md.matchAll(ids === "wave" ? /^- \[([ x])\] W\d-[A-Z]?\d+ /gm : /^- \[([ x])\] \d+\. /gm)];
+  const sub = [...md.matchAll(ids === "wave" ? /^\s+- \[([ x])\] W\d-[A-Z]?\d+\.\d+ /gm : /^\s+- \[([ x])\] \d+\.\d+ /gm)];
   return { tasks: top.length, tasksDone: top.filter((m) => m[1] === "x").length, subTasks: sub.length, subTasksDone: sub.filter((m) => m[1] === "x").length };
 }
 
@@ -107,7 +122,7 @@ function specFacts(files: LabFiles, s: (typeof SPECS)[number]): SpecFacts {
     ...countRequirements(req ?? "", s.criterion),
     designSections: countDesignSections(des ?? ""),
     properties: countProperties((s.propertyIn === "design.md" ? des : req) ?? "", s.property),
-    ...countTasks(tasks ?? ""),
+    ...countTasks(tasks ?? "", s.taskIds),
     files: [link(p("requirements.md"), "requirements.md"), link(p("design.md"), "design.md"), link(p("tasks.md"), "tasks.md")],
     missing,
   };

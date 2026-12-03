@@ -9,7 +9,7 @@
 import type { ReactNode } from "react";
 import "../../styles/pages/lab.css";
 import { logFailure } from "../../src/web-log.ts";
-import { labExpoPreview, loadLabFacts, type HookFacts, type LabFacts } from "../../src/views/lab.ts";
+import { labExpoPreview, loadLabFacts, specsHeading, type HookFacts, type LabFacts } from "../../src/views/lab.ts";
 import { LAB_PROMPT, WITHDRAWN_NOTE } from "../../src/views/lab-mcp.ts";
 import { McpRun } from "../../components/lab/mcp-run.tsx";
 import { ExpoPreview } from "../../components/lab/expo-preview.tsx";
@@ -79,7 +79,7 @@ function Specs({ facts }: { facts: LabFacts }) {
     <section id="specs" className="card pad-lg klab-section" aria-labelledby="klab-specs-h">
       <div className="klab-section-head">
         <p className="kicker">Spec-driven build</p>
-        <h2 id="klab-specs-h">Two specs, each written as requirements, then design, then tasks</h2>
+        <h2 id="klab-specs-h">{specsHeading(facts.specs.length)}</h2>
         <p>Every task names the requirement ids it serves, and the tests cite the same ids. Tasks are ticked in tasks.md as they are done.</p>
       </div>
       <ol className="klab-flow" aria-label="The order of the spec files">
@@ -124,12 +124,15 @@ function Specs({ facts }: { facts: LabFacts }) {
                 </span>
                 <span className="kpi-label">Tasks done</span>
               </div>
-              <div className="kpi">
-                <span className="kpi-value" data-count="sub-tasks">
-                  {n(s.subTasksDone)} of {n(s.subTasks)}
-                </span>
-                <span className="kpi-label">Sub-tasks done</span>
-              </div>
+              {/* CR-02's tasks have no sub-tasks, so its card shows none rather than "0 of 0". */}
+              {s.subTasks > 0 ? (
+                <div className="kpi">
+                  <span className="kpi-value" data-count="sub-tasks">
+                    {n(s.subTasksDone)} of {n(s.subTasks)}
+                  </span>
+                  <span className="kpi-label">Sub-tasks done</span>
+                </div>
+              ) : null}
             </div>
             <p className="small muted">
               {n(s.designSections)} design sections.{s.workflow ? ` Kiro workflow: ${s.workflow}.` : ""}

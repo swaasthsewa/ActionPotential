@@ -1,0 +1,204 @@
+/* demo.css: /demo and the demo copy's time travel pills (CR-02 W2-K4, W2-K5, W2-K6; CR2-R26.3, CR2-R31.1, CR2-R32.5).
+   Tokens only, no raw colours; SVG colours are classes, so every theme applies. Every control is at least 44 px high
+   (--layout-target). The paste board's animations run once each and only draw what the end state already shows: the base
+   rules below are the end state, and styles/motion.css switches every animation off at the off motion level (and under
+   reduced motion when no level was chosen), so that end state is what renders there. Nothing is wider than the viewport at
+   320 px: grid tracks are minmax(0, ...) and long lines wrap. */
+
+/* ─── The persona list and the page sections ─── */
+.demo-page .demo-section {
+  margin-top: var(--space-6);
+}
+.demo-page .demo-section h2 {
+  margin: 0 0 var(--space-2);
+}
+
+/* ─── Paste box ─── */
+.demo-paste-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+  margin-top: var(--space-3);
+}
+.demo-paste-form textarea {
+  width: 100%;
+  min-height: 9rem;
+  font-family: var(--font-mono);
+  font-size: var(--type-size-sm);
+  overflow-wrap: anywhere;
+}
+.demo-paste-form button,
+.demo-paste-draft button {
+  min-height: var(--layout-target);
+  justify-self: start;
+}
+.demo-paste-draft {
+  margin-top: var(--space-3);
+}
+
+/* ─── Stitch board (end state) ─── */
+.demo-stitch {
+  margin-top: var(--space-4);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+}
+.demo-stitch-svg {
+  width: 100%;
+  height: auto;
+  max-height: 180px;
+  overflow: visible;
+}
+.demo-stitch-vein,
+.demo-stitch-axon {
+  fill: none;
+  stroke: var(--spark);
+  stroke-width: 3;
+  stroke-dasharray: 100;
+  stroke-dashoffset: 0;
+}
+.demo-stitch-axon {
+  stroke: var(--leaf);
+}
+.demo-stitch-node {
+  fill: var(--surface);
+  stroke: var(--seam);
+  stroke-width: 2.5;
+}
+.demo-stitch-kind,
+.demo-stitch-draft-text {
+  fill: var(--ink);
+  font-size: 11px;
+  font-weight: 800;
+}
+.demo-stitch-hub {
+  fill: var(--surface);
+  stroke: var(--spark);
+  stroke-width: 3;
+}
+.demo-stitch-initials {
+  fill: var(--ink);
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 900;
+}
+.demo-stitch-draft {
+  fill: var(--leaf-bg);
+  stroke: var(--leaf);
+  stroke-width: 2.5;
+}
+.demo-stitch-hub-group,
+.demo-stitch-draft-group {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.demo-stitch-sources {
+  margin: 0;
+  padding-left: var(--space-5);
+  overflow-wrap: anywhere;
+}
+.demo-stitch-h {
+  margin: 0 0 var(--space-2);
+  font-size: var(--type-size-base);
+}
+
+/* ─── Stitch board motion: each runs once, from the start state to the end state above ─── */
+@keyframes demo-vein-draw {
+  from {
+    stroke-dashoffset: 100;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes demo-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+@keyframes demo-rise {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.demo-stitch[data-stage="joined"] .demo-stitch-vein {
+  animation: demo-vein-draw 0.9s var(--ease-out) both;
+}
+.demo-stitch[data-stage="joined"] .demo-stitch-n2 .demo-stitch-vein {
+  animation-delay: 0.25s;
+}
+.demo-stitch[data-stage="joined"] .demo-stitch-n3 .demo-stitch-vein {
+  animation-delay: 0.5s;
+}
+.demo-stitch[data-stage="joined"] .demo-stitch-n4 .demo-stitch-vein {
+  animation-delay: 0.75s;
+}
+.demo-stitch[data-stage="joined"] .demo-stitch-hub-group {
+  animation: demo-pop 0.5s var(--ease-bounce) 0.9s both;
+}
+.demo-stitch[data-stage="drafted"] .demo-stitch-axon {
+  animation: demo-vein-draw 0.7s var(--ease-out) both;
+}
+.demo-stitch[data-stage="drafted"] .demo-stitch-draft-group,
+.demo-stitch[data-stage="drafted"] .demo-stitch-draft-line {
+  animation: demo-rise 0.5s var(--ease-out) 0.6s both;
+}
+:root[data-motion="calm"] .demo-stitch .demo-stitch-vein,
+:root[data-motion="calm"] .demo-stitch .demo-stitch-axon {
+  animation-duration: 1.4s;
+}
+
+/* ─── Time travel pills (the judge bar and /demo) ─── */
+.demo-clock {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+}
+.demo-clock-title {
+  margin: 0;
+  font-weight: 800;
+}
+.demo-clock-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.demo-clock-pill {
+  min-height: var(--layout-target);
+  min-width: var(--layout-target);
+  padding: 0 var(--space-4);
+  border: 1.5px solid var(--line-2);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: var(--ink);
+  font-weight: 800;
+  cursor: pointer;
+}
+.demo-clock-pill:hover {
+  border-color: var(--accent);
+}
+.demo-clock-pill:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+}
+.demo-clock-note {
+  margin: 0;
+  font-size: var(--type-size-sm);
+  color: var(--ink-2);
+}
+.demo-clock-note.error {
+  color: var(--danger);
+}
