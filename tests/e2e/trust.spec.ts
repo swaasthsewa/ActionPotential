@@ -1,5 +1,6 @@
 // The trust pages (CR-01 tasks 31.2, 32.1, 33.2 and 34.1): CR1-R39.1 to CR1-R39.5, CR1-R40.1, CR1-R40.2, CR1-R41.1 to CR1-R41.5,
-// CR1-R42.2 to CR1-R42.4, CR1-P4, CR1-P6, CR1-P7, CR1-P8, AC-R12.3, AC-R12.11, AC-R37.10, OD-B = A, OD-K = A, page spec D5.
+// CR1-R42.2 to CR1-R42.4, CR1-P4, CR1-P6, CR1-P7, CR1-P8, AC-R12.3, AC-R12.11, AC-R37.10, OD-B = A, OD-K = A, page spec D5;
+// CR2-R15.1 (CR-02 W1-I1): the Passport wallet on /consent, where Judge_Tour step 8 (/consent#passport-wallet) lands.
 //   /consent as the owner of a demo copy: the Tamper_Lab passes, breaks by purpose and by deletion, resets, and never changes
 //   the stored ledger; no animation at off; axe in every theme; 320 px.
 //   /trust signed out: the same flow on the sample ledger, the sample passport, the public upload check, /verify.
@@ -120,6 +121,43 @@ test.describe("/consent Tamper_Lab in a demo copy", () => {
   });
 });
 
+test.describe("/consent Passport wallet in a demo copy (CR2-R15.1)", () => {
+  test("Judge_Tour step 8 lands on the wallet, which lists the newest receipts and no withdraw or erase button", async ({ page }) => {
+    await persona(page, "Owner");
+    await demoAction(page, "Simulate a visitor consenting at the booth");
+    await page.waitForURL(/\/c\/r\//);
+    await open(page, "/consent#passport-wallet");
+    const wallet = page.locator("#passport-wallet");
+    await expect(wallet).toBeInViewport();
+    await expect(wallet.getByRole("heading", { level: 2, name: "Passport wallet" })).toBeVisible();
+    await expect(wallet.getByText("Consent passport")).toBeVisible();
+    await expect(wallet).toContainText(/\d[\d,]* receipts? for \d[\d,]* (person|people): /);
+    await expect(wallet).toContainText("Chain verified, withdrawals and erasures included");
+    await expect(wallet.getByRole("heading", { level: 3, name: "Newest receipts" })).toBeVisible();
+    await expect(wallet.locator("li.passport-purpose").first()).toBeVisible();
+    const listed = await wallet.locator("li.passport-purpose").count();
+    expect(listed >= 1 && listed <= 5).toBe(true);
+    await expect(wallet.locator("form")).toHaveCount(0);
+    await expect(wallet.getByRole("button")).toHaveCount(0);
+    await expectNoHorizontalScroll(page);
+  });
+
+  test("after the visitor erases on their receipt link, the wallet counts an erasure and the chain still verifies", async ({ page }) => {
+    await persona(page, "Owner");
+    await demoAction(page, "Simulate a visitor consenting at the booth");
+    await page.waitForURL(/\/c\/r\/[A-Za-z0-9_-]+/);
+    await page.getByText("Erase my personal details", { exact: true }).click();
+    await page.getByRole("button", { name: "Yes, erase my personal details" }).click();
+    await page.waitForURL(/\?erased=1$/);
+    await open(page, "/consent#passport-wallet");
+    const wallet = page.locator("#passport-wallet");
+    await expect(wallet).toContainText(/[1-9][\d,]* erased\./);
+    await expect(wallet).toContainText("Chain verified, withdrawals and erasures included");
+    await expect(wallet).not.toContainText("Rohan Bhatt");
+    await expectNoAxeViolationsInAllThemes(page);
+  });
+});
+
 test.describe("/consent at 320 px", () => {
   test.use({ viewport: { width: 320, height: 640 } });
   test("the chain track is one column and nothing scrolls sideways", async ({ page }) => {
@@ -128,6 +166,9 @@ test.describe("/consent at 320 px", () => {
     await page.waitForURL(/\/c\/r\//);
     await open(page, "/consent");
     await expectNoHorizontalScroll(page);
+    // CR2-R15.1: the wallet's lists stack to one column and stay inside the viewport.
+    const box = await page.locator("#passport-wallet").boundingBox();
+    expect(box && box.x >= 0 && box.x + box.width <= 320).toBe(true);
     const widths = await lab(page).locator("li.chain-block").evaluateAll((els) => els.slice(0, 2).map((e) => Math.round(e.getBoundingClientRect().left)));
     if (widths.length === 2) expect(widths[0]).toBe(widths[1]);
   });

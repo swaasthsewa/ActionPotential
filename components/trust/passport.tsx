@@ -2,7 +2,11 @@
 // page spec D5 "Passport wallet"). Server component; the model is passportView in src/views/passport.ts. Every value is a React
 // text node. With `actions` null (the sample on `/trust`) the buttons are shown disabled with the reason, and nothing posts.
 // Styles: styles/pages/trust.css (.passport-*).
+// WorkspaceWallet (CR-02 W1-I1; CR2-R15.1) is the same wallet for a signed-in workspace on `/consent#passport-wallet`: its receipts
+// by purpose and the newest receipts, with no withdraw or erase buttons (those belong to the person). Model: src/views/consent-wallet.ts.
+import { Fragment } from "react";
 import { ERASURE_EXPLAINER, type PassportView } from "../../src/views/passport.ts";
+import { WALLET_ERROR, WALLET_HEADING, WALLET_HOW, WALLET_SAMPLE_LINK, type ConsentWalletView } from "../../src/views/consent-wallet.ts";
 
 export interface PassportActions {
   /** POST target for "Withdraw this purpose" and "Withdraw everything". */
@@ -153,5 +157,85 @@ export function Passport({ view, actions, sample = false }: { view: PassportView
         ) : null}
       </section>
     </div>
+  );
+}
+
+/** The workspace's Passport wallet on `/consent`. With `view` null (the ledger could not be read) the anchor still lands on the card. */
+export function WorkspaceWallet({ view }: { view: ConsentWalletView | null }) {
+  return (
+    <section id="passport-wallet" className="passport-wallet workspace-wallet" aria-labelledby="wallet-h">
+      <header className="passport-head">
+        <div className="passport-head-row">
+          <span className="pill solid">Consent passport</span>
+          {view?.keyIdShort ? (
+            <span className="passport-key mono" title="The signing key id of this workspace">
+              Key {view.keyIdShort}
+            </span>
+          ) : null}
+        </div>
+        <h2 id="wallet-h" className="passport-business">
+          {WALLET_HEADING}
+        </h2>
+        <p className="passport-holder">{view ? view.sentence : WALLET_ERROR}</p>
+      </header>
+
+      {view ? (
+        <div className="passport-body wallet-body">
+          {view.chain ? <span className={`pill ${view.chain.tone} wallet-chain`}>{view.chain.text}</span> : null}
+          {view.purposes.length > 0 ? (
+            <>
+              <h3 className="wallet-latest-h">Receipts by purpose</h3>
+              <dl className="passport-dl wallet-counts">
+                {view.purposes.map((p) => (
+                  <Fragment key={p.purpose}>
+                    <dt>{p.label}</dt>
+                    <dd data-purpose={p.purpose}>{p.words}</dd>
+                  </Fragment>
+                ))}
+              </dl>
+            </>
+          ) : null}
+          {view.latest.length > 0 ? (
+            <>
+              <h3 className="wallet-latest-h">Newest receipts</h3>
+              <ul className="passport-purposes wallet-latest">
+                {view.latest.map((r) => (
+                  <li key={r.receipt} className="card pad tint-bg2 passport-purpose" data-receipt={r.receipt}>
+                    <div className="passport-purpose-top">
+                      <h4 className="passport-purpose-words">{r.href ? <a href={r.href}>{r.person}</a> : r.person}</h4>
+                      <span className={`pill ${r.pill.tone}`}>{r.pill.text}</span>
+                    </div>
+                    <dl className="passport-dl">
+                      <dt>Purpose</dt>
+                      <dd>{r.purpose}</dd>
+                      <dt>Channel</dt>
+                      <dd>{r.channel}</dd>
+                      <dt>How</dt>
+                      <dd>{r.how}</dd>
+                      <dt>When</dt>
+                      <dd>{r.when}</dd>
+                      <dt>Receipt</dt>
+                      <dd>
+                        <code>{r.receipt}</code>
+                      </dd>
+                    </dl>
+                  </li>
+                ))}
+              </ul>
+              {view.moreLine ? <p className="small muted">{view.moreLine}</p> : null}
+            </>
+          ) : null}
+        </div>
+      ) : null}
+
+      <footer className="passport-foot">
+        <p className="small">{WALLET_HOW}</p>
+        <div className="passport-actions">
+          <a className="btn line" href={WALLET_SAMPLE_LINK.href}>
+            {WALLET_SAMPLE_LINK.label}
+          </a>
+        </div>
+      </footer>
+    </section>
   );
 }

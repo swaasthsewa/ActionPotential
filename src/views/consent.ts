@@ -11,6 +11,7 @@ import { plainResult, verifyLedger, withReceiptFields, type LedgerExport, type L
 import { checkpointView, type CheckpointView } from "../modules/consent/checkpoint/index.ts";
 import type { ConsentEvent, LedgerCheckpoint, SignedReceipt } from "../modules/consent/types.ts";
 import { CHANNEL_LABELS, PURPOSE_LABELS } from "./approvals.ts";
+import { consentWalletView, walletPersonIds, type ConsentWalletView } from "./consent-wallet.ts";
 
 export const OWNER_ONLY = "This page is for the owner of the workspace. Ask the owner to open it.";
 /** AC-R39.6 and AC-R41.4: the only description of what the consent features do. */
@@ -68,6 +69,11 @@ export interface ConsentDeps {
   signingKeyId: (workspaceId: string) => Promise<string | null>;
   /** The latest Ledger_Checkpoint (loadLatestCheckpoint), for the checkpoint line and block on `/consent` (AC-R12.8). */
   latestCheckpoint?: (workspaceId: string) => Promise<LedgerCheckpoint | null>;
+  /**
+   * Display names of the workspace's own people, for the Passport wallet (CR2-R15.1): asked only for the people of the newest
+   * receipts, and only after the owner check, so names reach members only. Without it, or when it fails, the wallet shows none.
+   */
+  personNames?: (workspaceId: string, personIds: string[]) => Promise<ReadonlyMap<string, string>>;
 }
 
 export interface LedgerEventView {
@@ -108,6 +114,8 @@ export interface ConsentPageView {
    * this workspace's keys (CR1-R39.5). Null without events. The copy lives only in the owner's browser; nothing is written.
    */
   lab?: { copy: LedgerExport; initial: PlainVerifyResult } | null;
+  /** The Passport wallet (CR2-R15.1, `#passport-wallet`): receipts by purpose and the newest receipts. Null only in the error state. */
+  wallet?: ConsentWalletView | null;
 }
 
 const fmt = (iso: string): string => {
@@ -167,7 +175,7 @@ export function ledgerEvents(events: ConsentEvent[], receipts: SignedReceipt[], 
 }
 
 export async function consentPageView(role: Role, workspaceId: string, deps: ConsentDeps): Promise<ConsentPageView> {
-  const blank = { stored: null, events: [], total: 0, receipts: 0, key: null, checkpoint: null, lab: null };
+  const blank = { stored: null, events: [], total: 0, receipts: 0, key: null, checkpoint: null, lab: null, wallet: null };
   if (role !== "owner") return { state: "owner_only", sentence: OWNER_ONLY, ...blank };
   requireOwnerPage(role, "/consent");
   let events: ConsentEvent[], receipts: SignedReceipt[], keyId: string | null, latest: LedgerCheckpoint | null;
@@ -184,7 +192,8 @@ export async function consentPageView(role: Role, workspaceId: string, deps: Con
   const key = keyId ? publicKeyView(deps.keys, workspaceId, keyId) : null;
   const checkpoint = checkpointView(latest, deps.keys);
   if (events.length === 0) {
-    return { state: "empty", sentence: "No one has agreed to anything yet. Events appear here when a visitor signs up at your booth or a basis is recorded.", ...blank, key, checkpoint };
+    const wallet = consentWalletView({ receipts, events, names: null, chain: null, keyId });
+    return { state: "empty", sentence: "No one has agreed to anything yet. Events appear here when a visitor signs up at your booth or a basis is recorded.", ...blank, key, checkpoint, wallet };
   }
   // The stored ledger is checked against keys derived here, never keys read from the data.
   const snapshot = await deps.exporter.export({ workspaceId });
@@ -196,7 +205,21 @@ export async function consentPageView(role: Role, workspaceId: string, deps: Con
     : `Your ledger holds ${n} consent ${n === 1 ? "event" : "events"}. The check on this page found a break at event ${result.firstBreakSeq}.`;
   const copy = withReceiptFields(snapshot, receipts);
   const lab = { copy, initial: plainResult(verifyLedger(copy, { trustedPublicKeys: snapshot.publicKeys })) };
-  return { state: "ready", sentence, stored, events: ledgerEvents(events, receipts), total: n, receipts: receipts.length, key, checkpoint, lab };
+  const names = await walletNames(deps, workspaceId, receipts);
+  const wallet = consentWalletView({ receipts, events, names, chain: result.ok ? { ok: true } : { ok: false, seq: result.firstBreakSeq }, keyId });
+  return { state: "ready", sentence, stored, events: ledgerEvents(events, receipts), total: n, receipts: receipts.length, key, checkpoint, lab, wallet };
+}
+
+/** The names the wallet may show (members only: the caller has passed the owner check). A failed read shows no names. */
+async function walletNames(deps: ConsentDeps, workspaceId: string, receipts: SignedReceipt[]): Promise<ReadonlyMap<string, string> | null> {
+  if (!deps.personNames) return null;
+  const ids = walletPersonIds(receipts);
+  if (ids.length === 0) return new Map();
+  try {
+    return await deps.personNames(workspaceId, ids);
+  } catch {
+    return null;
+  }
 }
 
 export interface ExportResult {
