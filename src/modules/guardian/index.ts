@@ -101,6 +101,11 @@ export interface GuardianRequest {
   contact: GuardianContact | null;
   /** Who confirmed, once confirmed: the name (null once erase_person ran) and the relation. */
   guardian: { name: string | null; relation: GuardianRelation } | null;
+  /**
+   * CR2-R25.1 (W2-F3, 0041): the channel of the guardian's sealed hand-over contact, set with the confirmation; null before it,
+   * for a confirmation made before 0041, and once erase_person ran. The contact itself is read only by guardianHandoverContact.
+   */
+  handoverChannel: Channel | null;
 }
 
 /** The status as of `at`: a pending request at or after its expiry is expired (AC-R38.9), even before anyone marks it. */
@@ -140,11 +145,14 @@ export interface GuardianStore {
   statusFor(workspaceId: string, personIds: readonly string[], ctx: WorkspaceContext): Promise<Map<string, GuardianStatus>>;
   /** pending -> expired with an audit row; false when it was no longer pending. */
   markExpired(workspaceId: string, id: string, actor: string, ctx: WorkspaceContext): Promise<boolean>;
-  /** pending -> confirmed with the receipt and who confirmed, only before the expiry; false otherwise. */
+  /**
+   * pending -> confirmed with the receipt, who confirmed and the guardian's sealed hand-over contact (CR2-R25.1, 0041), only
+   * before the expiry; false otherwise.
+   */
   markConfirmed(
     workspaceId: string,
     id: string,
-    confirmation: { receiptId: string; guardianName: string; relation: GuardianRelation },
+    confirmation: { receiptId: string; guardianName: string; relation: GuardianRelation; handover: { channel: Channel; valueEnc: string } },
     actor: string,
     ctx: WorkspaceContext,
   ): Promise<boolean>;

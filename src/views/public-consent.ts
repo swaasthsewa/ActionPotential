@@ -23,6 +23,8 @@ import type { BlockReason, ComposeDraftInput, ComposeResult } from "../modules/d
 import { asksAge, COLLEGE_FAIR_TEMPLATE, type EventRow } from "./events.ts";
 import { GUARDIAN_CONTACT_MAX, parseGuardianContact, type GuardianStore } from "../modules/guardian/index.ts";
 import { givenOnReceipts, linkReceipts, type GivenValues, type HolderCandidates, type HolderStore } from "./holder.ts";
+import { GUARDIAN_DRAFT_PURPOSE, GUARDIAN_PURPOSE } from "../modules/consent/gate/index.ts";
+import { HANDSHAKE_TOKEN, type HandshakeLink, type HandshakePort } from "../modules/consent/handshake.ts";
 
 /**
  * "invite" is the /admin member invite (CR-01 task 52.2) and "guardian" the Guardian_Request link (CR-01 task 44.1), resolved
@@ -138,6 +140,11 @@ export interface VisitorDeps {
    * Without it a submit makes no draft (the demo's booth simulation makes its own).
    */
   compose?: VisitorCompose;
+  /**
+   * CR2-R23.2 (W2-F4): the booth handshake. With it, `?capture=<token>` links the form to that Expo Mode capture; without it
+   * (or for a used, expired or wrong-event token) the form is the plain booth form.
+   */
+  handshake?: HandshakePort;
   tx: TxRunner;
   powSecret: string;
   nowMs: () => number;
@@ -171,7 +178,17 @@ export interface VisitorFormView {
   /** Signed challenge for the proof of work. */
   challenge: string;
   legal: string;
+  /**
+   * CR2-R23.2 (W2-F4): the handshake token to post back as `capture`, only when it is valid for this event right now; null for
+   * the plain booth form. The page shows nothing about the capture's person or anyone else (CR2-R23.3).
+   */
+  capture: string | null;
+  /** The plain line shown with a valid handshake token, or null. It names no one. */
+  handshakeLine: string | null;
 }
+
+/** What a visitor sees on a form opened from the rep's handshake code. It names no one (CR2-R23.3). */
+export const HANDSHAKE_LINE = "This form is for the conversation you just had at the stand. What you tick here is recorded with it.";
 
 const INVALID_FORM: VisitorFormView = {
   state: "invalid",
@@ -184,7 +201,25 @@ const INVALID_FORM: VisitorFormView = {
   offers: [],
   challenge: "",
   legal: "Not legal advice.",
+  capture: null,
+  handshakeLine: null,
 };
+
+/**
+ * The handshake token of `raw` when it resolves, for the form's own workspace and event, to an unused token before its expiry.
+ * Anything else is null, and the form is the plain booth form with nothing that says why (CR2-R23.2). A lookup error counts as
+ * no link, the same as a bad token.
+ */
+async function handshakeFor(deps: Pick<VisitorDeps, "handshake">, workspaceId: string, eventId: string, raw: unknown): Promise<{ token: string; link: HandshakeLink } | null> {
+  const token = typeof raw === "string" && HANDSHAKE_TOKEN.test(raw) ? raw : null;
+  if (!token || !deps.handshake) return null;
+  try {
+    const link = await deps.handshake.resolve(workspaceId, eventId, hashToken(token));
+    return link ? { token, link } : null;
+  } catch {
+    return null;
+  }
+}
 
 async function eventFor(deps: Pick<VisitorDeps, "resolver" | "loadEvent">, token: string): Promise<{ workspaceId: string; ec: EventContext } | null> {
   if (typeof token !== "string" || token.length < 16 || token.length > 64) return null;
@@ -209,12 +244,16 @@ const FORM_MESSAGES: Record<AgeStep, string> = {
     "Nothing else is recorded, and nobody contacts you until they agree.",
 };
 
-export async function visitorFormView(deps: VisitorDeps, token: string, opts: { age?: string } = {}): Promise<VisitorFormView> {
+export async function visitorFormView(deps: VisitorDeps, token: string, opts: { age?: string; capture?: string } = {}): Promise<VisitorFormView> {
   const found = await eventFor(deps, token);
   if (!found) return INVALID_FORM;
   const { event, business } = found.ec;
   const age = ageStepOf(event.kind, opts.age);
+  // CR2-R23.2: the handshake is checked on every view, so a token used or expired since the QR opened gives the plain form.
+  const hs = await handshakeFor(deps, found.workspaceId, event.id, opts.capture);
   return {
+    capture: hs ? hs.token : null,
+    handshakeLine: hs ? HANDSHAKE_LINE : null,
     state: "ready",
     age,
     message: FORM_MESSAGES[age],
@@ -244,6 +283,8 @@ export interface VisitorInput {
   age?: string;
   /** College fair, under 18 only: the guardian's phone or email (AC-R38.2). */
   guardianContact?: string;
+  /** CR2-R23.2 (W2-F4): the handshake token from `?capture=`, posted back by the form; ignored unless it is valid. */
+  capture?: string;
 }
 
 /** Short codes for rejected submits. The redirect carries the code, never the text, so a link cannot show arbitrary words on the page. */
@@ -324,13 +365,16 @@ export async function submitVisitor(deps: VisitorDeps, token: string, input: Vis
   if (email) personal.email = email;
   const ctx = ec.business.ctx;
   const { token: receiptToken, hash } = newToken();
-  // One transaction: a failure leaves no Person, no receipt and no token.
+  const visitor = { name, organisation: organisation === "" ? null : organisation, phone, email };
+  // CR2-R23.2 (W2-F4): a valid handshake token links this submit to the rep's capture; anything else is the plain booth form.
+  const hs = await handshakeFor(deps, workspaceId, ec.event.id, input.capture);
+  // One transaction: a failure leaves no Person, no receipt and no token, and the handshake token stays unused.
   const { personId, receipts } = await deps.tx.run(workspaceId, async () => {
-    const personId = await deps.people.ensure(workspaceId, { name, organisation: organisation === "" ? null : organisation, phone, email }, { via: "visitor_form", ctx });
-    const made = await deps.recorderFor(ec.business.signingKeyId).recordSelfQr(
-      { personId, noticeVersion: ec.event.noticeVersion, personal, ticks, evidenceRef: `event:${ec.event.id};form:${randomUUID()}` },
-      ctx,
-    );
+    const linked = hs && deps.handshake ? await deps.handshake.claim(workspaceId, hs.link, visitor, ctx) : null;
+    const personId = linked ?? (await deps.people.ensure(workspaceId, visitor, { via: "visitor_form", ctx }));
+    // The visitor's own basis (self_qr), on the capture's person when the handshake linked one (CR2-R23.2).
+    const evidenceRef = `event:${ec.event.id};form:${randomUUID()}${linked && hs ? `;capture:${hs.link.captureId}` : ""}`;
+    const made = await deps.recorderFor(ec.business.signingKeyId).recordSelfQr({ personId, noticeVersion: ec.event.noticeVersion, personal, ticks, evidenceRef }, ctx);
     if (made.length === 0) throw new Error("no receipt was recorded");
     await deps.issueReceiptToken(workspaceId, made[0].id, hash);
     await deps.countVisit?.(workspaceId, ctx);
@@ -725,6 +769,12 @@ export async function withdrawAction(deps: ReceiptDeps, token: string, requested
     { personId: first.personId, purpose, actor: `person:${first.personId}`, ...(target ? { receiptId: target.id } : {}) },
     business.ctx,
   );
+  // CR2-R25.1 (W2-F3): a guardian's receipt also covers the admissions update drafted to them (the Consent_Gate reads the
+  // guardian_link receipt for it). Withdrawing that receipt's purpose blocks those drafts at once too; no receipt of
+  // admissions_updates exists, so nothing more is recorded on the ledger. "all" already blocks every draft.
+  if (purpose === GUARDIAN_PURPOSE && shown.some((r) => r.method === "guardian_link" && r.purpose === GUARDIAN_PURPOSE)) {
+    await deps.withdrawal.withdraw({ personId: first.personId, purpose: GUARDIAN_DRAFT_PURPOSE, actor: `person:${first.personId}` }, business.ctx);
+  }
   return { ok: true, location: `${here}?withdrawn=${encodeURIComponent(which)}&at=${encodeURIComponent(result.at)}`, status: 200, message: "Withdrawn." };
 }
 

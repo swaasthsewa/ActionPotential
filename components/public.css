@@ -2,8 +2,159 @@
    Tokens only, no raw colour values (ui.md rule 1). External file: the CSP forbids style attributes. */
 
 /* The Visitor_Form and the Receipt_Page stay one narrow, centred column (Addendum 15.3: forms and the receipt). */
-.app-page.public-page {
+.app-page.public-page,
+.ap-wrap.public-page {
   width: min(var(--layout-column), 94vw);
+}
+
+/* ─── The V1 public style of /trust (CR-02 W2-F5, CR2-R32.2) for /c/e and /c/g: the .ap-wrap page, a kicker over the h1, a
+   muted lede, .card.pad-lg sections and .btn buttons, on the same tokens and type as app/trust/page.tsx. One column that fits
+   320 px: every track is minmax(0, ...), long words and links wrap, and every control is at least 44 px high. ─── */
+.ap-wrap.public-page > * {
+  margin-block: 0;
+}
+.ap-wrap.public-page > * + * {
+  margin-block-start: var(--space-6);
+}
+.public-head {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.public-head .kicker {
+  margin-bottom: 0;
+  overflow-wrap: anywhere;
+}
+.public-head h1 {
+  overflow-wrap: anywhere;
+}
+.public-lede {
+  max-width: 62ch;
+  font-weight: 600;
+}
+.public-section {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+.public-section > * {
+  margin-block: 0;
+}
+.public-section h2 {
+  font-size: var(--type-h3);
+}
+.public-section h3 {
+  font-size: var(--type-size-base);
+}
+.public-section ul {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding-left: 1.2em;
+}
+.public-section li,
+.public-section p,
+.public-section dd {
+  overflow-wrap: anywhere;
+}
+.public-section dl {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--space-1) var(--space-4);
+  margin: 0;
+}
+.public-section dt {
+  color: var(--ink-2);
+  font-weight: 800;
+}
+.public-section dd {
+  margin: 0;
+  min-width: 0;
+  word-break: break-word;
+}
+.public-section code {
+  overflow-wrap: anywhere;
+  word-break: break-all;
+}
+@media (max-width: 480px) {
+  .public-section dl {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .public-section dd + dt {
+    margin-top: var(--space-2);
+  }
+}
+.public-form {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+}
+.public-form > * {
+  margin-block: 0;
+}
+.public-form fieldset {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  margin: 0;
+  padding: 14px 16px 16px;
+  border: 1.5px solid var(--line-2);
+  border-radius: var(--r-lg);
+}
+.public-form legend {
+  padding: 0 6px;
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+.public-form .field-hint {
+  font-size: var(--type-size-sm);
+  font-weight: 600;
+  color: var(--ink-2);
+}
+.public-form .btn {
+  justify-self: start;
+  max-width: 100%;
+  white-space: normal;
+}
+.public-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+@media (max-width: 480px) {
+  .public-choices > .btn,
+  .public-form > .btn {
+    flex: 1 1 100%;
+    justify-self: stretch;
+  }
+}
+.public-foot {
+  font-size: var(--type-size-sm);
+  overflow-wrap: anywhere;
+}
+/* The handshake line (CR2-R23.2): a plain note that names no one. */
+.public-handshake {
+  justify-self: start;
+  white-space: normal;
+}
+
+/* ─── "Draft admissions update" on the person page's guardian card (CR2-R25.1) ─── */
+.guardian-update {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+.guardian-update > * {
+  margin-block: 0;
+}
+.guardian-update-form {
+  display: grid;
+  gap: var(--space-2);
+  justify-items: start;
+}
+.guardian-update-form .btn {
+  max-width: 100%;
+  white-space: normal;
 }
 
 /* One tick box per purpose: a 44 px row; the ticked row takes the coral tint. Every box starts unticked (AC-R36.2). */

@@ -74,6 +74,8 @@ function memoryGuardians(at: () => Date) {
   const people = new Map<string, GuardianPerson>();
   const tokens = new Map<string, { workspaceId: string; targetId: string }>();
   const audits: string[] = [];
+  /** CR2-R25.1: the sealed hand-over contact each confirmation stored, by request id. */
+  const handovers = new Map<string, string>();
   let n = 0;
   const issue = (r: GuardianRequest): string => {
     const t = guardianToken(MASTER, r.workspaceId, r.id);
@@ -84,7 +86,7 @@ function memoryGuardians(at: () => Date) {
     const created = at();
     const id = n === 0 ? REQUEST_ID : `88888888-8888-4888-8888-${String(n).padStart(12, "0")}`;
     n += 1;
-    const r: GuardianRequest = { id, workspaceId: ws, personId, eventId, createdAt: created.toISOString(), expiresAt: expiryOf(created).toISOString(), status: "pending", confirmedAt: null, receiptId: null, contact, guardian: null };
+    const r: GuardianRequest = { id, workspaceId: ws, personId, eventId, createdAt: created.toISOString(), expiresAt: expiryOf(created).toISOString(), status: "pending", confirmedAt: null, receiptId: null, contact, guardian: null, handoverChannel: null };
     rows.set(id, r);
     audits.push("guardian_request.create");
     return { request: { ...r }, token: issue(r) };
@@ -127,12 +129,13 @@ function memoryGuardians(at: () => Date) {
     async markConfirmed(_ws, id, c) {
       const r = rows.get(id);
       if (!r || r.status !== "pending" || at().getTime() >= Date.parse(r.expiresAt)) return false;
-      Object.assign(r, { status: "confirmed", confirmedAt: at().toISOString(), receiptId: c.receiptId, guardian: { name: c.guardianName, relation: c.relation } });
+      Object.assign(r, { status: "confirmed", confirmedAt: at().toISOString(), receiptId: c.receiptId, guardian: { name: c.guardianName, relation: c.relation }, handoverChannel: c.handover.channel });
+      handovers.set(id, c.handover.valueEnc);
       audits.push("guardian_request.confirm");
       return true;
     },
   };
-  return { store, rows, people, tokens, audits };
+  return { store, rows, people, tokens, audits, handovers };
 }
 
 function setup(kind: EventRow["kind"] = "college_fair") {
@@ -386,7 +389,7 @@ test("the rules of a request: contact parsing, masking, the 14-day expiry, the d
 
 const pending = (over: Partial<GuardianRequest> = {}): GuardianRequest => ({
   id: REQUEST_ID, workspaceId: WS, personId: PERSON, eventId: EVENT_ID, createdAt: AT, expiresAt: expiryOf(new Date(NOW)).toISOString(), status: "pending",
-  confirmedAt: null, receiptId: null, contact: { kind: "email", value: "kavita.patel@patel-family.example.com" }, guardian: null, ...over,
+  confirmedAt: null, receiptId: null, contact: { kind: "email", value: "kavita.patel@patel-family.example.com" }, guardian: null, handoverChannel: null, ...over,
 });
 
 test("the person page's guardian card: the status badge, the link while pending, the form when none or expired (CR1-R46.2)", () => {
@@ -474,4 +477,53 @@ test("the admissions persona's 'minor' target opens Aarav Patel's page on the gu
   if (!next) return;
   assert.equal(await resolveDemoNext(next, { boothEvent: async () => null, personByName: async (n) => (n === "Aarav Patel" ? PERSON : null) }), `/people/${PERSON}#guardian`);
   assert.equal(await resolveDemoNext(next, { boothEvent: async () => null, personByName: async () => null }), "/people");
+});
+
+// ---- CR-02 W2-F3 (CR2-R25.1, CR2-P5): the confirmation ends in a guardian draft ----
+
+test("a confirmation stores the guardian's sealed contact and then composes one admissions_updates draft to the guardian (CR2-R25.1)", async () => {
+  const { openHandover } = await import("../../src/modules/guardian/handover.ts");
+  const { GUARDIAN_UPDATE_DRAFT } = await import("../../src/views/guardian.ts");
+  const s = setup();
+  const token = await minorRequest(s);
+  const calls: { input: Record<string, unknown>; receipts: number }[] = [];
+  const deps: GuardianPageDeps = {
+    ...s.page,
+    compose: {
+      draft: async (input) => {
+        // After the commit: the guardian's receipt is already on the ledger when the draft is composed.
+        calls.push({ input: { ...input }, receipts: (await s.b.store.allReceipts(WS)).length });
+        return { ok: false, blocked: { reason: "minor", message: "No draft was made." } };
+      },
+    },
+  };
+  const r = await confirmGuardian(deps, token, { guardianName: "Kavita Patel", relation: "parent", agree: "yes", website: "" });
+  assert.match(r.location, /\?receipt=/, "a refused draft never undoes the confirmation");
+  assert.deepEqual(calls, [
+    {
+      input: { personId: PERSON, purpose: "admissions_updates", channel: "email", origin: "guardian", body: GUARDIAN_UPDATE_DRAFT.body, subject: GUARDIAN_UPDATE_DRAFT.subject, actor: `guardian:${REQUEST_ID}` },
+      receipts: 1,
+    },
+  ]);
+  const req = s.g.rows.get(REQUEST_ID);
+  assert.equal(req?.handoverChannel, "email");
+  const box = s.g.handovers.get(REQUEST_ID) ?? "";
+  assert.ok(box.startsWith("v1.") && !box.includes("kavita"), "the contact is stored sealed");
+  assert.deepEqual(openHandover(MASTER, WS, REQUEST_ID, box), { kind: "email", value: "kavita.patel@patel-family.example.com" });
+});
+
+test("a draft step that throws is reported and the confirmation still stands; a lost race composes nothing", async () => {
+  const s = setup();
+  const token = await minorRequest(s);
+  const failures: unknown[] = [];
+  const deps: GuardianPageDeps = { ...s.page, compose: { draft: async () => Promise.reject(new Error("down")), failed: (e) => failures.push(e) } };
+  assert.match((await confirmGuardian(deps, token, { guardianName: "Kavita Patel", relation: "parent", agree: "yes" })).location, /\?receipt=/);
+  assert.equal(failures.length, 1);
+  assert.equal(s.g.rows.get(REQUEST_ID)?.status, "confirmed");
+  const t = setup();
+  const token2 = await minorRequest(t);
+  let composed = 0;
+  const racing: GuardianPageDeps = { ...t.page, store: { ...t.page.store, markConfirmed: async () => false }, compose: { draft: async () => ((composed += 1), { ok: false, blocked: { reason: "minor", message: "x" } }) } };
+  await confirmGuardian(racing, token2, { guardianName: "Kavita Patel", relation: "parent", agree: "yes" });
+  assert.equal(composed, 0);
 });

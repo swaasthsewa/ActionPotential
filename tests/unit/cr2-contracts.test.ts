@@ -1,6 +1,6 @@
 // CR-02 Wave 0 contracts (CR2-R2.1 to CR2-R2.11): each contract file exists, names its implementing zone in its first comment
 // line, and its stubs throw NotBuilt until that zone builds them (built: reminders W1-D1, composeDraft W1-B3, sendAccountMail W2-A6,
-// importSnippet W2-G5). ownIdentifiers and goLiveStatus are built (W2-J5, W2-J6, CR2-R30): they read the store a process wires with
+// importSnippet W2-G5, eligibleAudience in Wave 2 by ZF, CR2-R2.3). ownIdentifiers and goLiveStatus are built (W2-J5, W2-J6, CR2-R30): they read the store a process wires with
 // configureOwnWorkspace.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -11,6 +11,7 @@ import { bindComposeDraft } from "../../src/modules/drafts/compose.ts";
 import { done, listReminders, scheduleReminder, snooze } from "../../src/modules/next-action/contracts.ts";
 import { RemindersNotConfigured } from "../../src/modules/next-action/reminders.ts";
 import { eligibleAudience, EXCLUSION_REASONS } from "../../src/modules/consent/contracts.ts";
+import { AudienceNotConfigured, configureAudience } from "../../src/modules/consent/audience.ts";
 import { createPersonManual } from "../../src/modules/people/contracts.ts";
 import { goLiveStatus, ownIdentifiers } from "../../src/ops/contracts.ts";
 import { configureOwnWorkspace, OwnWorkspaceNotConfigured } from "../../src/ops/workspace-reads.ts";
@@ -38,7 +39,6 @@ test("every contract file names its implementing zone in its first comment line"
 
 test("each stub throws NotBuilt with its zone", async () => {
   const calls: [string, () => Promise<unknown>, string][] = [
-    ["eligibleAudience", () => eligibleAudience({ purpose: "marketing_email", channel: "email" }, ctx), "ZF"],
     ["createPersonManual", () => createPersonManual({ name: "Asha Test", consentMethod: "ask_via_qr" }, ctx), "ZC"],
   ];
   for (const [name, call, zone] of calls) {
@@ -58,6 +58,29 @@ test("composeDraft is built (W1-B3): it calls the composer bound for the process
     assert.deepEqual(seen, [["manual", ctx.workspaceId]]);
   } finally {
     bindComposeDraft(null);
+  }
+});
+
+test("eligibleAudience is built (ZF, CR2-R2.3): unwired it asks for configureAudience, wired it reads the configured reader once", async () => {
+  configureAudience(null);
+  await assert.rejects(eligibleAudience({ purpose: "marketing_email", channel: "email" }, ctx), (e: unknown) => e instanceof AudienceNotConfigured && !(e instanceof NotBuilt));
+  const seen: unknown[] = [];
+  let built = 0;
+  configureAudience(async () => {
+    built += 1;
+    return async (filter, c) => {
+      seen.push([filter.purpose, filter.channel, filter.tag ?? null, c.workspaceId]);
+      return { eligible: [{ id: "p1", name: "Asha Test" }], excluded: [{ personId: "p2", reason: "withdrawn" }] };
+    };
+  });
+  try {
+    const a = await eligibleAudience({ purpose: "marketing_email", channel: "email", tag: "hot" }, ctx);
+    assert.deepEqual(a, { eligible: [{ id: "p1", name: "Asha Test" }], excluded: [{ personId: "p2", reason: "withdrawn" }] });
+    await eligibleAudience({ purpose: "event_updates", channel: "whatsapp" }, ctx);
+    assert.deepEqual(seen, [["marketing_email", "email", "hot", ctx.workspaceId], ["event_updates", "whatsapp", null, ctx.workspaceId]]);
+    assert.equal(built, 1, "the reader is built once per process");
+  } finally {
+    configureAudience(null);
   }
 });
 

@@ -7,6 +7,7 @@ import type { BusinessInfo, EventContext, PersonWriter, PublicResolver } from ".
 import { toEventRow } from "./events-store.ts";
 import { recordAudit } from "../platform/audit/index.ts";
 import { linkPersonOrganisation, upsertOrganisation } from "../modules/people/organisations.ts";
+import type { HandshakePort } from "../modules/consent/handshake.ts";
 
 type Row = Record<string, unknown>;
 const rowsOf = (r: unknown): Row[] => ((r as { rows?: Row[] })?.rows ?? []) as Row[];
@@ -64,6 +65,73 @@ export async function issueReceiptToken(client: TxClient, ws: string, receiptId:
   await withWorkspace(client, ws, async (tx) => {
     await tx.query("INSERT INTO public_tokens (workspace_id, token_hash, kind, target_id) VALUES ($1::uuid, $2, 'receipt', $3::uuid)", [ws, tokenHash, receiptId]);
   });
+}
+
+/**
+ * The booth handshake on Postgres (CR-02 W2-F4; CR2-R23.2, CR2-R23.3; 0041). `resolve` calls resolve_capture_handshake inside
+ * the form's own workspace scope (the definer function returns the token's workspace, which must match). `claim` runs inside
+ * the submit transaction: it locks the capture, refuses a minor's capture or an erased person, marks the token used (once,
+ * before its expiry), and returns the person the visitor's own basis is recorded on. A capture with a person keeps it, gains
+ * the visitor's phone and email where no one else holds them, and becomes active again if they had withdrawn; a capture with no
+ * person yet links the person the visitor's details find or make (createPgPersonWriter). One masked audit row names the link.
+ */
+export function createPgHandshake(client: TxClient): HandshakePort {
+  const people = createPgPersonWriter(client);
+  return {
+    resolve: (ws, eventId, tokenHash) =>
+      withWorkspace(client, ws, async (tx) => {
+        const row = rowsOf(await tx.query("SELECT workspace_id, capture_id, event_id FROM resolve_capture_handshake($1::bytea)", [tokenHash]))[0];
+        if (!row || String(row.workspace_id) !== ws || String(row.event_id) !== eventId) return null;
+        return { captureId: String(row.capture_id), tokenHash };
+      }),
+    claim: (ws, link, visitor, ctx) =>
+      withWorkspace(client, ws, async (tx) => {
+        if (ctx.workspaceId !== ws) throw new Error("the audit context and the capture are in different workspaces");
+        const c = rowsOf(
+          await tx.query(
+            "SELECT c.person_id, c.adult, p.status, p.minor_flag FROM captures c LEFT JOIN people p ON p.id = c.person_id AND p.workspace_id = c.workspace_id " +
+              "WHERE c.workspace_id = $1::uuid AND c.id = $2::uuid FOR UPDATE OF c",
+            [ws, link.captureId],
+          ),
+        )[0];
+        if (!c || c.adult === false || c.minor_flag === true || c.status === "erased") return null;
+        const used = await tx.query(
+          "UPDATE capture_handshake_tokens SET used_at = now() WHERE workspace_id = $1::uuid AND capture_id = $2::uuid AND token_hash = $3 AND used_at IS NULL AND expires_at > now()",
+          [ws, link.captureId, link.tokenHash],
+        );
+        if (countOf(used) !== 1) return null;
+        let personId: string;
+        if (c.person_id != null) {
+          personId = String(c.person_id);
+          const wanted: { kind: "email" | "phone"; value: string }[] = [];
+          if (visitor.email) wanted.push({ kind: "email", value: visitor.email });
+          if (visitor.phone) wanted.push({ kind: "phone", value: visitor.phone });
+          for (const w of wanted) {
+            await tx.query(
+              "INSERT INTO identities (workspace_id, person_id, kind, value_normalised) VALUES ($1::uuid, $2::uuid, $3, $4) ON CONFLICT (workspace_id, kind, value_normalised) DO NOTHING",
+              [ws, personId, w.kind, w.value],
+            );
+          }
+          const back = await tx.query("UPDATE people SET status = 'active' WHERE id = $1::uuid AND workspace_id = $2::uuid AND status = 'withdrawn'", [personId, ws]);
+          if (countOf(back) === 1) {
+            await recordAudit(tx, ctx, { actor: `person:${personId}`, action: "person.status_change", entity: "person", entityId: personId, before: { status: "withdrawn" }, after: { status: "active", via: "visitor_form" } });
+          }
+        } else {
+          personId = await people.ensure(ws, visitor, { via: "visitor_form", ctx });
+          await tx.query("UPDATE captures SET person_id = $3::uuid WHERE workspace_id = $1::uuid AND id = $2::uuid AND person_id IS NULL", [ws, link.captureId, personId]);
+        }
+        // Ids only: what the visitor typed stays out of the audit row (CR1-R3.3).
+        await recordAudit(tx, ctx, {
+          actor: `person:${personId}`,
+          action: "capture.handshake_link",
+          entity: "capture",
+          entityId: link.captureId,
+          before: { person_id: c.person_id == null ? null : String(c.person_id) },
+          after: { person_id: personId, via: "visitor_form" },
+        });
+        return personId;
+      }),
+  };
 }
 
 /**

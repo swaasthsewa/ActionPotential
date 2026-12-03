@@ -88,3 +88,26 @@ test("the Docs index, a Docs_Page and the demo page", async ({ page }) => {
   await check(page, "/docs/approvals", /./);
   await check(page, "/demo", /./);
 });
+
+// CR-02 W2-F5 (CR2-R32.2, CR2-R32.6): the public booth form and the guardian page use the V1 public style of /trust, pass axe
+// in every theme and have no horizontal scroll at each project's width (320 px included). WRITTEN FOR WAVE 2, NOT RUN.
+test("the public booth form and the guardian page on the V1 public style", async ({ page }) => {
+  // The admissions persona (signed out, as in minors.spec.ts) lands on Aarav Patel's pending guardian link.
+  await page.goto("/");
+  await settled(page);
+  await page.getByRole("button", { name: "Admissions and minors rule" }).click();
+  await page.waitForURL(/\/people\/[0-9a-f-]{36}#guardian$/);
+  const guardianLink = new URL((await page.getByRole("region", { name: "Guardian consent" }).locator("code").innerText()).trim()).pathname;
+  await page.context().clearCookies();
+  await persona(page, "Owner");
+  await openExpoEvent(page);
+  const form = new URL((await page.locator(".poster-url").innerText()).trim()).pathname;
+  await page.context().clearCookies();
+  await check(page, form, "Delhi Stationery Expo");
+  await expect(page.locator("main.ap-wrap.public-page .kicker")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Consent notice" })).toHaveClass(/card/);
+  await check(page, guardianLink, /asks for your agreement$/);
+  await expect(page.locator("main.ap-wrap.public-page")).toBeVisible();
+  await check(page, `${guardianLink}?new=1`, "Ask your parent or guardian");
+  await check(page, "/c/g/not-a-real-guardian-token", "This link is not valid");
+});

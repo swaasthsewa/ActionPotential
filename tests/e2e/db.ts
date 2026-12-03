@@ -80,3 +80,50 @@ export async function expireGuardianRequest(token: string): Promise<string> {
     await client.end();
   }
 }
+
+/**
+ * Test seed for the booth handshake spec only (CR-02 W2-F4, CR2-R23.2): what Expo Mode does after a not-asked capture (zone
+ * ZE calls issueHandshakeToken): a not-asked capture at the event behind `formToken` (the Booth_QR token), with a person when
+ * `person` is given, and a handshake token for it, stored as its SHA-256 hash only. `ageMinutes` back-dates the token, so 31
+ * gives an expired one (expires_at = created_at + 30 minutes, migration 0041). Returns the token, the capture and the person.
+ */
+export async function seedHandshakeCapture(
+  formToken: string,
+  opts: { person?: { name: string; email: string }; ageMinutes?: number } = {},
+): Promise<{ token: string; captureId: string; personId: string | null }> {
+  const url = process.env.ADMIN_DATABASE_URL;
+  if (!url) throw new Error("ADMIN_DATABASE_URL is not set; the e2e job sets it");
+  const { randomBytes, randomUUID } = await import("node:crypto");
+  const client = new pg.Client({ connectionString: url });
+  await client.connect();
+  try {
+    await client.query("BEGIN");
+    const ev = await client.query("SELECT workspace_id, target_id FROM public_tokens WHERE kind = 'visitor_form' AND token_hash = $1", [createHash("sha256").update(formToken, "utf8").digest()]);
+    const e = ev.rows[0] as { workspace_id: string; target_id: string } | undefined;
+    if (!e) throw new Error("no booth form has this token");
+    let personId: string | null = null;
+    if (opts.person) {
+      personId = randomUUID();
+      await client.query("INSERT INTO people (id, workspace_id, display_name) VALUES ($1::uuid, $2::uuid, $3)", [personId, e.workspace_id, opts.person.name]);
+      await client.query("INSERT INTO identities (workspace_id, person_id, kind, value_normalised) VALUES ($1::uuid, $2::uuid, 'email', $3)", [e.workspace_id, personId, opts.person.email]);
+    }
+    const captureId = randomUUID();
+    await client.query(
+      "INSERT INTO captures (id, workspace_id, event_id, client_capture_id, captured_at, tag, agreement, person_id, status) VALUES ($1::uuid, $2::uuid, $3::uuid, $4, now(), 'warm', 'not_asked', $5::uuid, 'done')",
+      [captureId, e.workspace_id, e.target_id, `e2e-hs-${captureId}`, personId],
+    );
+    const token = randomBytes(32).toString("base64url");
+    const age = Math.max(0, Math.floor(opts.ageMinutes ?? 0));
+    await client.query(
+      "INSERT INTO capture_handshake_tokens (workspace_id, capture_id, token_hash, created_at, expires_at) VALUES ($1::uuid, $2::uuid, $3, now() - make_interval(mins => $4), now() - make_interval(mins => $4) + interval '30 minutes')",
+      [e.workspace_id, captureId, createHash("sha256").update(token, "utf8").digest(), age],
+    );
+    await client.query("COMMIT");
+    return { token, captureId, personId };
+  } catch (err) {
+    await client.query("ROLLBACK").catch(() => undefined);
+    throw err;
+  } finally {
+    await client.end();
+  }
+}
