@@ -22,6 +22,7 @@ import { CommandPalette } from "../components/shell/command-palette.tsx";
 import { shellInput } from "../components/shell/shell-context.ts";
 import { paletteView, showsJudgeTour } from "../components/shell/chrome-model.ts";
 import { MAIN_ID } from "../src/platform/ui/bar.ts";
+import { OPS_ZONE_HEADER } from "../src/ops/zone.ts";
 
 export const metadata = { title: "ActionPotential", manifest: "/manifest.webmanifest" };
 
@@ -33,6 +34,18 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
   const h = await headers();
   const nonce = h.get("x-nonce") ?? undefined;
   const path = h.get("x-ap-path");
+  // CR1-R53.7: the operator zone (set only by middleware.ts) gets no workspace chrome and never reads the workspace session.
+  // app/ops/layout.tsx brings its own minimal header, the skip link target and the tab navigation.
+  if (h.get(OPS_ZONE_HEADER) === "ops") {
+    return (
+      <html lang="en" data-theme="system" suppressHydrationWarning>
+        <head>
+          <script nonce={nonce} dangerouslySetInnerHTML={{ __html: INIT_SCRIPT }} />
+        </head>
+        <body className="ops-zone">{children}</body>
+      </html>
+    );
+  }
   // CR1-R24.1, CR1-R24.4: the Judge_Tour on showcase pages for a visitor and in a demo copy, never in a real workspace. The
   // shell input is the one TopBar and LegalStrip read (cached per request).
   const shell = await shellInput(path);

@@ -13,8 +13,8 @@ Source: `.kiro/specs/action-potential-cr-01/tasks.md`.
 
 | Checkboxes | Ticked | Open | Total |
 |---|---|---|---|
-| Parent tasks | 50 | 16 | 66 |
-| Sub-tasks | 84 | 16 | 100 |
+| Parent tasks | 56 | 10 | 66 |
+| Sub-tasks | 91 | 9 | 100 |
 
 | Task | Title | Status | Note |
 |---|---|---|---|
@@ -71,12 +71,12 @@ Source: `.kiro/specs/action-potential-cr-01/tasks.md`.
 | 48 | CI, demo-path assertions, docs and dates | Open (2 of 3 sub-tasks done) |  |
 | 49 | Redeploy and submission checks | Open |  |
 | 50 | Badge QR and voice notes | Done |  |
-| 55 | Operator platform tables and role | Open |  |
-| 56 | Operator sign-in | Open |  |
-| 57 | Heartbeats and health | Open |  |
-| 58 | Definer functions | Open |  |
-| 59 | Operator views | Open |  |
-| 60 | Phase L gate | Open |  |
+| 55 | Operator platform tables and role | Done |  |
+| 56 | Operator sign-in | Done |  |
+| 57 | Heartbeats and health | Done |  |
+| 58 | Definer functions | Done |  |
+| 59 | Operator views | Done |  |
+| 60 | Phase L gate | Done |  |
 | 61 | Plan and billing tables | Open |  |
 | 62 | Plans in `/ops` | Open |  |
 | 63 | Limits | Open |  |

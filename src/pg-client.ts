@@ -18,8 +18,11 @@ export interface PgClientOptions {
   /** Defaults to a dynamic import of `pg`. */
   load?: () => Promise<PgModuleLike>;
   max?: number;
-  /** Which connection string to use. "AUTH_DATABASE_URL" is the ap_web_login pool; there is no fallback to DATABASE_URL. */
-  urlKey?: "DATABASE_URL" | "AUTH_DATABASE_URL";
+  /**
+   * Which connection string to use. "AUTH_DATABASE_URL" is the ap_web_login pool and "OPS_DATABASE_URL" the operator console's
+   * ap_ops pool (src/ops/ops-db.ts); there is no fallback to DATABASE_URL.
+   */
+  urlKey?: "DATABASE_URL" | "AUTH_DATABASE_URL" | "OPS_DATABASE_URL";
   onError?: (err: unknown) => void;
 }
 

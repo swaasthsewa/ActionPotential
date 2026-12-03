@@ -86,3 +86,34 @@ test("createPgWorkspaceLister pages by id until a short page", async () => {
 test("package.json starts the entry", () => {
   assert.match(readFileSync("package.json", "utf8"), /"start:worker": "node --experimental-strip-types src\/main-worker\.ts"/);
 });
+
+// CR1-R54.1: the entry runs the Worker and the Scheduler, so it writes both heartbeats on the injected Clock.
+test("with a heartbeat store the entry beats as worker and scheduler and reports a failed beat as heartbeat", async () => {
+  const controller = new AbortController();
+  const beats: string[] = [];
+  const errors: string[] = [];
+  let sleeps = 0;
+  let fail = true;
+  await runProcesses({
+    composition: { handlers: {}, schedules: [] },
+    client: { query: async () => ({ rows: [] }) },
+    listWorkspaceIds: async () => [],
+    now: () => new Date("2026-12-01T00:00:00Z"),
+    // Stops once both heartbeats are written (a safety cap stops a broken loop).
+    sleep: async () => { if (beats.length >= 2 || ++sleeps > 50) controller.abort(); },
+    signal: controller.signal,
+    onError: (what, e) => errors.push(`${what}:${(e as Error).message}`),
+    heartbeat: {
+      store: {
+        beat: async (h) => {
+          if (fail) { fail = false; throw new Error("beat refused"); }
+          beats.push(`${h.process}@${h.at.toISOString()}:${h.instance}:${h.commit}`);
+        },
+      },
+      instance: "worker-host:abc",
+      commit: "32bde8a885d9",
+    },
+  });
+  assert.deepEqual(errors, ["heartbeat:beat refused"]);
+  assert.deepEqual(beats, ["worker@2026-12-01T00:00:00.000Z:worker-host:abc:32bde8a885d9", "scheduler@2026-12-01T00:00:00.000Z:worker-host:abc:32bde8a885d9"]);
+});

@@ -1,6 +1,7 @@
 // Append-only guard for migrations (AC-R17.4, AC-R26.1a), used by hook H3.
-// A migration that touches audit_log, a consent_* table, ledger_checkpoints or opportunity_stage_history (CR1-R31.1) must also
-// create a trigger that rejects UPDATE and a trigger that rejects DELETE on that table (one trigger may cover both).
+// A migration that touches audit_log, a consent_* table, ledger_checkpoints, opportunity_stage_history (CR1-R31.1) or ops_audit
+// (CR1-R53.5, CR1-P12) must also create a trigger that rejects UPDATE and a trigger that rejects DELETE on that table (one
+// trigger may cover both).
 // Usage: check-append-only.ts [files...]   (no files: every db/migrations/*.sql)
 import { readFileSync } from "node:fs";
 import { isMain, walk } from "./lib/files.ts";
@@ -10,7 +11,7 @@ export interface Problem {
   missing: "no_update_trigger" | "no_delete_trigger";
 }
 
-const TABLE = /\b(audit_log|consent_[a-z_]+|ledger_checkpoints|opportunity_stage_history)\b/gi;
+const TABLE = /\b(audit_log|consent_[a-z_]+|ledger_checkpoints|opportunity_stage_history|ops_audit)\b/gi;
 
 function strip(sql: string): string {
   return sql.replace(/\/\*[\s\S]*?\*\//g, "").replace(/--[^\n]*/g, "");

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { DEFAULT_MAX_ATTEMPTS, backoffMs, claim, describeError, enqueue, renewLease, runJob, type ClaimedJob, type Handler, type Scheduler } from "../../src/platform/jobs/index.ts";
+import { DEFAULT_MAX_ATTEMPTS, backoffMs, claim, describeError, enqueue, errorCode, renewLease, runJob, type ClaimedJob, type Handler, type Scheduler } from "../../src/platform/jobs/index.ts";
 import { drain } from "../../src/worker.ts";
 import { tick } from "../../src/scheduler.ts";
 
@@ -301,4 +301,36 @@ test("a renewal error is reported and renewal continues; without a scheduler not
   const none = renewClientFake([true]);
   await runJob(fake().client, job(1), { handlers: { q: async () => {} }, now: () => new Date(0), renewClient: none.client });
   assert.equal(none.calls.length, 0);
+});
+
+// CR1-R54.2: the Jobs tab shows error codes, never message text. runJob stores a short code beside last_error.
+test("errorCode turns a failure into a short code without its message", () => {
+  const pgErr = Object.assign(new Error("permission denied for table people"), { code: "42501" });
+  assert.equal(errorCode(pgErr), "pg_42501");
+  assert.equal(errorCode(Object.assign(new Error("read ECONNRESET 10.0.0.1"), { code: "ECONNRESET" })), "econnreset");
+  assert.equal(errorCode(Object.assign(new Error("x"), { code: "EPIPE" })), "epipe", "a five-letter Node code is not a SQLSTATE");
+  assert.equal(errorCode(new TypeError("cannot read a@example.com")), "TypeError");
+  class DemoCopyNotDue extends Error { constructor() { super("not due"); this.name = "DemoCopyNotDue"; } }
+  assert.equal(errorCode(new DemoCopyNotDue()), "DemoCopyNotDue");
+  assert.equal(errorCode(new Error("Priya Sharma +91 99999 01234")), "error");
+  assert.equal(errorCode("a string"), "error");
+  assert.equal(errorCode(null), "error");
+  assert.equal(errorCode(Object.assign(new Error("x"), { name: "bad name; DROP" })), "error");
+  assert.equal(errorCode(Object.assign(new Error("x"), { code: "not a code" })), "error");
+  for (const c of ["pg_42501", "econnreset", "TypeError", "error"]) assert.match(c, /^[A-Za-z0-9_]{1,64}$/, "fits the jobs.error_code check");
+});
+
+test("runJob stores the code with the reason on retry and on failure, and clears both when done", async () => {
+  const retry = fake();
+  await runJob(retry.client, job(1), { handlers: { q: async () => { throw new TypeError("boom"); } }, now: () => new Date(0) });
+  const queued = retry.log.find((l) => l.sql.includes("status = 'queued'"));
+  assert.match(queued?.sql ?? "", /last_error = \$3, error_code = \$4 WHERE id = \$1 AND lease_token = \$5/);
+  assert.deepEqual(queued?.params.slice(2), ["boom", "TypeError", "tok"]);
+  const failed = fake();
+  await runJob(failed.client, job(5), { handlers: { q: async () => { throw Object.assign(new Error("x"), { code: "23505" }); } }, now: () => new Date(0) });
+  const f = failed.log.find((l) => l.sql.includes("status = 'failed'"));
+  assert.deepEqual(f?.params.slice(1), ["x", "pg_23505", "tok"]);
+  const done = fake();
+  await runJob(done.client, job(1), { handlers: { q: async () => {} }, now: () => new Date(0) });
+  assert.match(done.log.find((l) => l.sql.includes("status = 'done'"))?.sql ?? "", /last_error = NULL, error_code = NULL/);
 });

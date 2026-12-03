@@ -5,6 +5,7 @@ import type { RunDeps } from "./platform/jobs/index.ts";
 import type { TxClient } from "./platform/tenancy/index.ts";
 import { runWorker } from "./worker.ts";
 import { runScheduler } from "./scheduler.ts";
+import { runHeartbeat, type HeartbeatStore } from "./platform/heartbeat/index.ts";
 
 export interface ProcessOptions {
   composition: Pick<Composition, "handlers" | "schedules">;
@@ -16,9 +17,11 @@ export interface ProcessOptions {
   now: () => Date;
   sleep: (ms: number, signal: AbortSignal) => Promise<void>;
   signal: AbortSignal;
-  onError: (what: "worker" | "scheduler" | "job" | "purge", e: unknown, workspaceId?: string) => void;
+  onError: (what: "worker" | "scheduler" | "job" | "purge" | "heartbeat", e: unknown, workspaceId?: string) => void;
   /** Runs purge_expired_sessions() (migration 0012) on this interval. Omit to skip. */
   purgeSessionsEveryMs?: number;
+  /** Writes the `worker` and `scheduler` heartbeats every 30 seconds (CR1-R54.1), as this process runs both loops. Omit to skip. */
+  heartbeat?: { store: Pick<HeartbeatStore, "beat">; instance: string; commit: string; intervalMs?: number };
   pollMs?: number;
   intervalMs?: number;
 }
@@ -36,7 +39,7 @@ async function every(fn: () => Promise<unknown>, everyMs: number, o: Pick<Proces
 }
 
 /**
- * Runs the Worker loop, the Scheduler loop and the optional session purge until `signal` aborts. Resolves when all have
+ * Runs the Worker loop, the Scheduler loop, the optional session purge and the optional heartbeat until `signal` aborts. Resolves when all have
  * returned; the job in progress finishes first (see runWorker). Each loop catches its own errors, so one does not end the others.
  */
 export async function runProcesses(o: ProcessOptions): Promise<void> {
@@ -61,5 +64,21 @@ export async function runProcesses(o: ProcessOptions): Promise<void> {
   ];
   const purgeMs = o.purgeSessionsEveryMs;
   if (purgeMs) loops.push(every(() => o.client.query("SELECT purge_expired_sessions()"), purgeMs, o));
+  const hb = o.heartbeat;
+  if (hb) {
+    loops.push(
+      runHeartbeat({
+        store: hb.store,
+        processes: ["worker", "scheduler"],
+        instance: hb.instance,
+        commit: hb.commit,
+        now: o.now,
+        sleep: o.sleep,
+        signal: o.signal,
+        intervalMs: hb.intervalMs,
+        onError: (e) => o.onError("heartbeat", e),
+      }),
+    );
+  }
   await Promise.all(loops);
 }

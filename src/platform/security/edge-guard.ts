@@ -2,6 +2,7 @@
 // Combines securityHeaders (every response) with the per-IP and per-receipt limiters (public routes only).
 import { securityHeaders } from "./headers.ts";
 import { tokenFromCookieHeader } from "../auth/cookie.ts";
+import { isOpsPath } from "../../ops/ops-cookie.ts";
 import { checkPublicRoute, createRateLimiter, ipKeyOf, type RateLimiter } from "./rate-limit.ts";
 
 /**
@@ -94,6 +95,8 @@ const SHOWCASE_OPEN_PAGES = ["/lab", "/api/lab/mcp-run"];
 export function needsSession(path: string): boolean {
   // CR1-R25.1: `/` is open, and the page decides by session (Today for a member, the showcase for anyone else). Exactly `/`.
   if (path === "/") return false;
+  // CR1-R53.7: the operator zone ignores workspace sessions and checks its own `ap_ops` cookie (src/ops/zone.ts).
+  if (isOpsPath(path)) return false;
   if ([...OPEN_PAGES, ...SHOWCASE_OPEN_PAGES].some((p) => path === p || path.startsWith(`${p}/`))) return false;
   return !path.startsWith("/api/auth/") && !PUBLIC_PREFIXES.some((p) => path.startsWith(p));
 }

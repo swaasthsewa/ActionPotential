@@ -5,8 +5,8 @@
 // Postgres stopped), that the Expo preview is built from Sample_Data without personal details, and the edge guard rules.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, readFileSync, readdirSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { dirname, join, relative, resolve, sep } from "node:path";
 import {
   BUILD_SERVER_DOES,
   HOOK_DOES,
@@ -296,4 +296,34 @@ test("the image keeps the Kiro files /lab reads (.dockerignore re-includes them 
   assert.ok(at >= 0, ".kiro is excluded as a whole");
   for (const p of ["!.kiro/specs", "!.kiro/steering", "!.kiro/hooks", "!.kiro/agents", "!.kiro/settings/mcp.json"]) assert.ok(lines.indexOf(p) > at, p);
   for (const p of ["power", "mcp", "generated", "seed"]) assert.ok(!lines.includes(p), `${p} is in the image`);
+});
+
+// The production image is built from the Docker context, which .dockerignore trims. A file the app imports from an excluded
+// folder (infra/parameters.json for the /ops Flags tab, CR1-R54.5) must be re-included, or `next build` fails in the image
+// while the CI build job, which sees the whole checkout, passes.
+test("every file the app imports from a folder .dockerignore excludes is re-included", () => {
+  const root = ROOT;
+  const lines = read(".dockerignore").split("\n").map((l) => l.trim()).filter((l) => l !== "" && !l.startsWith("#"));
+  const excludedDirs = lines.filter((l) => !l.startsWith("!") && /^[\w.-]+$/.test(l) && !l.startsWith(".env"));
+  const reIncluded = lines.filter((l) => l.startsWith("!")).map((l) => l.slice(1));
+  const walk = (d: string): string[] =>
+    readdirSync(join(root, d)).flatMap((n) => {
+      const p = join(d, n);
+      if (statSync(join(root, p)).isDirectory()) return n === "node_modules" ? [] : walk(p);
+      return /\.(ts|tsx)$/.test(n) ? [p] : [];
+    });
+  const missing: string[] = [];
+  for (const f of ["app", "components", "src", "mcp"].flatMap(walk)) {
+    const text = readFileSync(join(root, f), "utf8");
+    for (const m of text.matchAll(/(?:from\s+|import\(\s*)["'](\.{1,2}\/[^"']+)["']/g)) {
+      const spec = m[1];
+      if (!spec) continue;
+      const target = relative(root, resolve(root, dirname(f), spec)).split(sep).join("/");
+      const top = target.split("/")[0] ?? "";
+      if (!excludedDirs.includes(top)) continue;
+      const kept = reIncluded.some((r) => target === r || target.startsWith(`${r}/`) || (r.endsWith("/*.md") && target.startsWith(r.slice(0, -4)) && target.endsWith(".md")));
+      if (!kept) missing.push(`${f} imports ${target}`);
+    }
+  }
+  assert.deepEqual(missing, [], "add a ! line to .dockerignore for each");
 });

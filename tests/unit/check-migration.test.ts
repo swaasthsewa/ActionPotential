@@ -27,7 +27,7 @@ test("missing workspace_id, RLS and policy fail", () => {
 
 // CR1-R55.1, CR1-R58.1, Addendum 16.9: the platform tables of 0029 are a named exception list; every other table stays strict.
 test("platform tables are skipped by name only; a look-alike or a new table still needs RLS", () => {
-  assert.deepEqual([...PLATFORM_TABLES].sort(), ["plan_limits", "plans", "service_charges", "unit_costs"]);
+  assert.deepEqual([...PLATFORM_TABLES].sort(), ["operators", "ops_audit", "ops_sessions", "plan_limits", "plans", "process_heartbeats", "service_charges", "unit_costs"]);
   for (const t of PLATFORM_TABLES) assert.deepEqual(rls(`CREATE TABLE ${t} (id uuid primary key, code text);`), [], t);
   for (const t of ["plans_archive", "my_plans", "workspace_plans", "usage_counters"]) {
     assert.deepEqual(rls(`CREATE TABLE ${t} (id uuid primary key);`).map((p) => p.missing), ["workspace_id", "enable_rls", "force_rls", "policy"], t);
@@ -70,4 +70,45 @@ test("consent_* and ledger_checkpoints are covered, other tables are not", () =>
 test("a trigger on another table does not satisfy the rule", () => {
   const sql = "CREATE TABLE consent_receipts (id int);\n" + trig("consent_events", "UPDATE OR DELETE");
   assert.equal(appendOnly(sql).filter((p) => p.table === "consent_receipts").length, 2);
+});
+
+// CR1-R53.6, CR1-P9: ap_ops may hold grants on platform tables, the schema and the ops_ definer functions only.
+const opsGrant = (sql: string): string[] => rls(sql).filter((p) => p.missing === "ops_grant").map((p) => p.table);
+
+test("ap_ops grants on platform tables, the schema and ops_ functions pass", () => {
+  assert.deepEqual(opsGrant("GRANT USAGE ON SCHEMA public TO ap_ops;"), []);
+  assert.deepEqual(opsGrant("GRANT SELECT, INSERT, UPDATE ON plans, plan_limits, service_charges, unit_costs TO ap_ops;"), []);
+  assert.deepEqual(opsGrant("GRANT SELECT, INSERT ON TABLE public.ops_audit TO ap_ops;"), []);
+  assert.deepEqual(opsGrant("GRANT EXECUTE ON FUNCTION ops_usage(date), ops_ai_usage(date, date), uuid_v7() TO ap_ops;"), []);
+  // Other roles and revokes are not this check's business.
+  assert.deepEqual(opsGrant("GRANT SELECT ON people TO ap_app;\nREVOKE ALL ON people FROM ap_ops;"), []);
+});
+
+test("an ap_ops grant on a workspace table fails, in every spelling", () => {
+  assert.deepEqual(opsGrant("GRANT SELECT ON people TO ap_ops;"), ["people"]);
+  assert.deepEqual(opsGrant("GRANT SELECT ON plans, members TO ap_app, ap_ops;"), ["members"]);
+  assert.deepEqual(opsGrant('GRANT SELECT (id, display_name) ON TABLE "public"."people" TO "ap_ops" WITH GRANT OPTION;'), ["people"]);
+  assert.deepEqual(opsGrant("grant select on facts to ap_ops;"), ["facts"]);
+  assert.deepEqual(opsGrant("GRANT SELECT ON workspaces TO ap_ops;"), ["workspaces"]);
+  assert.deepEqual(opsGrant("GRANT SELECT\n  ON identities\n  TO ap_ops;"), ["identities"]);
+});
+
+test("broad ap_ops grants fail: ALL TABLES, sequences, other functions, default privileges and role membership", () => {
+  assert.deepEqual(opsGrant("GRANT SELECT ON ALL TABLES IN SCHEMA public TO ap_ops;"), ["ALL TABLES IN SCHEMA public"]);
+  assert.deepEqual(opsGrant("GRANT USAGE ON SEQUENCE facts_ord_seq TO ap_ops;"), ["SEQUENCE facts_ord_seq"]);
+  assert.deepEqual(opsGrant("GRANT EXECUTE ON FUNCTION erase_person(uuid, uuid, text) TO ap_ops;"), ["function erase_person"]);
+  assert.deepEqual(opsGrant("ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT ON TABLES TO ap_ops;"), ["default privileges"]);
+  assert.deepEqual(opsGrant("GRANT ap_app TO ap_ops;"), ["role ap_app"]);
+});
+
+test("a GRANT inside a function body or a comment is not read as a statement", () => {
+  const body = "CREATE FUNCTION f() RETURNS void LANGUAGE plpgsql AS $$ BEGIN EXECUTE 'GRANT SELECT ON people TO ap_ops'; END $$;";
+  assert.deepEqual(opsGrant(body), []);
+  assert.deepEqual(opsGrant("-- GRANT SELECT ON people TO ap_ops;\nSELECT 1;"), []);
+});
+
+test("append-only: ops_audit needs its no-update and no-delete triggers (CR1-P12)", () => {
+  assert.deepEqual(appendOnly("CREATE TABLE ops_audit (id uuid);").map((p) => p.missing), ["no_update_trigger", "no_delete_trigger"]);
+  assert.deepEqual(appendOnly("CREATE TABLE ops_audit (id uuid);\n" + trig("ops_audit", "UPDATE OR DELETE")), []);
+  assert.deepEqual(appendOnly("CREATE INDEX ops_audit_at_idx ON other_table (at);"), [], "a name that only starts with ops_audit");
 });
