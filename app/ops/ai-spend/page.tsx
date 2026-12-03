@@ -1,12 +1,14 @@
 // /ops/ai-spend, the operator console AI spend tab (CR-01 task 59.1; CR1-R54.3). Tokens and the estimated cost by day, by
 // purpose and model, and per workspace, for every workspace together, with the daily ceiling AI_DAILY_TOKEN_BUDGET. The window
 // is GET ?from=&to= (UTC days), the last 30 days by default; a refused window shows one fixed message and the default. Data
-// from ops_ai_usage and ops_workspace_summary through the ap_ops pool only. Logic in src/views/ops-ai-spend.ts.
+// from ops_ai_usage, ops_workspace_summary and unit_costs through the ap_ops pool only; the rates are those of the Unit costs
+// tab, or the config's while it has no AI rate (src/ops/unit-cost-rates.ts). Logic in src/views/ops-ai-spend.ts.
 import { requireOperator } from "../../../src/ops/ops-server.ts";
 import { opsReadStore } from "../../../src/ops/ops-db.ts";
 import { aiCostRates, loadConfig } from "../../../src/platform/config/index.ts";
 import { systemNow } from "../../../src/platform/clock/index.ts";
 import { logFailure } from "../../../src/web-log.ts";
+import { costingRates } from "../../../src/ops/unit-cost-rates.ts";
 import { flatParams } from "../../../src/views/ops-format.ts";
 import { aiSpendView, parseAiSpendWindow, type AiSpendView, type SpendCells } from "../../../src/views/ops-ai-spend.ts";
 import { LoadFailed, OpsHead, TableRegion } from "../../../components/ops/ops-parts.tsx";
@@ -52,8 +54,8 @@ export default async function OpsAiSpendPage({ searchParams }: { searchParams?: 
   let view: AiSpendView | null = null;
   try {
     const store = await opsReadStore();
-    const [rows, workspaces] = await Promise.all([store.aiUsage(window.from, window.to), store.workspaceSummary()]);
-    view = aiSpendView(rows, workspaces, window, aiCostRates(config), config.get("AI_DAILY_TOKEN_BUDGET"));
+    const [rows, workspaces, unitCosts] = await Promise.all([store.aiUsage(window.from, window.to), store.workspaceSummary(), store.unitCosts()]);
+    view = aiSpendView(rows, workspaces, window, costingRates(unitCosts, aiCostRates(config)), config.get("AI_DAILY_TOKEN_BUDGET"));
   } catch (e) {
     logFailure("/ops/ai-spend", e);
   }

@@ -382,3 +382,85 @@
 .audit-pager {
   justify-content: space-between;
 }
+
+/* ─── Plan and usage (CR-01 task 65.2; CR1-R59.1), components/admin/plan-tab.tsx ───
+   The limit bars reuse .usage-row, .usage-bar and the 4% width steps of .usage-fill above (barStep). The tone follows
+   usageLevel: leaf below 80% of the limit, sun from 80%, coral once it is reached. The words beside the bar ("41 of 50") and
+   the sentence under it carry the meaning, so the colour is never the only signal. */
+.usage-fill.plan-tone-ok {
+  background: var(--leaf);
+}
+.usage-fill.plan-tone-sun {
+  background: var(--sun);
+}
+.usage-fill.plan-tone-coral {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+.plan-facts,
+.plan-statement {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  gap: var(--space-2) var(--space-4);
+  margin: 0;
+}
+.plan-facts dt,
+.plan-statement dt {
+  font-size: var(--type-size-sm);
+  font-weight: 800;
+  color: var(--ink-2);
+}
+.plan-facts dd,
+.plan-statement dd {
+  margin: 0;
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+.plan-statement-total dd {
+  font-size: var(--type-size-lg);
+}
+.plan-limits,
+.plan-requests {
+  display: grid;
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.plan-limit {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+}
+.plan-limit > p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.plan-overage {
+  color: var(--sun-deep);
+  font-weight: 800;
+}
+.plan-other-limits {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding-inline-start: 1.1em;
+  overflow-wrap: anywhere;
+}
+.plan-request-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.plan-requests > li > p {
+  margin: 0;
+}
+/* A message or note as written: line breaks kept, long words wrapped. */
+.plan-pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

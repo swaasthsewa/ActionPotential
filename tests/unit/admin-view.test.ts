@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { ADMIN_TABS, PLAN_PLACEHOLDER, adminHeadline, adminTab, adminTabLinks, flatQuery, settingsRedirect } from "../../src/views/admin.ts";
+import { ADMIN_TABS, adminHeadline, adminTab, adminTabLinks, flatQuery, settingsRedirect } from "../../src/views/admin.ts";
 import { OWNER_ONLY_TEXT, ownerOnlyView } from "../../src/views/error-pages.ts";
 
 test("the seven tabs in order, each a ?tab= link (CR1-R51.2)", () => {
@@ -59,14 +59,14 @@ test("staff get the owner-only refusal on /admin and on any tab; the owner gets 
   }
 });
 
-test("the page: refusal before any read, tab links with aria-current, the five other tabs from components/admin with the shared props", () => {
+test("the page: refusal before any read, tab links with aria-current, every other tab from components/admin with the shared props", () => {
   const src = readFileSync("app/admin/page.tsx", "utf8");
   const refusal = src.indexOf('ownerOnlyView(session.role, "/admin")');
   assert.ok(refusal > 0 && refusal < src.indexOf("membersStore()"), "the refusal comes before the first read");
   assert.match(src, /aria-current=\{t\.current \? "page" : undefined\}/);
-  for (const c of ["IntegrationsTab", "AiUsageTab", "PrivacyTab", "AuditTab", "WorkspaceTab", "MembersTab"]) assert.match(src, new RegExp(`<${c} \\{\\.\\.\\.props\\} />`), c);
-  assert.match(src, /PLAN_PLACEHOLDER/);
-  assert.equal(PLAN_PLACEHOLDER, "Plans and usage limits come with the operator console.");
+  // The Plan and usage tab (CR-01 task 65.2, CR1-R59) replaced the phase E2 placeholder.
+  for (const c of ["IntegrationsTab", "AiUsageTab", "PrivacyTab", "AuditTab", "WorkspaceTab", "MembersTab", "PlanTab"]) assert.match(src, new RegExp(`<${c} \\{\\.\\.\\.props\\} />`), c);
+  assert.doesNotMatch(src, /PLAN_PLACEHOLDER|come with the operator console/);
   assert.match(src, /import "\.\.\/\.\.\/styles\/pages\/admin\.css";/);
 });
 

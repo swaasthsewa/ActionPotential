@@ -56,7 +56,8 @@ export function effectiveLimit(limits: PlanLimits | null, key: LimitKey, globalB
   return { value: dailyTokenCap(limits, globalBudget), mode: l.mode };
 }
 
-function usedSentence(key: LimitKey, used: number, limit: number): string {
+/** "You have used 41 of 50 captures this month." The notices and the Plan and usage bars (src/views/admin-plan.ts) share it. */
+export function usedSentence(key: LimitKey, used: number, limit: number): string {
   switch (key) {
     case "captures_month":
       return `You have used ${n(used)} of ${n(limit)} captures this month.`;

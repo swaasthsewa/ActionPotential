@@ -438,11 +438,15 @@ export async function receiptErasureDeps(): Promise<ReceiptErasureDeps & { isDem
 
 import { authDeps, authLoginClient } from "./auth-server.ts";
 import { createPgMembersStore } from "./views/admin-members-store.ts";
+import { createPgPlanUsageStore } from "./views/admin-plan-store.ts";
 import { createPgInviteStore } from "./views/invite-accept-store.ts";
 import type { InviteAcceptDeps, InviteStore } from "./views/invite-accept.ts";
 
 /** The Members and roles tab and the /admin header counts. Each call is one workspace transaction. */
 export const membersStore = async () => createPgMembersStore((await workspaceTx()).client);
+
+/** The Plan and usage tab and "Request a plan change" (CR-01 task 65.2). Each call is one workspace transaction. */
+export const planUsageStore = async () => createPgPlanUsageStore((await workspaceTx()).client);
 
 /**
  * The invite lookup for /invite/[token] and its POST route: the token resolver of publicDeps (the only user of the unscoped

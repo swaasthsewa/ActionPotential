@@ -202,3 +202,171 @@
 .ops-pager {
   justify-content: space-between;
 }
+
+/* ─── Catalogue tabs (CR-01 tasks 62.1, 63.1, 64.1, 65.1, 65.2) ─── */
+/* A form: as many fields per row as fit, one per row at 320 px; a wide item takes the whole row. */
+.ops-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: var(--space-3) var(--space-4);
+  align-items: start;
+  min-width: 0;
+}
+.ops-form-wide {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+.ops-form .field > p {
+  margin: 0;
+}
+.ops-card-list {
+  display: grid;
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ops-version {
+  min-width: 0;
+}
+.ops-version h2,
+.ops-version h3 {
+  margin: 0;
+  font-size: var(--type-h3);
+  overflow-wrap: anywhere;
+}
+.ops-version-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+  min-width: 0;
+}
+.ops-version-head > h2 {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.ops-subhead {
+  margin: 0 0 var(--space-1);
+  font-size: var(--type-size-sm);
+  font-weight: 800;
+}
+/* Short facts as label and value pairs, as many per row as fit. */
+.ops-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+  gap: var(--space-2) var(--space-4);
+  margin: 0;
+}
+.ops-facts-wide {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+}
+.ops-facts dt {
+  font-size: var(--type-size-sm);
+  font-weight: 800;
+  color: var(--ink-2);
+}
+.ops-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.ops-features,
+.ops-limit-list,
+.ops-notes {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding-inline-start: 1.1em;
+  overflow-wrap: anywhere;
+}
+/* A message or note as the person wrote it: line breaks kept, long words wrapped. */
+.ops-pre {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.ops-actions {
+  align-items: flex-start;
+}
+.ops-actions form {
+  margin: 0;
+}
+/* Buttons that name what they act on may be long: they wrap rather than widen the page. */
+.ops-actions .btn,
+.ops-confirm > summary,
+.ops-edit > summary {
+  max-width: 100%;
+  white-space: normal;
+  text-align: start;
+}
+/* A confirm or edit form behind a <details>, so nothing changes on one stray click and nothing needs script. */
+.ops-confirm,
+.ops-edit {
+  min-width: 0;
+  max-width: 100%;
+}
+.ops-confirm > summary,
+.ops-edit > summary {
+  list-style: none;
+  cursor: pointer;
+}
+.ops-confirm > summary::-webkit-details-marker,
+.ops-edit > summary::-webkit-details-marker {
+  display: none;
+}
+.ops-confirm[open] > summary,
+.ops-edit[open] > summary {
+  border-color: var(--accent);
+  color: var(--accent-deep);
+}
+.ops-confirm-body {
+  display: grid;
+  gap: var(--space-3);
+  max-width: 26rem;
+  margin-block-start: var(--space-2);
+}
+.ops-confirm-body > p {
+  margin: 0;
+}
+.ops-edit > .ops-form {
+  margin-block-start: var(--space-2);
+}
+/* The Workspaces row actions: the two forms stack in their cell. */
+.ops-row-actions {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 14rem;
+}
+.ops-note-cell {
+  white-space: normal;
+  max-width: 14rem;
+}
+/* The Limits tab's draft form: one fieldset per key, as many per row as fit. */
+.ops-limit-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+  gap: var(--space-4);
+  min-width: 0;
+}
+.ops-limit-field {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+  margin: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+}
+.ops-limit-field legend {
+  padding: 0 var(--space-1);
+  font-weight: 800;
+}
+.ops-limit-field > p {
+  margin: 0;
+}
+.ops-limit-inputs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+  gap: var(--space-2);
+}

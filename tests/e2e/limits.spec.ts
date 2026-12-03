@@ -9,13 +9,24 @@ import { readFile } from "node:fs/promises";
 import type { Page } from "@playwright/test";
 import { createBoothEventAsOwner, expect, newEmail, newOwner, submitVisitorForm, test } from "./fixtures.ts";
 import { persona, settled } from "./demo-helpers.ts";
+import { holdWhilePublishing } from "./catalogue-lock.ts";
 import { assignTestPlan, currentPlanCode, everyLimitZeroHard, nextMonthName, removeTestPlan, rowsIn, setUsage, usageOf, workspaceOfEmail, workspaceOfSession } from "./limits-db.ts";
 
 test.describe.configure({ timeout: 180_000 });
 
 const plans: string[] = [];
+// The test plans are published while a test runs; /pricing's "nothing published" check waits for them (catalogue-lock.ts).
+let release: (() => Promise<void>) | null = null;
+test.beforeEach(async () => {
+  release = await holdWhilePublishing();
+});
 test.afterEach(async () => {
-  for (const code of plans.splice(0)) await removeTestPlan(code);
+  try {
+    for (const code of plans.splice(0)) await removeTestPlan(code);
+  } finally {
+    await release?.();
+    release = null;
+  }
 });
 
 const notices = (page: Page) => page.getByRole("region", { name: "Plan limits" });

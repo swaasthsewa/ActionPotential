@@ -36,7 +36,9 @@
 //
 // Revenue of a month: the plan's monthly price (whole month, no proration; the yearly price is not used here) plus the
 // month's service charges: a one-time or per-event charge in the month it was added, price times quantity; a monthly charge
-// in every month from the month it was added, price times quantity. Demo copies bring no revenue. Margin = revenue - cost;
+// in every month from the month it was added, for each row the caller passes. The console and the owner's statement pass only
+// the month's workspace_charges rows (ops_workspace_charges(month)), so an operator adds a monthly charge again each month
+// (migration 0036; docs/decisions.md, phase M). Demo copies bring no revenue. Margin = revenue - cost;
 // the margin percent (one decimal, half away from zero) is given only when revenue is above 0.
 import { SIMULATOR_MODEL } from "../platform/ai-gateway/index.ts";
 import { groupIndian } from "../views/money.ts";
@@ -860,6 +862,19 @@ export function formatRupees(amount: Money | number): string {
   const rupees = divHalfUp(BigInt(paise), BigInt(PAISE_PER_RUPEE));
   const abs = rupees < 0n ? -rupees : rupees;
   return `${rupees < 0n ? "-" : ""}₹${groupIndian(abs.toString())}`;
+}
+
+/**
+ * Rupees with the paise shown when there are any: ₹1,23,456, ₹0.42, -₹12.50. For the console's cost and margin figures, where a
+ * month of AI calls often costs less than a rupee and whole rupees would read ₹0.
+ */
+export function formatRupeesPaise(amount: Money | number): string {
+  const paise = typeof amount === "number" ? amount : amount.paise;
+  if (!Number.isSafeInteger(paise)) throw new RangeError("amount must be a whole number of paise");
+  const abs = Math.abs(paise);
+  const rupees = groupIndian(String(Math.floor(abs / PAISE_PER_RUPEE)));
+  const rest = abs % PAISE_PER_RUPEE;
+  return `${paise < 0 ? "-" : ""}₹${rupees}${rest === 0 ? "" : `.${String(rest).padStart(2, "0")}`}`;
 }
 
 /** A unit cost in rupees with its decimals as entered, trailing zeros dropped: ₹0.025, ₹1,500. */

@@ -104,6 +104,7 @@ export const ACTION_WORDS: Readonly<Record<string, string>> = {
   "person.status_change": "Person's status changed",
   "person.unstitch": "Merge undone",
   "person.withdraw": "Withdrawal recorded",
+  "plan_request.create": "Plan change requested",
   "review.accept_all": "All high-confidence details accepted",
   "review.confirm": "Detail confirmed",
   "review.edit": "Detail edited and confirmed",
@@ -136,6 +137,7 @@ export const ACTION_FILTERS: readonly { value: string; label: string }[] = [
   { value: "member.", label: "Members" },
   { value: "invite.", label: "Invites" },
   { value: "settings.", label: "Settings" },
+  { value: "plan_request.", label: "Plan requests" },
   { value: "demo.", label: "Demo copy" },
 ];
 
@@ -153,6 +155,7 @@ const ENTITY_WORDS: Record<string, string> = {
   merge: "Merge",
   opportunity: "Deal",
   person: "Person",
+  plan_request: "Plan request",
   workspace: "Workspace",
 };
 

@@ -98,8 +98,21 @@ test("the root layout leaves out the workspace chrome in the zone, and the ops l
   assert.doesNotMatch(ops, /style=\{/);
 });
 
-test("the tab list: seven tabs at /ops/<slug>, in the order of CR1-R54", () => {
-  assert.deepEqual(OPS_TABS.map((t) => t.label), ["Health", "Jobs", "AI spend", "Demo copies", "Flags", "Workspaces", "Operator audit"]);
+test("the tab list: twelve tabs at /ops/<slug>, in the order of CR1-R54 and Addendum 16.3 (phase M adds five)", () => {
+  assert.deepEqual(OPS_TABS.map((t) => t.label), [
+    "Health",
+    "Jobs",
+    "AI spend",
+    "Demo copies",
+    "Flags",
+    "Workspaces",
+    "Plans and pricing",
+    "Limits",
+    "Unit costs",
+    "Service charges",
+    "Plan requests",
+    "Operator audit",
+  ]);
   assert.equal(new Set(OPS_TABS.map((t) => t.slug)).size, OPS_TABS.length);
   for (const t of OPS_TABS) assert.match(opsTabHref(t), /^\/ops\/[a-z][a-z-]*$/);
   assert.equal(currentOpsTab("/ops/jobs")?.label, "Jobs");

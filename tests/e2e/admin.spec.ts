@@ -62,7 +62,11 @@ test("the owner opens /admin, edits a workspace field, and the tabs are links wi
 
   await tabs(page).getByRole("link", { name: "Plan and usage" }).click();
   await page.waitForURL(/tab=plan$/);
-  await expect(page.locator("main.admin-page")).toContainText("Plans and usage limits come with the operator console.");
+  // CR-01 task 65.2: a demo copy is on the Demo plan, with the statement estimate and no plan change request.
+  await settled(page);
+  await expect(page.locator('.admin-panel[data-tab="plan"]').getByRole("heading", { level: 2, name: "Demo" })).toBeVisible();
+  await expect(page.locator("main.admin-page")).toContainText("Estimate. You will receive an invoice separately.");
+  await expect(page.locator("main.admin-page")).toContainText("A demo copy cannot request a plan change.");
   await expect(tabs(page).getByRole("link", { name: "Plan and usage" })).toHaveAttribute("aria-current", "page");
 });
 

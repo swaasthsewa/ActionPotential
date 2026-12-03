@@ -626,47 +626,47 @@ Task numbers are unique but not in reading order: tasks 52 to 66 were added for 
 
 ### Phase M. Pricing, limits and costing
 
-- [ ] 61. Plan and billing tables
-  - [ ] 61.1 Migration 0030 (plans and versions, limits, unit costs, service charges, the public views, workspace
+- [x] 61. Plan and billing tables
+  - [x] 61.1 Migration 0030 (plans and versions, limits, unit costs, service charges, the public views, workspace
     plan, charges, usage counters, plan requests, `ai_usage` columns), with the draft seed plans and charges (pulled
     forward by 54.4 if F runs first)
     - _Requirements: CR1-R55.3, CR1-R58.2, CR1-R57.2_
     - _Depends on: 55.1_
     - Done when the migration and RLS checks pass.
-- [ ] 62. Plans in `/ops`
-  - [ ] 62.1 Plans and pricing tab: create, edit (new draft version), publish, retire, order; assign plan through
+- [x] 62. Plans in `/ops`
+  - [x] 62.1 Plans and pricing tab: create, edit (new draft version), publish, retire, order; assign plan through
     `ops_assign_plan`
     - _Requirements: CR1-R55.1, CR1-R55.2, CR1-R55.4_
     - _Depends on: 61.1, 59.2_
     - Done when Postgres tests show a published plan unchanged after an edit, and an e2e assigns a plan.
-- [ ] 63. Limits
-  - [ ] 63.1 `src/platform/limits/` (`limitFor`, `count`, `check`, `NEVER_LIMITED_ROUTES`) and the Limits tab
+- [x] 63. Limits
+  - [x] 63.1 `src/platform/limits/` (`limitFor`, `count`, `check`, `NEVER_LIMITED_ROUTES`) and the Limits tab
     - _Requirements: CR1-R56.1, CR1-R56.2, CR1-R56.7, CR1-P11_
     - _Depends on: 61.1_
     - Done when unit tests per mode and the rollback test pass.
-  - [ ] 63.2 Enforcement at the AI Gateway, upload routes, capture sync, invites, event creation, MCP keys and the MCP
+  - [x] 63.2 Enforcement at the AI Gateway, upload routes, capture sync, invites, event creation, MCP keys and the MCP
     limiter, and the per-workspace API limiter; 80% notices on Today and `/admin`
     - _Requirements: CR1-R56.3 to CR1-R56.6, CR1-P10_
     - _Depends on: 63.1, 52.2, 52.3_
     - Done when e2e tests show a hard refusal message, a soft overage, and every never-limited action working with
       all limits at 0.
-  - [ ] 63.3 Demo plan for demo copies (16.12 values, all soft except AI tokens, no 80% notices);
+  - [x] 63.3 Demo plan for demo copies (16.12 values, all soft except AI tokens, no 80% notices);
     `DEMO_SIGNIN_PER_MINUTE` (default 30); `/lab` limit 30 per minute; Judge_Tour reuses the demo copy
     - _Requirements: CR1-R56.8 to CR1-R56.10_
     - _Depends on: 63.2, 38.1_
     - Done when the e2e runs the tour twice in one copy and once from five copies on one address with no refusal.
-- [ ] 64. Costing
-  - [ ] 64.1 Record purpose, model and input and output tokens in `ai_usage`; storage bytes; `src/ops/costing.ts`;
+- [x] 64. Costing
+  - [x] 64.1 Record purpose, model and input and output tokens in `ai_usage`; storage bytes; `src/ops/costing.ts`;
     Unit costs tab; cost, revenue and margin views labelled "Estimate"
     - _Requirements: CR1-R57.1 to CR1-R57.3_
     - _Depends on: 61.1, 42.2, 59.2_
     - Done when the costing unit tests pass with fixed rates and an e2e enters a rate and sees the estimate change.
-- [ ] 65. Service charges and the owner's view
-  - [ ] 65.1 Service charges tab and "Add service charge" (`ops_add_charge`, price copied)
+- [x] 65. Service charges and the owner's view
+  - [x] 65.1 Service charges tab and "Add service charge" (`ops_add_charge`, price copied)
     - _Requirements: CR1-R58.1, CR1-R58.3_
     - _Depends on: 61.1, 59.2_
     - Done when a Postgres test shows the price unchanged after the catalogue price changes.
-  - [ ] 65.2 Plan and usage tab on `/admin` (plan, limit bars, charges, statement estimate); "Request a plan change";
+  - [x] 65.2 Plan and usage tab on `/admin` (plan, limit bars, charges, statement estimate); "Request a plan change";
     Plan requests tab in `/ops`
     - _Requirements: CR1-R59.1, CR1-R59.2_
     - _Depends on: 65.1, 63.1, 52.1_

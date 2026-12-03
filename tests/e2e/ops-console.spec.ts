@@ -1,4 +1,5 @@
-// CR-01 tasks 59.1 and 59.2 (CR1-R54.1 to CR1-R54.7, CR1-R53.5, CR1-P9, CR1-P12): the operator console tabs. An operator
+// CR-01 tasks 59.1 and 59.2 (CR1-R54.1 to CR1-R54.7, CR1-R53.5, CR1-P9, CR1-P12) and the phase M tabs of tasks 62 to 65: the
+// operator console tabs. An operator
 // signs in and opens each tab (heading, key content, the tab marked current, no horizontal scroll, axe in every theme);
 // queues a demo purge, which adds exactly one demo_purge_queued ops_audit row that the Operator audit tab then lists when
 // filtered by action and by operator; and the Workspaces tab shows no person data of a Demo_Copy (no name, email or phone).
@@ -12,6 +13,9 @@ import { DEMO_PURGE_NOTICES } from "../../src/views/ops-demo.ts";
 import { AI_SPEND_ERRORS } from "../../src/views/ops-ai-spend.ts";
 import { OPS_AUDIT_ERRORS } from "../../src/views/ops-audit.ts";
 
+// Twelve tabs since phase M, each checked with axe in four themes: more than the default 30 s.
+test.describe.configure({ timeout: 180_000 });
+
 /** What each tab must show besides its heading. */
 const KEY_CONTENT: Record<string, string[]> = {
   health: ["Processes", "Web", "Worker", "Scheduler", "Database", "Last deploy", "Uptime, last 24 hours"],
@@ -19,7 +23,13 @@ const KEY_CONTENT: Record<string, string[]> = {
   "ai-spend": ["Daily ceiling, tokens per workspace", "Cost (estimate), all workspaces", "Estimate"],
   "demo-copies": ["Age of the oldest", "Database size used", "Run demo purge now"],
   flags: ["/actionpotential/DEMO_ENABLED", "/actionpotential/AI_MODE", "/actionpotential/SANDBOX_MODE", "/actionpotential/AI_DAILY_TOKEN_BUDGET", "Sign-up mode", "Text model"],
-  workspaces: ["Plan price", "Margin", "AI cost this month (estimate)"],
+  workspaces: ["Plan price", "Margin (Estimate)", "AI cost this month (Estimate)", "Costing per plan"],
+  // Phase M (tasks 62 to 65): the seeded plans and charges of migrations 0029 and 0036.
+  plans: ["Create a plan", "Starter, version 1", "Demo, version 1"],
+  limits: ["What the modes do", "Team members", "Limits of Starter, version 1"],
+  "unit-costs": ["Rates in force for", "Add a rate"],
+  "service-charges": ["Booth kit", "Create a service charge"],
+  "plan-requests": ["Open requests"],
   audit: ["Signed in", "Before and after"],
 };
 

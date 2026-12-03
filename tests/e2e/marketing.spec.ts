@@ -10,6 +10,7 @@ import type { Page } from "@playwright/test";
 import { expect, expectNoAxeViolationsInAllThemes, expectNoHorizontalScroll, test, withoutAppScript } from "./fixtures.ts";
 import { open, persona, settled } from "./demo-helpers.ts";
 import { publishTestPlan, publishedPlanCount, removeTestPlan } from "./pricing-db.ts";
+import { whileNothingPublished } from "./catalogue-lock.ts";
 import { HOW_IT_WORKS_CLOSING, WORKFLOWS, demoLink } from "../../src/views/marketing.ts";
 import { FINALISING_TEXT, NO_CONTACT_TEXT } from "../../src/views/pricing.ts";
 
@@ -138,25 +139,29 @@ test.describe("/pricing with no published plan, then with a published test plan"
   });
 
   test("while every plan is a draft: plan names, proposed limits and 'Pricing is being finalised. Contact us.'", async ({ page }) => {
-    expect(await publishedPlanCount(), "the seed is all drafts").toBe(0);
-    await open(page, "/pricing");
-    const notice = main(page).getByRole("status");
-    await expect(notice).toContainText(FINALISING_TEXT);
-    const contact = process.env.PUBLIC_CONTACT_EMAIL;
-    if (contact) await expect(notice.getByRole("link", { name: contact })).toHaveAttribute("href", /^mailto:/);
-    else await expect(notice).toContainText(NO_CONTACT_TEXT);
-    await expect(main(page).getByRole("list", { name: "Plans" }).getByRole("heading", { level: 3 })).toHaveText(["Starter", "Growth", "Custom"]);
-    await expect(main(page).getByRole("navigation", { name: "Billing period" })).toHaveCount(0);
-    const table = main(page).getByRole("table");
-    await expect(table.getByRole("columnheader")).toHaveText(["Limit", "Starter", "Growth", "Custom"]);
-    await expect(table.getByRole("row", { name: /Team members/ })).toContainText("2 members");
-    await expect(main(page).getByRole("region", { name: "Service charges" })).toContainText("Booth kit");
-    await expect(main(page).getByRole("region", { name: "Service charges" })).toContainText("Price being finalised");
-    for (const q of ["What happens when a workspace reaches a limit?", "What is never limited?", "Do prices include GST?", "How do I pay?", "How do I cancel and take my data with me?"]) {
-      await expect(main(page).locator("summary", { hasText: q })).toBeVisible();
-    }
-    await main(page).locator("summary", { hasText: "How do I pay?" }).click();
-    await expect(main(page)).toContainText("You receive an invoice; nothing is charged through the App yet.");
+    // Other specs publish test plans for a while: wait until none is, and keep it so while this looks (catalogue-lock.ts).
+    test.setTimeout(240_000);
+    await whileNothingPublished(async () => {
+      expect(await publishedPlanCount(), "the seed is all drafts").toBe(0);
+      await open(page, "/pricing");
+      const notice = main(page).getByRole("status");
+      await expect(notice).toContainText(FINALISING_TEXT);
+      const contact = process.env.PUBLIC_CONTACT_EMAIL;
+      if (contact) await expect(notice.getByRole("link", { name: contact })).toHaveAttribute("href", /^mailto:/);
+      else await expect(notice).toContainText(NO_CONTACT_TEXT);
+      await expect(main(page).getByRole("list", { name: "Plans" }).getByRole("heading", { level: 3 })).toHaveText(["Starter", "Growth", "Custom"]);
+      await expect(main(page).getByRole("navigation", { name: "Billing period" })).toHaveCount(0);
+      const table = main(page).getByRole("table");
+      await expect(table.getByRole("columnheader")).toHaveText(["Limit", "Starter", "Growth", "Custom"]);
+      await expect(table.getByRole("row", { name: /Team members/ })).toContainText("2 members");
+      await expect(main(page).getByRole("region", { name: "Service charges" })).toContainText("Booth kit");
+      await expect(main(page).getByRole("region", { name: "Service charges" })).toContainText("Price being finalised");
+      for (const q of ["What happens when a workspace reaches a limit?", "What is never limited?", "Do prices include GST?", "How do I pay?", "How do I cancel and take my data with me?"]) {
+        await expect(main(page).locator("summary", { hasText: q })).toBeVisible();
+      }
+      await main(page).locator("summary", { hasText: "How do I pay?" }).click();
+      await expect(main(page)).toContainText("You receive an invoice; nothing is charged through the App yet.");
+    });
   });
 
   test.describe("without the App's script", () => {

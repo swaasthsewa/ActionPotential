@@ -19,9 +19,6 @@ export type AdminTabId = (typeof ADMIN_TABS)[number]["id"];
 
 export const DEFAULT_TAB: AdminTabId = "workspace";
 
-/** The Plan and usage tab until the operator console (phase M, CR1-R59) supplies plans and limits. */
-export const PLAN_PLACEHOLDER = "Plans and usage limits come with the operator console.";
-
 export function isAdminTab(value: unknown): value is AdminTabId {
   return typeof value === "string" && ADMIN_TABS.some((t) => t.id === value);
 }
