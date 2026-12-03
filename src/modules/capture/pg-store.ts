@@ -11,6 +11,9 @@
 // CR-02 W2-E6 (CR2-R22.2): insertCapture is the upsert's body, inside the caller's transaction, so a card batch upload
 // (src/modules/cards/batch-pg.ts) stores each card as an ordinary capture with its batch_id, through the same counting,
 // enqueue and audit row.
+// CR-02 W2-E7 (CR2-R23.2): finishCapture keeps a person already linked to the capture (COALESCE), so the job never undoes the
+// booth handshake's link. No review path needs to reset it: a capture kept for review or a failed read finishes with no person,
+// and a named review (completeReview) or a minor's capture (recordMinor) sets the first one.
 import { withWorkspace, type TxClient } from "../../platform/tenancy/index.ts";
 import { countAlways } from "../../platform/limits/enforce.ts";
 import { enqueue } from "../../platform/jobs/index.ts";
@@ -177,7 +180,9 @@ export async function finishCapture(tx: TxClient, ws: string, id: string, r: Par
     // guardian_contact goes, except on a minor's capture kept for review (CR2-R12.5): otherwise it lives on the Guardian_Request
     // (0032). badge goes in every case: once read, a badge's details live in card and fields only (0033).
     // The photo stays with a card kept for its review, or with a capture with no readable name (keepPhoto, CR2-R12.5).
-    "UPDATE captures SET status = $3, fields = $4::jsonb, person_id = $5::uuid, simulated = $6, card = $7::jsonb, " +
+    // CR2-R23.2 (W2-E7): a person already on the capture is kept. The booth handshake (src/views/public-store.ts claim) links
+    // the visitor's own person when they answer before the card is read, and the job's later finish must not replace it.
+    "UPDATE captures SET status = $3, fields = $4::jsonb, person_id = COALESCE(person_id, $5::uuid), simulated = $6, card = $7::jsonb, " +
       "guardian_contact = CASE WHEN $8::boolean THEN guardian_contact ELSE NULL END, badge = NULL, " +
       "image = CASE WHEN $7::jsonb IS NULL AND NOT $8::boolean THEN NULL ELSE image END, image_type = CASE WHEN $7::jsonb IS NULL AND NOT $8::boolean THEN NULL ELSE image_type END " +
       "WHERE workspace_id = $1::uuid AND id = $2::uuid",

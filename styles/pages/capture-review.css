@@ -19,3 +19,13 @@
 .capture-nameless .btn {
   min-height: 44px;
 }
+
+/* CR-02 W2-E7: the visitor's own answer through the handshake QR. */
+.capture-visitor-answer ul {
+  margin: 0;
+  padding-left: 1.2em;
+}
+.capture-visitor-answer h2,
+.capture-visitor-answer p {
+  margin: 0;
+}

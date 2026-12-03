@@ -35,6 +35,10 @@
 // CR-02 W1-E3 (CR2-R12.3): a sync that answers 401 (or is sent to /signin) shows "Sign in again to sync N cards" with a
 // sign-in link back to this page; a 503 or any other busy answer shows "Will retry". The queue keeps every capture with its
 // photo and recording in both cases (src/views/expo-sync.ts).
+// CR-02 W2-E7 (CR2-R23.1): "Ask now" also offers "Show a QR linked to this card": a full-screen dialog
+// (components/expo/handshake-qr.tsx) with a single-use, 30-minute QR for /c/e/<event>?capture=<token>, made once the capture
+// has synced (offline it shows the booth QR and says the answer is not linked). The visitor answers on their own phone and the
+// card gains their receipt and draft. The booth QR stays one tap away, inline and in the dialog.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { systemNow } from "../src/platform/clock/index.ts";
 import { toast } from "../src/platform/ui/toast-bus.ts";
@@ -46,6 +50,8 @@ import { MAX_VOICE_SECONDS } from "../src/modules/capture/voice-note.ts";
 import { AGREEMENT_CHOICES, ASK_NOW, HIDE_VISITOR_QR, NO_VISITOR_QR, SHOW_VISITOR_QR, VISITOR_QR_LABEL, VISITOR_QR_NOTE, agreementHint, asksNow, rememberedAgreement, storedAgreement, type Agreement } from "../src/views/expo-consent.ts";
 import { SYNC_RETRY_SECONDS, syncAnswerKind, syncBanner } from "../src/views/expo-sync.ts";
 import { BoothQrImage } from "./booth-qr-image.tsx";
+import { HandshakeQr } from "./expo/handshake-qr.tsx";
+import { SHOW_HANDSHAKE_QR } from "../src/views/expo-handshake.ts";
 import {
   MIC_FAILED,
   MODE_LABELS,
@@ -243,6 +249,9 @@ export function ExpoCapture({ eventId, demo, workspaceMedianSeconds, askAge = fa
   // After a not-asked save: "No follow-up will be drafted. Ask now", and whether the visitor QR is open.
   const [askNow, setAskNow] = useState(false);
   const [qrOpen, setQrOpen] = useState(false);
+  // CR2-R23.1: the client id of the capture "Ask now" is for, and whether its handshake QR dialog is open.
+  const [askFor, setAskFor] = useState<string | null>(null);
+  const [handshakeOpen, setHandshakeOpen] = useState(false);
   // Why the last sync stopped with captures still waiting (CR2-R12.3), and how many wait.
   const [stopped, setStopped] = useState<"signed_out" | "busy" | null>(null);
   const [tag, setTag] = useState<Tag | null>(null);
@@ -475,6 +484,8 @@ export function ExpoCapture({ eventId, demo, workspaceMedianSeconds, askAge = fa
     // CR2-R12.1: a not-asked save is never silent; the visitor QR is one tap away.
     setAskNow(asksNow(agreement, minor));
     setQrOpen(false);
+    setHandshakeOpen(false);
+    setAskFor(asksNow(agreement, minor) ? q.id : null);
     const nextTimings = pushDeviceTiming(timings, captureSeconds(q.startedAt, q.savedAt));
     localStorage.setItem(TIMINGS_KEY, JSON.stringify(nextTimings));
     setTimings(nextTimings);
@@ -654,6 +665,7 @@ export function ExpoCapture({ eventId, demo, workspaceMedianSeconds, askAge = fa
   const hint = captureHint({ mode, askAge, tag, tagLabel: tag ? TAG_LABELS[tag] : null, shot: shot?.kind ?? null, adult, recording, ageQuestion: AGE_QUESTION, ageLabels: AGE_LABELS });
   const reasons = chips.filter((c) => c.reason !== null);
   const badgeShot = shot?.kind === "badge" ? shot.contact : null;
+  const asked = askFor ? (queue.find((q) => q.id === askFor) ?? null) : null;
 
   return (
     <div className="expo" data-ready={ready ? "true" : undefined}>
@@ -854,7 +866,12 @@ export function ExpoCapture({ eventId, demo, workspaceMedianSeconds, askAge = fa
           <p id="expo-ask-h" className="expo-ask-line">
             {ASK_NOW}
           </p>
-          <button type="button" className="btn primary expo-ask-toggle" aria-expanded={qrOpen} aria-controls="expo-ask-qr" onClick={() => setQrOpen((o) => !o)}>
+          {askFor ? (
+            <button type="button" className="btn primary expo-ask-handshake" aria-haspopup="dialog" onClick={() => setHandshakeOpen(true)}>
+              {SHOW_HANDSHAKE_QR}
+            </button>
+          ) : null}
+          <button type="button" className="btn line expo-ask-toggle" aria-expanded={qrOpen} aria-controls="expo-ask-qr" onClick={() => setQrOpen((o) => !o)}>
             {qrOpen ? HIDE_VISITOR_QR : SHOW_VISITOR_QR}
           </button>
           <div id="expo-ask-qr" className="expo-ask-qr" hidden={!qrOpen}>
@@ -869,6 +886,20 @@ export function ExpoCapture({ eventId, demo, workspaceMedianSeconds, askAge = fa
             )}
           </div>
         </section>
+      ) : null}
+
+      {askFor ? (
+        <HandshakeQr
+          key={askFor}
+          open={handshakeOpen}
+          onClose={() => setHandshakeOpen(false)}
+          clientCaptureId={askFor}
+          synced={Boolean(asked?.syncedAt)}
+          refusedOnSync={Boolean(asked?.error)}
+          online={isOnline}
+          serverId={asked?.serverId ?? null}
+          boothQr={visitorQr}
+        />
       ) : null}
 
       <section className="card pad tint-bg2 expo-queue" aria-labelledby="expo-queue-h">
