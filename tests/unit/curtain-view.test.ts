@@ -1,4 +1,5 @@
-// The X-ray curtain's view-model (CR-01 task 37.4): CR1-R27.1 to CR1-R27.4, CR1-P6, Addendum 15.14 D1 "X-ray curtain".
+// The X-ray curtain's view-model (CR-01 task 37.4): CR1-R27.1 to CR1-R27.4, CR1-P6, Addendum 15.14 D1 "X-ray curtain"; the range
+// input below 640 px and at off, CR2-R17.2 (CR-02 W1-K2; tests/unit/showcase-curtain-css.test.ts has the full CSS checks).
 // The split maths behind the slider handle, the range input and pointer drag, and both panels' words from one CurtainSample.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -156,17 +157,19 @@ test("the island: a slider handle with its ARIA, a labelled range, the split thr
   assert.match(src, /export function XrayCurtain\(\{ sample \}: \{ sample: CurtainSample \}\)/);
   assert.match(src, /role="slider"/);
   for (const a of ["aria-valuemin={SPLIT_MIN}", "aria-valuemax={SPLIT_MAX}", "aria-valuenow={now}", 'aria-label="Drag to compare raw input and stitched output"']) assert.ok(src.includes(a), a);
-  assert.match(src, /type="range" min=\{SPLIT_MIN\} max=\{SPLIT_MAX\}/);
-  assert.match(src, /<label htmlFor=\{rangeId\}>X-ray split position<\/label>/);
+  assert.match(src, /type="range"\s+min=\{SPLIT_MIN\}\s+max=\{SPLIT_MAX\}/);
+  assert.match(src, /<label htmlFor=\{rangeId\}>\{RANGE_LABEL\}<\/label>/);
   assert.match(src, /style\.setProperty\(SPLIT_VAR, splitCss\(/);
   assert.match(src, /setPointerCapture\(e\.pointerId\)/);
   assert.doesNotMatch(src, /dangerouslySetInnerHTML|innerHTML|insertAdjacentHTML|style=\{/);
 });
 
-test("the stylesheet clips the raw panel at --xray and stacks it below 640 px and at off (CR1-R27.3)", () => {
+test("the stylesheet clips the raw panel at --xray; below 640 px and at off the range replaces the handle (CR1-R27.3, CR2-R17.2)", () => {
   const css = readFileSync(join(import.meta.dirname, "..", "..", "styles", "pages", "showcase-islands.css"), "utf8");
   assert.ok(css.includes("clip-path: inset(0 calc(100% - var(--xray, 52%)) 0 0);"));
   assert.match(css, /\.curtain-handle \{[^}]*width: 46px;[^}]*height: 46px;/);
-  for (const at of ["@media (max-width: 639.98px) {", ':root[data-motion="off"] .curtain-before {', "@media (prefers-reduced-motion: reduce) {"]) assert.ok(css.includes(at), at);
-  assert.match(css, /:root\[data-motion="off"\] \.curtain-handle,\s*:root\[data-motion="off"\] \.curtain-divider,\s*:root\[data-motion="off"\] \.curtain-range \{\s*display: none;/);
+  for (const at of ["@media (max-width: 639.98px) {", ':root[data-motion="off"] .curtain-range {', "@media (prefers-reduced-motion: reduce) {"]) assert.ok(css.includes(at), at);
+  assert.match(css, /:root\[data-motion="off"\] \.curtain-handle,\s*:root\[data-motion="off"\] \.curtain-divider \{\s*display: none;/);
+  // CR2-R17.2: the range input is never hidden.
+  assert.doesNotMatch(css, /\.curtain-range \{\s*display: none;/);
 });

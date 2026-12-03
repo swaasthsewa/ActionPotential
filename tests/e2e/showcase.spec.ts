@@ -86,11 +86,11 @@ test("/ renders completely without any /api request (CR1-P5; see the note at the
   await expect(page.locator(".playground-output")).toBeVisible();
   // Running the playground and moving the curtain stay in the browser too.
   await page.getByRole("button", { name: "Extract facts and check consent" }).click();
-  // Below 640 px the curtain stacks its panels and hides the handle and the range by design (CR1-R27.3,
-  // showcase-islands.spec.ts), so there is no split to move there.
+  // CR2-R17.2 (W1-K2): the range input moves the split at every width; below 640 px it replaces the hidden handle
+  // (showcase-islands.spec.ts).
   const split = page.getByLabel("X-ray split position");
-  if ((page.viewportSize()?.width ?? 0) >= 640) await split.fill("30");
-  else await expect(split).toBeHidden();
+  await expect(split).toBeVisible();
+  await split.fill("30");
   await page.waitForLoadState("networkidle");
   expect(apiCalls).toEqual([]);
 });
