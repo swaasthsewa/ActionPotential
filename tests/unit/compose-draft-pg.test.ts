@@ -84,7 +84,14 @@ test("createPgComposer: a waiting draft with its origin and campaign when the ga
   try {
     const f = await fixture(pool, "compose-pg");
     const compose = createPgComposer({ client: f.tx.client, appBaseUrl: "https://app.example.test", actor: f.member });
-    const campaign = randomUUID();
+    // 0039 (ZH): drafts.campaign_id names a campaign of the draft's own workspace.
+    const campaign = String(
+      (
+        await asRole(pool, "ap_app", f.ws, (q) =>
+          q("INSERT INTO campaigns (workspace_id, name, purpose, channel, template_body, created_by, created_at) VALUES ($1::uuid, 'Term kits', 'marketing_email', 'email', 'Hello', $2::uuid, now()) RETURNING id", [f.ws, f.member]),
+        )
+      ).rows[0]?.id,
+    );
 
     const ok = await compose({ personId: f.personId, purpose: "marketing_email", channel: "email", origin: "campaign", campaignId: campaign, subject: "New term kits", body: "Hello Asha, our new term kits are in." }, f.ctx);
     assert.equal(ok.ok, true);

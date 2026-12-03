@@ -24,7 +24,7 @@ function filesUnder(dir: string): string[] {
 const rel = (p: string): string => toPosix(p.slice(ROOT.length + 1));
 const BUNDLE_IMPORT = /from\s+["'][^"']*modules\/consent\/ledger\/(contracts|key-bundle)\.ts["']/;
 /** The files under app/ that reach the bundle. A new one must be added here, with its own session check below. */
-const READERS = ["app/api/consent/verify/route.ts", "app/consent/page.tsx", "app/verify/page.tsx"];
+const READERS = ["app/api/consent/verify/route.ts", "app/consent/page.tsx", "app/exports/receipt/[id]/page.tsx", "app/verify/page.tsx"];
 
 test("only the known pages and the verify route import the verification key bundle", () => {
   const found = filesUnder(join(ROOT, "app"))
@@ -37,7 +37,8 @@ test("only the known pages and the verify route import the verification key bund
 });
 
 test("each page reads the session before the bundle, and asks for the session's own workspace only", () => {
-  for (const f of ["app/consent/page.tsx", "app/verify/page.tsx"]) {
+  // CR-02 W2-H4 (ZH): the printable receipt checks its signature against the owner's own bundle and links its QR to /verify.
+  for (const f of ["app/consent/page.tsx", "app/exports/receipt/[id]/page.tsx", "app/verify/page.tsx"]) {
     const src = readFileSync(join(ROOT, f), "utf8");
     const session = src.indexOf("await sessionOrRedirect()");
     const read = src.indexOf("verificationKeyBundle(");
