@@ -50,6 +50,10 @@ configureOwnWorkspace(async () => createPgOwnWorkspaceStore(await workspaceClien
 // The verification key bundle contract (CR-02 W2-I2) reads on the Web process's workspace client, inside the caller's own
 // workspace scope; keys come from CONSENT_MASTER_KEY and only the public half leaves.
 configureKeyBundle(async () => createKeyBundleReader({ client: await workspaceClient(), keys: createKeyService(masterKey()) }));
+// CR-02 eligibleAudience (ZF, CR2-R2.3): on the Web process's transaction client, one workspace transaction per call.
+configureAudience(async () => createPgAudienceReader(await workspaceTx()));
+// CR-02 W2-C4: createPersonManual adds a quick lead in one workspace transaction on the Web process's workspace client.
+configureManualPeople(async () => createPgManualPeople({ client: await workspaceClient(), masterKey: masterKey() }));
 
 /** Removed (CR1-R1.2): it handed out the autocommitting pool client. Use workspaceClient(). */
 export const dataClient = (): never => {
@@ -160,6 +164,11 @@ import { createPgPersonDirectory } from "./modules/identity/pg-store.ts";
 import { createConsentGate } from "./modules/consent/gate/index.ts";
 import { createPgConsentStore } from "./modules/consent/ledger/pg-store.ts";
 import { configureKeyBundle, createKeyBundleReader } from "./modules/consent/ledger/key-bundle.ts";
+import { configureAudience } from "./modules/consent/audience.ts";
+import { createPgAudienceReader } from "./modules/consent/audience-pg.ts";
+import { guardianHandoverContact } from "./modules/guardian/handover.ts";
+import { configureManualPeople } from "./modules/people/manual.ts";
+import { createPgManualPeople } from "./modules/people/manual-pg.ts";
 import type { ApprovalActionDeps } from "./views/approvals.ts";
 
 /**
@@ -206,6 +215,8 @@ export async function approvalDeps(session: SessionInfo): Promise<ApprovalAction
       consent,
       senderIdentity: () => Promise.reject(new Error("sender identity is not wired in the Web process")),
       receiptLink: () => Promise.reject(new Error("receipt link is not wired in the Web process")),
+      // CR2-R25.2 (W2-F3): a guardian draft hands over to the guardian's own contact.
+      guardianContact: (ctx, personId) => guardianHandoverContact(client, masterKey(), ctx.workspaceId, personId),
     }),
   };
 }
@@ -230,6 +241,7 @@ import { now, systemNow } from "./platform/clock/index.ts";
 import { countVisitorForm } from "./platform/limits/enforce.ts";
 import {
   createPgEventContextLoader,
+  createPgHandshake,
   createPgPersonWriter,
   createPgPublicResolver,
   issueReceiptToken,
@@ -294,6 +306,8 @@ export async function publicDeps(): Promise<{ visitor: VisitorDeps; receipt: Rec
       tx: tx.runner,
       baseUrl: appBaseUrl(),
       masterKey: masterKey(),
+      // CR2-R25.1 (W2-F3): the admissions update to the guardian, through composeDraft (origin guardian), after the commit.
+      compose: { draft: composeDraft, failed: (e) => logFailure("guardian draft", e) },
     },
     visitor: {
       resolver,
@@ -302,6 +316,8 @@ export async function publicDeps(): Promise<{ visitor: VisitorDeps; receipt: Rec
       recorderFor,
       issueReceiptToken: (ws, receiptId, hash) => issueReceiptToken(tx.client, ws, receiptId, hash),
       guardian: guardians,
+      // CR2-R23.2 (W2-F4): ?capture=<token> from the handshake QR links the form to that capture.
+      handshake: createPgHandshake(tx.client),
       // CR1-R56.6: one capture of the month per stored form, in the form's transaction; never refused.
       countVisit: (ws, ctx) => countVisitorForm(tx.client, ws, now(ctx)),
       // CR2-R13.1 (W1-F1): one waiting draft per ticked purpose through composeDraft, after the receipts are stored.

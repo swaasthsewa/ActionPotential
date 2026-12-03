@@ -49,7 +49,11 @@ export type PaletteKind = "page" | "person" | "action";
  * What choosing an entry does beyond following its link: `expo` follows the latest event's Expo Mode once the route has named
  * it, `brief` presses Today's "Copy weekly team brief" button when it is on the page.
  */
-export type PaletteSpecial = "expo" | "brief";
+/** `quick_lead` presses the page's quick lead button when it is there, otherwise opens /people/new (CR2-R20.1). */
+export type PaletteSpecial = "expo" | "brief" | "quick_lead";
+
+/** The quick lead drawer's opening button (components/quick-lead/quick-lead-model.ts QUICK_LEAD_BUTTON_ID). */
+export const QUICK_LEAD_BUTTON_ID = "quick-lead-open";
 
 export interface PaletteEntry {
   id: string;
@@ -104,6 +108,7 @@ interface ActionSpec {
 const ACTIONS: readonly ActionSpec[] = [
   { id: "add-event", label: "Add an event", hint: "Events", href: "/events/new", keywords: ["new event", "booth", "expo"], ownerOnly: true },
   { id: "start-import", label: "Start an import", hint: "Imports", href: "/imports/new", keywords: ["whatsapp", "mail", "upload"] },
+  { id: "add-person", label: "Add a person", hint: "People", href: "/people/new", keywords: ["quick lead", "new person", "new contact", "lead"], special: "quick_lead" },
   { id: "expo-latest", label: "Open Expo Mode for the latest event", hint: "Events", href: "/events", keywords: ["capture", "card", "booth"], special: "expo" },
   { id: "revival", label: "Open the revival queue", hint: "Revival", href: "/revival", keywords: ["revive", "quiet", "stalled"] },
   { id: "approvals", label: "Open the Approval desk", hint: "Approvals", href: "/approvals", keywords: ["drafts", "send"] },

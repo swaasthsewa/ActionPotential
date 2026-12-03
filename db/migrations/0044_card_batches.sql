@@ -117,7 +117,9 @@ DECLARE
     'go_live_events', 'workspace_own_identifiers',
     'reminders',
     'plan_requests', 'workspace_charges', 'workspace_plans', 'usage_counters',
-    'guardian_requests', 'review_items', 'consent_events', 'ledger_checkpoints', 'audit_log', 'erasure_requests', 'consent_receipts', 'captures',
+    'guardian_requests', 'review_items', 'consent_events', 'ledger_checkpoints', 'audit_log', 'erasure_requests', 'consent_receipts',
+    -- 0041 (W2-F4): handshake tokens reference captures.
+    'capture_handshake_tokens', 'captures',
     'card_batches',
     'interactions', 'opportunity_stage_history', 'opportunities', 'next_actions', 'drafts', 'merges', 'facts', 'identities',
     'source_items', 'imports', 'people', 'organisations', 'events', 'public_tokens', 'ai_usage_calls', 'ai_usage', 'invites',
@@ -145,7 +147,9 @@ DECLARE
     'go_live_events', 'workspace_own_identifiers',
     'reminders',
     'plan_requests', 'workspace_charges', 'workspace_plans', 'usage_counters',
-    'guardian_requests', 'review_items', 'consent_events', 'ledger_checkpoints', 'audit_log', 'erasure_requests', 'consent_receipts', 'captures',
+    'guardian_requests', 'review_items', 'consent_events', 'ledger_checkpoints', 'audit_log', 'erasure_requests', 'consent_receipts',
+    -- 0041 (W2-F4): handshake tokens reference captures.
+    'capture_handshake_tokens', 'captures',
     'card_batches',
     'interactions', 'opportunity_stage_history', 'opportunities', 'next_actions', 'drafts', 'merges', 'facts', 'identities',
     'source_items', 'imports', 'people', 'organisations', 'events', 'public_tokens', 'ai_usage_calls', 'ai_usage', 'invites',

@@ -25,6 +25,7 @@ import { CopyBriefButton } from "../components/today/copy-brief.tsx";
 import { LimitNotices, LimitRefusalNotice } from "../components/limit-notices.tsx";
 import { UserReminderList } from "../components/today/reminder-list.tsx";
 import { reminderNotice, TODAY_REMINDERS_ANCHOR } from "../src/views/today-reminders.ts";
+import { QuickLead } from "../components/quick-lead/quick-lead.tsx";
 
 export const dynamic = "force-dynamic";
 
@@ -102,16 +103,16 @@ async function TodayPage({ session, q, demo }: { session: SessionInfo; q: HomeQu
           ) : null}
           <span className="today-sentence">{view.sentence}</span>
         </h1>
-        {view.brief || view.revival ? (
-          <div className="today-buttons">
-            {view.brief ? <CopyBriefButton brief={view.brief} /> : null}
-            {view.revival ? (
-              <a className="btn primary" href={view.revival.href}>
-                {view.revival.label}
-              </a>
-            ) : null}
-          </div>
-        ) : null}
+        <div className="today-buttons">
+          {view.brief ? <CopyBriefButton brief={view.brief} /> : null}
+          {view.revival ? (
+            <a className="btn primary" href={view.revival.href}>
+              {view.revival.label}
+            </a>
+          ) : null}
+          {/* CR-02 W2-C4 (CR2-R20.1): the quick lead drawer (zone ZC). */}
+          <QuickLead className="btn line" />
+        </div>
       </header>
 
       {/* CR1-R56.4, CR1-R56.8: the plan's 80% notices (none on a demo copy), and the API limit's refusal (?error=limit_...). */}

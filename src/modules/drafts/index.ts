@@ -17,6 +17,9 @@ import type { DraftOrigin } from "./contracts.ts";
 export const PURPOSES: readonly ConsentPurpose[] = ["follow_up", "marketing_email", "marketing_whatsapp", "event_updates", "admissions_updates"];
 export const CHANNELS: readonly Channel[] = ["email", "whatsapp"];
 
+/** The Consent_Gate use of a draft's origin (AC-R10.5, CR2-R25.1, CR2-P4). */
+export const useOf = (origin?: DraftOrigin): DraftInput["use"] => (origin === "revival" || origin === "guardian" || origin === "campaign" ? origin : undefined);
+
 export type DraftStatus = "waiting" | "approved" | "handed_over" | "blocked" | "skipped";
 
 export interface Draft {
@@ -112,7 +115,8 @@ export interface DraftInput {
   origin?: DraftOrigin;
   campaignId?: string;
   /** "revival": the Consent_Gate refuses every minor (AC-R10.5). Set by composeDraft for origin "revival". */
-  use?: "revival";
+  /** "revival" and "campaign": the Consent_Gate refuses every minor; "guardian": admissions_updates to a confirmed guardian (CR2-R25.1). Set from the origin. */
+  use?: "revival" | "guardian" | "campaign";
   /** Names the audit row of the create instead of the service's actor (a signed-in member composing in the Web process). */
   actor?: string;
 }
@@ -159,6 +163,8 @@ export interface DraftDeps {
    * to `ownIdentifiers` (src/ops/contracts.ts). A failed read counts as no identifiers, so the check stays closed.
    */
   ownIdentifiers?: (workspaceId: string) => Promise<OwnNumbers>;
+  /** CR2-R25.2: who an origin "guardian" draft is handed over to (src/modules/guardian/handover.ts guardianHandoverContact). Null or absent: no hand-over. */
+  guardianContact?: (ctx: WorkspaceContext, personId: string) => Promise<{ channel: Channel; contact: { kind: "phone" | "email"; value: string } } | null>;
 }
 
 export interface DraftService {
@@ -284,10 +290,10 @@ export function createDraftService(deps: DraftDeps): DraftWriter {
 
   /** Gate call that fails closed. A revival draft asks with use "revival", so a minor is refused under any receipt. */
   async function decide(
-    draft: Pick<Draft, "personId" | "purpose" | "channel"> & { use?: "revival"; origin?: DraftOrigin },
+    draft: Pick<Draft, "personId" | "purpose" | "channel"> & { use?: DraftInput["use"]; origin?: DraftOrigin },
     ctx: WorkspaceContext,
   ): Promise<{ ok: true } | { ok: false; reason: string }> {
-    const use = draft.use ?? (draft.origin === "revival" ? "revival" : undefined);
+    const use = draft.use ?? useOf(draft.origin);
     try {
       const d = await deps.gate.allow({ personId: draft.personId, purpose: draft.purpose, channel: draft.channel, ...(use ? { use } : {}) }, ctx);
       return d.allowed ? { ok: true } : { ok: false, reason: d.reason || "consent could not be checked" };
@@ -391,15 +397,22 @@ export function createDraftService(deps: DraftDeps): DraftWriter {
       needsOpen(draft, ["approved"], "handed over");
       const v = await decide(draft, ctx);
       if (!v.ok) return block(draft, v.reason, ctx);
-      const person = await deps.people.get(ctx.workspaceId, draft.personId);
-      if (!person) throw new Error("person not found");
       let link: string;
-      if (draft.channel === "whatsapp") {
-        if (!person.phoneE164) throw new Error("no WhatsApp number on file");
-        link = whatsappLink(person.phoneE164, draft.body);
+      if (draft.origin === "guardian") {
+        // CR2-R25.2: the guardian's own contact, never the minor's (a minor has none on file, CR2-P5).
+        const target = deps.guardianContact ? await deps.guardianContact(ctx, draft.personId) : null;
+        if (!target || target.channel !== draft.channel) throw new Error("no guardian contact on file for this channel");
+        link = target.contact.kind === "phone" ? whatsappLink(target.contact.value, draft.body) : mailtoLink(target.contact.value, draft.subject ?? "", draft.body);
       } else {
-        if (!person.email) throw new Error("no email address on file");
-        link = mailtoLink(person.email, draft.subject ?? "", draft.body);
+        const person = await deps.people.get(ctx.workspaceId, draft.personId);
+        if (!person) throw new Error("person not found");
+        if (draft.channel === "whatsapp") {
+          if (!person.phoneE164) throw new Error("no WhatsApp number on file");
+          link = whatsappLink(person.phoneE164, draft.body);
+        } else {
+          if (!person.email) throw new Error("no email address on file");
+          link = mailtoLink(person.email, draft.subject ?? "", draft.body);
+        }
       }
       // Nothing is sent: the link opens the user's own app. We only record that it was handed over.
       const next: Draft = { ...draft, status: "handed_over", handedOverAt: now(ctx, deps.system).toISOString() };

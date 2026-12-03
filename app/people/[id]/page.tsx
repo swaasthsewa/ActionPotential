@@ -22,6 +22,7 @@ import { AppPage } from "../../../components/shell/app-page.tsx";
 import { ComposerPanel } from "../../../components/approvals/composer-panel.tsx";
 import { composeErrorMessage, composeNoticeMessage } from "../../../src/modules/drafts/compose-form.ts";
 import { GuardianShare } from "../../../components/guardian/guardian-share.tsx";
+import { GuardianUpdateDraft } from "../../../components/guardian/guardian-update-draft.tsx";
 import { guardianShare } from "../../../src/views/guardian-share.ts";
 import { loadBusiness } from "../../../src/views/public-store.ts";
 import { openDealOf } from "../../../src/modules/pipeline/pg-store.ts";
@@ -49,7 +50,7 @@ type Query = Record<string, string | string[] | undefined>;
 const one = (v: string | string[] | undefined): string | undefined => (Array.isArray(v) ? v[0] : v);
 const CARD_CONFIRMED = "Card confirmed: the raw photo was deleted.";
 /** Set to true with zone ZF's "Draft admissions update" mount below (the request in ZC's W2 report). */
-const ADMISSIONS_UPDATE_MOUNTED: boolean = false;
+const ADMISSIONS_UPDATE_MOUNTED: boolean = true;
 
 /** The card X-ray's props for the person's card, or null when they have none. */
 function xrayOf(rec: StitchRecord): Omit<CardXrayProps, "activeField"> | null {
@@ -261,10 +262,13 @@ export default async function PersonPage({ params, searchParams }: { params: Pro
         </section>
       ) : null}
 
-      {/* CR-02 W2-C5 MOUNT POINT, zone ZF's "Draft admissions update" (components/guardian/**, posting to
-          /api/people/[id]/guardian/update): for a guardian-confirmed minor only (guardian?.status === "confirmed"), with
-          id="admissions-update" so the action link above lands on it. Z0 applies the mount from ZC's W2 report once ZF's
-          component is on cr2/integration. Until then the action link is not offered (personActionLinks admissions: false). */}
+      {/* CR-02 W2-C5 (CR2-R20.4) and W2-F3 (CR2-R25.1): zone ZF's "Draft admissions update", for a guardian-confirmed minor
+          only; the action link above lands on #admissions-update. */}
+      {view.state === "ready" && guardian?.status === "confirmed" ? (
+        <section id="admissions-update" aria-label="Draft admissions update">
+          <GuardianUpdateDraft view={guardian.update} notice={one(sp.guardian_update)} />
+        </section>
+      ) : null}
 
       {stitch && rec ? <StitchBoard view={stitch} lens={lens} audit={audit} xray={xrayOf(rec)} /> : null}
 

@@ -16,7 +16,7 @@ import type { Channel } from "../consent/types.ts";
 import { injectionCheck } from "../../platform/injection-check/index.ts";
 import type { OwnNumbers } from "../../platform/ai-gateway/draft-guard.ts";
 import { GatewayError, type SourceItem } from "../../platform/ai-gateway/index.ts";
-import { CHANNELS, PURPOSES, UNGROUNDED_REASON, checkNumbers, type DraftWriter, type PersonContact, type PersonDirectory } from "./index.ts";
+import { CHANNELS, PURPOSES, UNGROUNDED_REASON, checkNumbers, useOf, type DraftWriter, type PersonContact, type PersonDirectory } from "./index.ts";
 import { DRAFT_ORIGINS, type BlockReason, type Blocked, type ComposeDraftInput, type ComposeResult, type DraftOrigin } from "./contracts.ts";
 
 /**
@@ -120,7 +120,7 @@ export function createComposer(deps: ComposeDeps): ComposeFn {
     if (!(DRAFT_ORIGINS as readonly string[]).includes(input.origin)) throw new Error("unknown draft origin");
     const { personId, purpose, channel, origin } = input;
     const ws = ctx.workspaceId;
-    const use = origin === "revival" ? ("revival" as const) : undefined;
+    const use = useOf(origin);
 
     const person = await deps.people.get(ws, personId);
     if (!person) throw new Error("person not found");

@@ -6,6 +6,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { CHANNELS, PURPOSES } from "../../src/modules/drafts/index.ts";
 import { DRAFT_ORIGINS } from "../../src/modules/drafts/contracts.ts";
+import { useOf } from "../../src/modules/drafts/index.ts";
 import { createComposer } from "../../src/modules/drafts/compose.ts";
 import type { ConsentGate } from "../../src/modules/consent/gate/index.ts";
 import { buildDrafts } from "./drafts-fakes.ts";
@@ -62,7 +63,8 @@ test(`CR2-P2: a stored draft always had an allowing gate decision for its own pu
         b.minors.add(p);
       } else {
         const origin = pick(DRAFT_ORIGINS);
-        const use = origin === "revival" ? ("revival" as const) : undefined;
+        // The origin decides the gate use (useOf: revival, guardian and campaign; CR2-R25.1, CR2-P4).
+        const use = useOf(origin);
         const expected = await b.gate.allow({ personId: p, purpose, channel, ...(use ? { use } : {}) }, CTX);
         const racing = b.rnd() < 0.15;
         if (racing) race = { personId: p, purpose };
