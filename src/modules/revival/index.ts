@@ -7,7 +7,9 @@ import { now, type WorkspaceContext } from "../../platform/clock/index.ts";
 import { GatewayError, runWithOrigin, type Gateway, type SourceItem } from "../../platform/ai-gateway/index.ts";
 import type { ConsentGate } from "../consent/gate/index.ts";
 import type { Channel } from "../consent/types.ts";
-import type { Draft, DraftService, PersonDirectory } from "../drafts/index.ts";
+import type { Draft, DraftWriter, PersonDirectory } from "../drafts/index.ts";
+import { createComposer } from "../drafts/compose.ts";
+import { ownIdentifiers } from "../../ops/contracts.ts";
 
 export const STALL_REASONS = [
   "went_quiet_after_price",
@@ -193,7 +195,8 @@ export type RevivalResult = { ok: true; draft: Draft } | { ok: false; reason: st
 export interface RevivalDeps {
   gateway: Gateway;
   gate: ConsentGate;
-  drafts: DraftService;
+  /** composeDraft's write (createDraftService): stores the draft only when the gate allows it (CR2-P2). */
+  drafts: Pick<DraftWriter, "createIfAllowed">;
   people: PersonDirectory;
   system?: () => Date;
 }
@@ -245,11 +248,14 @@ export function createRevivalEngine(deps: RevivalDeps): RevivalEngine {
       if (wordCount(body) > MAX_REVIVAL_WORDS) return refuse(`The revival could not be written: it was longer than ${MAX_REVIVAL_WORDS} words`);
       if (/^\s*re:/i.test(body) && !req.threadId) return refuse('The revival could not be written: it used "Re:" without a real thread');
 
-      const draft = await deps.drafts.create(
+      // CR2-R9.5: through composeDraft's core, origin "revival" (the gate's revival use), with the injection and number checks.
+      const compose = createComposer({ drafts: deps.drafts, gate: deps.gate, people: deps.people, ownIdentifiers, saidNo: async () => req.saidNo });
+      const r = await compose(
         {
           personId,
           purpose: "follow_up",
           channel: req.channel,
+          origin: "revival",
           body,
           subject: req.channel === "email" && req.threadId && req.threadSubject ? `Re: ${req.threadSubject.replace(/^\s*re:\s*/i, "")}` : undefined,
           evidenceRefs: out.evidence_refs ?? [],
@@ -259,7 +265,7 @@ export function createRevivalEngine(deps: RevivalDeps): RevivalEngine {
         },
         ctx,
       );
-      return { ok: true, draft };
+      return r.ok ? { ok: true, draft: r.draft } : refuse(r.blocked.message);
     },
   };
 }

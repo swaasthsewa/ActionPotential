@@ -169,7 +169,8 @@ test("a revival goes through revival_draft and the DraftService with the stop li
 });
 
 test("70 words pass and 71 are refused; the stop line is not counted (AC-R10.6a)", async () => {
-  const words = (n: number) => Array.from({ length: n }, (_, i) => `w${i}`).join(" ");
+  // Words without digits: composeDraft's number check would refuse "w0" … "w69", which no source holds (CR2-R9.3).
+  const words = (n: number) => Array.from({ length: n }, (_, i) => `w${String.fromCharCode(97 + (i % 26))}`).join(" ");
   const ok = await engine({ out: { body: words(70), evidence_refs: ["fact:1"] } });
   const r = await ok.revival.draftRevival(req(), CTX);
   assert.ok(r.ok);

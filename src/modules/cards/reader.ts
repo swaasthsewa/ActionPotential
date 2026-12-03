@@ -73,7 +73,8 @@ export function createCardReader(d: CardReaderDeps): CardReader {
       };
       if (!port || (port.kind === "simulator" && !d.allowSimulator)) return fail("not_set_up");
       const reserve = d.purpose.maxInputTokens ?? CARD_READ_RESERVE;
-      if (!(await d.budget.reserve(ctx, reserve, d.dailyTokenBudget))) return fail("budget");
+      // A refusal is a BudgetRefusal object (truthy), so only an exact true reserves (CR2-R16.3).
+      if ((await d.budget.reserve(ctx, reserve, d.dailyTokenBudget)) !== true) return fail("budget");
       let output: unknown;
       let tokens = reserve;
       let split: { inputTokens: number; outputTokens: number };

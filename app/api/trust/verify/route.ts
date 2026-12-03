@@ -5,7 +5,7 @@
 // nothing is stored; the answer is { ok, brokenAt, reason } in plain words.
 import { logFailure } from "../../../../src/web-log.ts";
 import { checkContentLength } from "../../../../src/modules/upload/content-length.ts";
-import { isSameOrigin } from "../../../../src/platform/auth/handlers.ts";
+import { isSameOriginRequest } from "../../../../src/platform/auth/handlers.ts";
 import { TRUST_ERRORS, TRUST_MAX_BYTES, trustVerifyAction } from "../../../../src/views/trust.ts";
 
 export const dynamic = "force-dynamic";
@@ -16,7 +16,7 @@ const refuse = (status: number, reason: string): Response => json(status, { ok: 
 
 export async function POST(req: Request): Promise<Response> {
   // The same check as crossSite() in src/auth-server.ts, without loading the auth database module on this public route.
-  if (!isSameOrigin(req.headers.get("origin"), req.headers.get("host"))) return refuse(403, "Requests from another site are refused.");
+  if (!isSameOriginRequest(req.headers)) return refuse(403, "Requests from another site are refused.");
   if (!(req.headers.get("content-type") ?? "").toLowerCase().startsWith("application/json")) return refuse(415, "Send the copy as JSON.");
   const size = checkContentLength(req.headers.get("content-length"), TRUST_MAX_BYTES, TRUST_ERRORS.too_big);
   if (!size.ok) return refuse(size.status, size.status === 411 ? TRUST_ERRORS.length : size.reason);

@@ -182,6 +182,8 @@ jobs:
       AI_MODE: simulator
       # The demo personas and actions are part of the golden path (tasks 25.2, 25.3, 28).
       DEMO_ENABLED: "true"
+      # 16 browser specs make their owner through /signup (tests/e2e/fixtures.ts signUp, newOwner, createBoothEvent*). CR2-R8.2, D5.
+      SIGNUP_OPEN: "true"
       # The operator console (CR-01 task 56.2, tests/e2e/ops-signin.spec.ts). Throwaway ci_only values like the ones above:
       # the TOTP key is the base64 of the text "ci_only_ops_totp_key_not_secret!". One operator email per test and viewport.
       # The fixtures send 10.x addresses; the spec's refused address is 198.51.100.x. Only ops-signin.spec.ts,

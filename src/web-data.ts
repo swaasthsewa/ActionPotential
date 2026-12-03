@@ -43,6 +43,8 @@ export const workspaceTx = async (): Promise<PgTx> => {
 
 /** The client every workspace store is built on. A query outside a workspace scope is refused, never run unscoped. */
 export const workspaceClient = async (): Promise<TxClient> => (await workspaceTx()).client;
+// The reminder contract (src/modules/next-action/contracts.ts) runs on the Web process's workspace client (CR-02 W1-D1).
+configureReminders(async () => createReminderService({ store: createPgReminderStore(await workspaceClient()) }));
 
 /** Removed (CR1-R1.2): it handed out the autocommitting pool client. Use workspaceClient(). */
 export const dataClient = (): never => {
@@ -131,7 +133,15 @@ export async function loadToday(workspaceId: string): Promise<TodayDashboard> {
 }
 
 import { createDraftService } from "./modules/drafts/index.ts";
+import { configureReminders, createReminderService } from "./modules/next-action/reminders.ts";
+import { createPgReminderStore } from "./modules/next-action/reminders-pg-store.ts";
 import { createPgDraftStore } from "./modules/drafts/pg-store.ts";
+import { createPgComposer } from "./modules/drafts/compose-pg.ts";
+import { bindComposeDraft } from "./modules/drafts/compose.ts";
+
+// CR2-R9.4: composeDraft in the Web process runs on this process's transaction client, so a draft composed inside a workspace
+// transaction (the visitor form, a quick lead) joins it. Built on the first draft.
+bindComposeDraft({ lazy: async () => createPgComposer({ client: await workspaceClient(), appBaseUrl: appBaseUrl() }) });
 import { createPgPersonDirectory } from "./modules/identity/pg-store.ts";
 import { createConsentGate } from "./modules/consent/gate/index.ts";
 import { createPgConsentStore } from "./modules/consent/ledger/pg-store.ts";
@@ -362,7 +372,7 @@ export async function demoActionDeps(session: SessionInfo): Promise<DemoActionDe
     },
     visitor: pub.visitor,
     receipt: pub.receipt,
-    drafts: await webDraftService(session.memberId),
+    compose: createPgComposer({ client, appBaseUrl: appBaseUrl(), actor: session.memberId }),
     consent,
     exporter: createLedgerExporter({ store: consent, keys, checkpoints: createPgCheckpointStore(client) }),
     verifier: createLedgerVerifier({ store: consent, keys, checkpoints: createPgCheckpointStore(client) }),

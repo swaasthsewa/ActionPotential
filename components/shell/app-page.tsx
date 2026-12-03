@@ -19,13 +19,15 @@ export interface AppPageProps {
   actions?: ReactNode;
   /** The page's own class, for example "review-page", for page styles. */
   className?: string;
+  /** A notice under the heading, for example `<LimitRefusalNotice>` for a `?error=limit_<key>` redirect (W1-A4). */
+  notice?: ReactNode;
   /** Set when the heading needs an id for aria-labelledby. */
   headingId?: string;
   children?: ReactNode;
 }
 
 
-export function AppPage({ kicker, title, lede, actions, className, headingId, children }: AppPageProps) {
+export function AppPage({ kicker, title, lede, actions, notice, className, headingId, children }: AppPageProps) {
   return (
     <main className={appPageClass(className)}>
       <header className="ap-page-head">
@@ -37,6 +39,7 @@ export function AppPage({ kicker, title, lede, actions, className, headingId, ch
         {actions ? <div className="ap-page-actions">{actions}</div> : null}
         {lede ? <p className="ap-page-lede muted">{lede}</p> : null}
       </header>
+      {notice}
       {children}
     </main>
   );

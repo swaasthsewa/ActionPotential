@@ -8,7 +8,8 @@ import type { WorkspaceContext } from "../../platform/clock/index.ts";
 import { issueChallenge, leadingZeroBits, POW_BITS } from "../../platform/security/pow.ts";
 import { hashToken } from "../../platform/security/tokens.ts";
 import { submitVisitor, withdrawAction, type ReceiptDeps, type VisitorDeps } from "../../views/public-consent.ts";
-import type { Draft, DraftService } from "../drafts/index.ts";
+import type { Draft } from "../drafts/index.ts";
+import type { ComposeFn } from "../drafts/compose.ts";
 import { verifyLedger, type LedgerExport, type LedgerExporter, type LedgerVerifier, type VerifyResult } from "../consent/verifier/index.ts";
 import type { ConsentStore } from "../consent/ledger/index.ts";
 import type { Seed } from "../../../seed/index.ts";
@@ -39,7 +40,8 @@ export interface DemoActionDeps {
   importer: SampleImporter;
   visitor: VisitorDeps;
   receipt: ReceiptDeps;
-  drafts: DraftService;
+  /** composeDraft's core on the copy's client (CR2-R9.5): the gate, the injection and number checks, origin "demo". */
+  compose: ComposeFn;
   consent: ConsentStore;
   exporter: LedgerExporter;
   verifier: LedgerVerifier;
@@ -84,8 +86,9 @@ export async function simulateVisitorConsent(deps: DemoActionDeps, ctx: Workspac
   if (!found) return { ok: false, message: "The receipt could not be found after it was made." };
   const first = await deps.receipt.receiptById(found.workspaceId, found.targetId);
   if (!first) return { ok: false, message: "The receipt could not be found after it was made." };
-  const draft = await deps.drafts.create({ personId: first.personId, purpose: "follow_up", channel: "email", subject: "Thanks for visiting our stall", body: DEMO_FOLLOW_UP }, ctx);
-  return { ok: true, receiptToken: form.receiptToken, location: `/c/r/${encodeURIComponent(form.receiptToken)}`, personId: first.personId, draft };
+  const r = await deps.compose({ personId: first.personId, purpose: "follow_up", channel: "email", origin: "demo", subject: "Thanks for visiting our stall", body: DEMO_FOLLOW_UP }, ctx);
+  if (!r.ok) return { ok: false, message: r.blocked.message };
+  return { ok: true, receiptToken: form.receiptToken, location: `/c/r/${encodeURIComponent(form.receiptToken)}`, personId: first.personId, draft: r.draft };
 }
 
 /** AC-R46.9: withdraws everything from the Receipt_Page path; the visitor's waiting Draft is blocked in the same request. */

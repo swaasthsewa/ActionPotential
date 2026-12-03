@@ -49,3 +49,5 @@ export async function snooze(id: string, until: string, ctx: WorkspaceContext): 
 export async function done(id: string, ctx: WorkspaceContext): Promise<Reminder> {
   return (await reminderService()).done(id, ctx);
 }
+
+export { actingAs, ReminderRefused, REMINDER_REFUSAL_WORDS, REMINDER_REFUSALS, type ReminderRefusal } from "./reminders.ts";

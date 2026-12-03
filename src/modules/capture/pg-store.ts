@@ -20,12 +20,9 @@ import { createLedger } from "../consent/ledger/index.ts";
 import { createPgConsentStore } from "../consent/ledger/pg-store.ts";
 import { createReceiptSigner } from "../consent/receipt/index.ts";
 import { createBasisRecorder } from "../consent/gate/basis.ts";
-import { createPgPersonWriter, issueReceiptToken } from "../../views/public-store.ts";
+import { createPgPersonWriter } from "../../views/public-store.ts";
 import { createConsentGate } from "../consent/gate/index.ts";
-import { createDraftService } from "../drafts/index.ts";
-import { createPgDraftStore } from "../drafts/pg-store.ts";
-import { createPgPersonDirectory } from "../identity/pg-store.ts";
-import { newToken } from "../../platform/security/tokens.ts";
+import { createPgComposer } from "../drafts/compose-pg.ts";
 import { GatewayError, runWithOrigin } from "../../platform/ai-gateway/index.ts";
 import type { CardReader } from "../cards/reader.ts";
 import type { ExtractedCard } from "../cards/index.ts";
@@ -370,23 +367,9 @@ export function captureHandlers(o: CaptureJobOptions): Record<string, Handler> {
   const people = createPgPersonWriter(o.client);
   const gate = createConsentGate({ store: consent });
   const guardians = createPgGuardianStore(o.client, { masterKey: o.masterKey });
-  const drafts = createDraftService({
-    gate,
-    store: createPgDraftStore(o.client),
-    people: createPgPersonDirectory(o.client),
-    consent,
-    senderIdentity: async (ctx) =>
-      String(rowsOf(await withWorkspace(o.client, ctx.workspaceId, (tx) => tx.query("SELECT name FROM workspaces WHERE id = $1::uuid", [ctx.workspaceId])))[0]?.name ?? "Our team"),
-    // A fresh receipt token for the person's newest receipt: tokens are stored as hashes only, so an old one cannot be read back.
-    receiptLink: async (ctx, personId) => {
-      const receipts = await consent.receiptsForPerson(ctx.workspaceId, personId);
-      const last = receipts[receipts.length - 1];
-      if (!last) throw new Error("no receipt for this person");
-      const t = newToken();
-      await issueReceiptToken(o.client, ctx.workspaceId, last.id, t.hash);
-      return `${o.appBaseUrl.replace(/\/+$/, "")}/c/r/${t.token}`;
-    },
-  });
+  // CR2-R9.5: the follow-up goes through composeDraft's core on the job's own client (src/modules/drafts/compose-pg.ts): the
+  // gate for its purpose and channel, the injection and number checks, origin "expo". A refusal stores no draft (CR2-P2).
+  const compose = createPgComposer({ client: o.client, appBaseUrl: o.appBaseUrl });
   const followUp = async (_ws: string, f: FollowUpInput, ctx: { workspaceId: string; clockOffsetDays: number }): Promise<string> => {
     const allowed = await gate.allow({ personId: f.personId, purpose: "follow_up", channel: f.channel }, ctx);
     if (!allowed.allowed) return "No follow-up drafted: they agreed to updates, not to a follow-up.";
@@ -406,8 +389,11 @@ export function captureHandlers(o: CaptureJobOptions): Record<string, Handler> {
     }
     // Simulated when either port was a Simulator: the vision port that read the card or the text port that wrote the draft.
     const simulated = f.simulated || textSimulated;
-    const draft = await drafts.create({ personId: f.personId, purpose: "follow_up", channel: f.channel, body: out.body, subject: `Following up from ${f.eventName}`, evidenceRefs: out.evidence_refs, simulated, sources }, ctx);
-    return draft.status === "waiting" ? "Follow-up drafted: waiting on the Approval desk." : "Follow-up drafted but blocked by the consent check.";
+    const r = await compose(
+      { personId: f.personId, purpose: "follow_up", channel: f.channel, origin: "expo", body: out.body, subject: `Following up from ${f.eventName}`, evidenceRefs: out.evidence_refs, simulated, sources },
+      ctx,
+    );
+    return r.ok ? "Follow-up drafted: waiting on the Approval desk." : r.blocked.message;
   };
   const deps: ProcessDeps = {
     gateway: o.gateway,

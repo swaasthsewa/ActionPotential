@@ -3,6 +3,7 @@
 import type { WorkspaceContext } from "../clock/index.ts";
 import { injectionCheck } from "../injection-check/index.ts";
 import type { AiTextPort } from "../ports/index.ts";
+import type { BudgetRefusal, ReserveAnswer } from "./budget-contracts.ts";
 
 export interface Schema<T> {
   safeParse(value: unknown): { success: true; data: T } | { success: false; error: unknown };
@@ -42,10 +43,13 @@ export type RejectionCode = "budget" | "injection_withheld" | "provider" | "sche
 
 export class GatewayError extends Error {
   readonly code: RejectionCode;
-  constructor(code: RejectionCode, detail: string) {
+  /** Set when the budget store refused (code "budget"): which limit and when it resets (CR2-R16.3). Null otherwise. */
+  readonly refusal: BudgetRefusal | null;
+  constructor(code: RejectionCode, detail: string, refusal: BudgetRefusal | null = null) {
     super(`ai gateway refused (${code}): ${detail}`);
     this.name = "GatewayError";
     this.code = code;
+    this.refusal = refusal;
   }
 }
 
@@ -59,8 +63,12 @@ export interface AiCall {
 }
 
 export interface BudgetStore {
-  /** Atomically adds `tokens` to today's use when the total stays within `cap`. Returns false (and adds nothing) otherwise. */
-  reserve(ctx: WorkspaceContext, tokens: number, cap: number): Promise<boolean>;
+  /**
+   * Atomically adds `tokens` to today's use when the total stays within `cap` and the plan's limits. Answers exactly `true`
+   * when reserved; otherwise adds nothing and answers the BudgetRefusal (CR2-R16.3), or `false` from a store that cannot say
+   * which limit refused (hand-written test stores). Callers must test `=== true`: a refusal is an object, so it is truthy.
+   */
+  reserve(ctx: WorkspaceContext, tokens: number, cap: number): Promise<ReserveAnswer | false>;
   /** Corrects today's use by a signed delta, for example actual minus reserved tokens, or a refund. */
   adjust(ctx: WorkspaceContext, delta: number): Promise<void>;
   /**
@@ -230,9 +238,9 @@ export function createGateway(deps: GatewayDeps): Gateway {
     let tokens = 0;
     // Set once the provider answered, so every record after that names the model and the token split (CR-A01).
     let usage: Pick<GatewayRecord, "model" | "inputTokens" | "outputTokens" | "costInr"> = {};
-    const reject = async (code: RejectionCode, reason: string): Promise<never> => {
+    const reject = async (code: RejectionCode, reason: string, refusal: BudgetRefusal | null = null): Promise<never> => {
       await deps.record({ workspaceId: ctx.workspaceId, purpose: purposeName, outcome: code, reason, tokens, costMicros: cost(tokens), latencyMs: deps.clockMs() - started, ...usage });
-      throw new GatewayError(code, reason);
+      throw new GatewayError(code, reason, refusal);
     };
 
     const purpose = deps.purposes[purposeName] as Purpose<O> | undefined;
@@ -246,8 +254,16 @@ export function createGateway(deps: GatewayDeps): Gateway {
     // reservation: a live adapter may bill failed or timed-out calls, so they must count against the cap.
     const outputAllowance = purpose.maxOutputTokens ?? deps.defaultOutputTokens ?? 0;
     const reserved = inputTokens + outputAllowance;
-    if (!(await deps.budget.reserve(ctx, reserved, deps.dailyTokenBudget))) {
-      return reject("budget", `daily token budget ${deps.dailyTokenBudget} would be exceeded (needs ${reserved})`);
+    const answer = await deps.budget.reserve(ctx, reserved, deps.dailyTokenBudget);
+    if (answer !== true) {
+      const refusal = answer === false ? null : answer;
+      return reject(
+        "budget",
+        refusal
+          ? `${refusal.limit} token budget would be exceeded (needs ${reserved}); it resets at ${refusal.resetsAt.toISOString()}`
+          : `daily token budget ${deps.dailyTokenBudget} would be exceeded (needs ${reserved})`,
+        refusal,
+      );
     }
 
     for (const s of input.sources) {

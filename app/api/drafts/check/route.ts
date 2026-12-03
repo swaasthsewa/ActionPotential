@@ -6,6 +6,7 @@ import { logFailure } from "../../../../src/web-log.ts";
 import { crossSite, requireSession } from "../../../../src/auth-server.ts";
 import { workspaceClient } from "../../../../src/web-data.ts";
 import { createPgDraftStore } from "../../../../src/modules/drafts/pg-store.ts";
+import { ownIdentifiers } from "../../../../src/ops/contracts.ts";
 import { checkContentLength } from "../../../../src/modules/upload/content-length.ts";
 import { createRateLimiter } from "../../../../src/platform/security/rate-limit.ts";
 import { systemNow } from "../../../../src/platform/clock/index.ts";
@@ -37,7 +38,7 @@ export async function POST(req: Request): Promise<Response> {
   }
   try {
     const store = createPgDraftStore(await workspaceClient());
-    const answer = await draftCheckAction({ workspaceId: gate.session.workspaceId, loadDraft: (ws, id) => store.get(ws, id) }, parsed);
+    const answer = await draftCheckAction({ workspaceId: gate.session.workspaceId, loadDraft: (ws, id) => store.get(ws, id), ownIdentifiers }, parsed);
     return json(answer.status, answer.body);
   } catch (e) {
     logFailure("/api/drafts/check", e);

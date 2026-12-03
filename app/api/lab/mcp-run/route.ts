@@ -7,7 +7,7 @@
 // answer is JSON: { ok, prompt, calls: [{ tool, args, why, result }], tokens: { input, output, note }, injectionFindings, note }.
 // The token counts are logged with the safe keys `tokens`, `inputTokens` and `outputTokens` (CR-A01).
 import { logFailure } from "../../../../src/web-log.ts";
-import { isSameOrigin } from "../../../../src/platform/auth/handlers.ts";
+import { isSameOriginRequest } from "../../../../src/platform/auth/handlers.ts";
 import { loadConfig } from "../../../../src/platform/config/index.ts";
 import { createLogger } from "../../../../src/platform/log/index.ts";
 import { appBaseUrl, dataPool, masterKey, workspaceTx } from "../../../../src/web-data.ts";
@@ -40,7 +40,7 @@ function labRunDeps(): LabRunDeps {
 
 export async function POST(req: Request): Promise<Response> {
   // The same check as crossSite() in src/auth-server.ts, without loading the auth database module on this public route.
-  if (!isSameOrigin(req.headers.get("origin"), req.headers.get("host"))) return json(403, { ok: false, reason: LAB_ERRORS.cross_site });
+  if (!isSameOriginRequest(req.headers)) return json(403, { ok: false, reason: LAB_ERRORS.cross_site });
   const r = await labRunAction(labRunDeps(), (where, e) => logFailure(where, e));
   if (r.status === 200) {
     const { input, output } = r.body.tokens;

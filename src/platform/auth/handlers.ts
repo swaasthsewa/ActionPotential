@@ -53,6 +53,8 @@ export interface AuthForm {
   email?: unknown;
   password?: unknown;
   workspaceName?: unknown;
+  /** Sign-in only: where to return after sign-in; used only when safeNext accepts it (CR2-R12.3). */
+  next?: unknown;
 }
 
 export interface AuthRequest {
@@ -61,7 +63,12 @@ export interface AuthRequest {
   ip: string | null;
 }
 
-const fail = (page: string, code: string): AuthResponse => ({ status: 303, location: `${page}?error=${code}` });
+const fail = (page: string, code: string): AuthResponse => ({ status: 303, location: `${page}${page.includes("?") ? "&" : "?"}error=${code}` });
+
+/** A same-site path to return to after sign-in (CR2-R12.3): /capture/<uuid>, /events or /events/<uuid> only; anything else is null. */
+export function safeNext(v: unknown): string | null {
+  return typeof v === "string" && /^\/(?:capture\/[0-9a-f-]{36}|events(?:\/[0-9a-f-]{36})?)$/i.test(v) ? v : null;
+}
 
 async function guarded(deps: AuthHandlerDeps, page: string, req: AuthRequest, run: () => Promise<AuthResponse>): Promise<AuthResponse> {
   if (req.ip === null || req.ip.trim() === "") {
@@ -89,9 +96,11 @@ async function guarded(deps: AuthHandlerDeps, page: string, req: AuthRequest, ru
 }
 
 export function handleSignIn(deps: AuthHandlerDeps, req: AuthRequest): Promise<AuthResponse> {
-  return guarded(deps, "/signin", req, async () => {
+  const next = safeNext(req.form.next);
+  const page = next ? `/signin?next=${encodeURIComponent(next)}` : "/signin";
+  return guarded(deps, page, req, async () => {
     const r = await signIn(deps, { email: req.form.email, password: req.form.password });
-    return { status: 303, location: AFTER_SIGN_IN, setCookie: sessionCookie(r.session.token, r.session.expiresAt) };
+    return { status: 303, location: next ?? AFTER_SIGN_IN, setCookie: sessionCookie(r.session.token, r.session.expiresAt) };
   });
 }
 

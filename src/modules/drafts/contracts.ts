@@ -31,6 +31,12 @@ export interface ComposeDraftInput {
   campaignId?: string;
   /** The evidence the text may rely on; numbers in the text must occur in these or in the Own_Identifiers. */
   sources?: SourceItem[];
+  /** The source ids the text cites (an AI-written body's evidence_refs). */
+  evidenceRefs?: string[];
+  /** True when a Simulator port wrote `body` (CR1-R14.1), so the desk shows the Simulated tag. */
+  simulated?: boolean;
+  /** The signed-in member the create's audit row names; "system" when absent (a Worker job). */
+  actor?: string;
 }
 
 export type ComposeResult = { ok: true; draft: Draft } | { ok: false; blocked: Blocked };

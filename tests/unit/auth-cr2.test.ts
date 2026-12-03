@@ -105,3 +105,12 @@ test("CR2-R8.5: isSameOriginRequest reads the request's own headers, and crossSi
   assert.equal(isSameOriginRequest(h({ origin: "https://evil.test", host: "app.test", "sec-fetch-site": "cross-site" })), false);
   assert.match(readFileSync("src/auth-server.ts", "utf8"), /export function crossSite\(req: Request\): boolean \{\s+return !isSameOriginRequest\(req\.headers\);/);
 });
+
+test("sign-in returns to a capture or event page only (CR2-R12.3)", async () => {
+  const { safeNext } = await import("../../src/platform/auth/handlers.ts");
+  const id = "0b0b0b0b-0000-4000-8000-000000000001";
+  assert.equal(safeNext(`/capture/${id}`), `/capture/${id}`);
+  assert.equal(safeNext("/events"), "/events");
+  assert.equal(safeNext(`/events/${id}`), `/events/${id}`);
+  for (const bad of ["//evil.example", "https://evil.example/capture/x", "/admin", "/capture/../admin", "", null, 42]) assert.equal(safeNext(bad), null, String(bad));
+});

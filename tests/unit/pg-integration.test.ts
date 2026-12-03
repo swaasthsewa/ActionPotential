@@ -224,7 +224,8 @@ test("drafts saveIf writes when the status matches and refuses when it does not"
     const draft = draftFor(ws, person);
     const by = (action: "draft.create" | "draft.approve" | "draft.block" | "draft.skip", workspaceId = ws) => ({ actor: "member-1", ctx: { workspaceId, clockOffsetDays: 0 }, action });
     await store.insert(draft, by("draft.create"));
-    assert.deepEqual(await store.get(ws, draft.id), { ...draft, createdAt: new Date(draft.createdAt).toISOString() });
+    // 0038 (CR2-R9.1) adds origin, campaign_id and sent_confirmed_at; the store reads them with their defaults.
+    assert.deepEqual(await store.get(ws, draft.id), { origin: "manual", campaignId: null, sentConfirmedAt: null, ...draft, createdAt: new Date(draft.createdAt).toISOString() });
 
     const approved = { ...draft, status: "approved" as const };
     assert.equal(await store.saveIf(approved, "waiting", by("draft.approve")), true, "status is waiting, so the write lands");

@@ -81,7 +81,7 @@ Once a revival draft is handed over, its card on the Approval desk asks what hap
 
 | Outcome | Effect |
 |---|---|
-| Sent · remind me in 3 days | A reminder to check for their reply is due in 3 days. |
+| I sent it · remind me in 3 days | Marks the draft as sent and sets a reminder to check for their reply in 3 days. Opening it in WhatsApp or mail only hands it over. |
 | They replied · add a note | The reply you paste is added to their timeline. |
 | Won deal | The deal is marked won with the value you confirm, and it leaves the revival queue. |
 | Said a clear no | The deal is never offered for revival again. |

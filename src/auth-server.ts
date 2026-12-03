@@ -64,7 +64,7 @@ export async function readForm(req: Request): Promise<AuthForm> {
     const v = data.get(k);
     return typeof v === "string" ? v : undefined;
   };
-  return { email: field("email"), password: field("password"), workspaceName: field("workspaceName") };
+  return { email: field("email"), password: field("password"), workspaceName: field("workspaceName"), next: field("next") };
 }
 
 /** Null when there is no X-Forwarded-For entry outside `next dev`. A route handler has no socket address, so the request is then refused. */
