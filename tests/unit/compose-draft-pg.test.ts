@@ -173,7 +173,11 @@ test("CR2-P7: a hand-over is not sent; only I sent it sets sent_confirmed_at and
     assert.ok((after[0]?.sent_confirmed_at as Date).getTime() >= (after[0]?.handed_over_at as Date).getTime());
     state = (await loadOutcomeStates(f.tx.client, f.ws, [d.id])).get(d.id);
     assert.equal(deskStatus("handed_over", state?.outcome ?? null, null, state?.sentConfirmedAt ?? null).badge, "outcome_sent");
-    assert.deepEqual((await today.remindersDue(f.ws, until)).filter((r) => r.personId === f.personId).length, 1, "Today's reminder comes from I sent it");
+    // Since W2-B5 the reminder Today shows is the reminders-table row (with Done and Snooze); the legacy next_actions line stays
+    // off Today's list so it is not shown twice.
+    assert.equal((await today.remindersDue(f.ws, until)).filter((r) => r.personId === f.personId).length, 0, "the legacy line is not listed twice");
+    const userReminders = await rows(f, "SELECT note FROM reminders WHERE workspace_id = $1::uuid AND person_id = $2::uuid AND done_at IS NULL", [f.ws, f.personId]);
+    assert.deepEqual(userReminders, [{ note: SENT_REMINDER_NOTE }], "Today's reminder comes from I sent it");
     const reminder = await rows(f, "SELECT reason, status FROM next_actions WHERE workspace_id = $1::uuid AND person_id = $2::uuid AND reason = $3", [f.ws, f.personId, SENT_REMINDER_REASON]);
     assert.deepEqual(reminder, [{ reason: SENT_REMINDER_REASON, status: "open" }]);
 

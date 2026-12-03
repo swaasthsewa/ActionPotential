@@ -113,6 +113,8 @@ RETURNS TABLE (workspace_id uuid, bytes bigint)
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, public AS $$
 DECLARE
   v_tables text[] := ARRAY[
+    -- 0040 (W2-J5, W2-J6): kept, because this replacement runs after 0040 (CR-02 Wave 2 integration).
+    'go_live_events', 'workspace_own_identifiers',
     'reminders',
     'plan_requests', 'workspace_charges', 'workspace_plans', 'usage_counters',
     'guardian_requests', 'review_items', 'consent_events', 'ledger_checkpoints', 'audit_log', 'erasure_requests', 'consent_receipts', 'captures',
@@ -139,6 +141,8 @@ LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, public 
 DECLARE
   v_expires timestamptz;
   v_tables text[] := ARRAY[
+    -- 0040 (W2-J5, W2-J6): kept, because this replacement runs after 0040 (CR-02 Wave 2 integration).
+    'go_live_events', 'workspace_own_identifiers',
     'reminders',
     'plan_requests', 'workspace_charges', 'workspace_plans', 'usage_counters',
     'guardian_requests', 'review_items', 'consent_events', 'ledger_checkpoints', 'audit_log', 'erasure_requests', 'consent_receipts', 'captures',
@@ -199,6 +203,8 @@ CREATE OR REPLACE TRIGGER ledger_checkpoints_no_update_delete BEFORE UPDATE OR D
 CREATE OR REPLACE TRIGGER audit_log_no_update_delete BEFORE UPDATE OR DELETE ON audit_log
   FOR EACH ROW EXECUTE FUNCTION reject_mutation();
 CREATE OR REPLACE TRIGGER opportunity_stage_history_no_update_delete BEFORE UPDATE OR DELETE ON opportunity_stage_history
+  FOR EACH ROW EXECUTE FUNCTION reject_mutation();
+CREATE OR REPLACE TRIGGER go_live_events_no_update_delete BEFORE UPDATE OR DELETE ON go_live_events
   FOR EACH ROW EXECUTE FUNCTION reject_mutation();
 
 RESET ROLE;

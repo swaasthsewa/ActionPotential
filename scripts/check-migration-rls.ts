@@ -24,6 +24,9 @@ export const PLATFORM_TABLES: ReadonlySet<string> = new Set([
   "ops_sessions",
   "ops_audit",
   "process_heartbeats",
+  // Password reset (0043, CR-02 W2-A6): reset links and the Simulator's account mail outbox. Accounts are cross-workspace.
+  "password_reset_tokens",
+  "account_mail_outbox",
 ]);
 
 /** The operator role (CR1-R53.6): it may hold grants on platform tables, the schema and the ops_ definer functions only. */

@@ -11,7 +11,7 @@ export interface Problem {
   missing: "no_update_trigger" | "no_delete_trigger";
 }
 
-const TABLE = /\b(audit_log|consent_[a-z_]+|ledger_checkpoints|opportunity_stage_history|ops_audit)\b/gi;
+const TABLE = /\b(audit_log|consent_[a-z_]+|ledger_checkpoints|opportunity_stage_history|ops_audit|go_live_events)\b/gi;
 
 function strip(sql: string): string {
   return sql.replace(/\/\*[\s\S]*?\*\//g, "").replace(/--[^\n]*/g, "");

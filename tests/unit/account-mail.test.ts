@@ -83,6 +83,8 @@ test("CR2-P1: no file outside src/platform/account-mail builds a sender, writes 
     assert.doesNotMatch(text, MAIL_LIBS, `${f} imports a mail library`);
     assert.doesNotMatch(text, /\bsmtp:\/\/|\bconnect\(\s*(?:25|465|587)\b/i, `${f} talks SMTP`);
     if (inMailer(f)) continue;
+    // The RLS check lists the outbox among the platform tables by name; it does not touch it.
+    if (f.replace(/\\/g, "/").endsWith("scripts/check-migration-rls.ts")) continue;
     assert.doesNotMatch(text, /account_mail_outbox/, `${f} touches the outbox`);
     assert.doesNotMatch(text, /:\s*AccountMailPort\s*=|AccountMailPort\s*=>|implements\s+AccountMailPort/, `${f} builds a sender`);
   }

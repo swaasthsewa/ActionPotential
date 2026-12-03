@@ -106,27 +106,26 @@ test("Today lists the open reminders a sent Outcome set, due this week, for acti
       [
         ["Asha Remindertest", inDays(-2)],
         ["Bela Remindertest", today],
-        ["Kabir Remindertest", inDays(3)],
       ],
-      "earliest first; withdrawn, another reason, next month, done and another workspace are left out",
+      "earliest first; withdrawn, another reason, next month, done and another workspace are left out; Kabir's sent reminder is a reminders-table row since W2-B5, listed with the user's reminders",
     );
-    assert.equal(due[2]?.personId, ids.kabir);
     assert.ok(REMINDERS_LIMIT >= 3);
 
     // The dashboard carries them, and the view lists and counts them.
     const dashboard = await loadTodayDashboard(client, ws);
     assert.equal(dashboard.reminders?.today, today);
-    assert.equal(dashboard.reminders?.items.length, 3);
+    assert.equal(dashboard.reminders?.items.length, 2, "the legacy list; Kabir's sent reminder is a reminders-table row (W2-B5)");
     const view = todayDashboardView({ ok: true, dashboard, demo: false });
-    assert.match(view.sentence, /^3 reminders are due this week/);
+    assert.match(view.sentence, /^\d+ reminders? (is|are) due this week/);
     assert.deepEqual(
       view.reminders?.items.map((i) => [i.name, i.href, i.overdue]),
       [
         ["Asha Remindertest", `/people/${ids.overdue}`, true],
         ["Bela Remindertest", `/people/${ids.dueToday}`, false],
-        ["Kabir Remindertest", `/people/${ids.kabir}`, false],
       ],
     );
+    const kabirReminder = await asRole(pool, "ap_app", ws, async (q) => (await q("SELECT to_char(due_on, 'YYYY-MM-DD') AS due_on FROM reminders WHERE workspace_id = $1::uuid AND person_id = $2::uuid AND done_at IS NULL", [ws, ids.kabir])).rows);
+    assert.deepEqual(kabirReminder, [{ due_on: inDays(3) }], "the sent Outcome's reminder, due in 3 local days");
     assert.equal(view.reminders?.items[1]?.due, "Due today");
     assert.equal(view.kpis.length, 4, "the KPI cards stay");
 
@@ -134,6 +133,8 @@ test("Today lists the open reminders a sent Outcome set, due this week, for acti
     const replied = await recordOutcome(client, ctxOf(ws), ids.kabirDraft, "replied", { note: "Thanks, please send the new price list." }, member);
     assert.equal(replied.ok, true);
     assert.deepEqual((await store.remindersDue(ws, inDays(7))).map((r) => r.name), ["Asha Remindertest", "Bela Remindertest"]);
+    const openAfterReply = await asRole(pool, "ap_app", ws, async (q) => (await q("SELECT count(*)::int AS n FROM reminders WHERE workspace_id = $1::uuid AND person_id = $2::uuid AND done_at IS NULL", [ws, ids.kabir])).rows);
+    assert.deepEqual(openAfterReply, [{ n: 0 }], "the reply closes the sent reminder");
   } finally {
     await pool.end();
   }

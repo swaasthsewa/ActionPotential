@@ -45,6 +45,8 @@ export const workspaceTx = async (): Promise<PgTx> => {
 export const workspaceClient = async (): Promise<TxClient> => (await workspaceTx()).client;
 // The reminder contract (src/modules/next-action/contracts.ts) runs on the Web process's workspace client (CR-02 W1-D1).
 configureReminders(async () => createReminderService({ store: createPgReminderStore(await workspaceClient()) }));
+// CR-02 W2-J5/W2-J6: ownIdentifiers and goLiveStatus read through the Web's workspace client.
+configureOwnWorkspace(async () => createPgOwnWorkspaceStore(await workspaceClient()));
 
 /** Removed (CR1-R1.2): it handed out the autocommitting pool client. Use workspaceClient(). */
 export const dataClient = (): never => {
@@ -137,6 +139,8 @@ import { composeDraft } from "./modules/drafts/contracts.ts";
 import { logFailure } from "./web-log.ts";
 import { configureReminders, createReminderService } from "./modules/next-action/reminders.ts";
 import { createPgReminderStore } from "./modules/next-action/reminders-pg-store.ts";
+import { configureOwnWorkspace } from "./ops/workspace-reads.ts";
+import { createPgOwnWorkspaceStore } from "./ops/own-workspace-pg.ts";
 import { createPgDraftStore } from "./modules/drafts/pg-store.ts";
 import { createPgComposer } from "./modules/drafts/compose-pg.ts";
 import { bindComposeDraft } from "./modules/drafts/compose.ts";

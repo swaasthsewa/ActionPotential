@@ -23,6 +23,7 @@ import { StatusBadge } from "../shell.tsx";
 import { McpKeyCreate } from "./mcp-key-create.tsx";
 import { LimitRefusalNotice } from "../limit-notices.tsx";
 import type { AdminTabProps } from "./tab-props.ts";
+import { MorningBriefSettings } from "../today/morning-brief-settings.tsx";
 
 async function loadKeys(workspaceId: string): Promise<McpKeyRowView[] | null> {
   try {
@@ -105,6 +106,9 @@ export async function IntegrationsTab({ session, query }: AdminTabProps) {
           <a href={MCP_DOCS_HREF}>Read the guide to the MCP server and the Kiro Power</a>
         </p>
       </section>
+
+      {/* CR-02 W2-D4 (zone ZD): the opt-in morning brief; the form posts to /api/reminders/brief. */}
+      <MorningBriefSettings session={session} query={query} />
     </div>
   );
 }

@@ -18,6 +18,7 @@ import { firstParam, utcDay, utcMonth } from "../../../src/views/ops-format.ts";
 import { parseWorkspaceSearch, parseWorkspacesPage, SEARCH_MAX, USAGE_COLUMNS, workspacesView, type WorkspaceRowView, type WorkspacesView } from "../../../src/views/ops-workspaces.ts";
 import { GO_LIVE_REASON_MAX } from "../../../src/ops/go-live.ts";
 import { LoadFailed, Notices, OpsHead, TableRegion } from "../../../components/ops/ops-parts.tsx";
+import { ResetLink } from "../../../components/admin/reset-link.tsx";
 
 export const dynamic = "force-dynamic";
 
@@ -134,6 +135,22 @@ function RowActions({ w, q }: { w: WorkspaceRowView; q: string | null }) {
           </form>
         </details>
       ) : null}
+      <details className="ops-confirm">
+        <summary className="btn line sm">Make a reset link</summary>
+        <form method="post" action={ACTION} className="card pad tint-bg2 ops-confirm-body">
+          <input type="hidden" name="action" value="reset_link" />
+          <input type="hidden" name="workspaceId" value={w.id} />
+          {q ? <input type="hidden" name="q" value={q} /> : null}
+          <div className="field">
+            <label htmlFor={`reset-${w.id}`}>Owner's email for {w.name}</label>
+            <input id={`reset-${w.id}`} name="email" type="email" autoComplete="off" required maxLength={254} />
+          </div>
+          <p className="small muted">Only for an owner who asked you, after you checked it is them. The link works once, for 30 minutes, and is shown once.</p>
+          <button type="submit" className="btn primary sm">
+            Make the link
+          </button>
+        </form>
+      </details>
     </div>
   );
 }
@@ -204,6 +221,7 @@ export default async function OpsWorkspacesPage({ searchParams }: { searchParams
       ) : (
         <>
           <Notices notice={view.notice} error={view.error} />
+          <ResetLink />
           <p role="status">{view.sentence}</p>
           {view.empty ? (
             <p className="card pad tint-bg2">{view.empty}</p>

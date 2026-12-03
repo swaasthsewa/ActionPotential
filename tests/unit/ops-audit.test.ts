@@ -120,7 +120,7 @@ test("empty, filtered-empty and failed reads are said in words", () => {
 
 /** Every action code written into ops_audit by the App and the migrations, read from the source. */
 function writtenCodes(): string[] {
-  const files = ["src/ops/pg-store.ts", "src/ops/auth-store.ts", "src/ops/add-operator.ts", "db/migrations/0035_ops_functions.sql", "db/migrations/0036_workspace_plans_usage.sql", "db/migrations/0040_workspace_go_live.sql"];
+  const files = ["src/ops/pg-store.ts", "src/ops/auth-store.ts", "src/ops/add-operator.ts", "db/migrations/0035_ops_functions.sql", "db/migrations/0036_workspace_plans_usage.sql", "db/migrations/0040_workspace_go_live.sql", "db/migrations/0043_password_reset.sql"];
   const codes = new Set<string>();
   for (const f of files) {
     const t = readFileSync(f, "utf8");

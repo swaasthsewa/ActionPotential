@@ -62,6 +62,7 @@ export const MEMBERS_ERRORS = {
   invite_member: "This email already belongs to a member of this workspace, so no invite was made.",
   invite_open: "This email already has an open invite. Revoke it first to make a new link.",
   invite_gone: "That invite was already used, revoked or never existed, so there was nothing to revoke.",
+  reset_self: "You cannot make a reset link for yourself. Use Forgot password on the sign-in page instead.",
   bad_request: "That request was not complete, so nothing was changed. Try again from this page.",
   unavailable: "The change could not be saved right now, so nothing was changed. Try again in a moment.",
 } as const;
@@ -73,6 +74,7 @@ export const MEMBERS_DONE = {
   removed: "The member was removed and can no longer sign in to this workspace. What they did stays in the history.",
   revoked: "The invite was revoked. Its link no longer works.",
   invited: "The invite is ready. Copy the link and send it yourself: ActionPotential sends nothing. It works once, for 7 days.",
+  reset_link: "The reset link is ready. Copy it and give it to the member yourself. It works once, for 30 minutes.",
 } as const;
 export type MembersDoneCode = keyof typeof MEMBERS_DONE;
 
@@ -142,6 +144,8 @@ export interface MemberView {
   /** "Make owner" or "Make staff", with the confirm sentence shown before the post. */
   roleAction: { role: Role; label: string; confirm: string };
   removeConfirm: string;
+  /** "Make a reset link" (CR2-R18.2): the confirm sentence, or null on your own row (never for yourself). */
+  resetConfirm: string | null;
 }
 
 export interface InviteView {
@@ -187,6 +191,7 @@ export function memberView(m: MemberRow, me: string): MemberView {
           : `Make ${name} staff? ${you ? "You" : "They"} will no longer open the owner pages.`,
     },
     removeConfirm: `Remove ${name} from this workspace? ${you ? "You lose" : "They lose"} access at once. What ${you ? "you" : "they"} did stays in the history.`,
+    resetConfirm: you ? null : `Make a one-time reset link for ${who}? It works once, for 30 minutes, and signs them out everywhere when used. You give it to them yourself.`,
   };
 }
 

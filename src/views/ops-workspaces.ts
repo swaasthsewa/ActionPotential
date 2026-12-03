@@ -63,6 +63,7 @@ export const WORKSPACE_NOTICES = {
   charge_added: "The service charge was added at today's catalogue price. The owner sees it on Admin, in this month's statement estimate.",
   went_live: "The workspace is live. Its owner sees it on Admin, and the change is in the operator audit and the workspace's audit log.",
   returned_to_sandbox: "The workspace is back in Sandbox mode. Its owner sees it on Admin, and the change is in the operator audit and the workspace's audit log.",
+  reset_link: "The reset link is ready. Give it to the owner yourself, after checking it is them. It works once, for 30 minutes.",
 } as const;
 export type WorkspaceNotice = keyof typeof WORKSPACE_NOTICES;
 
@@ -75,6 +76,9 @@ export const WORKSPACE_ERRORS = {
   no_charge: "Choose a published service charge to add.",
   bad_quantity: `The quantity must be a whole number from 1 to ${countText(QUANTITY_MAX)}.`,
   bad_note: `The note must be at most ${CHARGE_NOTE_MAX} characters.`,
+  reset_email: "Enter the owner's email address like name@example.com.",
+  reset_not_owner: "That email is not an owner of this workspace, so no link was made.",
+  reset_demo: "A demo copy needs no reset link: its accounts sign in from the demo page. No link was made.",
   bad_search: `The search can be 1 to ${SEARCH_MAX} characters on one line. Showing every workspace instead.`,
   bad_reason: `Give a reason of 1 to ${GO_LIVE_REASON_MAX} characters. Nothing was changed.`,
   demo_copy: "A demo copy stays in Sandbox mode, so nothing was changed.",

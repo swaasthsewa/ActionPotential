@@ -192,9 +192,9 @@ jobs:
       OPS_TOTP_KEY: Y2lfb25seV9vcHNfdG90cF9rZXlfbm90X3NlY3JldCE=
       OPS_ALLOWED_CIDRS: 10.0.0.0/8
       OPS_ALLOWED_EMAILS: >-
-        ops-e2e-signin-desktop-1440@example.com,ops-e2e-code-desktop-1440@example.com,ops-e2e-idle-desktop-1440@example.com,ops-e2e-zone-desktop-1440@example.com,ops-e2e-tabs-desktop-1440@example.com,ops-e2e-purge-desktop-1440@example.com,ops-e2e-people-desktop-1440@example.com,ops-e2e-plans-desktop-1440@example.com,ops-e2e-requests-desktop-1440@example.com,
-        ops-e2e-signin-mobile-360@example.com,ops-e2e-code-mobile-360@example.com,ops-e2e-idle-mobile-360@example.com,ops-e2e-zone-mobile-360@example.com,ops-e2e-tabs-mobile-360@example.com,ops-e2e-purge-mobile-360@example.com,ops-e2e-people-mobile-360@example.com,ops-e2e-plans-mobile-360@example.com,ops-e2e-requests-mobile-360@example.com,
-        ops-e2e-signin-narrow-320@example.com,ops-e2e-code-narrow-320@example.com,ops-e2e-idle-narrow-320@example.com,ops-e2e-zone-narrow-320@example.com,ops-e2e-tabs-narrow-320@example.com,ops-e2e-purge-narrow-320@example.com,ops-e2e-people-narrow-320@example.com,ops-e2e-plans-narrow-320@example.com,ops-e2e-requests-narrow-320@example.com
+        ops-e2e-signin-desktop-1440@example.com,ops-e2e-code-desktop-1440@example.com,ops-e2e-idle-desktop-1440@example.com,ops-e2e-zone-desktop-1440@example.com,ops-e2e-tabs-desktop-1440@example.com,ops-e2e-purge-desktop-1440@example.com,ops-e2e-people-desktop-1440@example.com,ops-e2e-plans-desktop-1440@example.com,ops-e2e-requests-desktop-1440@example.com,ops-e2e-golive-desktop-1440@example.com,ops-e2e-reset-desktop-1440@example.com,
+        ops-e2e-signin-mobile-360@example.com,ops-e2e-code-mobile-360@example.com,ops-e2e-idle-mobile-360@example.com,ops-e2e-zone-mobile-360@example.com,ops-e2e-tabs-mobile-360@example.com,ops-e2e-purge-mobile-360@example.com,ops-e2e-people-mobile-360@example.com,ops-e2e-plans-mobile-360@example.com,ops-e2e-requests-mobile-360@example.com,ops-e2e-golive-mobile-360@example.com,ops-e2e-reset-mobile-360@example.com,
+        ops-e2e-signin-narrow-320@example.com,ops-e2e-code-narrow-320@example.com,ops-e2e-idle-narrow-320@example.com,ops-e2e-zone-narrow-320@example.com,ops-e2e-tabs-narrow-320@example.com,ops-e2e-purge-narrow-320@example.com,ops-e2e-people-narrow-320@example.com,ops-e2e-plans-narrow-320@example.com,ops-e2e-requests-narrow-320@example.com,ops-e2e-golive-narrow-320@example.com,ops-e2e-reset-narrow-320@example.com
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5

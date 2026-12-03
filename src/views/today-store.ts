@@ -9,7 +9,7 @@ import { loadWorkspaceContext } from "../modules/scheduler-jobs/pg-store.ts";
 import { createPgRevivalStore } from "../job-deps.ts";
 import { FOLLOW_UP_WEEK_DAYS, todaySummary, type TodayPersonFacts, type TodayStore } from "../modules/today/index.ts";
 import { STAGES, type Opportunity } from "../modules/revival/index.ts";
-import { dueOnAfter, SENT_REMINDER_REASON } from "../modules/outcomes/index.ts";
+import { dueOnAfter, SENT_REMINDER_NOTE, SENT_REMINDER_REASON } from "../modules/outcomes/index.ts";
 import { DEFAULT_UTC_OFFSET_MINUTES } from "../modules/next-action/step.ts";
 import { personFacts, quoteBacksValue, type PersonRaw, type PriceEvidence, type TodayDashboard, type TodayReminder } from "./today.ts";
 import { LISTED_PERSON_SQL } from "../modules/identity/pg-store.ts";
@@ -228,8 +228,11 @@ export function createPgTodayStore(client: TxClient): PgTodayStore {
             "SELECT n.person_id, to_char(n.due_on, 'YYYY-MM-DD') AS due_on, p.display_name FROM next_actions n " +
               "JOIN people p ON p.id = n.person_id AND p.workspace_id = n.workspace_id " +
               `WHERE n.workspace_id = $1::uuid AND n.status = 'open' AND n.reason = $2 AND n.due_on IS NOT NULL AND n.due_on <= $3::date AND p.status = 'active' AND ${LISTED_PERSON_SQL} ` +
+              // Since W2-B5 "I sent it" also writes a reminder (SENT_REMINDER_NOTE), listed with Done and Snooze among the user's
+              // reminders; this legacy line then stays off Today so the same reminder is not shown twice (Wave 2 integration).
+              "AND NOT EXISTS (SELECT 1 FROM reminders r WHERE r.workspace_id = n.workspace_id AND r.person_id = n.person_id AND r.done_at IS NULL AND r.note = $5) " +
               "ORDER BY n.due_on, p.display_name, n.id LIMIT $4",
-            [ws, SENT_REMINDER_REASON, until, REMINDERS_LIMIT],
+            [ws, SENT_REMINDER_REASON, until, REMINDERS_LIMIT, SENT_REMINDER_NOTE],
           ),
         ).map((r) => ({ personId: String(r.person_id), name: String(r.display_name), dueOn: String(r.due_on) })),
       ),

@@ -27,6 +27,7 @@ import { Simulated, StatusBadge } from "../../../components/shell.tsx";
 import { StitchBoard } from "../../../components/stitch/stitch-board.tsx";
 import { NoticeToast } from "../../../components/stitch/notice-toast.tsx";
 import type { CardXrayProps } from "../../../components/cards/card-xray.tsx";
+import { ReminderForm } from "../../../components/today/reminder-form.tsx";
 
 export const dynamic = "force-dynamic";
 
@@ -198,6 +199,9 @@ export default async function PersonPage({ params, searchParams }: { params: Pro
           ) : null}
         </section>
       ) : null}
+
+      {/* CR-02 W2-D2 (zone ZD's form): Add reminder, for an active person only. */}
+      {view.state === "ready" && card ? <ReminderForm personId={id} workspaceId={session.workspaceId} personName={card.name} query={sp} /> : null}
 
       {stitch && rec ? <StitchBoard view={stitch} lens={lens} audit={audit} xray={xrayOf(rec)} /> : null}
 

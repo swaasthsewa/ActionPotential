@@ -44,6 +44,7 @@ import { UNIT_COSTS_PATH, type UnitCostError, type UnitCostNotice } from "../vie
 import { PLAN_REQUESTS_PATH, type RequestError, type RequestNotice } from "../views/ops-plan-requests.ts";
 import { parseWorkspaceSearch, workspacesHref, type WorkspaceError, type WorkspaceNotice } from "../views/ops-workspaces.ts";
 import { GO_LIVE_REASON_MAX } from "./go-live.ts";
+import { issueOwnerResetLink, RESET_FRAGMENT_KEY, type OpsResetStore } from "../platform/auth/reset.ts";
 
 export interface ConsoleActionDeps<K extends keyof OpsStore> {
   /** The ops store (opened lazily, so a pool that cannot connect is a failure like any other). */
@@ -254,7 +255,11 @@ const WORKSPACE_REFUSALS = [
   "bad_reason", "demo_copy", "already_live", "already_sandbox", "checks_open",
 ] as const satisfies readonly WorkspaceError[];
 
-export async function handleWorkspaceAction(deps: ConsoleActionDeps<"assignPlan" | "addCharge" | "setLive">, operatorId: string, form: FormFields): Promise<OpsResponse> {
+export async function handleWorkspaceAction(
+  deps: ConsoleActionDeps<"assignPlan" | "addCharge" | "setLive"> & { resetStore?: () => Promise<OpsResetStore> },
+  operatorId: string,
+  form: FormFields,
+): Promise<OpsResponse> {
   // The search the operator came from, checked again; a bad one is dropped rather than carried.
   const q = parseWorkspaceSearch(form.q).q;
   const done = (c: WorkspaceNotice): OpsResponse => see(workspacesHref({ q, notice: c }));
@@ -282,6 +287,11 @@ export async function handleWorkspaceAction(deps: ConsoleActionDeps<"assignPlan"
       if (reason === INVALID || reason === null) return fail("bad_reason");
       const live = form.action === "go_live";
       return settle(await (await deps.store()).setLive(ws, live, reason, operatorId), () => done(live ? "went_live" : "returned_to_sandbox"), fail, WORKSPACE_REFUSALS);
+    }
+    if (form.action === "reset_link" && deps.resetStore) {
+      // CR2-R18.2 (W2-A6): one ops_audit row in ops_issue_owner_reset; the token goes once, in the fragment, to the copy island.
+      const r = await issueOwnerResetLink(await deps.resetStore(), operatorId, { workspaceId: ws, email: form.email });
+      return r.ok ? see(`${workspacesHref({ q, notice: "reset_link" })}#${RESET_FRAGMENT_KEY}=${r.token}`) : fail(r.code);
     }
     return fail("bad_request");
   });

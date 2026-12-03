@@ -10,8 +10,10 @@ import { createS3Storage, ec2InstanceRoleCredentials, ecsTaskRoleCredentials, ty
 import { createPipeline, type PipelineDeps } from "./modules/extract/pipeline/index.ts";
 import {
   DEMO_CLEANUP_QUEUE, REVIVAL_QUEUE, demoCleanupHandler, revivalDailyHandler, schedulerJobSchedules,
+  createPgBriefJobStore, morningBriefCheck, morningBriefHandlers,
   type DemoCleanupDeps, type RevivalJobDeps,
 } from "./modules/scheduler-jobs/index.ts";
+import { createLogger } from "./platform/log/index.ts";
 import type { Schedule } from "./scheduler.ts";
 import { CARD_PHOTO_PURGE_QUEUE, cardPhotoPurgeHandler } from "./modules/capture/photo-purge.ts";
 import { LEDGER_CHECKPOINT_QUEUE, ledgerCheckpointHandler } from "./modules/consent/checkpoint/index.ts";
@@ -112,6 +114,14 @@ export function compose(o: CompositionOptions): Composition {
       },
     }),
   );
+  // CR-02 W2-D4: the opt-in morning brief (a check every 15 minutes, at most one send a day). Logs host and outcome only.
+  const briefLog = createLogger((line) => console.log(line));
+  const brief = morningBriefHandlers({
+    masterKey: o.config.get("CONSENT_MASTER_KEY"),
+    storeFor: (tx) => createPgBriefJobStore(tx),
+    log: (level, msg, fields) => briefLog.log(level, msg, fields),
+  });
+  for (const [queue, h] of Object.entries(brief)) register(queue, h);
   for (const [queue, h] of Object.entries(o.extraHandlers ?? {})) register(queue, h);
-  return { ports, handlers, schedules: schedulerJobSchedules };
+  return { ports, handlers, schedules: [...schedulerJobSchedules, morningBriefCheck] };
 }

@@ -72,7 +72,8 @@ export const devFallbackIp = (nodeEnv: string | undefined): string | undefined =
 // posted copy against the sample key only (CR1-R39.5, CR1-R40.2). None of them reads the database.
 // /how-it-works, /features and /pricing are the public marketing pages (CR1-R52.1). The first two read fixed copy only, and
 // /pricing reads only the published_plans and published_service_charges views (CR1-P5).
-const OPEN_PAGES = ["/signin", "/signup", "/api/health", "/demo", "/sw.js", "/manifest.webmanifest", "/docs", "/trust", "/verify", "/api/trust/verify", "/how-it-works", "/features", "/pricing"];
+// /reset/request and /reset/<token> are the password reset pages (CR-02 W2-A6): the person is signed out; the link is the credential.
+const OPEN_PAGES = ["/signin", "/signup", "/reset", "/api/health", "/demo", "/sw.js", "/manifest.webmanifest", "/docs", "/trust", "/verify", "/api/trust/verify", "/how-it-works", "/features", "/pricing"];
 
 /**
  * Open routes without a token that still do work for anyone, limited per IP in their own bucket (AC-R30.1). The public verifier

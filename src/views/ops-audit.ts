@@ -91,6 +91,7 @@ export const opsAuditStoreQuery = (f: OpsAuditFilters): OpsAuditQuery => ({
 
 /** The actions the App writes, in plain words (grep ops_audit in src/ops and db/migrations). */
 export const OPS_ACTION_WORDS: Readonly<Record<string, string>> = {
+  password_reset_issued: "Password reset link made for a workspace owner",
   charge_added: "Service charge added to a workspace",
   charge_created: "Service charge created",
   charge_edited: "Service charge edited",
