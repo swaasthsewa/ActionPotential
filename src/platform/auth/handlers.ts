@@ -9,6 +9,8 @@ export const RATE_LIMITED_CODE = "rate_limited";
 export const SERVER_ERROR_CODE = "server";
 export const NO_ADDRESS_CODE = "no_address";
 export const ACCOUNT_READY_NOTICE = "account_ready";
+/** The /signin notice after a password reset (CR2-R18.3, src/platform/auth/reset.ts). */
+export const PASSWORD_RESET_NOTICE = "password_reset";
 /** The fixed code /api/auth/signup answers while SIGNUP_OPEN is false (CR2-R8.2, D5). */
 export const SIGNUP_CLOSED_CODE = "signup_closed";
 
@@ -26,9 +28,10 @@ export function messageForCode(code: string | null | undefined): string | null {
 }
 
 /** Notices shown on /signin after a redirect. Same lookup rule as error codes: only known values become text. */
-export const NOTICE_MESSAGES: Readonly<Record<typeof ACCOUNT_READY_NOTICE, string>> = {
+export const NOTICE_MESSAGES: Readonly<Record<typeof ACCOUNT_READY_NOTICE | typeof PASSWORD_RESET_NOTICE, string>> = {
   // The same text whether the email was new or already registered, so the page does not reveal which.
   account_ready: "Thanks. If this email can be used for a new account, the account is ready. Sign in with your email and password.",
+  password_reset: "Your password was changed and this account was signed out on every device. Sign in with the new password.",
 };
 
 export function noticeForCode(code: string | null | undefined): string | null {

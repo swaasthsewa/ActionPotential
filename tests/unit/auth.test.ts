@@ -357,13 +357,28 @@ function listFiles(dir: string): string[] {
   return readdirSync(dir).flatMap((n) => (statSync(`${dir}/${n}`).isDirectory() ? listFiles(`${dir}/${n}`) : [`${dir}/${n}`]));
 }
 
-test("no magic-link, one-time-code or email-reset route exists", () => {
+test("no magic-link or one-time-code route exists; the password reset is the only mailer path (CR2-R18, D1)", () => {
   const routes = listFiles("app").filter((f) => /route\.ts$|page\.tsx$/.test(f));
   assert.ok(routes.some((r) => r.endsWith("app/signin/page.tsx")) && routes.some((r) => r.endsWith("app/signup/page.tsx")));
-  const authRoutes = routes.filter((r) => r.startsWith("app/api/auth/")).map((r) => r.split("/")[3]).sort();
+  const authRoutes = [...new Set(routes.filter((r) => r.startsWith("app/api/auth/")).map((r) => r.split("/")[3]))].sort();
   // "demo" is the Demo_Persona sign-in (task 25.2): one click, no email, no password, only when DEMO_ENABLED is on.
-  assert.deepEqual(authRoutes, ["demo", "signin", "signout", "signup"]);
-  assert.ok(!routes.some((r) => /magic|otp|passwordless|reset|forgot|verify-email/i.test(r)));
+  // "reset" is the password reset (CR-02 W2-A6): the only place a mail can start.
+  assert.deepEqual(authRoutes, ["demo", "reset", "signin", "signout", "signup"]);
+  assert.ok(!routes.some((r) => /magic|otp|passwordless|verify-email|forgot/i.test(r)));
+  // Every reset route, and nothing else named for a reset: asking for a mailed link, using a link, and the owner's issued link.
+  assert.deepEqual(routes.filter((r) => /reset/i.test(r)).sort(), [
+    "app/api/auth/reset/issue/route.ts",
+    "app/api/auth/reset/request/route.ts",
+    "app/api/auth/reset/use/route.ts",
+    "app/reset/[token]/page.tsx",
+    "app/reset/request/page.tsx",
+  ]);
+  // Of those, only the request route can lead to a mail: it is the one wired to the account mail sender.
+  const mailers = routes.filter((r) => /resetRequestDeps|sendAccountMail|account-mail/.test(readFileSync(r, "utf8")));
+  assert.deepEqual(mailers, ["app/api/auth/reset/request/route.ts"]);
+  const reset = readFileSync("src/platform/auth/reset.ts", "utf8");
+  assert.equal((reset.match(/deps\.mail\.send\(/g) ?? []).length, 1, "one send, the reset link");
+  assert.match(reset, /deps\.mail\.send\(passwordResetMail\(hit\.to, link\)\)/, "to the address the account row gives");
   const store = Object.keys(fakeStore().store).sort();
   assert.deepEqual(store, ["createAccount", "createSession", "deleteSession", "findCredentials", "purgeExpiredSessions", "resolveSession", "updatePasswordHash"]);
 });

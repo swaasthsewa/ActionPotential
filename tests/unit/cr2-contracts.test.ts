@@ -1,5 +1,5 @@
 // CR-02 Wave 0 contracts (CR2-R2.1 to CR2-R2.11): each contract file exists, names its implementing zone in its first comment
-// line, and its stubs throw NotBuilt until that zone builds them (the reminder contract is built: W1-D1). ownIdentifiers
+// line, and its stubs throw NotBuilt until that zone builds them (built: reminders W1-D1, sendAccountMail W2-A6). ownIdentifiers
 // answers empty lists (W1-B2 ships first).
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -16,6 +16,7 @@ import { verificationKeyBundle } from "../../src/modules/consent/ledger/contract
 import { importSnippet } from "../../src/modules/imports/contracts.ts";
 import { budgetRefusalWords, isBudgetRefusal } from "../../src/platform/ai-gateway/budget-contracts.ts";
 import { AccountMailNotSetUp, PLACEHOLDER_ACCOUNT_MAIL, sendAccountMail } from "../../src/platform/account-mail/contracts.ts";
+import { configureAccountMail } from "../../src/platform/account-mail/sender.ts";
 import { appPageClass } from "../../components/shell/app-page-model.ts";
 
 const ctx = { workspaceId: "00000000-0000-0000-0000-000000000001", clockOffsetDays: 0 };
@@ -38,7 +39,6 @@ test("each stub throws NotBuilt with its zone", async () => {
     ["goLiveStatus", () => goLiveStatus(ctx.workspaceId), "ZJ"],
     ["verificationKeyBundle", () => verificationKeyBundle(ctx), "ZI"],
     ["importSnippet", () => importSnippet({ text: "hello" }, ctx), "ZG"],
-    ["sendAccountMail", () => sendAccountMail({ kind: "password_reset", to: "a@example.com", subject: "s", text: "t" }), "ZA"],
   ];
   for (const [name, call, zone] of calls) {
     await assert.rejects(call, (e: unknown) => e instanceof NotBuilt && e.contract === name && e.zone === zone, name);
@@ -90,6 +90,20 @@ test("a budget refusal is typed and has plain words for each limit (CR2-R2.9)", 
 test("the placeholder account mail sender refuses until the owner sets one up (D1)", async () => {
   assert.equal(PLACEHOLDER_ACCOUNT_MAIL.kind, "placeholder");
   await assert.rejects(PLACEHOLDER_ACCOUNT_MAIL.send({ kind: "password_reset", to: "a@example.com", subject: "s", text: "t" }), AccountMailNotSetUp);
+});
+
+test("sendAccountMail is built (W2-A6): unwired it sends through the placeholder, wired it sends through the configured port", async () => {
+  const mail = { kind: "password_reset", to: "a@example.com", subject: "s", text: "t" } as const;
+  configureAccountMail(null);
+  await assert.rejects(sendAccountMail(mail), (e: unknown) => e instanceof AccountMailNotSetUp && !(e instanceof NotBuilt));
+  const sent: unknown[] = [];
+  configureAccountMail({ kind: "simulator", send: async (m) => void sent.push(m) });
+  try {
+    await sendAccountMail(mail);
+    assert.deepEqual(sent, [mail]);
+  } finally {
+    configureAccountMail(null);
+  }
 });
 
 test("AppPage keeps the V1 wrap and the legacy flow class (CR2-R6.1)", () => {

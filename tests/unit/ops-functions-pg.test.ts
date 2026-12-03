@@ -42,10 +42,12 @@ const ALLOW_LIST: Record<string, { args: string; result: string }> = {
     result: "TABLE(id uuid, workspace_id uuid, code text, name text, kind text, quantity integer, unit_price_inr integer, total_inr bigint, added_at timestamp with time zone)",
   },
   ops_usage_counters: { args: "p_month date", result: "TABLE(workspace_id uuid, key text, value bigint, overage bigint)" },
+  // 0043 (CR-02 W2-A6, CR2-R18.2): an Operator's reset link for a workspace owner. It returns the link id and its expiry only.
+  ops_issue_owner_reset: { args: "p_workspace_id uuid, p_email text, p_token_hash bytea, p_operator_id uuid", result: "TABLE(reset_id uuid, expires_at timestamp with time zone)" },
 };
 
 /** The ops_ functions that write (each with exactly one ops_audit row); every other one only reads. */
-const WRITE_FUNCTIONS = ["ops_queue_demo_purge", "ops_assign_plan", "ops_add_charge", "ops_close_plan_request"];
+const WRITE_FUNCTIONS = ["ops_queue_demo_purge", "ops_assign_plan", "ops_add_charge", "ops_close_plan_request", "ops_issue_owner_reset"];
 
 /** The tables that hold people, what they said and wrote, their receipts, and the members' emails (CR1-P9). */
 const PERSON_TABLES = [
@@ -346,6 +348,8 @@ test("ops_storage_bytes counts every table with a workspace_id, and its owner ma
     assert.deepEqual(writes, [
       { relname: "jobs", priv: "INSERT" },
       { relname: "ops_audit", priv: "INSERT" },
+      // 0043: an Operator's reset link for a workspace owner (ops_issue_owner_reset).
+      { relname: "password_reset_tokens", priv: "INSERT" },
       { relname: "workspace_charges", priv: "INSERT" },
       { relname: "workspace_plans", priv: "INSERT" },
     ]);

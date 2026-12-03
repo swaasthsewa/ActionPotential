@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { toPosix } from "./posix-path.ts";
 
 /** Public route folders: they render for a signed-out visitor, so they get no new loading state from this task. */
-const PUBLIC = new Set(["features", "how-it-works", "pricing", "trust", "lab", "c", "signin", "signup", "demo", "docs", "verify", "ops", "invite"]);
+const PUBLIC = new Set(["features", "how-it-works", "pricing", "trust", "lab", "c", "signin", "signup", "demo", "docs", "verify", "ops", "invite", "reset"]);
 /** Folders whose page only redirects: a loading state would turn the redirect into a streamed page. */
 const REDIRECT_ONLY = new Set(["settings"]);
 /**
@@ -18,7 +18,8 @@ const REDIRECT_ONLY = new Set(["settings"]);
  */
 const NO_SCRIPT_SIGNED_IN = new Set(["app/imports/[id]/page.tsx"]);
 /** Public pages that must render without script (CR2-R8.3 names / and /pricing; the marketing pages and sign-in go with them). */
-const NO_SCRIPT_PUBLIC = ["features", "how-it-works", "pricing", "trust", "lab", "signin", "signup"];
+// /reset (CR-02 W2-A6) is a signed-out form like sign-in.
+const NO_SCRIPT_PUBLIC = ["features", "how-it-works", "pricing", "trust", "lab", "signin", "signup", "reset"];
 
 const dirs = (p: string): string[] => readdirSync(p).filter((n) => statSync(join(p, n)).isDirectory());
 
