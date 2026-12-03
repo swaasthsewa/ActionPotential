@@ -26,7 +26,7 @@ test("nine steps in the order and words of Addendum 15.6, numbered 1 to 9", () =
   assert.equal(JUDGE_TOUR_STEPS[0].text, "Try the Hinglish playground and the X-ray curtain");
   assert.equal(JUDGE_TOUR_STEPS[1].text, "Inspect the parallax Venn (Memory, Evidence, Consent)");
   assert.equal(JUDGE_TOUR_STEPS[2].text, "Cross-filter the pipeline funnel into the Kanban board");
-  assert.equal(JUDGE_TOUR_STEPS[8].text, "Three-tap offline Expo capture and the MCP privacy redaction");
+  assert.equal(JUDGE_TOUR_STEPS[8].text, "Offline Expo capture in two taps (three at a college fair) and the MCP privacy redaction");
   assert.deepEqual(
     JUDGE_TOUR_STEPS.map((s) => s.next),
     ["/?view=showcase", "/?view=showcase#venn-stage", "/pipeline", "stitch", "card-xray", "/revival", "/consent", "/consent#passport-wallet", "/lab"],

@@ -4,7 +4,14 @@
 // and `page`. A value that is not valid is left out and one fixed message says which filter was dropped; nothing from the
 // URL is shown. Each row shows the operator's email (operators are not workspace people), the action in words with its
 // code, the target and a short before and after summary (changeSummary of the workspace audit log).
+// Phase M rows (CR2-R16.1): the plan, service charge, unit cost and plan request actions have words, and their target names the
+// plan code and version, the charge code, the unit cost kind and model, or the requested plan, read from the row's own before
+// and after values. Money in a summary reads in ₹ with Indian grouping (whole rupees for prices, the decimals as entered for a
+// unit cost). No limit action is written: plan limits change only as part of a plan version (plan_created, plan_edited and
+// plan_version_created carry them), so a limit_* code from a newer release gets the readable fallback.
 import type { OpsAuditQuery, OpsAuditRow } from "../ops/pg-store.ts";
+import { formatRate, formatRupees, rateE4, UNIT_COST_LABELS } from "../ops/costing.ts";
+import { KIND_OF_KEY } from "../ops/unit-cost-rates.ts";
 import { changeSummary } from "./admin-audit.ts";
 import { isRealDay, utcDateTime } from "./ops-format.ts";
 
@@ -84,11 +91,25 @@ export const opsAuditStoreQuery = (f: OpsAuditFilters): OpsAuditQuery => ({
 
 /** The actions the App writes, in plain words (grep ops_audit in src/ops and db/migrations). */
 export const OPS_ACTION_WORDS: Readonly<Record<string, string>> = {
+  charge_added: "Service charge added to a workspace",
+  charge_created: "Service charge created",
+  charge_edited: "Service charge edited",
+  charge_published: "Service charge published",
+  charge_retired: "Service charge retired",
   demo_purge_queued: "Demo purge queued",
   operator_added: "Operator added",
   operator_reset: "Operator password or code reset",
+  plan_assigned: "Plan assigned to a workspace",
+  plan_created: "Plan created",
+  plan_edited: "Plan edited",
+  plan_published: "Plan published",
+  plan_request_closed: "Plan request closed",
+  plan_retired: "Plan retired",
+  plan_version_created: "New plan version created",
+  plans_reordered: "Plan order changed",
   signed_in: "Signed in",
   signed_out: "Signed out",
+  unit_cost_added: "Unit cost added",
 };
 
 export function opsActionWords(code: string): string {
@@ -97,8 +118,89 @@ export function opsActionWords(code: string): string {
   return words === "" ? "Change" : words[0].toUpperCase() + words.slice(1);
 }
 
-const TARGET_WORDS: Readonly<Record<string, string>> = { job: "Job", operator: "Operator", ops_session: "Operator session", workspace: "Workspace", plan: "Plan" };
+const TARGET_WORDS: Readonly<Record<string, string>> = {
+  job: "Job",
+  operator: "Operator",
+  ops_session: "Operator session",
+  workspace: "Workspace",
+  plan: "Plan",
+  service_charge: "Service charge",
+  unit_cost: "Unit cost",
+  plan_request: "Plan request",
+};
 export const opsTargetWords = (kind: string): string => TARGET_WORDS[kind] ?? (kind.replace(/_/g, " ") || "Record");
+
+const objectOf = (v: unknown): Record<string, unknown> | null => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : null);
+/** A plan or charge code as the console accepts it; anything else is left out of the target rather than shown. */
+const CODE = /^[a-z0-9][a-z0-9_-]{0,39}$/i;
+const codeIn = (o: Record<string, unknown>, key: string): string | null => {
+  const v = o[key];
+  return typeof v === "string" && CODE.test(v) ? v : null;
+};
+const MODEL_CHARS = 40;
+
+/**
+ * The target in words, with what the row names: "Plan starter, version 2", "Service charge setup", "Unit cost: AI cost per
+ * 1,000 input tokens (model-id)", "Plan request for growth". The after values are read first, then the before values.
+ */
+export function opsTargetText(kind: string, before: unknown, after: unknown): string {
+  const o = { ...(objectOf(before) ?? {}), ...(objectOf(after) ?? {}) };
+  const base = opsTargetWords(kind);
+  if (kind === "plan") {
+    const code = codeIn(o, "code");
+    if (!code) return "Plans";
+    const v = o.version;
+    return typeof v === "number" && Number.isSafeInteger(v) && v > 0 ? `${base} ${code}, version ${v}` : `${base} ${code}`;
+  }
+  if (kind === "service_charge") {
+    const code = codeIn(o, "code");
+    return code ? `${base} ${code}` : base;
+  }
+  if (kind === "unit_cost") {
+    const key = o.key;
+    const unitKind = typeof key === "string" && Object.hasOwn(KIND_OF_KEY, key) ? KIND_OF_KEY[key as keyof typeof KIND_OF_KEY] : null;
+    if (!unitKind) return base;
+    const model = typeof o.model === "string" && o.model.trim() !== "" ? o.model.trim() : null;
+    const shown = model && model.length > MODEL_CHARS ? `${model.slice(0, MODEL_CHARS - 1)}…` : model;
+    return `${base}: ${UNIT_COST_LABELS[unitKind]}${shown ? ` (${shown})` : ""}`;
+  }
+  if (kind === "plan_request") {
+    const code = codeIn(o, "requested_plan_code");
+    return code ? `${base} for ${code}` : base;
+  }
+  return base;
+}
+
+/** The money fields of the Phase M audit rows, renamed for the summary: whole rupees, or a unit cost with its decimals. */
+const MONEY_FIELDS: Readonly<Record<string, { label: string; rate: boolean }>> = {
+  price_monthly_inr: { label: "monthly_price", rate: false },
+  price_yearly_inr: { label: "yearly_price", rate: false },
+  price_inr: { label: "price", rate: false },
+  unit_price_inr: { label: "unit_price", rate: false },
+  total_inr: { label: "total", rate: false },
+  value_inr: { label: "rate", rate: true },
+};
+
+/** A money value in ₹ with Indian grouping; a value that is not a valid amount is kept as it was. */
+function moneyText(v: unknown, rate: boolean): unknown {
+  try {
+    if (rate && (typeof v === "string" || typeof v === "number")) return formatRate(rateE4(v));
+    const n = typeof v === "string" && /^-?\d{1,13}$/.test(v) ? Number(v) : v;
+    if (typeof n === "number" && Number.isSafeInteger(n * 100)) return formatRupees(n * 100);
+  } catch {
+    // A value the formatters refuse (out of range, malformed) is shown as recorded.
+  }
+  return v;
+}
+
+function withRupees(v: unknown): unknown {
+  const o = objectOf(v);
+  if (!o) return v;
+  return Object.fromEntries(Object.entries(o).map(([k, x]) => (Object.hasOwn(MONEY_FIELDS, k) ? [MONEY_FIELDS[k].label, moneyText(x, MONEY_FIELDS[k].rate)] : [k, x])));
+}
+
+/** The before and after summary of an operator row, with money fields in ₹ (CR2-R16.1). */
+export const opsChangeSummary = (before: unknown, after: unknown): string => changeSummary(withRupees(before), withRupees(after));
 
 const ref = (id: string | null): string | null => {
   if (id === null) return null;
@@ -150,9 +252,9 @@ export function opsAuditRowView(r: OpsAuditRow): OpsAuditRowView {
     operator: r.operatorEmail,
     action: opsActionWords(r.action),
     code: r.action,
-    target: opsTargetWords(r.targetKind),
+    target: opsTargetText(r.targetKind, r.before, r.after),
     targetRef: ref(r.targetId),
-    summary: changeSummary(r.before, r.after),
+    summary: opsChangeSummary(r.before, r.after),
   };
 }
 

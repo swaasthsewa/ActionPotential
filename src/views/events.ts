@@ -95,6 +95,16 @@ export function boothUrl(baseUrl: string, token: string): string {
   return `${baseUrl.replace(/\/+$/, "")}/c/e/${token}`;
 }
 
+/**
+ * The visitor QR Expo Mode shows after a not-asked capture (CR-02 W1-E1, CR2-R12.1): the event's own booth form address and its
+ * QR, the same code as the poster and the standee. Null when the address cannot be encoded.
+ */
+export function visitorQrFor(baseUrl: string, masterKey: string, workspaceId: string, eventId: string): { url: string; size: number; path: string } | null {
+  const url = boothUrl(baseUrl, eventToken(masterKey, workspaceId, eventId).token);
+  const qr = boothQr(url);
+  return qr ? { url, size: qr.size, path: qr.path } : null;
+}
+
 export interface EventInput {
   name?: string;
   kind?: string;
@@ -201,7 +211,12 @@ export interface EventListItem {
   kindLabel: string;
   when: string;
   href: string;
+  /** Expo Mode for the event (CR2-R12.2): the link an offline launch follows into a cached capture screen. */
+  captureHref: string;
 }
+
+/** The most events whose capture screens the event list asks the service worker to keep (newest first). */
+export const OFFLINE_CAPTURE_PAGES = 20;
 
 export interface EventsListView {
   state: "empty" | "ready";
@@ -211,6 +226,8 @@ export interface EventsListView {
   canCreate: boolean;
   /** Set while the grievance contact is missing: adding an event is refused until it is set. */
   needsGrievance: string | null;
+  /** The capture pages the service worker keeps for an offline launch (CR2-R12.2), at most OFFLINE_CAPTURE_PAGES. */
+  offlinePaths: string[];
 }
 
 export function whenText(startsOn: string | null, endsOn: string | null): string {
@@ -223,9 +240,10 @@ export function eventsListView(role: Role, rows: EventRow[], settings: Pick<Work
   return {
     state: rows.length === 0 ? "empty" : "ready",
     sentence: rows.length === 0 ? "No events yet. Add one to get a booth poster and a sign-up page." : `${rows.length} ${rows.length === 1 ? "event" : "events"}.`,
-    items: rows.map((r) => ({ id: r.id, name: r.name, kindLabel: KIND_LABELS[r.kind] ?? r.kind, when: whenText(r.startsOn, r.endsOn), href: `/events/${r.id}` })),
+    items: rows.map((r) => ({ id: r.id, name: r.name, kindLabel: KIND_LABELS[r.kind] ?? r.kind, when: whenText(r.startsOn, r.endsOn), href: `/events/${r.id}`, captureHref: `/capture/${r.id}` })),
     canCreate: role === "owner",
     needsGrievance: guard.ok ? null : guard.reason,
+    offlinePaths: rows.slice(0, OFFLINE_CAPTURE_PAGES).map((r) => `/capture/${r.id}`),
   };
 }
 

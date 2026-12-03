@@ -9,11 +9,17 @@
 //   * This month's service charges, at the price copied when the operator added them, and the statement estimate
 //     (statementEstimate in src/ops/costing.ts: the plan's monthly price plus the month's charges), labelled "Estimate. You will
 //     receive an invoice separately." and "Excluding GST."
+//   * The yearly price (CR2-R16.1): no billing period is recorded for a workspace, so the statement estimate counts the
+//     monthly price; where the plan has a yearly price it is shown next to it (the plan, the statement note and the choices),
+//     and a plan with only a yearly price adds nothing to a month's estimate and says so.
+//   * Sign-up (CR2-R16.2): the words for a demo copy follow SIGNUP_OPEN, which the page reads through signupOpen() in
+//     src/web-data.ts and passes in. While it is false nothing here invites the owner to sign up; the pricing page is named.
 //   * "Request a plan change": a published plan (not the Demo plan) and an optional message of up to 500 characters. One open
 //     request at a time: a second is refused with fixed words until the operator closes the first. The owner's requests are
 //     listed newest first, with the operator's note once closed.
 // POST /api/admin/plan-requests calls planRequestAction, which answers the redirect to this tab with a fixed code.
 import { statementEstimate, formatRupees, STATEMENT_GST_NOTE, STATEMENT_LABEL } from "../ops/costing.ts";
+import { planPricesText } from "./ops-catalogue.ts";
 import { requireOwnerPage, RoleError, type Role } from "../platform/auth/roles.ts";
 import { LIMIT_KEYS, resetWhen, usageLevel, type LimitKey, type UsageLevel } from "../platform/limits/index.ts";
 import type { PlanRequestStatus } from "../ops/pg-store.ts";
@@ -37,7 +43,7 @@ export const PLAN_ERRORS = {
   open_exists: "You already have an open plan change request. The operator answers it first; you can make another once it is closed.",
   bad_plan: "Choose one of the plans listed. Only published plans can be requested.",
   bad_message: `The message can be at most ${MESSAGE_MAX} characters.`,
-  demo: "A demo copy cannot request a plan change. Sign up for your own workspace to choose a plan.",
+  demo: "A demo copy cannot request a plan change.",
   bad_request: "That request was not complete, so nothing was sent. Try again from this page.",
   unavailable: "The request could not be saved right now, so nothing was sent. Try again in a moment.",
 } as const;
@@ -46,6 +52,18 @@ export type PlanErrorCode = keyof typeof PLAN_ERRORS;
 const lookup = <T extends Record<string, string>>(map: T, code: string | undefined): string | null => (code && Object.hasOwn(map, code) ? map[code as keyof T] : null);
 export const planDoneText = (code: string | undefined): string | null => lookup(PLAN_DONE, code);
 export const planErrorText = (code: string | undefined): string | null => lookup(PLAN_ERRORS, code);
+
+/** What a demo copy's owner can do instead, by SIGNUP_OPEN: sign up while it is true, otherwise ask through /pricing. */
+export const DEMO_NEXT = {
+  open: "Sign up for your own workspace to choose a plan.",
+  closed: "To use ActionPotential for your own business, ask us through the pricing page.",
+} as const;
+
+/** The demo refusal with the next step that matches SIGNUP_OPEN (CR2-R16.2). */
+export const demoPlanWords = (signupOpen: boolean): string => `${PLAN_ERRORS.demo} ${signupOpen ? DEMO_NEXT.open : DEMO_NEXT.closed}`;
+
+/** The ?error= words; "demo" carries the next step that matches SIGNUP_OPEN. */
+export const planErrorWords = (code: string | undefined, signupOpen: boolean): string | null => (code === "demo" ? demoPlanWords(signupOpen) : planErrorText(code));
 
 export const NO_PLAN_TEXT = "No plan yet";
 
@@ -101,7 +119,8 @@ export interface RequestRowView {
 }
 
 export interface PlanTabView {
-  plan: { name: string; version: string; started: string } | null;
+  /** price: "₹1,500 a month or ₹15,000 a year", or "No price yet". */
+  plan: { name: string; version: string; started: string; price: string } | null;
   noPlan: string | null;
   bars: LimitBarView[];
   others: OtherLimitView[];
@@ -109,7 +128,7 @@ export interface PlanTabView {
   month: string;
   charges: ChargeLineView[];
   chargesEmpty: string | null;
-  statement: { plan: string; charges: string; total: string; label: string; gstNote: string };
+  statement: { plan: string; charges: string; total: string; label: string; gstNote: string; yearlyNote: string | null };
   choices: { value: string; label: string }[];
   /** Why the form is not offered (an open request, no published plan, a demo copy), or null. */
   formClosed: string | null;
@@ -150,9 +169,29 @@ export interface PlanTabInput {
   /** AI_DAILY_TOKEN_BUDGET, which caps a hard ai_tokens_day value. */
   globalBudget: number;
   query: Record<string, string | undefined>;
+  /** SIGNUP_OPEN, read by the page through signupOpen() in src/web-data.ts (CR2-R16.2). */
+  signupOpen: boolean;
 }
 
-export function planTabView({ record, globalBudget, query }: PlanTabInput): PlanTabView {
+export const NO_PRICE_TEXT = "No price yet";
+export const YEARLY_ONLY_TEXT = "Yearly price only";
+
+/** Whole rupees as the statement shows them: ₹15,000. */
+const priceOrNull = (inr: number | null | undefined): string | null => (inr === null || inr === undefined ? null : rupees(inr));
+
+/**
+ * The statement's note on the yearly price, or null when the plan has none. No billing period is recorded, so the estimate
+ * counts the monthly price and the invoice says which one is paid.
+ */
+function yearlyNoteFor(monthlyInr: number | null, yearlyInr: number | null): string | null {
+  const yearly = priceOrNull(yearlyInr);
+  if (!yearly) return null;
+  return monthlyInr === null
+    ? `Your plan has a yearly price of ${yearly} and no monthly price, so this month's estimate counts only service charges. Your invoice shows the yearly amount.`
+    : `Your plan also has a yearly price of ${yearly}. This estimate counts the monthly price; your invoice says which one you pay.`;
+}
+
+export function planTabView({ record, globalBudget, query, signupOpen }: PlanTabInput): PlanTabView {
   const tz = safeTimeZone(record.timeZone);
   const plan = record.plan;
   const bars: LimitBarView[] = [];
@@ -189,18 +228,21 @@ export function planTabView({ record, globalBudget, query }: PlanTabInput): Plan
     plan?.priceMonthlyInr ?? null,
     record.charges.map((c) => ({ code: c.code, name: c.name, kind: c.kind, priceInr: c.unitPriceInr, quantity: c.quantity, addedOn: c.addedAt })),
     record.month,
+    plan?.priceYearlyInr ?? null,
   );
   const open = record.requests.some((r) => r.status === "open");
   const names = new Map(record.published.map((p) => [p.code, p.name]));
   const formClosed = record.demo
-    ? PLAN_ERRORS.demo
+    ? demoPlanWords(signupOpen)
     : open
       ? "You have an open request. You can make another once the operator closes it."
       : record.published.length === 0
         ? "No plan is published yet, so there is nothing to choose. Contact us instead."
         : null;
   return {
-    plan: plan ? { name: plan.name, version: `Version ${plan.version}`, started: dayLabel(ymd(plan.startedAt)) } : null,
+    plan: plan
+      ? { name: plan.name, version: `Version ${plan.version}`, started: dayLabel(ymd(plan.startedAt)), price: planPricesText(plan.priceMonthlyInr, plan.priceYearlyInr) ?? NO_PRICE_TEXT }
+      : null,
     noPlan: plan
       ? null
       : `${NO_PLAN_TEXT}. No plan limit applies to this workspace: only the site's daily AI budget of ${n(globalBudget)} tokens caps AI use, and nothing else is counted against a limit.`,
@@ -217,16 +259,17 @@ export function planTabView({ record, globalBudget, query }: PlanTabInput): Plan
     })),
     chargesEmpty: estimate.charges.length === 0 ? "No service charge was added this month." : null,
     statement: {
-      plan: !plan ? NO_PLAN_TEXT : estimate.plan ? formatRupees(estimate.plan) : "No price yet",
+      plan: !plan ? NO_PLAN_TEXT : estimate.plan ? formatRupees(estimate.plan) : estimate.planYearly ? YEARLY_ONLY_TEXT : NO_PRICE_TEXT,
       charges: formatRupees(estimate.chargesTotal),
       total: formatRupees(estimate.total),
       label: STATEMENT_LABEL,
       gstNote: STATEMENT_GST_NOTE,
+      yearlyNote: plan ? yearlyNoteFor(plan.priceMonthlyInr, plan.priceYearlyInr) : null,
     },
-    choices: record.published.map((p) => ({
-      value: p.code,
-      label: `${p.name}${p.priceMonthlyInr === null ? "" : `, ${rupees(p.priceMonthlyInr)} a month excluding GST`}`,
-    })),
+    choices: record.published.map((p) => {
+      const prices = planPricesText(p.priceMonthlyInr, p.priceYearlyInr);
+      return { value: p.code, label: prices ? `${p.name}, ${prices} excluding GST` : p.name };
+    }),
     formClosed,
     requests: record.requests.map((r) => ({
       id: r.id,
@@ -240,7 +283,7 @@ export function planTabView({ record, globalBudget, query }: PlanTabInput): Plan
       note: r.operatorNote,
     })),
     done: planDoneText(query.done),
-    error: planErrorText(query.error),
+    error: planErrorWords(query.error, signupOpen),
   };
 }
 

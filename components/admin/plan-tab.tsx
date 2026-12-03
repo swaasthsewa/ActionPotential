@@ -4,10 +4,12 @@
 // meaning, so colour is never the only signal), what happens at each limit, this month's service charges, the statement
 // estimate, "Request a plan change" (posting to /api/admin/plan-requests) and the owner's requests with the operator's note.
 // The page has already checked that the session is the owner. Logic in src/views/admin-plan.ts, reads in
-// src/views/admin-plan-store.ts; styles in styles/pages/admin-tabs.css.
+// src/views/admin-plan-store.ts; styles in styles/pages/admin-tabs.css. The plan's monthly and yearly prices, and the statement's
+// note on the yearly price (CR2-R16.1). SIGNUP_OPEN is read here through signupOpen() and passed to the view, so a demo copy is
+// never told to sign up while sign-up is closed (CR2-R16.2).
 import "../../styles/pages/admin-tabs.css";
 import { logFailure } from "../../src/web-log.ts";
-import { planUsageStore } from "../../src/web-data.ts";
+import { planUsageStore, signupOpen } from "../../src/web-data.ts";
 import { loadConfig } from "../../src/platform/config/index.ts";
 import { MESSAGE_MAX, planTabView, type PlanTabView } from "../../src/views/admin-plan.ts";
 import type { AdminTabProps } from "./tab-props.ts";
@@ -15,7 +17,7 @@ import type { AdminTabProps } from "./tab-props.ts";
 async function load(props: AdminTabProps): Promise<PlanTabView | null> {
   try {
     const record = await (await planUsageStore()).load(props.session.workspaceId);
-    return planTabView({ record, globalBudget: loadConfig().get("AI_DAILY_TOKEN_BUDGET"), query: props.query });
+    return planTabView({ record, globalBudget: loadConfig().get("AI_DAILY_TOKEN_BUDGET"), query: props.query, signupOpen: signupOpen() });
   } catch (e) {
     logFailure("/admin plan and usage", e);
     return null;
@@ -64,6 +66,10 @@ export async function PlanTab(props: AdminTabProps) {
             <div>
               <dt>Since</dt>
               <dd>{view.plan.started}</dd>
+            </div>
+            <div>
+              <dt>Price, excluding GST</dt>
+              <dd>{view.plan.price}</dd>
             </div>
           </dl>
         ) : (
@@ -165,6 +171,7 @@ export async function PlanTab(props: AdminTabProps) {
             <dd className="mono">{view.statement.total}</dd>
           </div>
         </dl>
+        {view.statement.yearlyNote ? <p className="small">{view.statement.yearlyNote}</p> : null}
         <p>
           <strong>{view.statement.label}</strong> {view.statement.gstNote}
         </p>

@@ -4,11 +4,13 @@
 // The post-event recap (CR-01 task 40.2; CR1-R43.3 to CR1-R43.5, OD-Q = A, OD-S = A) shows the measured booth numbers
 // (src/views/event-recap.ts), "Copy visitor link" (the booth form link, never a receipt token) and the standee QR: the same
 // Booth_QR, black on white, for a tablet or a lock screen. Printing the page still prints only the A5 poster.
+// CR-02 W1-E1 (CR2-R12.1): the summary counts the not-asked captures with an "Ask via QR" action, which goes to the standee QR
+// (id visitor-qr). W1-E5 (CR2-R12.5): a card kept for review because no name was read is listed as such.
 import "../../../styles/pages/expo.css";
 import { notFound } from "next/navigation";
 import { sessionOrRedirect, eventStore, settingsStore, masterKey, appBaseUrl, listCaptures, eventRecapFor } from "../../../src/web-data.ts";
 import { eventDetailView } from "../../../src/views/events.ts";
-import { eventCapturesView } from "../../../src/views/event-captures.ts";
+import { eventCapturesView, VISITOR_QR_ANCHOR } from "../../../src/views/event-captures.ts";
 import { boothPath, recapMetrics, STANDEE_NOTE, standeeTitle, type RecapMetricView } from "../../../src/views/event-recap.ts";
 import { logFailure } from "../../../src/web-log.ts";
 import { PageSummary, Simulated } from "../../../components/shell.tsx";
@@ -61,6 +63,14 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
                 ))}
               </ul>
             ) : null}
+            {caps.notAsked ? (
+              <p className="app-status event-not-asked">
+                {caps.notAsked.sentence}{" "}
+                <a className="app-button" href={caps.notAsked.action.href}>
+                  {caps.notAsked.action.label}
+                </a>
+              </p>
+            ) : null}
           </>
         ) : (
           <p role="alert" className="app-error">
@@ -92,7 +102,7 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
           </p>
         )}
         {p.qrImage ? (
-          <figure className="standee-qr" aria-labelledby="standee-h">
+          <figure id={VISITOR_QR_ANCHOR} className="standee-qr" aria-labelledby="standee-h" tabIndex={-1}>
             <p id="standee-h" className="standee-title">
               {standeeTitle(settings.name)}
             </p>

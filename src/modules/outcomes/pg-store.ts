@@ -1,6 +1,7 @@
 // Postgres writer for Outcomes (CR1-R32.3, CR1-R32.5, CR1-P2, CR1-P3, AC-R10.5). Column names follow migrations 0003, 0018,
-// 0020, 0022 and 0023. recordOutcome is one workspace transaction with exactly one masked audit row (`draft.outcome`):
-//   sent      a follow_up next action due in 3 days (the one open next action per person, migration 0020);
+// 0020, 0022, 0023 and 0038. recordOutcome is one workspace transaction with exactly one masked audit row (`draft.outcome`):
+//   sent      "I sent it" (CR2-R9.1, CR2-P7): drafts.sent_confirmed_at, the only mark of a sent draft, and a follow_up next
+//             action due in 3 days (the one open next action per person, migration 0020);
 //   replied   the pasted reply as an inbound interaction quoting a Source_Item, clear_no set by isClearNo (the importers' rule);
 //   clear_no  an inbound interaction with clear_no = true, so revival refuses the deal (reviveChecks, CR1-P2);
 //   won       the deal's stage `won` with the value the user confirmed, closed_at and a stage history row;
@@ -168,8 +169,11 @@ export async function recordOutcome(
       stage = outcome;
     }
 
+    // "I sent it" sets sent_confirmed_at once, never before the hand-over (a demo copy's clock may have moved back since).
     const r = await tx.query(
-      "UPDATE drafts SET outcome = $3, outcome_at = $4::timestamptz, outcome_note = $5 WHERE workspace_id = $1::uuid AND id = $2::uuid AND status = 'handed_over'",
+      "UPDATE drafts SET outcome = $3, outcome_at = $4::timestamptz, outcome_note = $5, " +
+        "sent_confirmed_at = CASE WHEN $3 = 'sent' THEN coalesce(sent_confirmed_at, greatest($4::timestamptz, handed_over_at)) ELSE sent_confirmed_at END " +
+        "WHERE workspace_id = $1::uuid AND id = $2::uuid AND status = 'handed_over'",
       [ws, draftId, outcome, atIso, note],
     );
     if (countOf(r) !== 1) throw new Error("the draft changed while its outcome was being written");
@@ -195,6 +199,7 @@ export async function recordOutcome(
           interaction: interactionId,
           clearNo,
           hasNote: note !== null,
+          sentConfirmed: outcome === "sent" || current === "sent",
         },
       },
       opts.system,
@@ -203,10 +208,20 @@ export async function recordOutcome(
   });
 }
 
+/**
+ * CR2-R9.1: "I sent it" on a handed-over draft. The same write as the "sent" Outcome: sent_confirmed_at, the reminder and one
+ * audit row in one transaction. Refused (writing nothing) for a draft that is not handed over or already has an Outcome.
+ */
+export function confirmSent(client: TxClient, ctx: WorkspaceContext, draftId: string, actor: string, opts: OutcomeOptions = {}): Promise<OutcomeResult> {
+  return recordOutcome(client, ctx, draftId, "sent", {}, actor, opts);
+}
+
 export interface DraftOutcomeState {
   draftId: string;
   outcome: Outcome | null;
   outcomeAt: string | null;
+  /** CR2-P7: when the user chose "I sent it", or null. Only this marks the draft as sent. */
+  sentConfirmedAt?: string | null;
   /** The person's open deal with the latest activity, for the "Won deal (₹…)" prefill, or null. */
   deal: { opportunityId: string; stage: DealStage; valueMinor: number | null } | null;
 }
@@ -219,7 +234,7 @@ export async function loadOutcomeStates(client: TxClient, workspaceId: string, d
   await withWorkspace(client, workspaceId, async (tx) => {
     const rows = rowsOf(
       await tx.query(
-        "SELECT d.id, d.outcome, d.outcome_at, o.id AS opportunity_id, o.stage, o.value_minor FROM drafts d " +
+        "SELECT d.id, d.outcome, d.outcome_at, d.sent_confirmed_at, o.id AS opportunity_id, o.stage, o.value_minor FROM drafts d " +
           "LEFT JOIN LATERAL (SELECT id, stage, value_minor FROM opportunities WHERE workspace_id = d.workspace_id AND person_id = d.person_id AND stage = ANY($3::text[]) " +
           "ORDER BY last_activity_at DESC NULLS LAST, created_at DESC, id DESC LIMIT 1) o ON true " +
           "WHERE d.workspace_id = $1::uuid AND d.id = ANY($2::uuid[])",
@@ -231,6 +246,7 @@ export async function loadOutcomeStates(client: TxClient, workspaceId: string, d
         draftId: String(r.id),
         outcome: isOutcome(r.outcome) ? r.outcome : null,
         outcomeAt: r.outcome_at == null ? null : r.outcome_at instanceof Date ? r.outcome_at.toISOString() : String(r.outcome_at),
+        sentConfirmedAt: r.sent_confirmed_at == null ? null : r.sent_confirmed_at instanceof Date ? r.sent_confirmed_at.toISOString() : String(r.sent_confirmed_at),
         deal: r.opportunity_id == null ? null : { opportunityId: String(r.opportunity_id), stage: r.stage as DealStage, valueMinor: r.value_minor == null ? null : Number(r.value_minor) },
       });
     }

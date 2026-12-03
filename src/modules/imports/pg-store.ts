@@ -59,7 +59,9 @@ export function createPgImportWriteStore(client: TxClient): ImportWriteStore {
     get: async (ws, id) => {
       if (!UUID.test(id)) return null;
       return withWorkspace(client, ws, async (tx): Promise<ImportRow | null> => {
-        const row = rowsOf(await tx.query("SELECT id, source, status, counts FROM imports WHERE workspace_id = $1::uuid AND id = $2::uuid", [ws, id]))[0];
+        const row = rowsOf(
+          await tx.query("SELECT i.id, i.source, i.status, i.counts, w.timezone FROM imports i JOIN workspaces w ON w.id = i.workspace_id WHERE i.workspace_id = $1::uuid AND i.id = $2::uuid", [ws, id]),
+        )[0];
         if (!row) return null;
         const pending = rowsOf(await tx.query("SELECT text FROM source_items WHERE workspace_id = $1::uuid AND import_id = $2::uuid AND kind = $3 LIMIT 1", [ws, id, PENDING_KIND]))[0];
         return {
@@ -68,6 +70,7 @@ export function createPgImportWriteStore(client: TxClient): ImportWriteStore {
           status: String(row.status),
           counts: row.counts && typeof row.counts === "object" ? (row.counts as Record<string, unknown>) : {},
           pendingText: pending ? String(pending.text ?? "") : null,
+          timeZone: row.timezone == null ? undefined : String(row.timezone),
         };
       });
     },

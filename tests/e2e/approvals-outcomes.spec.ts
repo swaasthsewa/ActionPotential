@@ -1,13 +1,16 @@
 // The Approval Desk after hand-over (CR-01 task 20.3) and Today's reminders: CR1-R32.2 (the outcome strip of D4), CR1-R32.4
 // (the outcome log card in plain words), CR1-R32.5 (Today reads the reminder a "sent" Outcome sets; a clear no blocks
 // revival, CR1-P2), AC-R34.12 (status pills), and axe in every theme with the strip and a dialog open.
+// CR-02 W1-B1 (CR2-R9.1, CR2-R9.2, CR2-P7; D6 = A): opening in WhatsApp or mail only hands the draft over ("Handed over · not
+// marked as sent", no reminder on Today); "I sent it" is its own step (POST /api/drafts/[id]/sent) and is what sets the
+// reminder. WRITTEN FOR W1-B1, NOT RUN (owner rule: local e2e only at the end of the wave, by Z0).
 // Each test signs in as the Owner Demo_Persona, so it has its own Demo_Copy with the seed's stalled deal (Kabir Mehta,
 // negotiating, a valid basis on WhatsApp and email). The forms are clicked as a user would; the dialogs are the Modal.
 // WRITTEN, NOT RUN YET (the lead runs Playwright at the phase gate).
 import type { Page } from "@playwright/test";
 import { expect, expectNoAxeViolationsInAllThemes, expectNoHorizontalScroll, test } from "./fixtures.ts";
 import { handOverLink, open, persona, settled } from "./demo-helpers.ts";
-import { OUTCOME_NOTICES } from "../../src/modules/outcomes/index.ts";
+import { I_SENT_IT_LABEL, OUTCOME_NOTICES } from "../../src/modules/outcomes/index.ts";
 import { STRIP_EXPLAINER, STRIP_TITLE } from "../../src/views/approval-outcomes.ts";
 
 test.describe.configure({ timeout: 180_000 });
@@ -41,7 +44,7 @@ async function handedOver(page: Page, channel: "whatsapp" | "email"): Promise<st
 /** The desk's card for the draft, in the "After hand-over" section. */
 const closedCard = (page: Page, draftId: string) => page.locator(`main li.desk-closed-card[data-draft="${draftId}"]`);
 
-test("after hand-over: the strip, Sent sets a reminder on Today, then They replied through the dialog adds to the Timeline", async ({ page }) => {
+test("after hand-over: not sent yet, I sent it sets a reminder on Today, then They replied through the dialog adds to the Timeline", async ({ page }) => {
   await page.route("https://wa.me/**", (r) => r.fulfill({ status: 200, contentType: "text/html", body: "<title>stub</title>" }));
   await persona(page, "Owner");
   const draftId = await handedOver(page, "whatsapp");
@@ -50,24 +53,30 @@ test("after hand-over: the strip, Sent sets a reminder on Today, then They repli
   await expect(page.locator(".app-lede")).toHaveText("No drafts are waiting for you");
   const card = closedCard(page, draftId);
   await expect(card.getByRole("heading", { level: 3 })).toHaveText(`${KABIR}: Follow-up by WhatsApp`);
-  await expect(card.locator(".app-status .status-badge")).toHaveText("Handed over");
+  // CR2-P7: opening WhatsApp is not sending, so the pill says so and Today has no reminder yet.
+  await expect(card.locator(".app-status .status-badge")).toHaveText("Handed over · not marked as sent");
   await expect(card.locator(".app-status .status-badge")).toHaveClass(/\bleaf\b/);
   const strip = card.getByRole("region", { name: STRIP_TITLE });
   await expect(strip).toHaveClass(/\btint-leaf\b/);
   await expect(strip).toContainText(STRIP_EXPLAINER);
-  for (const name of ["Sent · remind me in 3 days", "They replied · add a note", /^Won deal \(₹[\d,]+\)$/, "Said a clear no", "Lost"]) {
+  for (const name of [I_SENT_IT_LABEL, "They replied · add a note", /^Won deal \(₹[\d,]+\)$/, "Said a clear no", "Lost"]) {
     await expect(strip.getByRole("button", { name })).toBeVisible();
   }
   await expectNoHorizontalScroll(page);
   await expectNoAxeViolationsInAllThemes(page);
+  await open(page, "/");
+  await expect(page.getByRole("region", { name: "Reminders due" })).toHaveCount(0);
+  await open(page, "/approvals");
 
-  // Sent: the notice at the top of the log card, the pill, and the reminder on Today (CR1-R32.5).
-  await strip.getByRole("button", { name: "Sent · remind me in 3 days" }).click();
+  // I sent it: its own route, the notice at the top of the log card, the pill, and the reminder on Today (CR1-R32.5, CR2-R9.1).
+  const sentForm = strip.locator("form").filter({ has: page.getByRole("button", { name: I_SENT_IT_LABEL }) });
+  await expect(sentForm).toHaveAttribute("action", `/api/drafts/${draftId}/sent`);
+  await strip.getByRole("button", { name: I_SENT_IT_LABEL }).click();
   await page.waitForURL((u) => u.pathname === "/approvals" && u.searchParams.get("outcome") === "sent" && u.searchParams.get("draft") === draftId);
   await settled(page);
   const sentLog = card.getByRole("region", { name: "What changed" });
   await expect(sentLog.getByRole("status")).toHaveText(OUTCOME_NOTICES.sent);
-  await expect(sentLog).toContainText(/Marked as sent\. Today will remind you on \d{1,2} [A-Z][a-z]{2} \d{4} to check whether they replied\./);
+  await expect(sentLog).toContainText(/You marked it as sent\. Today will remind you on \d{1,2} [A-Z][a-z]{2} \d{4} to check whether they replied\./);
   await expect(card.locator(".app-status .status-badge")).toHaveText("Sent · reminder in 3 days");
   await open(page, "/");
   await expect(page.getByRole("heading", { level: 1 })).toContainText("1 reminder is due this week");
@@ -75,10 +84,10 @@ test("after hand-over: the strip, Sent sets a reminder on Today, then They repli
   await expect(reminders.getByRole("link", { name: KABIR })).toHaveAttribute("href", /^\/people\/[0-9a-f-]{36}$/);
   await expect(reminders).toContainText(/Due on \d{1,2} [A-Z][a-z]{2} \d{4}/);
 
-  // After Sent the strip offers only what may replace it.
+  // After I sent it the strip offers only what may replace it.
   await open(page, "/approvals");
   const next = card.getByRole("region", { name: STRIP_TITLE });
-  await expect(next.getByRole("button", { name: "Sent · remind me in 3 days" })).toHaveCount(0);
+  await expect(next.getByRole("button", { name: I_SENT_IT_LABEL })).toHaveCount(0);
   await expect(next.getByRole("button", { name: "Said a clear no" })).toHaveCount(0);
 
   // They replied: the dialog asks for the reply (required, counted), and axe passes with it open.

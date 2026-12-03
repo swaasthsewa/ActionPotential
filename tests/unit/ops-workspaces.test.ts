@@ -4,6 +4,8 @@
 // estimate; the per-plan rollup (planRollup); the "Assign plan" and "Add service charge" choices (published only, none on a
 // demo copy); the name search; demo copies after the others; 50 a page; fixed words for every notice and error code. The rows
 // carry workspace-level fields only.
+// CR2-R16.1 (W1-J1): a version's yearly price shows next to the monthly one in the Price cell and the Assign plan choices, the
+// revenue counts the monthly price only, and a yearly-only plan's note says why it brings no plan revenue this month.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -231,4 +233,23 @@ test("50 rows a page, with previous and next links that keep the search; a page 
 test("parseWorkspacesPage accepts whole numbers from 1 to 10,000 only", () => {
   assert.equal(parseWorkspacesPage("3"), 3);
   for (const bad of [undefined, "", "0", "-1", "1.5", "abc", "100001", "1e3"]) assert.equal(parseWorkspacesPage(bad), 1, String(bad));
+});
+
+test("CR2-R16.1: the Price cell and the Assign choices show the yearly price where the version has one; revenue counts the monthly price", () => {
+  const yearlyGrowth = plan("growth", 1, { priceMonthlyInr: 999, priceYearlyInr: 9_990, displayOrder: 1 });
+  const annual = plan("annual", 1, { priceMonthlyInr: null, priceYearlyInr: 1_20_000, displayOrder: 2 });
+  const v = workspacesView(
+    input({
+      plans: [plan("starter", 1, { displayOrder: 0 }), yearlyGrowth, annual],
+      summary: [ws("a", "Asha exports", { planCode: "growth", planVersion: 1, priceMonthlyInr: 999 }), ws("y", "Yearly traders", { planCode: "annual", planVersion: 1, priceMonthlyInr: null })],
+      charges: [],
+    }),
+  );
+  const [asha, yearly] = v.rows;
+  assert.deepEqual([asha?.price, asha?.revenue, asha?.revenueNote], ["₹999 a month or ₹9,990 a year", "₹999", null]);
+  assert.deepEqual([yearly?.price, yearly?.revenue], ["₹1,20,000 a year", "₹0"]);
+  assert.match(yearly?.revenueNote ?? "", /^The plan has only a yearly price\. No billing period is recorded/);
+  assert.deepEqual(yearly?.assignChoices?.map((c) => c.label), ["Starter, version 1 (no price)", "Growth, version 1 (₹999 a month or ₹9,990 a year)"]);
+  assert.match(v.costNotes[0] ?? "", /a yearly price is shown but not counted in a month\.$/);
+  assert.ok(!JSON.stringify(v).includes("Rs "));
 });

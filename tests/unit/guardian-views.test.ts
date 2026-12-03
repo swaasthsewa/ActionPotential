@@ -271,8 +271,12 @@ test("the student's view shows the link to forward, and the guardian's view expl
   assert.deepEqual([student.state, student.forStudent], ["pending", true]);
   assert.equal(student.link, guardianUrl("https://app.example", token));
   assert.ok(isGuardianLink(student.link ?? ""));
+  // CR2-R13.2 (W1-F2): the student's view shares the same link on WhatsApp (no number in the URL) and as a QR.
+  assert.ok(student.share?.text.endsWith(student.link ?? "-"));
+  assert.match(student.share?.whatsappUrl ?? "", /^https:\/\/wa\.me\/\?text=/);
+  assert.ok(student.share?.qr);
   const guardian = await guardianPageView(s.page, token);
-  assert.deepEqual([guardian.state, guardian.forStudent, guardian.link], ["pending", false, null]);
+  assert.deepEqual([guardian.state, guardian.forStudent, guardian.link, guardian.share], ["pending", false, null, null]);
   assert.equal(guardian.studentName, "Aarav Patel");
   assert.equal(guardian.metAt, "BrightFuture College Fair, BrightFuture College, Pune");
   assert.ok(guardian.asks.some((t) => /follow up about admissions for Aarav Patel/.test(t)));

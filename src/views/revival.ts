@@ -1,5 +1,5 @@
-// View-model for /revival (task 23.5, AC-R10.3c, AC-R46.7, AC-R35.1) and the Revive action. Pure: no I/O, no React.
-// UNVERIFIED under Next.js. Candidates are stalled open Opportunities (detectStalled), scored live with the same score()
+// View-model for /revival (task 23.5, AC-R10.3c, AC-R46.7, AC-R35.1; CR2-R10.3 budget refusals) and the Revive action.
+// Pure: no I/O, no React. UNVERIFIED under Next.js. Candidates are stalled open Opportunities (detectStalled), scored live with the same score()
 // the Scheduler uses, so the factors shown always add up to the score shown.
 import { now, type WorkspaceContext } from "../platform/clock/index.ts";
 import { detectStalled, score, STALL_REASONS, wordCount, type Opportunity, type RevivalFactor, type RevivalEngine, type StallReason } from "../modules/revival/index.ts";
@@ -10,6 +10,9 @@ import type { SourceItem } from "../platform/ai-gateway/index.ts";
 import type { ConsentGate } from "../modules/consent/gate/index.ts";
 import type { Channel } from "../modules/consent/types.ts";
 import type { PageState } from "./imports.ts";
+import { BUDGET_LIMITS, budgetRefusalWords, type BudgetLimit } from "../platform/ai-gateway/budget-contracts.ts";
+import { resetAt } from "../platform/limits/index.ts";
+import { safeTimeZone } from "./zoned-time.ts";
 
 const DAY_MS = 86_400_000;
 
@@ -211,14 +214,65 @@ export const REVIVE_ERRORS = {
   refused: "A draft was not made. Nothing was changed.",
   // CR1-R36.4: the reason is user text, so a number in it must already be in the chosen chip's quote or the thread.
   reason_digits: "The reason has a number that is not in any of this person's sources. Remove it, or choose the chip that quotes it.",
+  // CR2-R10.3: the AI budget refused the draft. The page adds the reset date (reviveErrorMessage); these are the words when the
+  // workspace clock cannot be read.
+  budget_daily: "No revival draft was made. Today's AI budget for this site is used up. Try again after it resets.",
+  budget_plan_day: "No revival draft was made. Your plan's AI tokens for today are used up. Try again after they reset.",
+  budget_plan_month: "No revival draft was made. Your plan's AI tokens for this month are used up. Try again after they reset.",
   // CR1-R2.4: the preflight reasons, word for word, so the page and the strip say the same thing.
   ...REVIVE_REFUSALS,
 } as const;
 
 export type ReviveErrorCode = keyof typeof REVIVE_ERRORS;
-/** The page shows only text from the fixed table above, never text taken from the URL. */
-export const reviveErrorMessage = (code: string | undefined): string | null =>
-  code !== undefined && Object.hasOwn(REVIVE_ERRORS, code) ? REVIVE_ERRORS[code as ReviveErrorCode] : null;
+
+// ---- AI budget refusals (CR2-R10.3, W1-C3) ----
+
+/** One fixed `?error=` code per budget limit. The limit travels as a code; the reset date is worked out on the page. */
+export const BUDGET_ERROR_CODES = { daily: "budget_daily", plan_day: "budget_plan_day", plan_month: "budget_plan_month" } as const satisfies Record<BudgetLimit, ReviveErrorCode>;
+export type BudgetErrorCode = (typeof BUDGET_ERROR_CODES)[BudgetLimit];
+const BUDGET_OF_CODE = Object.fromEntries(BUDGET_LIMITS.map((l) => [BUDGET_ERROR_CODES[l], l])) as Record<BudgetErrorCode, BudgetLimit>;
+export const budgetLimitOf = (code: string | undefined): BudgetLimit | null =>
+  code !== undefined && Object.hasOwn(BUDGET_OF_CODE, code) ? BUDGET_OF_CODE[code as BudgetErrorCode] : null;
+
+/** The opening of every budget refusal on the page: what did not happen. */
+export const BUDGET_LEAD = "No revival draft was made.";
+const zoneLabel = (tz: string): string => (tz === "UTC" ? " UTC" : tz === "Asia/Kolkata" ? " IST" : "");
+
+/**
+ * A reset written for the reader in the workspace's time zone, as the plan-limit notices write it (src/platform/limits
+ * resetWhen): a day limit as "4 December at 05:30 IST", the month limit as "1 January". An unknown zone reads as UTC.
+ */
+export function resetOnWords(limit: BudgetLimit, resetsAt: Date, timeZone: string): string {
+  const tz = safeTimeZone(timeZone);
+  const day = new Intl.DateTimeFormat("en-GB", { timeZone: tz, day: "numeric", month: "long" }).format(resetsAt);
+  if (limit === "plan_month") return day;
+  const time = new Intl.DateTimeFormat("en-GB", { timeZone: tz, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(resetsAt);
+  return `${day} at ${time}${zoneLabel(tz)}`;
+}
+
+/**
+ * The page's sentence for a budget refusal: which limit ran out and when it resets, from the Clock's `at` (the page's own
+ * now(ctx), never a time from the URL). The reset follows the budget store's rule: a day limit at the next 00:00 UTC, the
+ * month limit at 00:00 UTC on the first of the next month (src/platform/limits resetAt).
+ */
+export function budgetRefusalMessage(limit: BudgetLimit, at: Date, timeZone: string): string {
+  const resetsAt = resetAt(limit === "plan_month" ? "ai_tokens_month" : "ai_tokens_day", at);
+  if (!resetsAt) return REVIVE_ERRORS[BUDGET_ERROR_CODES[limit]];
+  return `${BUDGET_LEAD} ${budgetRefusalWords({ limit }, resetOnWords(limit, resetsAt, timeZone))}`;
+}
+
+/** The workspace clock the page reads a budget refusal's reset with. Absent: the fixed words without a date. */
+export interface ReviveNoticeClock {
+  at: Date;
+  timeZone: string;
+}
+
+/** The page shows only text from the fixed table above (or a budget sentence built from a fixed code), never text taken from the URL. */
+export function reviveErrorMessage(code: string | undefined, clock?: ReviveNoticeClock): string | null {
+  const limit = budgetLimitOf(code);
+  if (limit && clock) return budgetRefusalMessage(limit, clock.at, clock.timeZone);
+  return code !== undefined && Object.hasOwn(REVIVE_ERRORS, code) ? REVIVE_ERRORS[code as ReviveErrorCode] : null;
+}
 
 const back = (code: ReviveErrorCode): ReviveResult => ({ location: `/revival?error=${code}`, error: REVIVE_ERRORS[code] });
 
@@ -275,6 +329,6 @@ export async function reviveAction(deps: ReviveDeps, form: ReviveForm): Promise<
   } catch {
     return back("unavailable");
   }
-  if (!result.ok) return back("refused");
+  if (!result.ok) return back(result.budget ? BUDGET_ERROR_CODES[result.budget.limit] : "refused");
   return { location: "/approvals" };
 }

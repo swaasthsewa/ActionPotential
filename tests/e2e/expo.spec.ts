@@ -2,6 +2,10 @@
 // The D6 layout of CR-01 task 40.1: CR1-R43.1, CR1-R43.2, CR1-R15.1, AC-R29.6, OD-T = A. The two-tap capture is unchanged.
 // Since CR-01 phase J (CR1-R44.2) the Badge QR and Voice note chips are offered; tests/e2e/capture-modes.spec.ts covers them.
 // Signs in as the booth staff Demo_Persona (a staff member), whose copy holds the "Delhi Stationery Expo" Event with five seed cards.
+// CR-02 Wave 1 (ZE): W1-E1 CR2-R12.1 (no silent "Not asked": nothing preselected, "No follow-up will be drafted. Ask now" with
+// the visitor QR one tap away, the event page's "Ask via QR"; still two taps), W1-E2 CR2-R12.2 (an offline launch at /events
+// shows the list and opens a cached capture screen), W1-E3 CR2-R12.3 ("Sign in again to sync N cards" on 401, "Will retry" on
+// 503, nothing lost). Written in Wave 1 and not run in it (owner rule): Z0 runs it at the end of the wave.
 import { randomBytes } from "node:crypto";
 import type { Page } from "@playwright/test";
 import { expect, expectNoAxeViolationsInAllThemes, expectNoHorizontalScroll, test } from "./fixtures.ts";
@@ -22,6 +26,7 @@ async function openExpo(page: Page): Promise<string> {
   await page.getByRole("link", { name: "Open Expo Mode" }).click();
   await page.waitForURL(/\/capture\/[0-9a-f-]{36}$/);
   await expect(page.getByRole("heading", { level: 1, name: "Expo Mode" })).toBeVisible();
+  await expect(page.locator(".expo[data-ready=true]")).toBeVisible();
   return eventPath;
 }
 
@@ -39,18 +44,63 @@ const status = (page: Page) => page.locator(".expo-status");
 test("a card is captured in two taps, saved within a second, and synced", async ({ page }) => {
   await openExpo(page);
   const start = Date.now();
-  // "Not asked" is first and preselected (AC-R3.7a).
-  await expect(page.getByRole("group", { name: "How did they agree?" }).getByRole("radio").first()).toHaveAccessibleName("Not asked");
-  await expect(page.getByRole("radio", { name: "Not asked" })).toBeChecked();
+  // "Not asked" is first (AC-R3.7a) but no longer preselected (CR2-R12.1): nothing is chosen on a new event, and the line
+  // under the answers says what that means.
+  const answers = page.getByRole("group", { name: "How did they agree?" });
+  await expect(answers.getByRole("radio").first()).toHaveAccessibleName("Not asked");
+  for (const r of await answers.getByRole("radio").all()) await expect(r).not.toBeChecked();
+  await expect(answers).toHaveAccessibleDescription("Nothing chosen: the card is saved as not asked, and no follow-up is drafted.");
   await page.getByRole("radio", { name: "They gave me their card for a follow-up" }).check();
   const savedMs = await capture(page, "Hot");
   expect(savedMs, "Saved shows within one second of the tag").toBeLessThan(1_000);
   expect(Date.now() - start, "a capture takes under 10 seconds").toBeLessThan(10_000);
   await expect(status(page)).toHaveText(/^Online\. Nothing waiting to sync\. 1 sent from this phone\.$/, { timeout: 15_000 });
 
+  // A card given for a follow-up is not a not-asked save: no "Ask now".
+  await expect(page.locator(".expo-ask")).toHaveCount(0);
+
   // The answer stays selected for the next card at this Event (AC-R3.7a).
   await page.reload();
   await expect(page.getByRole("radio", { name: "They gave me their card for a follow-up" })).toBeChecked();
+});
+
+test("CR2-R12.1: a save with no answer is never silent: 'Ask now' with the visitor QR one tap away, still in two taps", async ({ page }) => {
+  const eventPath = await openExpo(page);
+  // Two taps from the camera to Saved: the shutter and the tag (AC-R3.7a). The answer is not one of them (AC-R3.7b).
+  const t0 = Date.now();
+  await capture(page, "Warm");
+  expect(Date.now() - t0).toBeLessThan(10_000);
+  const ask = page.locator(".expo-ask");
+  await expect(ask).toBeVisible();
+  await expect(ask.locator(".expo-ask-line")).toHaveText("No follow-up will be drafted. Ask now");
+  const show = ask.getByRole("button", { name: "Show the visitor QR" });
+  await expect(show).toHaveAttribute("aria-expanded", "false");
+  await expect(page.getByRole("img", { name: "Visitor QR code that opens the booth form for this event" })).toBeHidden();
+  // One tap away: the booth QR, black on white, with the booth form address under it.
+  await show.click();
+  await expect(ask.getByRole("button", { name: "Hide the visitor QR" })).toHaveAttribute("aria-expanded", "true");
+  const qr = page.getByRole("img", { name: "Visitor QR code that opens the booth form for this event" });
+  await expect(qr).toBeVisible();
+  await expect(ask.locator(".standee-path")).toHaveText(/\/c\/e\/[A-Za-z0-9_-]+$/);
+  const box = await qr.boundingBox();
+  expect(box?.width ?? 0, "large enough to scan across the booth table, also at 320 px").toBeGreaterThanOrEqual(160);
+  await expectNoHorizontalScroll(page);
+  await expectNoAxeViolationsInAllThemes(page);
+  // The queue item says how it was saved.
+  await expect(page.locator(".expo-item").first()).toContainText("Not asked");
+  // The address is the event's own booth form, the one under the standee QR on the event page.
+  const shown = await ask.locator(".standee-path").textContent();
+  await page.goto(eventPath);
+  await expect(page.locator("#visitor-qr .standee-path")).toContainText(String(shown));
+
+  // The event page counts the not-asked captures and offers "Ask via QR", which goes to the visitor QR.
+  const line = page.locator(".event-not-asked");
+  await expect(line).toContainText(/\d+ cards? (was|were) saved as not asked, so no follow-up will be drafted/);
+  await line.getByRole("link", { name: "Ask via QR" }).click();
+  await expect(page).toHaveURL(/#visitor-qr$/);
+  await expect(page.locator("#visitor-qr")).toBeInViewport();
+  await expectNoHorizontalScroll(page);
+  await expectNoAxeViolationsInAllThemes(page);
 });
 
 test("with the network off, two captures wait on the phone, survive a reload, and each syncs once", async ({ page, context }) => {
@@ -96,6 +146,76 @@ test("with the network off, two captures wait on the phone, survive a reload, an
   await expect(cards.first().getByText("Not asked", { exact: true })).toBeVisible();
 });
 
+test("CR2-R12.2: the installed app opens offline at /events, shows the list, and opens a cached capture screen", async ({ page, context }) => {
+  await openExpo(page);
+  // Online once: the list asks the service worker to keep itself and the capture screens it links to.
+  await page.goto("/events");
+  await page.evaluate(async () => {
+    await navigator.serviceWorker.ready;
+  });
+  await expect
+    .poll(
+      () =>
+        page.evaluate(async () => {
+          const keys = await Promise.all((await caches.keys()).map(async (k) => (await (await caches.open(k)).keys()).map((r) => new URL(r.url).pathname)));
+          const all = keys.flat();
+          return all.includes("/events") && all.some((p) => p.startsWith("/capture/"));
+        }),
+      { timeout: 20_000 },
+    )
+    .toBe(true);
+  const manifest = await (await page.request.get("/manifest.webmanifest")).json();
+  expect(manifest.start_url).toBe("/events");
+
+  await context.setOffline(true);
+  // A launch from the home screen opens start_url with no network.
+  await page.goto("/events");
+  await expect(page.getByRole("heading", { level: 1, name: "Events" })).toBeVisible();
+  const item = page.locator("li.app-card").filter({ hasText: "Delhi Stationery Expo" });
+  await expect(item).toBeVisible();
+  await item.getByRole("link", { name: "Open Expo Mode" }).click();
+  await page.waitForURL(/\/capture\/[0-9a-f-]{36}$/);
+  await expect(page.getByRole("heading", { level: 1, name: "Expo Mode" })).toBeVisible();
+  await expect(status(page)).toHaveText(/^Offline\./);
+  // And it captures offline as usual.
+  await capture(page, "Hot");
+  await expect(page.locator(".expo-item .pill").first()).toHaveText("Queued offline");
+  await context.setOffline(false);
+  await expect(status(page)).toHaveText(/Nothing waiting to sync/, { timeout: 20_000 });
+});
+
+test.describe("sync answers (the service worker is blocked so the test can answer for the server)", () => {
+  test.use({ serviceWorkers: "block" });
+
+  test("CR2-R12.3: 401 shows 'Sign in again to sync N cards' with a link back here; 503 shows 'Will retry'; nothing is lost", async ({ page }) => {
+    await openExpo(page);
+    const capturePath = new URL(page.url()).pathname;
+    await page.route("**/api/captures", (route) => route.fulfill({ status: 401, contentType: "application/json", body: JSON.stringify({ ok: false, code: "signed_out", message: "You are signed out." }) }));
+    await capture(page, "Hot");
+    await capture(page, "Cold");
+    const banner = page.locator(".expo-sync-banner");
+    await expect(banner).toHaveText(/^Sign in again to sync 2 cards\. They stay saved on this phone until then\. Sign in again$/, { timeout: 20_000 });
+    await expect(banner.getByRole("link", { name: "Sign in again" })).toHaveAttribute("href", `/signin?next=${encodeURIComponent(capturePath)}`);
+    await expect(page.locator(".expo-item .pill")).toHaveText(["Queued offline", "Queued offline"]);
+    await expectNoHorizontalScroll(page);
+    await expectNoAxeViolationsInAllThemes(page);
+
+    // The server is busy: "Will retry", and the cards still wait.
+    await page.unroute("**/api/captures");
+    await page.route("**/api/captures", (route) => route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ ok: false, code: "unavailable", message: "Busy." }) }));
+    await page.getByRole("button", { name: "Sync now" }).click();
+    await expect(banner).toHaveText("The server is busy, so 2 cards wait on this phone. Will retry in 15 seconds.");
+    await expect(page.locator(".expo-item .pill")).toHaveText(["Queued offline", "Queued offline"]);
+
+    // Back to normal: both sync once and the banner goes.
+    await page.unroute("**/api/captures");
+    await page.getByRole("button", { name: "Sync now" }).click();
+    await expect(status(page)).toHaveText(/^Online\. Nothing waiting to sync\. 2 sent from this phone\.$/, { timeout: 20_000 });
+    await expect(banner).toHaveCount(0);
+    await expect(page.locator(".expo-item .pill")).toHaveText(["Synced once", "Synced once"]);
+  });
+});
+
 // CR1-R15.1: the phone first tries to decode the HEIC photo and export a JPEG; only when it cannot does it ask for a JPEG photo.
 // Headless Chromium usually cannot decode HEIC (and this fixture is a header only), so the request is the usual outcome here;
 // either outcome passes as long as it is honest: a JPEG queued and saved, or the request with nothing queued.
@@ -104,6 +224,8 @@ test("a HEIC photo is converted to JPEG on the phone, or refused with a request 
   for (const brand of ["heic", "msf1"]) {
     await page.reload();
     await expect(page.getByRole("heading", { level: 1, name: "Expo Mode" })).toBeVisible();
+    // The file input works only once the island has hydrated; a file set before that is never read.
+    await expect(page.locator(".expo[data-ready=true]")).toBeVisible();
     const heic = Buffer.concat([Buffer.from([0, 0, 0, 0x18]), Buffer.from(`ftyp${brand}`), randomBytes(64)]);
     await page.locator(".expo-shutter input[type=file]").setInputFiles({ name: "IMG_0001.HEIC", mimeType: "image/heic", buffer: heic });
     const refused = page.locator("main [role=alert]").filter({ hasText: "Use a JPEG photo" });

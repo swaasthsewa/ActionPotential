@@ -4,9 +4,12 @@
 // recording; the AI_Gateway purpose `voice_transcribe` turns the transcript into a tidy note under its guard (only the
 // transcript's own words; the Injection_Check, the schema and the secret and prompt scans as for every purpose); the note is
 // stored on the capture (after any typed note) with *Simulated* when either step was a Simulator.
-// The recording is deleted when the job ends, in a `finally`, whatever happened: a refusal, a provider error, a budget stop or a
-// database error (AC-R28.6b). So a voice note is tried once; a failure is reported in words and never retried, because the
-// recording is gone.
+// CR-02 W1-E4 (CR2-R12.4): the recording is deleted only with the saved outcome. `save` stores the note and status and drops
+// the recording in one statement, so both commit together. A refusal, an empty transcript or a speech failure is an outcome
+// like any other (stored in words, recording dropped). When something throws instead (saving fails, or the Gateway or its
+// budget store breaks), the recording stays and the error reaches the Worker, which retries the job with backoff, up to the
+// queue's attempt ceiling. On the final attempt the recording is deleted and the voice note is marked failed, so no recording
+// outlives its last try (AC-R28.6b). `guard` keeps the store usable after a failed step (a savepoint in Postgres).
 import type { WorkspaceContext } from "../../platform/clock/index.ts";
 import { GatewayError, runWithOrigin, type Gateway, type GatewayRecord } from "../../platform/ai-gateway/index.ts";
 import { SpeechNotConfigured, type AiSpeechPort } from "../../platform/ports/index.ts";
@@ -49,8 +52,16 @@ export interface VoiceDeps {
   gateway: Pick<Gateway, "run" | "runTagged">;
   /** Stores the outcome (note, status, Simulated label) and drops the recording, with one audit row, in one transaction. */
   save(ws: string, id: string, o: VoiceOutcome, ctx: WorkspaceContext): Promise<void>;
-  /** Drops the recording. Runs in the job's `finally`, so it must be safe to run after save and on its own. */
-  deleteAudio(ws: string, id: string): Promise<void>;
+  /**
+   * Drops the recording; a voice note still waiting is marked failed. Called for a recording left behind by an earlier run, and
+   * on the final attempt after a failure (`gaveUp` set, so the store can write an audit row). Safe to run on its own.
+   */
+  deleteAudio(ws: string, id: string, gaveUp?: { attempts: number; ctx: WorkspaceContext }): Promise<void>;
+  /**
+   * Runs one try so that its failure leaves the store usable for deleteAudio (Postgres: a savepoint, rolled back on a throw).
+   * Absent: the try runs as it is.
+   */
+  guard?<T>(ws: string, run: () => Promise<T>): Promise<T>;
   /** The speech call's record (purpose, outcome, latency), as the Gateway records its own calls (AC-R28.8). */
   record?(r: GatewayRecord): Promise<void>;
   clockMs?(): number;
@@ -100,22 +111,45 @@ async function transcribe(deps: VoiceDeps, v: StoredVoiceNote & { audio: Uint8Ar
   return { status: "done", note: joinNote(v.note, text), simulated, language: out.language, characters: text.length };
 }
 
+/** Which try of the job this is. `final` is true on the queue's last attempt, when a failure gives up instead of retrying. */
+export interface VoiceAttempt {
+  attempts: number;
+  final: boolean;
+}
+
+/** A caller with no queue (a script, a test) gets one try, as before CR-02. */
+const ONE_TRY: VoiceAttempt = { attempts: 1, final: true };
+
+/** The attempt of a claimed job: its count so far against the queue's ceiling. */
+export function voiceAttempt(attempts: number, maxAttempts: number): VoiceAttempt {
+  return { attempts, final: attempts >= maxAttempts };
+}
+
 /**
  * Runs one capture's voice note. Returns the stored status, or "skipped" when there is nothing to do (no capture, or its voice
- * note already ran). The recording is deleted in the `finally` whatever happens, including an error thrown by `save`.
+ * note already ran). The recording goes only with the saved outcome (CR2-R12.4). When a step throws, the recording stays and the
+ * error is thrown again for the Worker to retry; on the final attempt the recording is deleted instead and "failed" is returned,
+ * so the deletion commits with the job.
  */
-export async function processVoiceNote(deps: VoiceDeps, ws: string, id: string, ctx: WorkspaceContext): Promise<VoiceOutcome["status"] | "skipped"> {
+export async function processVoiceNote(deps: VoiceDeps, ws: string, id: string, ctx: WorkspaceContext, attempt: VoiceAttempt = ONE_TRY): Promise<VoiceOutcome["status"] | "skipped"> {
   const v = await deps.load(ws, id);
   if (!v || v.voiceStatus !== "waiting") {
     // Nothing to turn into text, but a recording left behind by an earlier run is still deleted.
     if (v?.audio) await deps.deleteAudio(ws, id);
     return "skipped";
   }
-  try {
+  const once = async (): Promise<VoiceOutcome["status"]> => {
     const outcome = v.audio && v.audioType ? await transcribe(deps, { ...v, audio: v.audio, audioType: v.audioType }, ctx) : { status: "failed" as const, note: v.note, simulated: false, language: null, characters: 0 };
+    // The outcome and the recording's deletion are one write: the recording is never gone without its saved outcome.
     await deps.save(ws, id, outcome, ctx);
     return outcome.status;
-  } finally {
-    await deps.deleteAudio(ws, id);
+  };
+  try {
+    return await (deps.guard ? deps.guard(ws, once) : once());
+  } catch (e) {
+    // Not the last try: keep the recording and let the Worker retry the job with backoff.
+    if (!attempt.final) throw e;
+    await deps.deleteAudio(ws, id, { attempts: attempt.attempts, ctx });
+    return "failed";
   }
 }

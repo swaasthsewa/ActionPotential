@@ -8,7 +8,7 @@ import { loadConfig, nodeEnvFromEnv, opsEnabled, type Config } from "../platform
 import { systemNow } from "../platform/clock/index.ts";
 import { createLogger } from "../platform/log/index.ts";
 import { clientIp, devFallbackIp } from "../platform/security/edge-guard.ts";
-import { isSameOrigin } from "../platform/auth/handlers.ts";
+import { isSameOriginRequest } from "../platform/auth/handlers.ts";
 import { parseCidrList } from "./cidr.ts";
 import { secretBoxKey } from "./secret-box.ts";
 import { createOpsSignInLimiters } from "./session-rules.ts";
@@ -35,7 +35,7 @@ function ipOf(forwardedFor: string | null): string | null {
 
 /** Refuses a form post from another site, as the workspace routes do. */
 export function opsCrossSite(req: Request): boolean {
-  return !isSameOrigin(req.headers.get("origin"), req.headers.get("host"));
+  return !isSameOriginRequest(req.headers);
 }
 
 export const CROSS_SITE_REFUSAL = "Requests from another site are refused.";

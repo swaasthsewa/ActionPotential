@@ -44,6 +44,15 @@
 .revival-sentence {
   display: block;
 }
+/* CR2-R10.2: the Kiroween theme's own kicker, "Resurrection". Hidden in every other theme; aria-hidden, so the h1 is the same
+   in all four themes. */
+.revival-theme-kicker {
+  display: none;
+  margin: 0 0 var(--space-1);
+}
+:root[data-theme="kiroween"] .revival-theme-kicker {
+  display: block;
+}
 .revival-sim {
   margin: var(--space-2) 0 0;
 }

@@ -2,10 +2,12 @@
 // workspace's exported copy (CR1-R39), the latest signed checkpoint (CR1-R40.1), the open erasure requests with "Complete erasure"
 // and "Export this person" (CR1-R42.4), the uploaded-export check, the Ledger_Export download and the Workspace public signing
 // key. Not legal advice (AC-R39.5, in the legal strip). Logic in src/views/consent.ts, src/views/tamper-lab.ts and
-// src/views/erasure.ts.
+// src/views/erasure.ts. CR-02 W1-I1 (CR2-R15.1): the Passport wallet at #passport-wallet (Judge_Tour step 8), from
+// src/views/consent-wallet.ts, with names read for the owner only.
 import "../../styles/pages/trust.css";
 import { logFailure } from "../../src/web-log.ts";
-import { consentDeps, openErasureRequests, sessionOrRedirect } from "../../src/web-data.ts";
+import { consentDeps, openErasureRequests, sessionOrRedirect, workspaceClient } from "../../src/web-data.ts";
+import { createPgWalletNames } from "../../src/views/consent-wallet-store.ts";
 import { consentPageView, formatUtc, uploadResultView, WHAT_A_CHECK_FINDS, WHAT_IT_DOES, type CheckView, type ConsentPageView } from "../../src/views/consent.ts";
 import { erasureRequestViews, type ErasureRequestView } from "../../src/views/erasure.ts";
 import { PURPOSE_LABELS } from "../../src/views/approvals.ts";
@@ -14,6 +16,7 @@ import { systemNow } from "../../src/platform/clock/index.ts";
 import { OwnerOnly } from "../../components/owner-only.tsx";
 import { TamperLab } from "../../components/trust/tamper-lab.tsx";
 import { ErasureRequests } from "../../components/trust/erasure-requests.tsx";
+import { WorkspaceWallet } from "../../components/trust/passport.tsx";
 
 const LAB_INTRO = "Verify your exported ledger, or change this copy of it to see exactly where verification fails.";
 const LAB_NOTE = "The stored ledger is append-only and protected by a trigger. Changes here touch only the exported copy.";
@@ -39,7 +42,7 @@ export default async function ConsentPage({ searchParams }: { searchParams?: Pro
   const q = (await searchParams) ?? {};
   let view: ConsentPageView;
   try {
-    view = await consentPageView(session.role, session.workspaceId, await consentDeps());
+    view = await consentPageView(session.role, session.workspaceId, { ...(await consentDeps()), personNames: createPgWalletNames(await workspaceClient()) });
   } catch (e) {
     logFailure("/consent", e);
     view = { state: "error", sentence: "The consent ledger could not be loaded. Nothing was changed. Try again in a moment.", stored: null, events: [], total: 0, receipts: 0, key: null };
@@ -110,6 +113,8 @@ export default async function ConsentPage({ searchParams }: { searchParams?: Pro
           )}
         </section>
       ) : null}
+
+      <WorkspaceWallet view={view.wallet ?? null} />
 
       <ErasureRequests requests={requests} headingLevel={2} />
 

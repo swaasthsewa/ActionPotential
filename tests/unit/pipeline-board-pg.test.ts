@@ -243,7 +243,7 @@ test("the board load: columns, stalled first, sums with a valid basis and Eviden
 
     // The move notice names the deal from the same load.
     assert.equal(at({}, OWNER_REAL).notice, null);
-    assert.equal(pipelineBoardView(load, DEFAULT_FILTERS, OWNER_REAL, { moved: "won", deal: ids.quotedDeal }).notice, "Moved Suresh Test to Handed over or Won");
+    assert.equal(pipelineBoardView(load, DEFAULT_FILTERS, OWNER_REAL, { moved: "won", deal: ids.quotedDeal }).notice, "Moved Suresh Test to Won");
   } finally {
     await pool.end();
   }
@@ -263,11 +263,11 @@ test("the owner demo copy's board holds what the pipeline e2e asserts", { skip }
     const col = (id: string) => v.columns.find((c) => c.id === id);
     assert.deepEqual(v.funnel.items.map((i) => [i.label, i.count]), [
       ["All people", 5],
-      ["Captured", 1],
+      ["New or Expo capture", 1],
       ["Talked", 0],
       ["Quoted", 1],
       ["Quiet or Revival", 2],
-      ["Handed over or Won", 1],
+      ["Won", 1],
     ]);
     assert.deepEqual(col("captured")?.cards.map((c) => c.title), ["Rohan Mehta"]);
     assert.deepEqual(col("quoted")?.cards.map((c) => c.title), ["Suresh Kulkarni"]);

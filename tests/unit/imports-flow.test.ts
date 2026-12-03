@@ -110,7 +110,8 @@ test("an ambiguous date order is asked first, and the answer is used (AC-R5.3b)"
   assert.equal(questionView((await m.store.get(WS, id))!, "monthFirst")?.source === "whatsapp" && (questionView((await m.store.get(WS, id))!, "monthFirst") as { flow: { step: string } }).flow.step, "who_are_you");
   assert.equal((await answerWhatsapp(m.store, WS, id, MEMBER, { me: "Ravi" })).ok, false, "without the order the question stays");
   assert.deepEqual(await answerWhatsapp(m.store, WS, id, MEMBER, { me: "Ravi", dateOrder: "monthFirst" }), { ok: true, status: "processing" });
-  assert.equal(m.items.get(id)![0].occurredAt, "2024-03-04T10:00:00Z");
+  // 10:00 on 4 March in Asia/Kolkata (CR2-R14.1).
+  assert.equal(m.items.get(id)![0].occurredAt, "2024-03-04T04:30:00.000Z");
 });
 
 test("windows hold about 150 messages with 20 overlap", () => {

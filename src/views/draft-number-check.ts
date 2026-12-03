@@ -4,6 +4,7 @@
 // same list the AI_Gateway was given when it wrote it. The answer lists the numbers no source holds. Nothing is written. The
 // DraftService applies the same rule on Approve and on Save, so a browser without script cannot get around it.
 import { checkNumbers, textAfterEdit, type Draft, type NumberCheck } from "../modules/drafts/index.ts";
+import type { OwnNumbers } from "../platform/ai-gateway/draft-guard.ts";
 
 /** The browser waits this long after the last key before it asks (CR1-R38.2 "debounced"). */
 import { CHECK_DEBOUNCE_MS, CHECK_ERRORS, type CheckTone } from "./draft-number-check-client.ts";
@@ -44,15 +45,17 @@ export interface NumberCheckView extends NumberCheck {
   message: string;
 }
 
-/** The check of a draft's editable text against its stored sources, with its words. */
-export function numberCheckView(draft: Pick<Draft, "body" | "sources">, text: string): NumberCheckView {
-  const r = checkNumbers(textAfterEdit(draft, text), draft.sources);
+/** The check of a draft's editable text against its stored sources and the business's own identifiers (CR2-R9.3), with its words. */
+export function numberCheckView(draft: Pick<Draft, "body" | "sources">, text: string, own?: OwnNumbers): NumberCheckView {
+  const r = checkNumbers(textAfterEdit(draft, text), draft.sources, own);
   return { ...r, ...numberCheckMessage(r) };
 }
 
 export interface DraftCheckDeps {
   workspaceId: string;
   loadDraft(workspaceId: string, id: string): Promise<Draft | null>;
+  /** CR2-R9.3: the workspace's Own_Identifiers (src/ops/contracts.ts); a failed read counts as none. */
+  ownIdentifiers?: (workspaceId: string) => Promise<OwnNumbers>;
 }
 
 export type DraftCheckAnswer =
@@ -66,6 +69,7 @@ export async function draftCheckAction(deps: DraftCheckDeps, json: unknown): Pro
   if (!req) return { status: 400, body: { ok: false, error: "bad_request", message: CHECK_ERRORS.bad_request } };
   const draft = await deps.loadDraft(deps.workspaceId, req.draftId);
   if (!draft) return { status: 404, body: { ok: false, error: "not_found", message: CHECK_ERRORS.not_found } };
-  const v = numberCheckView(draft, req.body);
+  const own = deps.ownIdentifiers ? await deps.ownIdentifiers(deps.workspaceId).catch(() => undefined) : undefined;
+  const v = numberCheckView(draft, req.body, own);
   return { status: 200, body: { ok: v.ok, missing: v.missing, matched: v.matched, message: v.message } };
 }

@@ -11,6 +11,7 @@ import type { CurtainSample, PlaygroundPreset, VennCounts } from "../../componen
 import type { DemoPersona } from "../modules/demo/index.ts";
 import type { SampleData } from "./sample-data.ts";
 import { copyHref, DEMO_SIGNIN_ACTION, TOUR_PERSONA } from "./demo-next.ts";
+import { TAP_COUNT_WORDS } from "./marketing.ts";
 
 /** The committed Sample_Data. The JSON's inferred type is checked against SampleData here, once. */
 export const SAMPLE_DATA: SampleData = sample as SampleData;
@@ -98,7 +99,7 @@ const CYCLE: readonly { title: string; text: string; next: string; publicHref: s
   { title: "Today and Kanban", text: "What needs you today, then every deal on one board from capture to won.", next: "/pipeline", publicHref: null, copyNext: "/pipeline" },
   { title: "The Stitch Board", text: "One person stitched from a card, a chat and a mail thread, each fact tied to its line.", next: "stitch", publicHref: null, copyNext: "stitch" },
   { title: "Autopsy and outcome desk", text: "Why a deal went quiet, a revival you approve, and what happened next.", next: "/revival", publicHref: null, copyNext: "/revival" },
-  { title: "Consent chain and Expo", text: "Signed receipts on a hash chain you can try to break, and three-tap booth capture.", next: "/consent", publicHref: "/trust", copyNext: "/consent" },
+  { title: "Consent chain and Expo", text: `Signed receipts on a hash chain you can try to break, and booth capture in ${TAP_COUNT_WORDS}.`, next: "/consent", publicHref: "/trust", copyNext: "/consent" },
 ];
 
 const start = (persona: DemoPersona, next: string): DemoStart => ({ kind: "start", action: DEMO_SIGNIN_ACTION, persona, next });

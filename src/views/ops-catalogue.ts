@@ -21,6 +21,15 @@ export function priceText(inr: number | null, per: "a month" | "a year" | null):
   return `${rupeesText(inr)}${per ? ` ${per}` : ""}, ${GST_WORDS}`;
 }
 
+/**
+ * A plan's prices in words (CR2-R16.1): "₹1,499 a month or ₹14,990 a year", "₹1,499 a month", "₹14,990 a year", or null when the
+ * plan has neither. No billing period is recorded for a workspace, so both prices are shown and neither is picked.
+ */
+export function planPricesText(monthlyInr: number | null, yearlyInr: number | null | undefined): string | null {
+  const parts = [monthlyInr === null ? null : `${rupeesText(monthlyInr)} a month`, yearlyInr === null || yearlyInr === undefined ? null : `${rupeesText(yearlyInr)} a year`].filter((x): x is string => x !== null);
+  return parts.length === 0 ? null : parts.join(" or ");
+}
+
 /** "Starter, version 2". */
 export const versionTitle = (p: Pick<OpsPlanVersion, "name" | "version">): string => `${p.name}, version ${p.version}`;
 

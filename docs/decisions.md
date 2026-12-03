@@ -1456,3 +1456,36 @@ Source: the owner's unified build plan CR-02. Addendum: `PRD/ActionPotential-prd
 - **AppPage keeps the legacy `app-page` class** next to `ap-wrap`, so converted pages keep their content spacing with a wrapper swap only. The other option, rewriting every page's content classes, would put two zones' work in one file.
 - **`/campaigns` hidden by a constant in the nav model** rather than a config flag: it ships with code, not with a deploy setting.
 - **The red reticle e2e was a measuring race, not a product bug.** Fixing the test to read both boxes in one frame is the change; the component's set-state-in-render was also removed because it is a React anti-pattern.
+
+## 2026-12-03 | CR-02 Wave 1 (bugs and loop breaks), cr2/integration
+
+Built by ten zones in parallel, each in its own git worktree and branch (`cr2/w1-z<letter>`), merged in contract order (ZJ, ZA, ZB, ZD, ZE, then ZF, ZC, ZG, ZI, ZK). Each zone's design choices, as reported:
+
+- **ZA, sign-up and routes:**
+  - No root loading state: `app/loading.tsx` is removed so `/` and `/pricing` render with JavaScript off. Each signed-in route folder has its own skeleton (`tests/unit/loading-states.test.ts`). This replaces CR1-R13.2's root loading state.
+  - While `SIGNUP_OPEN` is false, the sign-up API refuses with `signup_closed`, `/signup` offers "Ask for an invite" (to `PUBLIC_CONTACT_EMAIL` when set), and invite links keep working. A config that cannot be read counts as closed.
+  - CSRF: `Sec-Fetch-Site: cross-site` is always refused; `Origin: null` passes only with `Sec-Fetch-Site: same-origin`; every POST route uses `isSameOriginRequest`.
+  - A limited form post returns to the same-origin Referer page. **Changed at the gate:** with no usable Referer it goes to the request's own path only when that is a page, else to Today, never back to an `/api` route (a GET there would fail). CR2-R8.4 reworded to match.
+  - The e2e environment sets `SIGNUP_OPEN=true`, because 16 specs sign up through the form.
+- **ZB, drafts (D6 = A built):**
+  - "Open in WhatsApp or mail" records only `handed_over`. "I sent it" (`POST /api/drafts/[id]/sent`) sets `sent_confirmed_at`, the only thing that counts as sent. A sent draft keeps status `handed_over`; a constraint refuses `sent_confirmed_at` on a draft never handed over. Old 'sent' outcomes are backfilled.
+  - `composeDraft` core: `createComposer`, built on a caller's client by `createPgComposer`, bound per process with `bindComposeDraft`. Checks in order: person status, clear no, channel on file, the gate before any AI call, text, injection, numbers, and the gate again at insert. A refusal stores no draft (CR2-P2).
+  - Whole-number matching compares numbers by value after digit normalisation: "500" is not grounded by "1,500"; "2,00,000" is grounded by "200000". Own phones match by their last 10 digits; GSTIN and SKU as whole words.
+- **ZC:** `STAGE_LABELS` in `src/modules/pipeline/board.ts` is the one stage map; "Won" replaces "Handed over or Won"; a card shows its stored stage as a badge when its column does not name it. The autopsy kicker is "Revival › Deal autopsy" in every theme; "Resurrection" is an `aria-hidden` kicker only the Kiroween theme shows. A revival budget refusal travels as `budget_daily`, `budget_plan_day` or `budget_plan_month`; the page computes the reset in the workspace time zone.
+- **ZD:** reminders are a service set once per process (`configureReminders`); the acting member travels with `actingAs(ctx, actor)`. Notes are capped at 500 characters; dates up to 731 days ahead; only active people; `ap_app` has no DELETE and may update only the reminder's own fields; a done reminder cannot change. Erasure and the demo purge remove reminders.
+- **ZE:**
+  - The agreement stays optional (AC-R3.7b). "No silent Not asked" means nothing is preselected, and every not-asked save shows "No follow-up will be drafted. Ask now" with the booth QR. The tap limit stays 2, or 3 at a college fair.
+  - The service worker caches `/events` and `/capture/<id>` network-first with their static files, never caches a redirect, and drops cached pages when `/signin` or `/signup` opens.
+  - Voice: the recording is deleted in the same UPDATE that saves the outcome; a failed try is retried by the queue, and only the final attempt deletes the recording.
+  - A nameless or blurry card keeps its photo for review (state in `captures.fields`, no migration); a minor's keeps only the photo and the guardian contact. A card with email and phone records one basis per channel.
+- **ZF:** visitor drafts are composed after the receipt transaction commits, so a refused draft cannot undo the visitor's receipts. One `visitor_qr` draft per purpose and person while waiting or approved; WhatsApp first, then email. Fixed plain texts with no numbers (the Web process has no AI writer). The guardian link is shared with `wa.me/?text=` and no number, `rel=noreferrer`.
+- **ZG:** WhatsApp times are read in the workspace time zone; saved-name chats ask for the number inline and rerun the steps; the import page refreshes every 3 seconds (island plus `<noscript>` meta refresh), with `/imports` and `/imports/new` moved into a `(streamed)` route group so the result page renders whole without JavaScript; an unspoofable user marker in the windows, look-alike "You:" lines escaped, `chat_extract` prompt v2 and three red-team cases.
+- **ZI:** the `/consent` Passport wallet shows counts by purpose and state and the 5 newest receipts, names to members only, no withdraw or erase buttons (those stay on the person's receipt link). The section renders in empty and error states so `#passport-wallet` always lands.
+- **ZJ:** `reserve()` answers `true | BudgetRefusal`; callers must test `=== true`. `GatewayError.refusal` carries it. No billing period is recorded, so a month counts the monthly price and shows the yearly price; a yearly-only plan gets its own note. The Flags tab reads `SIGNUP_OPEN`.
+- **ZK:** the tap count is "two taps, three at a college fair", built from `tapsToSaved`. Below 640 px and at motion off, the curtain's range input replaces the handle and divider and the raw panel stays clipped at the split, so the range changes what is shown; this replaces CR1-R27.3's stacked layout at those widths.
+
+**Fixed at the Wave 1 e2e gate (Z0):**
+- `.app-status a { color: inherit }` turned the "Ask via QR" button's text the status colour (axe color-contrast). The rule now skips `.app-button` and `.btn`.
+- Fragment links to streamed pages did not land (tour step 8, `/consent#passport-wallet`): a new shell island `HashTarget` puts the element at the top of the view while the page streams, for 5 seconds or until the person scrolls, clicks, touches or types.
+- The HEIC test set its file before the Expo island had hydrated; the island now marks its root `data-ready` and the tests wait for it.
+- Four specs still asserted copy that Wave 1 changed on purpose (hand-over words, the admin plan sentence, plan prices with the yearly price).

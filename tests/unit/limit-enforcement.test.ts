@@ -154,7 +154,8 @@ test("CR1-P10: the never-limited routes and modules use no limit, the API limite
   }
   // The visitor form is counted through its deps (src/web-data.ts), never in the route or the page.
   assert.match(readFileSync("src/web-data.ts", "utf8"), /countVisit: \(ws, ctx\) => countVisitorForm\(/);
-  assert.match(readFileSync("src/auth-server.ts", "utf8"), /await apiLimit\(h\.get\("x-ap-path"\), gate\.session\)/, "requireSession counts the request by the middleware's path");
+  // CR2-R8.4 adds the Referer and Host, so a refused form post goes back to its page.
+  assert.match(readFileSync("src/auth-server.ts", "utf8"), /await apiLimit\(h\.get\("x-ap-path"\), gate\.session, \{ referer: h\.get\("referer"\), host: h\.get\("host"\) \}\)/, "requireSession counts the request by the middleware's path");
 });
 
 test("LimitRefused is recognised also across a bundle boundary (the same name and a decision with a key)", () => {
@@ -231,8 +232,8 @@ const CTX = { workspaceId: WS, clockOffsetDays: 0 };
 
 test("CR1-R56.3: the budget store caps the day at the plan's hard ai_tokens_day under AI_DAILY_TOKEN_BUDGET, and counts the month", async () => {
   const { s, client } = budgetDb({ ai_tokens_day: hard(50) });
-  const store = createSqlBudgetStore(client);
-  assert.equal(await store.reserve(CTX, 60, 1000), false, "past the plan's 50");
+  const store = createSqlBudgetStore(client, { now: () => DEC });
+  assert.deepEqual(await store.reserve(CTX, 60, 1000), { kind: "budget_refusal", limit: "plan_day", resetsAt: new Date("2026-12-15T00:00:00.000Z") }, "past the plan's 50");
   assert.equal(await store.reserve(CTX, 40, 1000), true);
   assert.deepEqual([s.day, s.month], [40, 40]);
   const none = budgetDb(null);
@@ -242,9 +243,9 @@ test("CR1-R56.3: the budget store caps the day at the plan's hard ai_tokens_day 
 
 test("CR1-P11: a hard ai_tokens_month refusal rolls the day's reservation back in the same transaction", async () => {
   const { s, client } = budgetDb({ ai_tokens_month: hard(100) });
-  const store = createSqlBudgetStore(client);
+  const store = createSqlBudgetStore(client, { now: () => DEC });
   assert.equal(await store.reserve(CTX, 80, 1000), true);
-  assert.equal(await store.reserve(CTX, 30, 1000), false);
+  assert.deepEqual(await store.reserve(CTX, 30, 1000), { kind: "budget_refusal", limit: "plan_month", resetsAt: new Date("2027-01-01T00:00:00.000Z") });
   assert.deepEqual([s.day, s.month], [80, 80]);
   assert.equal(s.log.at(-1), "ROLLBACK");
 });

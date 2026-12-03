@@ -20,7 +20,7 @@ import { OPS_USAGE_KEYS, type OpsAiUsageRow, type OpsPlanVersion, type OpsServic
 import { CHARGE_NOTE_MAX, QUANTITY_MAX } from "../ops/console-forms.ts";
 import { AI_RATE_SOURCE_WORDS, type CostingRates } from "../ops/unit-cost-rates.ts";
 import { workspaceTag } from "./ops-ai-spend.ts";
-import { codeText, COMMON_ERRORS, KIND_LABELS, rupeesText } from "./ops-catalogue.ts";
+import { codeText, COMMON_ERRORS, KIND_LABELS, planPricesText, rupeesText } from "./ops-catalogue.ts";
 import { codesInOrder } from "./ops-plans.ts";
 import { bytesWords, countText, monthWords } from "./ops-format.ts";
 
@@ -119,7 +119,7 @@ export interface WorkspaceRowView {
   storage: string;
   aiCost: string;
   cost: string;
-  /** "₹1,499 a month", or "Not priced". */
+  /** "₹1,499 a month", "₹1,499 a month or ₹14,990 a year", "₹14,990 a year", or "Not priced". */
   price: string;
   revenue: string;
   margin: string;
@@ -188,6 +188,7 @@ const REVENUE_NOTE_WORDS: Readonly<Record<NonNullable<WorkspaceEstimate["revenue
   demo: "Demo copies bring no revenue.",
   no_plan: "No plan is assigned, so only service charges count.",
   not_priced: "The plan has no price, so only service charges count.",
+  yearly_only: "The plan has only a yearly price. No billing period is recorded, so this month counts only service charges.",
 };
 
 export function workspacesView(i: WorkspacesInput): WorkspacesView {
@@ -209,7 +210,7 @@ export function workspacesView(i: WorkspacesInput): WorkspacesView {
       createdAt: w.createdAt,
       plan:
         w.planCode !== null && w.planVersion !== null
-          ? { code: w.planCode, version: w.planVersion, name: v?.name ?? w.planCode, priceMonthlyInr: w.priceMonthlyInr, displayOrder: v?.displayOrder ?? order.length }
+          ? { code: w.planCode, version: w.planVersion, name: v?.name ?? w.planCode, priceMonthlyInr: w.priceMonthlyInr, priceYearlyInr: v?.priceYearlyInr ?? null, displayOrder: v?.displayOrder ?? order.length }
           : null,
     };
   });
@@ -261,7 +262,8 @@ export function workspacesView(i: WorkspacesInput): WorkspacesView {
       storage: bytesWords(e?.storageBytes ?? 0),
       aiCost: ai ? est(ai) : "₹0",
       cost: e ? est(e.cost) : "₹0",
-      price: w.priceMonthlyInr === null ? NOT_PRICED : `${rupeesText(w.priceMonthlyInr)} a month`,
+      // The yearly price is the version's: a published version's prices cannot change (migration 0036), so it is the one copied.
+      price: planPricesText(w.priceMonthlyInr, version?.priceYearlyInr) ?? NOT_PRICED,
       revenue: e ? est(e.revenue) : "₹0",
       margin: e ? marginText(e) : "₹0",
       revenueNote: e?.revenueNote ? REVENUE_NOTE_WORDS[e.revenueNote] : null,
@@ -270,7 +272,7 @@ export function workspacesView(i: WorkspacesInput): WorkspacesView {
         ? null
         : published
             .filter((p) => !(p.code === w.planCode && p.version === w.planVersion))
-            .map((p) => ({ value: p.id, label: `${p.name}, version ${p.version} (${p.priceMonthlyInr === null ? "no price" : `${rupeesText(p.priceMonthlyInr)} a month`})` })),
+            .map((p) => ({ value: p.id, label: `${p.name}, version ${p.version} (${planPricesText(p.priceMonthlyInr, p.priceYearlyInr) ?? "no price"})` })),
       chargeChoices: w.demo ? null : chargeChoices,
     };
   });
@@ -295,7 +297,7 @@ export function workspacesView(i: WorkspacesInput): WorkspacesView {
       : `${total === 1 ? "1 workspace" : `${countText(total)} workspaces`}, of which ${demo === 1 ? "1 is a demo copy" : `${countText(demo)} are demo copies`}. Usage and estimates count ${monthWords(i.month)} in UTC.`;
   const searched = i.search.q !== null && total > 0 ? ` ${shown === 1 ? "1 workspace matches" : `${countText(shown)} workspaces match`} the search.` : "";
   const notes = [
-    `Every cost, revenue and margin figure is an ${ESTIMATE_LABEL.toLowerCase()}: AWS billing is not read. Revenue is the plan's monthly price plus this month's service charges, excluding GST.`,
+    `Every cost, revenue and margin figure is an ${ESTIMATE_LABEL.toLowerCase()}: AWS billing is not read. Revenue is the plan's monthly price plus this month's service charges, excluding GST. No billing period is recorded for a workspace, so a yearly price is shown but not counted in a month.`,
     AI_RATE_SOURCE_WORDS[i.rates.aiSource],
     "AI calls the Simulators answered cost nothing. The fixed monthly cost of the stack is shared among the workspaces that are not demo copies.",
     ...estimate.missing.map(missingRateWords),

@@ -3,7 +3,8 @@
 // limits, the format check and the words.
 // The phone records up to 60 seconds with MediaRecorder and queues the recording with the capture. The sync stores it with the
 // capture, the capture_voice Worker job (src/modules/capture/voice.ts) turns it into text through `voice_transcribe`, and the
-// recording is deleted when that job ends, whatever its outcome. A minor at a college fair gets no voice note (AC-R38.8).
+// recording is deleted with the saved outcome, whatever it is; a job that throws keeps it for the retry until its final attempt
+// (CR2-R12.4). A minor at a college fair gets no voice note (AC-R38.8).
 
 /** The longest voice note, in seconds (AC-R3.3c). The recorder stops itself here. */
 export const MAX_VOICE_SECONDS = 60;

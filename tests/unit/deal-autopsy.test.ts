@@ -2,11 +2,14 @@
 // the Deal_Autopsy view. Each stalled deal of an active adult is a card with its pills, finding, stitch link, seismograph,
 // why-now chips and the preflight strip from reviveChecks; withdrawn, erased and minor people are protected, named only in a
 // Demo_Copy or for the owner on the Audit lens; the Audit lens adds the checks' AC ids, the stall reading and the dates.
+// CR2-R10.2 (W1-C2): the kicker reads "Revival › Deal autopsy"; "Resurrection" is only the Kiroween theme's kicker.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { REVIVE_CHECK_PENDING, REVIVE_PASSES, REVIVE_REFUSALS, reviveChecks } from "../../src/modules/revival/checks.ts";
 import type { Opportunity } from "../../src/modules/revival/index.ts";
 import {
+  AUTOPSY_KICKER,
+  AUTOPSY_THEME_KICKER,
   MINOR_REASON,
   dealAutopsyPageView,
   lensHref,
@@ -73,7 +76,20 @@ test("CR1-R37.3: only active adults are revival cards; the withdrawn, the erased
   const v = dealAutopsyPageView({ ok: true, data: data() }, viewer(), system);
   assert.deepEqual(v.cards.map((c) => c.personId), ["p-kabir"]);
   assert.equal(v.sentence, "1 stalled deal is worth reviving");
-  assert.equal(v.kicker, "Resurrection · Deal autopsy");
+  assert.equal(v.kicker, "Revival › Deal autopsy");
+});
+
+test("CR2-R10.2: the heading says Revival in every state; Resurrection is only the Kiroween theme's kicker", () => {
+  const ready = dealAutopsyPageView({ ok: true, data: data() }, viewer(), system);
+  const failed = dealAutopsyPageView({ ok: false }, viewer(), system);
+  for (const v of [ready, failed]) {
+    assert.equal(v.kicker, AUTOPSY_KICKER);
+    assert.equal(v.themeKicker, AUTOPSY_THEME_KICKER);
+    assert.ok(v.kicker.startsWith("Revival"));
+    assert.ok(!v.kicker.includes("Resurrection"));
+    assert.ok(!v.sentence.includes("Resurrection"));
+  }
+  assert.equal(AUTOPSY_THEME_KICKER, "Resurrection");
 });
 
 test("CR1-R36.1: the pills, the name and organisation, the finding with Simulated, and the stitch link", () => {

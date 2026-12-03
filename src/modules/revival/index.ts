@@ -5,9 +5,12 @@
 // and facts are not built yet, so nothing calls this module outside tests.
 import { now, type WorkspaceContext } from "../../platform/clock/index.ts";
 import { GatewayError, runWithOrigin, type Gateway, type SourceItem } from "../../platform/ai-gateway/index.ts";
+import { isBudgetRefusal, type BudgetRefusal } from "../../platform/ai-gateway/budget-contracts.ts";
 import type { ConsentGate } from "../consent/gate/index.ts";
 import type { Channel } from "../consent/types.ts";
-import type { Draft, DraftService, PersonDirectory } from "../drafts/index.ts";
+import type { Draft, DraftWriter, PersonDirectory } from "../drafts/index.ts";
+import { createComposer } from "../drafts/compose.ts";
+import { ownIdentifiers } from "../../ops/contracts.ts";
 
 export const STALL_REASONS = [
   "went_quiet_after_price",
@@ -188,12 +191,17 @@ export interface RevivalRequest {
   lastRevivedAt: string | null;
 }
 
-export type RevivalResult = { ok: true; draft: Draft } | { ok: false; reason: string };
+/**
+ * A refused revival. `budget` is set when the AI budget refused the draft (GatewayError.refusal, CR2-R10.3): which limit ran
+ * out and when its count resets, so the Revival page can say so.
+ */
+export type RevivalResult = { ok: true; draft: Draft } | { ok: false; reason: string; budget?: BudgetRefusal };
 
 export interface RevivalDeps {
   gateway: Gateway;
   gate: ConsentGate;
-  drafts: DraftService;
+  /** composeDraft's write (createDraftService): stores the draft only when the gate allows it (CR2-P2). */
+  drafts: Pick<DraftWriter, "createIfAllowed">;
   people: PersonDirectory;
   system?: () => Date;
 }
@@ -236,7 +244,10 @@ export function createRevivalEngine(deps: RevivalDeps): RevivalEngine {
       try {
         ({ output: out, simulated } = await runWithOrigin<{ body: string; evidence_refs: string[] }>(deps.gateway, "revival_draft", { sources }, ctx));
       } catch (e) {
-        if (e instanceof GatewayError) return refuse(`The revival could not be written: ${e.message}`);
+        if (e instanceof GatewayError) {
+          const refused = refuse(`The revival could not be written: ${e.message}`);
+          return e.code === "budget" && isBudgetRefusal(e.refusal) ? { ...refused, budget: e.refusal } : refused;
+        }
         throw e;
       }
       const body = typeof out?.body === "string" ? out.body.trim() : "";
@@ -245,11 +256,14 @@ export function createRevivalEngine(deps: RevivalDeps): RevivalEngine {
       if (wordCount(body) > MAX_REVIVAL_WORDS) return refuse(`The revival could not be written: it was longer than ${MAX_REVIVAL_WORDS} words`);
       if (/^\s*re:/i.test(body) && !req.threadId) return refuse('The revival could not be written: it used "Re:" without a real thread');
 
-      const draft = await deps.drafts.create(
+      // CR2-R9.5: through composeDraft's core, origin "revival" (the gate's revival use), with the injection and number checks.
+      const compose = createComposer({ drafts: deps.drafts, gate: deps.gate, people: deps.people, ownIdentifiers, saidNo: async () => req.saidNo });
+      const r = await compose(
         {
           personId,
           purpose: "follow_up",
           channel: req.channel,
+          origin: "revival",
           body,
           subject: req.channel === "email" && req.threadId && req.threadSubject ? `Re: ${req.threadSubject.replace(/^\s*re:\s*/i, "")}` : undefined,
           evidenceRefs: out.evidence_refs ?? [],
@@ -259,7 +273,7 @@ export function createRevivalEngine(deps: RevivalDeps): RevivalEngine {
         },
         ctx,
       );
-      return { ok: true, draft };
+      return r.ok ? { ok: true, draft: r.draft } : refuse(r.blocked.message);
     },
   };
 }

@@ -4,7 +4,7 @@ import { createPgOpportunityStore } from "../modules/revival/pg-store.ts";
 import { detectStalled } from "../modules/revival/index.ts";
 import { createPgRevivalStore } from "../job-deps.ts";
 import { loadWorkspaceContext } from "../modules/scheduler-jobs/pg-store.ts";
-import type { RevivalData, ReviveDeps, ReviveThread } from "./revival.ts";
+import type { RevivalData, ReviveDeps, ReviveNoticeClock, ReviveThread } from "./revival.ts";
 import { chipsFor, type AutopsyData, type AutopsyDraft, type AutopsyInteraction, type AutopsyPerson, type PersonAutopsyRecords } from "./deal-autopsy.ts";
 import type { PromiseRecord, QuoteRecord, SpecRecord, VisitRecord } from "../modules/revival/why-now.ts";
 import { rupeeAmountsIn } from "./money.ts";
@@ -13,7 +13,7 @@ import { sourcesOf } from "../modules/drafts/pg-store.ts";
 import { createConsentGate, type ConsentGate } from "../modules/consent/gate/index.ts";
 import { createPgConsentStore } from "../modules/consent/ledger/pg-store.ts";
 import type { Channel } from "../modules/consent/types.ts";
-import type { WorkspaceContext } from "../platform/clock/index.ts";
+import { now, type WorkspaceContext } from "../platform/clock/index.ts";
 
 type Row = Record<string, unknown>;
 const rowsOf = (r: unknown): Row[] => ((r as { rows?: Row[] })?.rows ?? []) as Row[];
@@ -42,6 +42,19 @@ export async function loadRevivalData(client: TxClient, workspaceId: string): Pr
     });
   }
   return { opportunities, stallReasons, stallSimulated, names, people, ctx };
+}
+
+/**
+ * CR2-R10.3: the workspace clock the page reads a budget refusal's reset with: now(ctx) with the workspace's clock offset, and
+ * its time zone (workspaces.timezone; the page falls back to UTC for an unknown name).
+ */
+export async function loadReviveNoticeClock(client: TxClient, workspaceId: string, system?: () => Date): Promise<ReviveNoticeClock> {
+  return withWorkspace(client, workspaceId, async (tx) => {
+    const row = rowsOf(await tx.query("SELECT clock_offset_days, timezone FROM workspaces WHERE id = $1::uuid", [workspaceId]))[0];
+    if (!row) throw new Error("workspace not found");
+    const offset = Number(row.clock_offset_days);
+    return { at: now({ clockOffsetDays: Number.isFinite(offset) ? offset : 0 }, system), timeZone: typeof row.timezone === "string" ? row.timezone : "" };
+  });
 }
 
 const statusOf = (v: unknown): AutopsyPerson["status"] => (v === "active" || v === "withdrawn" ? v : "erased");

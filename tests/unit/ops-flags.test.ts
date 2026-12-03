@@ -1,10 +1,11 @@
 // CR-01 task 59.1 (CR1-R54.5; design "Flags view"): the Flags tab. Every flag set by SSM names a non-secret parameter that
-// infra/parameters.json lists, as `<path>/<key>`; the settings the code fixes (sign-up mode, model ids) say so instead; no
-// secret key or secret value can appear; and the values read from the config.
+// infra/parameters.json lists, as `<path>/<key>`; the settings the code fixes (model ids) say so instead; no
+// secret key or secret value can appear; and the values read from the config. CR2-R16.1: the cost rates read in ₹ with Indian
+// grouping. CR2-R8.2: the sign-up mode is the SIGNUP_OPEN parameter and says closed while it is false.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { CODE_ONLY, flagsView, isSecretKey, parameterName, SSM_FLAGS, type ParameterManifest } from "../../src/views/ops-flags.ts";
+import { CODE_ONLY, flagsView, isSecretKey, parameterName, rupees, SSM_FLAGS, type ParameterManifest } from "../../src/views/ops-flags.ts";
 import { parseEnv } from "../../src/platform/config/index.ts";
 import { DEFAULT_TEXT_MODEL_ID, DEFAULT_VISION_MODEL_ID } from "../../src/platform/ai-live/bedrock.ts";
 
@@ -45,7 +46,7 @@ test("every flag set by SSM names a non-secret parameter the manifest lists, as 
 
 test("the settings the code fixes say that no parameter sets them", () => {
   const fixed = rows().filter((r) => r.source.kind === "code");
-  assert.deepEqual(fixed.map((r) => r.key), ["SIGN_UP_MODE", "TEXT_MODEL_ID", "VISION_MODEL_ID", "SPEECH_MODEL_ID"]);
+  assert.deepEqual(fixed.map((r) => r.key), ["TEXT_MODEL_ID", "VISION_MODEL_ID", "SPEECH_MODEL_ID"]);
   for (const r of fixed) {
     assert.ok(r.setBy.startsWith(CODE_ONLY), r.key);
     assert.equal(manifest.parameters.some((p) => p.name === r.key), false, `${r.key} is not a parameter`);
@@ -70,8 +71,8 @@ test("the values come from the config", () => {
   assert.equal(byKey.get("AI_MODE"), "live");
   assert.equal(byKey.get("SANDBOX_MODE"), "Off (false)");
   assert.equal(byKey.get("AI_DAILY_TOKEN_BUDGET"), "2,50,000 tokens");
-  assert.equal(byKey.get("AI_COST_PER_1K_INPUT_INR"), "Rs 0.25 per 1,000 tokens");
-  assert.equal(byKey.get("SIGN_UP_MODE"), "Open");
+  assert.equal(byKey.get("AI_COST_PER_1K_INPUT_INR"), "₹0.25 per 1,000 tokens");
+  assert.equal(byKey.get("SIGNUP_OPEN"), "Closed (false)", "SIGNUP_OPEN defaults to false");
   assert.equal(byKey.get("TEXT_MODEL_ID"), DEFAULT_TEXT_MODEL_ID);
   assert.equal(byKey.get("VISION_MODEL_ID"), DEFAULT_VISION_MODEL_ID);
   assert.equal(flagsView(parseEnv(env), manifest).aiLive, true);
@@ -83,4 +84,26 @@ test("the values come from the config", () => {
 test("parameterName joins the path and the key with one slash", () => {
   assert.equal(parameterName({ path: "/ap/", parameters: [{ name: "AI_MODE", secret: false }] }, "AI_MODE"), "/ap/AI_MODE");
   assert.equal(parameterName({ path: "/ap", parameters: [] }, "AI_MODE"), null);
+});
+
+test("CR2-R16.1: a cost rate reads in rupees with the ₹ sign and Indian grouping, never Rs", () => {
+  assert.deepEqual([rupees(0), rupees(0.25), rupees(0.0025), rupees(1500), rupees(1234.5)], [
+    "₹0 per 1,000 tokens",
+    "₹0.25 per 1,000 tokens",
+    "₹0.0025 per 1,000 tokens",
+    "₹1,500 per 1,000 tokens",
+    "₹1,234.5 per 1,000 tokens",
+  ]);
+  assert.ok(!JSON.stringify(rows()).includes("Rs "));
+});
+
+test("CR2-R8.2: the sign-up mode row follows SIGNUP_OPEN and invites no sign-up while it is false", () => {
+  const signUp = (v: string | undefined) => rows(parseEnv(v === undefined ? env : { ...env, SIGNUP_OPEN: v })).find((r) => r.key === "SIGNUP_OPEN");
+  const closed = signUp(undefined);
+  assert.equal(closed?.label, "Sign-up mode");
+  assert.equal(closed?.value, "Closed (false)");
+  assert.match(closed?.note ?? "", /^Nobody can create a workspace at \/signup\./);
+  const open = signUp("true");
+  assert.equal(open?.value, "Open (true)");
+  assert.match(open?.note ?? "", /^Anyone may create a workspace at \/signup/);
 });

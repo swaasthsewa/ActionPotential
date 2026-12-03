@@ -1,10 +1,10 @@
 // /imports/new (task 18.3): send a WhatsApp chat or a mailbox file. The logic is in src/views/imports-new.ts; the upload goes to
 // POST /api/imports, which checks and reads the file and does not keep it.
-import { sessionOrRedirect, settingsStore } from "../../../src/web-data.ts";
-import { importErrorText, importsNewView } from "../../../src/views/imports-new.ts";
-import { limitLabel } from "../../../src/views/imports-new.ts";
-import { SIZE_LIMITS } from "../../../src/modules/upload/index.ts";
-import { LimitRefusalNotice } from "../../../components/limit-notices.tsx";
+import { sessionOrRedirect, settingsStore } from "../../../../src/web-data.ts";
+import { importErrorText, importsNewView } from "../../../../src/views/imports-new.ts";
+import { limitLabel } from "../../../../src/views/imports-new.ts";
+import { SIZE_LIMITS } from "../../../../src/modules/upload/index.ts";
+import { LimitRefusalNotice } from "../../../../components/limit-notices.tsx";
 
 export const dynamic = "force-dynamic";
 

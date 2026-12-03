@@ -1,6 +1,8 @@
 // /ops/audit, the operator console Operator audit tab (CR-01 task 59.2; CR1-R54.7, CR1-R53.5). The ops_audit rows newest
 // first, 50 a page, with GET filters by operator, action and UTC date range. Reads ops_audit and operators (platform tables)
 // through the ap_ops pool only. Invalid filter values are dropped with fixed messages. Logic in src/views/ops-audit.ts.
+// CR2-R16.1: the Phase M actions (plans, service charges, unit costs, plan requests) have words and named targets, and money
+// in a summary reads in ₹.
 import { requireOperator } from "../../../src/ops/ops-server.ts";
 import { opsReadStore } from "../../../src/ops/ops-db.ts";
 import type { OpsAuditRow } from "../../../src/ops/pg-store.ts";
@@ -27,7 +29,7 @@ export default async function OpsAuditPage({ searchParams }: { searchParams?: Pr
   const view = opsAuditView(page, choices, filters);
   return (
     <main className="ops-page">
-      <OpsHead title="Operator audit" lede="Every operator action, newest first: sign-ins, sign-outs, operator set-up and demo purges. The rows cannot be changed or deleted." />
+      <OpsHead title="Operator audit" lede="Every operator action, newest first: sign-ins and sign-outs, operator set-up, demo purges, plans, service charges, unit costs and plan requests. The rows cannot be changed or deleted." />
       <form method="get" action={OPS_AUDIT_PATH} className="ops-filters card pad" aria-label="Filter the operator audit">
         <div className="field">
           <label htmlFor="audit-operator">Operator</label>

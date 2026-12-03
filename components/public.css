@@ -42,6 +42,31 @@
   overflow: hidden;
 }
 
+/* ─── Guardian link hand-over (CR2-R13.2): Copy and Share on WhatsApp side by side, the link's QR below ─── */
+.guardian-share-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+.guardian-share-actions .btn {
+  min-height: var(--layout-target);
+}
+.guardian-share-qr {
+  margin: var(--space-4) 0 0;
+}
+.guardian-share-qr figcaption {
+  margin-block-start: var(--space-2);
+  color: var(--ink-2);
+  font-size: var(--type-size-sm);
+}
+/* Dark on light in every theme (the same fills as the poster), so any phone camera can read it. */
+.guardian-qr {
+  display: block;
+  width: min(220px, 100%);
+  height: auto;
+  border-radius: var(--r-sm);
+}
+
 /* ─── Booth poster (A5) ─── */
 .poster {
   max-width: 148mm;

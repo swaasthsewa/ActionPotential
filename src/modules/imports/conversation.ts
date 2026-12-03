@@ -11,6 +11,9 @@
 // Everything is keyed by import id and source, so running it again writes the same rows (AC-R29.7, AC-P3).
 // `contactFacts` gives the pipeline the counterpart's address or phone number straight from the headers, so identity resolution
 // can join threads from one address and the person can be reached.
+// CR-02: a chat's stamped local times are read in the Workspace's zone and kept as UTC instants (CR2-R14.1); only the exact
+// markers "You" and "me" are the user, and only a stamped line starts a message, so a contact cannot pose as the user
+// (CR2-R14.4, speaker.ts); a number typed for a saved-name chat is a phone Fact that runs the steps again (CR2-R14.2).
 import { identityUuid } from "../identity/pg-store.ts";
 import { normaliseEmail, normalisePhone, type IdentityPerson, type IdentityState } from "../identity/index.ts";
 import { isClearNo } from "../revival/index.ts";
@@ -20,6 +23,8 @@ import type { BasisRecorder } from "../consent/gate/basis.ts";
 import type { Channel } from "../consent/types.ts";
 import type { WorkspaceContext } from "../../platform/clock/index.ts";
 import { promiseDue } from "./promises.ts";
+import { isUserLabel, USER_LABEL } from "./speaker.ts";
+import { zonedToUtc } from "./time-zone.ts";
 
 export const SUMMARY_MAX = 280;
 /** Receipts need a notice version; imports show no notice, so the receipt names the path instead. */
@@ -48,8 +53,10 @@ export interface ConversationMessage {
   direction: "inbound" | "outbound";
   /** "You", or the sender as written. */
   from: string;
-  /** ISO instant, or null when the export gave none. */
+  /** ISO instant (UTC), or null when the export gave none. A chat's local time is read in the Workspace's zone (CR2-R14.1). */
   at: string | null;
+  /** A chat message's local time as written in the export ("YYYY-MM-DDTHH:MM"); null for mail. Gives the local day it was said. */
+  wall: string | null;
   text: string;
   /** The lines exactly as stored, to find which message a quote came from. */
   raw: string;
@@ -65,18 +72,29 @@ const isoOr = (v: string | null | undefined, fallback: string | null): string | 
   return Number.isNaN(ms) ? fallback : new Date(ms).toISOString();
 };
 
-function chatMessages(item: ConversationItem): ConversationMessage[] {
+/**
+ * The messages of a chat window. A message starts only on a line with a time stamp (every window line the importer writes
+ * for a message has one), so a continuation line can never start a message of its own, whatever it says. Only the exact
+ * markers "You" and "me" are the user (speaker.ts); a contact named "You" is written "You (contact)" by the importer.
+ * A window with no stamp at all (an older fixture) is read by its speaker labels instead.
+ */
+function chatMessages(item: ConversationItem, timeZone?: string): ConversationMessage[] {
   const out: ConversationMessage[] = [];
   const other = item.authorLabel;
-  for (const line of item.text.split("\n")) {
+  const lines = item.text.split("\n");
+  const stamped = lines.some((l) => STAMP.test(l));
+  for (const line of lines) {
     const st = STAMP.exec(line);
     const rest = st ? line.slice(st[0].length) : line;
-    let from: string | null = null;
-    if (rest.startsWith("You: ")) from = "You";
-    else if (other && rest.startsWith(`${other}: `)) from = other;
-    else if (st) from = CHAT_SENDER.exec(rest)?.[1] ?? null;
+    let label: string | null = null;
+    if (st || !stamped) {
+      const said = CHAT_SENDER.exec(rest)?.[1] ?? null;
+      if (said !== null && isUserLabel(said)) label = said;
+      else if (other && rest.startsWith(`${other}: `)) label = other;
+      else if (st) label = said;
+    }
     const last = out[out.length - 1];
-    if (from === null) {
+    if (label === null) {
       // A line of a message that runs over several lines.
       if (last) {
         last.text += `\n${line}`;
@@ -84,11 +102,14 @@ function chatMessages(item: ConversationItem): ConversationMessage[] {
       }
       continue;
     }
+    const self = isUserLabel(label);
+    const wall = st ? `${st[1]}T${st[2]}` : null;
     out.push({
-      direction: from === "You" ? "outbound" : "inbound",
-      from,
-      at: st ? `${st[1]}T${st[2]}:00.000Z` : item.occurredAt,
-      text: rest.slice(from.length + 2),
+      direction: self ? "outbound" : "inbound",
+      from: self ? USER_LABEL : label,
+      at: wall ? zonedToUtc(wall, timeZone) : item.occurredAt,
+      wall,
+      text: rest.slice(label.length + 2),
       raw: line,
       subject: null,
     });
@@ -106,6 +127,7 @@ function mailMessages(item: ConversationItem): ConversationMessage[] {
       direction: from === "You" ? ("outbound" as const) : ("inbound" as const),
       from,
       at: isoOr(h[2], item.occurredAt),
+      wall: null,
       text: item.text.slice(start, end).trim(),
       raw: item.text.slice(h.index!, end),
       subject: h[3].trim() || null,
@@ -113,10 +135,16 @@ function mailMessages(item: ConversationItem): ConversationMessage[] {
   });
 }
 
-/** The messages of one chat window or mail thread, in order. */
-export function conversationMessages(item: ConversationItem): ConversationMessage[] {
-  return item.kind === MAIL_KIND ? mailMessages(item) : chatMessages(item);
+/** The messages of one chat window or mail thread, in order. `timeZone` reads a chat's local times (default Asia/Kolkata). */
+export function conversationMessages(item: ConversationItem, timeZone?: string): ConversationMessage[] {
+  return item.kind === MAIL_KIND ? mailMessages(item) : chatMessages(item, timeZone);
 }
+
+/**
+ * The time part of a message's row key. A chat message keeps the key it had before times were read in the Workspace's zone
+ * (its local time with a "Z"), so running an older import again updates its rows instead of adding a second copy.
+ */
+const keyAt = (m: ConversationMessage): string | null => (m.wall ? `${m.wall}:00.000Z` : m.at);
 
 export interface ContactFact {
   kind: "email" | "phone";
@@ -150,16 +178,23 @@ export function contactFacts(src: { id: string; text: string }): ContactFact[] {
   const out: ContactFact[] = [];
   const seen = new Set<string>();
   let sender = false;
-  for (const line of src.text.split("\n")) {
+  const lines = src.text.split("\n");
+  // In a stamped window only stamped lines name a speaker; a continuation line is part of the message above.
+  const stamped = lines.some((l) => STAMP.test(l));
+  let current: string | null = null;
+  for (const line of lines) {
     const st = STAMP.exec(line);
     const rest = st ? line.slice(st[0].length) : line;
-    const who = CHAT_SENDER.exec(rest)?.[1]?.trim();
-    if (!who || who === "You") continue;
-    if (!sender) {
+    const continuation = stamped && !st;
+    const named = continuation ? undefined : CHAT_SENDER.exec(rest)?.[1]?.trim();
+    if (!continuation) current = named ?? null;
+    const who = continuation ? current : named;
+    if (!who || isUserLabel(who)) continue;
+    if (!sender && !continuation) {
       sender = true;
       if (normalisePhone(who)) out.push({ kind: "phone", value: who, quote: line, confidence: "high" });
     }
-    const body = rest.slice(rest.indexOf(": ") + 2);
+    const body = continuation ? line : rest.slice(rest.indexOf(": ") + 2);
     for (const m of body.matchAll(BODY_EMAIL)) {
       const key = `email|${m[0].toLowerCase()}`;
       if (normaliseEmail(m[0]) && !seen.has(key)) {
@@ -177,6 +212,65 @@ export function contactFacts(src: { id: string; text: string }): ContactFact[] {
     }
   }
   return out;
+}
+
+// ---------- a number added by hand (CR2-R14.2, W1-G2) ----------
+//
+// A chat whose other person is saved by name in the user's phone has no number in the export, so contactFacts finds none and
+// the follow-through skips the basis ("no phone number in the chat"). The Import result then asks for the number. It is
+// stored as a phone Fact on the chat's first window, so identity resolution gives it to the same person as every other
+// contact detail, and the import's steps run again to record the basis and plan the follow-up.
+
+/** The Fact's quote: where the number came from, since the chat itself does not hold it. */
+export const MANUAL_CONTACT_QUOTE = "Added by a member on the import page";
+export const MAX_CONTACT_INPUT = 40;
+
+export type ContactInput = { ok: true; e164: string } | { ok: false; code: "empty" | "invalid" };
+
+/** A typed WhatsApp number, as E.164 (a 10-digit Indian mobile number gets +91), or why it was refused. */
+export function parseContactPhone(raw: unknown): ContactInput {
+  if (typeof raw !== "string" || raw.trim() === "") return { ok: false, code: "empty" };
+  if (raw.length > MAX_CONTACT_INPUT) return { ok: false, code: "invalid" };
+  const e164 = normalisePhone(raw);
+  return e164 ? { ok: true, e164 } : { ok: false, code: "invalid" };
+}
+
+/** The deterministic Fact id (before identityUuid) of the number added to an import, so a second submit writes nothing new. */
+export const manualContactKey = (importId: string): string => `import_contact:${importId}:phone`;
+
+export interface ManualContactFact {
+  key: string;
+  kind: "phone";
+  value: string;
+  quote: string;
+  /** The chat's first window (source_items id without dashes): its author is the chat's other person. */
+  sourceId: string;
+  /** A member typed it: high, and stored as confirmed, so identity resolution always reads it. */
+  confidence: "high";
+}
+
+/** The phone Fact for a number added by hand to a chat import. Pure. */
+export function manualContactFact(importId: string, firstWindowId: string, e164: string): ManualContactFact {
+  return { key: manualContactKey(importId), kind: "phone", value: e164, quote: MANUAL_CONTACT_QUOTE, sourceId: firstWindowId.replace(/-/g, ""), confidence: "high" };
+}
+
+/** The pipeline round that runs an import's steps again after a number was added (PipelinePayload.round). */
+export const CONTACT_ROUND = "contact";
+
+const recordOf = (v: unknown): Record<string, unknown> => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
+
+/** True while a finished chat import's basis was skipped for want of the other person's number and none was added yet. */
+export function needsCounterpartPhone(counts: Record<string, unknown>): boolean {
+  if (counts.contact !== undefined && counts.contact !== null) return false;
+  const skipped = recordOf(recordOf(counts.basis).skipped);
+  const n = skipped[SKIP_REASONS.noPhone];
+  return typeof n === "number" && n > 0;
+}
+
+/** True after a number was added and before the import's steps ran again with it (conversation-store saveSummary sets `ran`). */
+export function counterpartPhonePending(counts: Record<string, unknown>): boolean {
+  const c = recordOf(counts.contact);
+  return c.added === true && c.ran !== true;
 }
 
 // ---------- the step ----------
@@ -217,6 +311,8 @@ export interface ImportConversation {
   startedBy: string | null;
   signingKeyId: string;
   items: ConversationItem[];
+  /** The Workspace's time zone (workspaces.timezone) for a chat's local times. Absent: Asia/Kolkata. */
+  timeZone?: string;
 }
 
 export interface PromiseFact {
@@ -270,16 +366,16 @@ function owners(state: IdentityState, itemIds: Set<string>): Map<string, Identit
 }
 
 /** Interaction rows for an import. Pure. */
-export function interactionRows(ws: string, importId: string, items: ConversationItem[], ownerOf: Map<string, IdentityPerson>): InteractionRow[] {
+export function interactionRows(ws: string, importId: string, items: ConversationItem[], ownerOf: Map<string, IdentityPerson>, timeZone?: string): InteractionRow[] {
   const rows = new Map<string, InteractionRow>();
   for (const item of [...items].sort((a, b) => (a.id < b.id ? -1 : 1))) {
     const person = ownerOf.get(item.id);
     if (!person) continue;
     const repeats = new Map<string, number>();
     const channel: Channel = item.kind === MAIL_KIND ? "email" : "whatsapp";
-    for (const m of conversationMessages(item)) {
+    for (const m of conversationMessages(item, timeZone)) {
       if (!m.at || !m.text.trim()) continue;
-      const base = `${m.direction}|${m.at}|${m.text}`;
+      const base = `${m.direction}|${keyAt(m)}|${m.text}`;
       const n = (repeats.get(base) ?? 0) + 1;
       repeats.set(base, n);
       // The person is part of the key: two threads can hold the same words at the same minute (a stock reply), and without it
@@ -306,7 +402,7 @@ export function interactionRows(ws: string, importId: string, items: Conversatio
  * 'mention', on the person who holds the mention (identityItems gives it the id `<item>~<name>`). Not a conversation with
  * them, so it records no Basis and is left out of "who wrote last". Pure.
  */
-export function mentionRows(ws: string, importId: string, items: ConversationItem[], state: IdentityState): InteractionRow[] {
+export function mentionRows(ws: string, importId: string, items: ConversationItem[], state: IdentityState, timeZone?: string): InteractionRow[] {
   const byItem = new Map(items.map((i) => [i.id, i] as const));
   const rows = new Map<string, InteractionRow>();
   for (const p of [...state.people].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))) {
@@ -316,10 +412,10 @@ export function mentionRows(ws: string, importId: string, items: ConversationIte
       if (!item) continue;
       const name = ref.slice(cut + 1);
       const channel: Channel = item.kind === MAIL_KIND ? "email" : "whatsapp";
-      for (const m of conversationMessages(item)) {
+      for (const m of conversationMessages(item, timeZone)) {
         if (!m.at || !m.text.replace(/\s+/g, " ").toLowerCase().includes(name)) continue;
         // Overlapping windows hold the same message: the key has no window in it, so it is kept once.
-        const id = identityUuid(ws, `mention:${importId}:${p.id}:${m.at}|${m.from}|${m.text}`);
+        const id = identityUuid(ws, `mention:${importId}:${p.id}:${keyAt(m)}|${m.from}|${m.text}`);
         if (!rows.has(id)) rows.set(id, { id, personId: identityUuid(ws, p.id), sourceItemId: item.uuid, channel, direction: "mention", occurredAt: m.at, summary: truncate(m.text), clearNo: null });
       }
     }
@@ -350,7 +446,9 @@ export function promiseLines(facts: PromiseFact[], items: ConversationItem[]): P
   for (const f of facts) {
     const item = byId.get(f.sourceId);
     const msg = item ? messageOf(item, f.quote) : null;
-    const saidOn = msg?.at?.slice(0, 10) ?? item?.occurredAt?.slice(0, 10) ?? null;
+    // The local day it was said: a chat's time as written (not its UTC instant, which is the day before late in the evening).
+    const firstWall = item && item.kind !== MAIL_KIND ? (conversationMessages(item).find((m) => m.wall)?.wall ?? null) : null;
+    const saidOn = (msg?.wall ?? msg?.at ?? firstWall ?? item?.occurredAt)?.slice(0, 10) ?? null;
     const key = `${f.value.trim().toLowerCase()}|${saidOn ?? ""}|${msg?.from ?? ""}`;
     if (seen.has(key)) continue; // the same message read in two overlapping windows
     seen.add(key);
@@ -367,7 +465,7 @@ export function createImportFollowThrough(deps: FollowThroughDeps) {
     const itemIds = new Set(conv.items.map((i) => i.id));
     const ownerOf = owners(state, itemIds);
 
-    const interactions = [...interactionRows(ws, importId, conv.items, ownerOf), ...mentionRows(ws, importId, conv.items, state)];
+    const interactions = [...interactionRows(ws, importId, conv.items, ownerOf, conv.timeZone), ...mentionRows(ws, importId, conv.items, state, conv.timeZone)];
     await deps.port.saveInteractions(ws, interactions);
 
     const summary: FollowThroughSummary = { recorded: 0, skipped: {}, interactions: interactions.length };

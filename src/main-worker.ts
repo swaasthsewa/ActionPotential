@@ -19,6 +19,8 @@ import { systemNow } from "./platform/clock/index.ts";
 import { createPgDemoCopyStore, createPgWorkspaceLister } from "./modules/scheduler-jobs/pg-store.ts";
 import { runProcesses } from "./processes.ts";
 import { captureHandlers } from "./modules/capture/pg-store.ts";
+import { bindComposeDraft } from "./modules/drafts/compose.ts";
+import { createPgComposer } from "./modules/drafts/compose-pg.ts";
 import { voiceHandlers } from "./modules/capture/voice-pg-store.ts";
 import { createCardReader, CARD_READ } from "./modules/cards/reader.ts";
 import { loadPurpose } from "./platform/ai-gateway/load-purpose.ts";
@@ -50,6 +52,8 @@ export async function main(config: Config = loadConfig()): Promise<void> {
       record: (r) => log.log(r.outcome === "ok" ? "info" : "warn", "ai call", { ...r }),
       costRates: aiCostRates(config),
     });
+    // CR2-R9.4: composeDraft in the Worker runs on the job client (one transaction per workspace scope) and its Gateway.
+    bindComposeDraft(createPgComposer({ client, appBaseUrl: config.get("APP_BASE_URL"), gateway }));
     const composition = compose({
       config,
       ecsCredentialsUri: ecsCredentialsUriFromEnv(),

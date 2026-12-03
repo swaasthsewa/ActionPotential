@@ -1,12 +1,18 @@
 // Postgres adapters for the capture_voice Worker job (CR-01 task 50.3; AC-R3.3c, AC-R28.6b; migration 0033). RLS scopes every
-// query to the workspace. Each write is its own workspace transaction, so the `finally` that drops the recording commits even
-// when the job's other writes failed.
+// query to the workspace. In the Worker every write joins the job's own transaction (runJob scopes the handler), so it commits
+// only when the handler returns.
+// CR-02 W1-E4 (CR2-R12.4): `save` writes the outcome and drops the recording in one UPDATE. A try runs under a savepoint
+// (`guard`): when it throws, the savepoint is rolled back, so the transaction stays usable and the recording is still there.
+// Before the final attempt the handler throws again and the whole job rolls back (the recording kept for the retry); on the
+// final attempt the recording is deleted with an audit row and the handler returns, so that deletion commits.
 import { withWorkspace, type TxClient } from "../../platform/tenancy/index.ts";
 import { recordAudit } from "../../platform/audit/index.ts";
 import type { Handler } from "../../platform/jobs/index.ts";
 import type { Gateway, GatewayRecord } from "../../platform/ai-gateway/index.ts";
 import type { AiSpeechPort } from "../../platform/ports/index.ts";
-import { processVoiceNote, type StoredVoiceNote, type VoiceDeps } from "./voice.ts";
+import { DEFAULT_MAX_ATTEMPTS } from "../../platform/jobs/index.ts";
+import type { WorkspaceContext } from "../../platform/clock/index.ts";
+import { processVoiceNote, voiceAttempt, type StoredVoiceNote, type VoiceDeps } from "./voice.ts";
 import { voiceStatusOf, type AudioType } from "./voice-note.ts";
 import { VOICE_QUEUE } from "./pg-store.ts";
 
@@ -32,14 +38,41 @@ export async function loadVoiceNote(client: TxClient, ws: string, id: string): P
  * Drops a capture's recording. A voice note still waiting is marked failed, so a job that died before it could save never
  * leaves a capture waiting for a recording that is gone.
  */
-export async function deleteVoiceAudio(client: TxClient, ws: string, id: string): Promise<void> {
-  await withWorkspace(client, ws, (tx) =>
-    tx.query(
+export async function deleteVoiceAudio(client: TxClient, ws: string, id: string, gaveUp?: { attempts: number; ctx: WorkspaceContext }): Promise<void> {
+  await withWorkspace(client, ws, async (tx) => {
+    const r = await tx.query(
       "UPDATE captures SET audio = NULL, audio_type = NULL, voice_status = CASE WHEN voice_status = 'waiting' THEN 'failed' ELSE voice_status END " +
-        "WHERE workspace_id = $1::uuid AND id = $2::uuid AND (audio IS NOT NULL OR voice_status = 'waiting')",
+        "WHERE workspace_id = $1::uuid AND id = $2::uuid AND (audio IS NOT NULL OR voice_status = 'waiting') RETURNING id",
       [ws, id],
-    ),
-  );
+    );
+    // The final attempt gave up: say so in the audit log (counts only, as for a saved voice note).
+    if (gaveUp && rowsOf(r).length > 0) {
+      await recordAudit(tx, gaveUp.ctx, {
+        actor: "system:capture_voice",
+        action: "capture.voice_note",
+        entity: "capture",
+        entityId: id,
+        before: { voice_status: "waiting" },
+        after: { voice_status: "failed", attempts: gaveUp.attempts, recording_deleted: true },
+      });
+    }
+  });
+}
+
+/** One try under a savepoint: a throw rolls back only that try, so the job's transaction can still drop the recording. */
+export async function underSavepoint<T>(client: TxClient, ws: string, run: () => Promise<T>): Promise<T> {
+  return withWorkspace(client, ws, async (tx) => {
+    await tx.query("SAVEPOINT capture_voice_try");
+    let result: T;
+    try {
+      result = await run();
+    } catch (e) {
+      await tx.query("ROLLBACK TO SAVEPOINT capture_voice_try");
+      throw e;
+    }
+    await tx.query("RELEASE SAVEPOINT capture_voice_try");
+    return result;
+  });
 }
 
 export interface VoiceJobOptions {
@@ -50,6 +83,8 @@ export interface VoiceJobOptions {
   allowSimulator: boolean;
   record?: (r: GatewayRecord) => Promise<void>;
   clockMs?: () => number;
+  /** The Worker's attempt ceiling (RunDeps.maxAttempts); the default is the queue's. */
+  maxAttempts?: number;
 }
 
 export function voiceDeps(o: VoiceJobOptions): VoiceDeps {
@@ -77,7 +112,8 @@ export function voiceDeps(o: VoiceJobOptions): VoiceDeps {
           after: { voice_status: out.status, simulated: out.simulated, characters: out.characters, ...(out.language ? { language: out.language } : {}), recording_deleted: true },
         });
       }),
-    deleteAudio: (ws, id) => deleteVoiceAudio(o.client, ws, id),
+    deleteAudio: (ws, id, gaveUp) => deleteVoiceAudio(o.client, ws, id, gaveUp),
+    guard: (ws, run) => underSavepoint(o.client, ws, run),
     ...(o.record ? { record: o.record } : {}),
     ...(o.clockMs ? { clockMs: o.clockMs } : {}),
   };
@@ -91,7 +127,8 @@ export function voiceHandlers(o: VoiceJobOptions): Record<string, Handler> {
       const id = job.payload.captureId;
       if (typeof id !== "string") throw new Error("voice job needs a captureId");
       const ctx = { workspaceId: job.workspaceId, clockOffsetDays: typeof job.payload.clockOffsetDays === "number" ? job.payload.clockOffsetDays : 0 };
-      await processVoiceNote(deps, job.workspaceId, id, ctx);
+      // The recording stays for a retry until the queue's last attempt (CR2-R12.4).
+      await processVoiceNote(deps, job.workspaceId, id, ctx, voiceAttempt(job.attempts, o.maxAttempts ?? DEFAULT_MAX_ATTEMPTS));
     },
   };
 }

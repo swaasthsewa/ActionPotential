@@ -7,24 +7,55 @@
 // it. adjust() moves the month counter by the same delta as the day, so the counter follows the tokens actually spent (a soft
 // month limit records the overage; spent tokens are counted past a hard one, because they were spent). A workspace with no
 // plan is capped by AI_DAILY_TOKEN_BUDGET alone, and its month is still counted.
-import { now, type WorkspaceContext } from "../clock/index.ts";
+// Typed refusals (CR2-R16.3, W1-J3): reserve() answers true, or a BudgetRefusal that names the limit that refused and when its
+// count resets, read from the Clock: "daily" (AI_DAILY_TOKEN_BUDGET) and "plan_day" (a hard ai_tokens_day lower than it) at
+// the next 00:00 UTC, "plan_month" (a hard ai_tokens_month) at 00:00 UTC on the first of the next month.
+import { now as clockNow, type WorkspaceContext } from "../clock/index.ts";
 import { withWorkspace, type TxClient } from "../tenancy/index.ts";
-import { dailyTokenCap, limitFor } from "../limits/index.ts";
+import { dailyTokenCap, limitFor, resetAt, type PlanLimits } from "../limits/index.ts";
 import { checkAndCount, count as countUsage, planLimits } from "../limits/pg-store.ts";
 import { countAlways } from "../limits/enforce.ts";
+import type { BudgetRefusal, ReserveAnswer } from "./budget-contracts.ts";
 import { UNKNOWN_MODEL, type AiCall, type BudgetStore } from "./index.ts";
 
 /** Thrown inside reserve()'s transaction when the month limit refuses, so the day's reservation is rolled back too. */
-class MonthRefused extends Error {}
+class MonthRefused extends Error {
+  readonly refusal: BudgetRefusal;
+  constructor(refusal: BudgetRefusal) {
+    super("ai_tokens_month refused");
+    this.refusal = refusal;
+  }
+}
 
 const DAY = "(now() AT TIME ZONE 'utc')::date";
 
-export function createSqlBudgetStore(client: TxClient): BudgetStore {
+/** The Postgres budget store; reserve() answers `true | BudgetRefusal` (budget-contracts.ts). */
+export type SqlBudgetStore = Omit<BudgetStore, "reserve"> & {
+  reserve(ctx: WorkspaceContext, tokens: number, cap: number): Promise<ReserveAnswer>;
+};
+
+export interface SqlBudgetStoreOptions {
+  /** The Clock; injectable for tests. Defaults to the clock module's now(ctx). */
+  now?: (ctx: WorkspaceContext) => Date;
+}
+
+/**
+ * Which day limit refused a reservation past `cap`: the plan's when its hard ai_tokens_day is lower than the global budget
+ * (so it set the cap), otherwise the site's AI_DAILY_TOKEN_BUDGET. On a tie the site's budget is named, because a bigger plan
+ * would not help.
+ */
+export function dayLimitThatRefused(limits: PlanLimits | null | undefined, cap: number): "daily" | "plan_day" {
+  return dailyTokenCap(limits, cap) < cap ? "plan_day" : "daily";
+}
+
+export function createSqlBudgetStore(client: TxClient, opts: SqlBudgetStoreOptions = {}): SqlBudgetStore {
+  const now = opts.now ?? clockNow;
   return {
-    async reserve(ctx: WorkspaceContext, tokens: number, cap: number): Promise<boolean> {
+    async reserve(ctx: WorkspaceContext, tokens: number, cap: number): Promise<ReserveAnswer> {
       const ws = ctx.workspaceId;
+      const at = now(ctx);
       try {
-        return await withWorkspace(client, ws, async (tx) => {
+        return await withWorkspace(client, ws, async (tx): Promise<ReserveAnswer> => {
           const limits = await planLimits(tx, ws);
           const r = await tx.query(
             `INSERT INTO ai_usage (workspace_id, day, tokens) SELECT $1::uuid, ${DAY}, $2::bigint WHERE $2::bigint <= $3::bigint ` +
@@ -33,16 +64,15 @@ export function createSqlBudgetStore(client: TxClient): BudgetStore {
             [ws, tokens, dailyTokenCap(limits, cap)],
           );
           const reserved = Array.isArray((r as { rows?: unknown[] } | undefined)?.rows) && (r as { rows: unknown[] }).rows.length > 0;
-          if (!reserved) return false;
-          const at = now(ctx);
+          if (!reserved) return refusal(dayLimitThatRefused(limits, cap), at);
           const units = count(tokens);
           // With no month limit there is nothing to check, so the plan is not read a second time.
           if (!limitFor(limits, "ai_tokens_month")) await countUsage(tx, ws, "ai_tokens_month", units, at);
-          else if ((await checkAndCount(tx, ws, "ai_tokens_month", units, at)).outcome === "refuse") throw new MonthRefused();
+          else if ((await checkAndCount(tx, ws, "ai_tokens_month", units, at)).outcome === "refuse") throw new MonthRefused(refusal("plan_month", at));
           return true;
         });
       } catch (e) {
-        if (e instanceof MonthRefused) return false;
+        if (e instanceof MonthRefused) return e.refusal;
         throw e;
       }
     },
@@ -72,6 +102,14 @@ export function createSqlBudgetStore(client: TxClient): BudgetStore {
       );
     },
   };
+}
+
+/** A refusal by `limit`, with the reset time of its count after `at` (a day limit at the next 00:00 UTC, the month's on the 1st). */
+function refusal(limit: BudgetRefusal["limit"], at: Date): BudgetRefusal {
+  const resetsAt = resetAt(limit === "plan_month" ? "ai_tokens_month" : "ai_tokens_day", at);
+  // resetAt answers null only for keys that never reset; both keys here are day and month keys.
+  if (!resetsAt) throw new Error(`no reset time for ${limit}`);
+  return { kind: "budget_refusal", limit, resetsAt };
 }
 
 /** A token count as the table holds it: a whole number, never negative. */

@@ -2,6 +2,8 @@
 // AC-R3.6, AC-R28.6b, AC-R38.8, CR1-R3.3. A badge capture becomes a person with the organisation and identities and no AI call;
 // a voice capture's transcript becomes its note (Simulated) and no recording remains, also when the job fails; the table's
 // rules refuse a minor's recording and a badge photo; and RLS keeps one workspace's captures from another.
+// CR-02 W1-E4 (CR2-R12.4): inside the job's own transaction, a try that breaks the database keeps the recording for the retry,
+// and only the final attempt deletes it (with an audit row).
 // SKIPPED unless AP_TEST_DATABASE_URL is set (migrations applied). DATA LEFT BEHIND: use a disposable database.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -16,6 +18,7 @@ import { CAPTURE_QUEUE, validateSync, type NewCapture } from "../../src/modules/
 import { captureHandlers, createPgCaptureStore, listCaptures, loadCaptureForReview, updateCaptureNote, VOICE_QUEUE } from "../../src/modules/capture/pg-store.ts";
 import { systemNow } from "../../src/platform/clock/index.ts";
 import { deleteVoiceAudio, voiceHandlers } from "../../src/modules/capture/voice-pg-store.ts";
+import { DEFAULT_MAX_ATTEMPTS } from "../../src/platform/jobs/index.ts";
 import type { CardReader } from "../../src/modules/cards/reader.ts";
 import type { AiSpeechPort } from "../../src/platform/ports/index.ts";
 import { asRole, hasCode, newWorkspace, openPool, skip, type Pool, type Row } from "./pg-helpers.ts";
@@ -159,6 +162,39 @@ test("a voice note that fails is reported, and its recording is deleted all the 
     const stray = await sync(client, ws, member, event, { audio: new Uint8Array(WEBM) });
     await deleteVoiceAudio(client, ws, stray);
     assert.deepEqual((await rows(client, ws, "SELECT voice_status, audio FROM captures WHERE id = $1::uuid", [stray]))[0], { voice_status: "failed", audio: null });
+  } finally {
+    await pool.end();
+  }
+});
+
+test("CR2-R12.4: a try that breaks the database keeps the recording for a retry; the final attempt deletes it", { skip }, async () => {
+  const pool = await openPool("ap_app");
+  try {
+    const { ws, member, event, client } = await setup(pool);
+    const id = await sync(client, ws, member, event, { audio: new Uint8Array(WEBM) });
+    // A Gateway whose budget store fails inside the job's transaction: Postgres aborts the transaction, as a failed save would.
+    const breaking = {
+      run: async () => Promise.reject(new Error("unused")),
+      runTagged: async () => {
+        await withWorkspace(client, ws, (tx) => tx.query("SELECT 1 / 0"));
+        return { output: { text: "never", language: "en" }, simulated: false, purpose: "voice_transcribe", model: null };
+      },
+    } as unknown as Gateway;
+    const handle = voiceHandlers({ client, gateway: breaking, speech: () => new SimulatorSpeech(), allowSimulator: true })[VOICE_QUEUE];
+    // runJob scopes the handler in one workspace transaction; the stores join it.
+    const runAs = (attempts: number) => withWorkspace(client, ws, (tx) => handle({ ...job(ws, VOICE_QUEUE, id), attempts }, tx));
+    for (let n = 1; n < DEFAULT_MAX_ATTEMPTS; n += 1) await assert.rejects(runAs(n), hasCode("22012"), `attempt ${n} reaches the Worker`);
+    assert.deepEqual((await rows(client, ws, "SELECT voice_status, octet_length(audio) AS bytes FROM captures WHERE id = $1::uuid", [id]))[0], { voice_status: "waiting", bytes: WEBM.length }, "kept for the retry");
+    await runAs(DEFAULT_MAX_ATTEMPTS);
+    assert.deepEqual((await rows(client, ws, "SELECT voice_status, audio, audio_type FROM captures WHERE id = $1::uuid", [id]))[0], { voice_status: "failed", audio: null, audio_type: null });
+    const audit = await rows(client, ws, "SELECT after FROM audit_log WHERE workspace_id = $1::uuid AND action = 'capture.voice_note' AND entity_id = $2", [ws, id]);
+    assert.deepEqual(audit.map((a) => a.after), [{ voice_status: "failed", attempts: DEFAULT_MAX_ATTEMPTS, recording_deleted: true }]);
+
+    // A working retry saves the note and drops the recording in the same commit.
+    const ok = await sync(client, ws, member, event, { audio: new Uint8Array(WEBM) });
+    const good = voiceHandlers({ client, gateway: await voiceGateway(), speech: () => new SimulatorSpeech(), allowSimulator: true })[VOICE_QUEUE];
+    await withWorkspace(client, ws, (tx) => good({ ...job(ws, VOICE_QUEUE, ok), attempts: 2 }, tx));
+    assert.deepEqual((await rows(client, ws, "SELECT voice_status, audio FROM captures WHERE id = $1::uuid", [ok]))[0], { voice_status: "done", audio: null });
   } finally {
     await pool.end();
   }

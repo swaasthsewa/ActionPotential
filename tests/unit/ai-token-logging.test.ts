@@ -179,16 +179,16 @@ test("the Admin AI usage tab splits tokens per purpose and model, most first, wi
   ];
   const rates = { inputPer1kInr: 0.25, outputPer1kInr: 1.25 };
   assert.deepEqual(purposeSplit(rows, rates), [
-    { key: "chat_extract:anthropic.m", label: "Read from WhatsApp chats", model: "anthropic.m", calls: "12", input: "1,20,000", output: "8,000", cost: "Rs 40" },
-    { key: "card_read:simulator", label: "Card photos read", model: "Simulator", calls: "3", input: "300", output: "0", cost: "Rs 0" },
+    { key: "chat_extract:anthropic.m", label: "Read from WhatsApp chats", model: "anthropic.m", calls: "12", input: "1,20,000", output: "8,000", cost: "₹40" },
+    { key: "card_read:simulator", label: "Card photos read", model: "Simulator", calls: "3", input: "300", output: "0", cost: "₹0" },
   ]);
   const record: AiUsageRecord = { days: [], facts: [], drafts: { total: 0, simulated: 0 }, purposes: rows };
   const v = aiUsageView(record, 100_000, "live", new Date("2026-12-03T10:00:00Z"), rates);
   assert.equal(v.split.length, 2);
   assert.equal(v.splitEmpty, null);
-  assert.match(v.costNote, /Rs 0.25 per 1,000 input tokens and Rs 1.25 per 1,000 output tokens/);
+  assert.match(v.costNote, /₹0.25 per 1,000 input tokens and ₹1.25 per 1,000 output tokens/);
   const none = aiUsageView({ days: [], facts: [], drafts: { total: 0, simulated: 0 } }, 100_000, "simulator", new Date("2026-12-03T10:00:00Z"));
   assert.deepEqual([none.split, none.splitEmpty], [[], SPLIT_EMPTY]);
   assert.match(costNoteFor(undefined), /no cost rates are set/);
-  assert.deepEqual([costText(0), costText(0.42135), costText(123456.5), costText(Number.NaN)], ["Rs 0", "Rs 0.4214", "Rs 1,23,456.5", "Rs 0"]);
+  assert.deepEqual([costText(0), costText(0.42135), costText(123456.5), costText(Number.NaN)], ["₹0", "₹0.4214", "₹1,23,456.5", "₹0"]);
 });

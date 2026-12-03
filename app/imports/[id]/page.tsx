@@ -1,13 +1,19 @@
 // /imports/[id] (tasks 18.3, 19.3, 20.2): the import's status, the open question ("Which of these is you?", the date order, or
 // the user's own addresses), and the Import result with each fact's quote. Logic in src/views/imports.ts, src/views/import-result.ts
 // and src/modules/imports.
+// CR-02: the other person's WhatsApp number is asked inline when the chat has none (W1-G2, CR2-R14.2), and the page checks
+// again every 3 seconds while the import is in progress, with a <noscript> meta refresh when JavaScript is off (W1-G3,
+// CR2-R14.3). The CSP has no directive that governs a meta refresh, and the island's refresh is a same-origin fetch.
 import { logFailure } from "../../../src/web-log.ts";
 import { notFound } from "next/navigation";
 import { workspaceClient, importFacts, importsReader, importWriteStore, sessionOrRedirect } from "../../../src/web-data.ts";
 import { importPromises } from "../../../src/modules/imports/conversation-store.ts";
 import { localDay } from "../../../src/modules/imports/promises.ts";
 import { now } from "../../../src/platform/clock/index.ts";
-import { importDetailView } from "../../../src/views/imports.ts";
+import { importDetailView, REFRESH_SECONDS } from "../../../src/views/imports.ts";
+import { CONTACT_MESSAGES, isContactCode, type ContactAskView } from "../../../src/views/import-flows.ts";
+import { MAX_CONTACT_INPUT } from "../../../src/modules/imports/conversation.ts";
+import { AutoRefresh } from "./auto-refresh.tsx";
 import { importResultView, type ImportResultView } from "../../../src/views/import-result.ts";
 import { questionView, type QuestionView } from "../../../src/modules/imports/index.ts";
 import { Evidence, Simulated, StatusBadge } from "../../../components/shell.tsx";
@@ -90,8 +96,43 @@ function Question({ id, q, error, dateOrder }: { id: string; q: QuestionView; er
   );
 }
 
+function ContactAsk({ id, c, error }: { id: string; c: ContactAskView; error: string | null }) {
+  return (
+    <section aria-labelledby="contact-h" className="app-card">
+      <h2 id="contact-h">{c.heading}</h2>
+      {c.step === "pending" ? (
+        <p role="status">{c.sentence}</p>
+      ) : (
+        <form method="post" action={`/api/imports/${encodeURIComponent(id)}/contact`} className="auth-form">
+          <p>{c.sentence}</p>
+          {error ? (
+            <p role="alert" className="app-error" id="contact-error">
+              {error}
+            </p>
+          ) : null}
+          <label>
+            {c.label}
+            <input
+              name="phone"
+              type="tel"
+              inputMode="tel"
+              autoComplete="off"
+              required
+              maxLength={MAX_CONTACT_INPUT}
+              aria-describedby={error ? "contact-error" : undefined}
+              aria-invalid={error ? true : undefined}
+            />
+            <span className="auth-hint">{c.hint}</span>
+          </label>
+          <button type="submit">{c.button}</button>
+        </form>
+      )}
+    </section>
+  );
+}
+
 // Each fact and promise a Simulator wrote carries the Simulated tag (facts.simulated, CR1-R14.2).
-function Result({ r }: { r: ImportResultView }) {
+function Result({ id, r, contactError }: { id: string; r: ImportResultView; contactError: string | null }) {
   return (
     <>
       {r.chat ? (
@@ -141,6 +182,7 @@ function Result({ r }: { r: ImportResultView }) {
           ) : null}
         </section>
       ) : null}
+      {r.contact ? <ContactAsk id={id} c={r.contact} error={contactError} /> : null}
       {r.promises.length > 0 ? (
         <section aria-labelledby="promises-h">
           <h2 id="promises-h">Promises</h2>
@@ -180,7 +222,7 @@ function Result({ r }: { r: ImportResultView }) {
   );
 }
 
-export default async function ImportPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams?: Promise<{ error?: string; dateOrder?: string; duplicate?: string }> }) {
+export default async function ImportPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams?: Promise<{ error?: string; dateOrder?: string; duplicate?: string; done?: string }> }) {
   const { id } = await params;
   const q = (await searchParams) ?? {};
   const session = await sessionOrRedirect();
@@ -218,11 +260,28 @@ export default async function ImportPage({ params, searchParams }: { params: Pro
     );
   }
   const r = view.row;
+  // A contact error is shown next to the number field; "contact_closed" has no field, so it shows at the top.
+  const contactError = isContactCode(q.error) && q.error !== "contact_closed" ? CONTACT_MESSAGES[q.error] : null;
+  // In progress, or waiting for the steps that run again after a number was added: the page checks again by itself.
+  const refreshing = r.refreshing || result?.contact?.step === "pending";
   return (
     <main className="app-page">
       <h1>{r.sourceLabel}</h1>
       <p className="app-lede">{result?.sentence ?? view.sentence}</p>
       {q.duplicate ? <p role="status">This file was imported before, so nothing new was added. This is the earlier import.</p> : null}
+      {refreshing ? (
+        <>
+          <AutoRefresh seconds={REFRESH_SECONDS} />
+          <noscript>
+            <meta httpEquiv="refresh" content={String(REFRESH_SECONDS)} />
+          </noscript>
+        </>
+      ) : null}
+      {q.error === "contact_closed" ? (
+        <p role="alert" className="app-error">
+          {CONTACT_MESSAGES.contact_closed}
+        </p>
+      ) : null}
       {q.error === "unavailable" ? (
         <p role="alert" className="app-error">
           The answer could not be saved right now. Nothing was changed. Try again in a moment.
@@ -237,8 +296,11 @@ export default async function ImportPage({ params, searchParams }: { params: Pro
       </p>
       {r.percent !== null ? <progress max={100} value={r.percent} aria-label="Progress" /> : null}
       {question ? <Question id={id} q={question} error={q.error === "question"} dateOrder={q.dateOrder} /> : null}
-      {result ? <Result r={result} /> : null}
-      {r.statusWord === "In progress" ? (
+      {result ? <Result id={id} r={result} contactError={contactError} /> : null}
+      {refreshing ? (
+        <p>This page checks again every {REFRESH_SECONDS} seconds by itself.</p>
+      ) : null}
+      {r.statusWord === "In progress" || refreshing ? (
         <form method="get">
           <button type="submit" className="app-button">
             Check again

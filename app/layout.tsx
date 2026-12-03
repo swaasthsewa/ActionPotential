@@ -20,6 +20,7 @@ import { Toaster } from "../components/shell/toast.tsx";
 import { ParallaxDriver } from "../components/shell/parallax-driver.tsx";
 import { JudgeTour } from "../components/shell/judge-tour.tsx";
 import { CommandPalette } from "../components/shell/command-palette.tsx";
+import { HashTarget } from "../components/shell/hash-target.tsx";
 import { shellInput } from "../components/shell/shell-context.ts";
 import { paletteView, showsJudgeTour } from "../components/shell/chrome-model.ts";
 import { MAIN_ID } from "../src/platform/ui/bar.ts";
@@ -64,6 +65,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
         </div>
         <LegalStrip path={path} />
         <Toaster />
+        <HashTarget />
         {tour ? <JudgeTour mode={shell.demo ? "copy" : "visitor"} /> : null}
         {palette ? <CommandPalette entries={palette} /> : null}
         <ParallaxDriver />

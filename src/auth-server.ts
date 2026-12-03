@@ -8,9 +8,11 @@ import { createRateLimiter, type RateLimiter } from "./platform/security/rate-li
 import { clientIp, devFallbackIp } from "./platform/security/edge-guard.ts";
 import { systemNow } from "./platform/clock/index.ts";
 import { createPgAuthStore } from "./platform/auth/pg-store.ts";
-import { isSameOrigin, sessionGate, type AuthForm, type AuthHandlerDeps, type AuthResponse } from "./platform/auth/handlers.ts";
+import { isSameOriginRequest, sessionGate, type AuthForm, type AuthHandlerDeps, type AuthResponse } from "./platform/auth/handlers.ts";
 import type { SessionInfo } from "./platform/auth/session.ts";
 import { apiLimit, type ApiLimitRefusal } from "./api-limit.ts";
+import { publicContact, signupOpen } from "./web-data.ts";
+import { logFailure } from "./web-log.ts";
 
 let pg: Promise<PgClient> | undefined;
 const getPg = (): Promise<PgClient> => {
@@ -62,7 +64,7 @@ export async function readForm(req: Request): Promise<AuthForm> {
     const v = data.get(k);
     return typeof v === "string" ? v : undefined;
   };
-  return { email: field("email"), password: field("password"), workspaceName: field("workspaceName") };
+  return { email: field("email"), password: field("password"), workspaceName: field("workspaceName"), next: field("next") };
 }
 
 /** Null when there is no X-Forwarded-For entry outside `next dev`. A route handler has no socket address, so the request is then refused. */
@@ -85,12 +87,36 @@ export async function requireSession(): Promise<SessionGateResult> {
   const h = await headers();
   const gate = await sessionGate(await authDeps("signout"), h.get("cookie"));
   if (!gate.ok) return gate;
-  const limited = await apiLimit(h.get("x-ap-path"), gate.session);
+  const limited = await apiLimit(h.get("x-ap-path"), gate.session, { referer: h.get("referer"), host: h.get("host") });
   return limited ? { ok: false, redirect: limited.redirect, limited } : gate;
 }
 
+/**
+ * The one sign-up rule (CR2-R8.2, D5): SIGNUP_OPEN through signupOpen() in src/web-data.ts, read by /signup, /signin and
+ * POST /api/auth/signup (and /pricing). A config that cannot be read keeps sign-up closed.
+ */
+export function signUpOpen(): boolean {
+  try {
+    return signupOpen();
+  } catch (e) {
+    logFailure("signup rule", e);
+    return false;
+  }
+}
+
+/** PUBLIC_CONTACT_EMAIL for the closed /signup notice, or null when it is not set or cannot be read. */
+export function publicContactOrNull(): string | null {
+  try {
+    return publicContact();
+  } catch (e) {
+    logFailure("signup contact", e);
+    return null;
+  }
+}
+
+/** True for a post from another site (CR2-R8.5): isSameOriginRequest reads Origin, Host and Sec-Fetch-Site. */
 export function crossSite(req: Request): boolean {
-  return !isSameOrigin(req.headers.get("origin"), req.headers.get("host"));
+  return !isSameOriginRequest(req.headers);
 }
 
 export function toResponse(r: AuthResponse): Response {

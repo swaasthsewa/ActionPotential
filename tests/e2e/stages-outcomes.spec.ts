@@ -114,9 +114,9 @@ test("outcomes after a hand-over: sent, then won with the confirmed value; a thi
   await open(page, again);
   await expect(page.getByRole("alert").filter({ hasText: OUTCOME_ERRORS.already_recorded })).toBeVisible();
 
-  // The won deal is in the board's Handed over or Won column and off the revival list.
+  // The won deal is in the board's Won column (CR2-R10.1) and off the revival list.
   await open(page, "/pipeline");
-  await expect(page.locator("section").filter({ has: page.getByRole("heading", { name: /Handed over or Won/ }) })).toContainText(DEAL_PERSON);
+  await expect(page.locator("section").filter({ has: page.getByRole("heading", { name: /^Won \(\d+\)$/ }) })).toContainText(DEAL_PERSON);
   await open(page, "/revival");
   await expect(page.locator("li.autopsy-card").filter({ hasText: DEAL_PERSON })).toHaveCount(0);
 });

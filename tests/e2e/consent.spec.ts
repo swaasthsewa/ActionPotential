@@ -1,4 +1,4 @@
-// /consent (task 24): AC-R12.6a, AC-R12.6b, AC-R12.6c, AC-R35.1, AC-R39.5, AC-R41.4
+// /consent (task 24): AC-R12.6a, AC-R12.6b, AC-R12.6c, AC-R35.1, AC-R39.5, AC-R41.4; the Passport wallet (CR-02 W1-I1): CR2-R15.1
 import { readFile } from "node:fs/promises";
 import { createBoothEventAsOwner, expect, expectNoAxeViolationsInAllThemes, expectNoHorizontalScroll, newOwner, signIn, submitVisitorForm, test } from "./fixtures.ts";
 
@@ -18,6 +18,19 @@ test("the owner sees the ledger, downloads the export, and a changed event in th
   await expect(page.getByLabel("Public signing key in PEM format")).toContainText("BEGIN PUBLIC KEY");
   await expect(page.getByText("Not legal advice.", { exact: false })).toBeVisible();
   await expect(page.getByText("not a registered consent manager", { exact: false })).toBeVisible();
+
+  // CR2-R15.1: the Passport wallet counts the receipt by purpose and lists it with the person's name for the owner, with no
+  // withdraw or erase button (those are on the person's own receipt link).
+  const wallet = page.getByRole("region", { name: "Passport wallet" });
+  await expect(wallet).toHaveAttribute("id", "passport-wallet");
+  await expect(wallet).toContainText("1 receipt for 1 person: 1 with consent valid, 0 withdrawn, 0 erased.");
+  await expect(wallet).toContainText("Chain verified, withdrawals and erasures included");
+  await expect(wallet.locator('dd[data-purpose="follow_up"]')).toHaveText("1 with consent valid, 0 withdrawn, 0 erased");
+  await expect(wallet.getByRole("link", { name: "Asha Visitor" })).toHaveAttribute("href", /^\/people\/[0-9a-f-]{36}$/);
+  await expect(wallet.getByText("Consent valid", { exact: true })).toBeVisible();
+  await expect(wallet.getByText("Ticked the box on the sign-up form")).toBeVisible();
+  await expect(wallet.locator("form")).toHaveCount(0);
+  await expect(wallet.getByRole("link", { name: "See what a receipt link shows" })).toHaveAttribute("href", "/trust#sample-passport");
 
   const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("link", { name: "Download the ledger export" }).click()]);
   expect(download.suggestedFilename()).toMatch(/^ledger-export-\d{4}-\d{2}-\d{2}\.json$/);
@@ -64,6 +77,10 @@ test("a new workspace shows the empty state with one next step and its public ke
   await expect(page.getByRole("heading", { name: "No consent events yet" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Add an event" })).toHaveAttribute("href", "/events/new");
   await expect(page.getByLabel("Public signing key in PEM format")).toContainText("BEGIN PUBLIC KEY");
+  // CR2-R15.1: the wallet is there with no receipts, so the tour's #passport-wallet still lands on it.
+  const wallet = page.locator("#passport-wallet");
+  await expect(wallet.getByRole("heading", { level: 2, name: "Passport wallet" })).toBeVisible();
+  await expect(wallet).toContainText("No receipts yet. Each person who agrees at your booth gets a receipt link, and their receipt appears here.");
 });
 
 test("/consent needs a session", async ({ page }) => {

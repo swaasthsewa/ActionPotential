@@ -635,3 +635,10 @@ Written on 2026-12-01 during the task status audit. The deploy itself happened o
 - **Nav and tour (W0-06):** `/campaigns` in the owner nav model, hidden (`CAMPAIGNS_IN_NAV = false`); `/admin?tab=integrations` and `/trust#trust-passport-h` allowed as demo deep links; tour step 8 pinned to `/consent#passport-wallet`.
 - **AppPage (W0-07):** `components/shell/app-page.tsx` and `styles/shell.css`. On a scratch conversion of `/review` (reverted), the page matched the `/pipeline` head and passed axe in four themes with no sideways scroll at 1440, 360 and 320 px. Converting a page changes the `.app-lede` and bare `h1` selectors its specs use; page owners update those specs when they convert (W2).
 - **Decisions D1 and D2 recorded** (owner), D3 to D9 actions recorded (`docs/decisions.md`, Addendum 02 section 9.0).
+
+### 2026-12-03 | CR-02 Wave 1 (cr2/integration)
+
+- **Built:** all 29 Wave 1 tasks by ten zones in parallel (worktrees `/projects/sandbox/wt/z*`, branches `cr2/w1-z*`), merged in contract order; Z0 applied every cross-zone request (Gateway refusal, card reader, `composeDraft` callers and wiring, reminders wiring, visitor drafts wiring, sign-in return path, `isSameOriginRequest` in every POST route, `SIGNUP_OPEN` in the e2e environments, the AppPage notice slot, audit words, sample data).
+- **Wave checks during building:** lint, typecheck and unit tests only, no Playwright (owner rule).
+- **End-of-Wave-1 local e2e (the first of three allowed):** desktop-1440 228 passed, 10 failed, 3 skipped. All 10 fixed (see `docs/decisions.md`), and only the failed spec files were rerun: 42 passed, then 19 passed. mobile-360 235 passed, 6 skipped; narrow-320 235 passed, 6 skipped.
+- **Final:** unit 2435 of 2435 with Postgres; lint, typecheck, build and every check script pass.

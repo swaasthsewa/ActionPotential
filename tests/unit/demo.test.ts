@@ -12,6 +12,7 @@ import { eventToken, STANDARD_NOTICE, type EventRow } from "../../src/views/even
 import type { EventContext, ReceiptDeps, TokenKind, VisitorDeps } from "../../src/views/public-consent.ts";
 import { hashToken } from "../../src/platform/security/tokens.ts";
 import { buildDrafts } from "./drafts-fakes.ts";
+import { createComposer } from "../../src/modules/drafts/compose.ts";
 import { CTX, WS } from "./consent-fakes.ts";
 
 const AT = new Date("2026-12-01T09:00:00.000Z");
@@ -175,7 +176,7 @@ function actionSetup() {
     },
     visitor,
     receipt,
-    drafts: b.drafts,
+    compose: createComposer({ drafts: b.drafts, gate: b.gate, people: b.people, ownIdentifiers: async () => ({ phones: [], emails: [], gstins: [], skus: [] }), saidNo: async () => false }),
     consent: b.store,
     exporter: b.exporter,
     verifier: b.verifier,
@@ -233,8 +234,9 @@ test("withdrawing as the visitor blocks the waiting Draft in the same request an
   const draft = b.draftRows.get(c.draft.id)!;
   assert.equal(draft.status, "blocked");
   assert.match(draft.blockedReason ?? "", /^Withdrawn on /);
-  const again = await deps.drafts.create({ personId: c.personId, purpose: "follow_up", channel: "email", body: "Hello again" }, CTX);
-  assert.equal(again.status, "blocked");
+  // CR2-P2: the gate now refuses a new one, and no blocked draft is stored.
+  const again = await deps.compose({ personId: c.personId, purpose: "follow_up", channel: "email", origin: "demo", body: "Hello again" }, CTX);
+  assert.equal(again.ok ? null : again.blocked.reason, "withdrawn");
 });
 
 test("withdrawing with an unknown link says so and changes nothing", async () => {

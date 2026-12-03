@@ -376,7 +376,10 @@ export function protectedView(data: AutopsyData, viewer: AutopsyViewer, system?:
 
 export interface DealAutopsyPageView {
   state: PageState;
+  /** "Revival › Deal autopsy": the page's place under Revival, read at the start of the h1 in every theme (CR2-R10.2). */
   kicker: string;
+  /** "Resurrection": a decorative kicker that only the Kiroween theme shows (styles/pages/revival.css); never in the h1. */
+  themeKicker: string;
   /** The h1 sentence, from revivalSentence (unchanged logic). */
   sentence: string;
   cards: AutopsyCardView[];
@@ -385,12 +388,14 @@ export interface DealAutopsyPageView {
   action: { label: string; href: string } | null;
 }
 
-export const AUTOPSY_KICKER = "Resurrection · Deal autopsy";
+/** CR2-R10.2: the nav and the headings say Revival; "Resurrection" is only the Kiroween theme's kicker. */
+export const AUTOPSY_KICKER = "Revival › Deal autopsy";
+export const AUTOPSY_THEME_KICKER = "Resurrection";
 
 export function dealAutopsyPageView(load: { ok: true; data: AutopsyData } | { ok: false }, viewer: AutopsyViewer, system?: () => Date): DealAutopsyPageView {
   const lens = (["sales", "audit"] as const).map((id) => ({ id, label: LENS_LABELS[id], href: lensHref(id), current: viewer.lens === id }));
   if (!load.ok) {
-    return { state: "error", kicker: AUTOPSY_KICKER, sentence: "The revival list could not be loaded", cards: [], protected: { count: 0, summary: protectedSummary(0), people: [] }, lens, action: { label: "Try again", href: "/revival" } };
+    return { state: "error", kicker: AUTOPSY_KICKER, themeKicker: AUTOPSY_THEME_KICKER, sentence: "The revival list could not be loaded", cards: [], protected: { count: 0, summary: protectedSummary(0), people: [] }, lens, action: { label: "Try again", href: "/revival" } };
   }
   const d = load.data;
   const at = now(d.ctx, system);
@@ -406,6 +411,7 @@ export function dealAutopsyPageView(load: { ok: true; data: AutopsyData } | { ok
   return {
     state: empty ? "empty" : "ready",
     kicker: AUTOPSY_KICKER,
+    themeKicker: AUTOPSY_THEME_KICKER,
     sentence: revivalSentence(cards.length),
     cards,
     protected: prot,

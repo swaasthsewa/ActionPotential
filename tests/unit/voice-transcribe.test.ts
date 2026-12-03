@@ -1,7 +1,9 @@
 // The speech-to-text port and `voice_transcribe` (original task 48.1; CR-01 task 50.3). AC-R28.1b, AC-R28.6b, AC-R3.3c,
 // CR1-R44.2, CR1-R14.1. The Speech Simulator, the live adapter's refusal, the port selection, the purpose's schema and guard
 // through the Gateway, and the capture_voice job: the note, the Simulated label, each failure in words, and the recording
-// deleted in the job's `finally` whatever happens.
+// deleted with the saved outcome.
+// CR-02 W1-E4 (CR2-R12.4): the recording is deleted only with the saved outcome; when saving (or anything else) throws, it
+// stays for the Worker's retry, and only the final attempt deletes it.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createGateway, GatewayError, type Gateway, type GatewayRecord } from "../../src/platform/ai-gateway/index.ts";
@@ -12,7 +14,8 @@ import { createTranscribeSpeech, TRANSCRIBE_NOT_CONFIGURED } from "../../src/pla
 import { selectPorts, SpeechNotConfigured, voiceNotesAvailable, type AiSpeechPort } from "../../src/platform/ports/index.ts";
 import { parseEnv } from "../../src/platform/config/index.ts";
 import { bedrockFactories } from "../../src/composition.ts";
-import { joinNote, processVoiceNote, VOICE_TRANSCRIBE, type StoredVoiceNote, type VoiceDeps, type VoiceOutcome } from "../../src/modules/capture/voice.ts";
+import { joinNote, processVoiceNote, voiceAttempt, VOICE_TRANSCRIBE, type StoredVoiceNote, type VoiceDeps, type VoiceOutcome } from "../../src/modules/capture/voice.ts";
+import { DEFAULT_MAX_ATTEMPTS } from "../../src/platform/jobs/index.ts";
 import { runRedteam } from "../../scripts/redteam.ts";
 
 const WS = "11111111-1111-4111-8111-111111111111";
@@ -131,31 +134,53 @@ test("npm run redteam covers voice_transcribe with its six cases", async () => {
 interface Harness {
   deps: VoiceDeps;
   saved: VoiceOutcome[];
-  deleted: number;
+  /** deleteAudio calls, with the attempt count when the job gave up. */
+  deleted: (number | null)[];
   records: GatewayRecord[];
+  /** The recording as the store holds it: dropped only by a save that worked or by deleteAudio. */
+  audio: () => Uint8Array | null;
+  guarded: number;
 }
 
-async function harness(opts: { stored?: Partial<StoredVoiceNote> | null; speech?: AiSpeechPort | undefined; allowSimulator?: boolean; gateway?: Gateway; saveThrows?: boolean } = {}): Promise<Harness> {
-  const h: Harness = { deps: undefined as never, saved: [], deleted: 0, records: [] };
+async function harness(opts: { stored?: Partial<StoredVoiceNote> | null; speech?: AiSpeechPort | undefined; allowSimulator?: boolean; gateway?: Gateway; saveThrows?: boolean | number } = {}): Promise<Harness> {
+  let audio: Uint8Array | null = null;
+  let throwsLeft = opts.saveThrows === true ? Infinity : typeof opts.saveThrows === "number" ? opts.saveThrows : 0;
+  const h: Harness = { deps: undefined as never, saved: [], deleted: [], records: [], audio: () => audio, guarded: 0 };
   const stored: StoredVoiceNote | null = opts.stored === null ? null : { id: "c1", voiceStatus: "waiting", audio: WEBM, audioType: "webm", note: null, ...opts.stored };
+  audio = stored?.audio ?? null;
   h.deps = {
-    load: async () => stored,
+    load: async () => (stored ? { ...stored, audio, voiceStatus: h.saved.length > 0 ? h.saved[h.saved.length - 1]!.status : stored.voiceStatus } : null),
     speech: () => ("speech" in opts ? opts.speech : new SimulatorSpeech()),
     allowSimulator: opts.allowSimulator ?? true,
     gateway: opts.gateway ?? (await gateway()),
     save: async (_ws, _id, o) => {
-      if (opts.saveThrows) throw new Error("database is down");
+      if (throwsLeft > 0) {
+        throwsLeft -= 1;
+        throw new Error("database is down");
+      }
+      // The outcome and the recording's deletion are one write.
       h.saved.push(o);
+      audio = null;
     },
-    deleteAudio: async () => void (h.deleted += 1),
+    deleteAudio: async (_ws, _id, gaveUp) => {
+      h.deleted.push(gaveUp ? gaveUp.attempts : null);
+      audio = null;
+    },
+    guard: async (_ws, run) => {
+      h.guarded += 1;
+      return run();
+    },
     record: async (r) => void h.records.push(r),
   };
   return h;
 }
 
-test("a voice note becomes the capture's note, labelled Simulated, and the recording is deleted (AC-R28.6b)", async () => {
+const FIRST = voiceAttempt(1, DEFAULT_MAX_ATTEMPTS);
+const LAST = voiceAttempt(DEFAULT_MAX_ATTEMPTS, DEFAULT_MAX_ATTEMPTS);
+
+test("a voice note becomes the capture's note, labelled Simulated, and the recording goes with the saved note (AC-R28.6b, CR2-R12.4)", async () => {
   const h = await harness();
-  assert.equal(await processVoiceNote(h.deps, WS, "c1", ctx), "done");
+  assert.equal(await processVoiceNote(h.deps, WS, "c1", ctx, FIRST), "done");
   const o = h.saved[0];
   assert.ok(o);
   assert.equal(o.status, "done");
@@ -163,7 +188,9 @@ test("a voice note becomes the capture's note, labelled Simulated, and the recor
   assert.equal(o.language, "en");
   assert.equal(o.note, simulateVoiceNote(`[source transcript]\n${simulatedTranscript(WEBM)}`).text);
   assert.ok(o.characters > 0);
-  assert.equal(h.deleted, 1, "deleted in the finally");
+  assert.equal(h.audio(), null, "dropped by the save that stored the note");
+  assert.deepEqual(h.deleted, [], "no separate delete: the recording never goes before its outcome is saved");
+  assert.equal(h.guarded, 1, "the try runs under the store's guard");
   assert.deepEqual(h.records.map((r) => [r.purpose, r.outcome, r.model]), [["voice_transcribe", "ok", "simulator"]]);
 });
 
@@ -176,7 +203,7 @@ test("the transcript follows a typed note, and the note stays within 1,000 chara
   assert.equal(joinNote("a".repeat(990), "b".repeat(50)).length, 1000);
 });
 
-test("every failure is stored in words, keeps the typed note, and still deletes the recording", async () => {
+test("every failure is stored in words, keeps the typed note, and the recording goes with that saved outcome", async () => {
   const throwing = (e: Error): AiSpeechPort => ({ kind: "live", model: "test-speech", transcribe: async () => Promise.reject(e) });
   const cases: [string, Parameters<typeof harness>[0], VoiceOutcome["status"]][] = [
     ["no speech port", { speech: undefined }, "not_set_up"],
@@ -191,36 +218,71 @@ test("every failure is stored in words, keeps the typed note, and still deletes 
   ];
   for (const [name, opts, status] of cases) {
     const h = await harness({ ...opts, stored: { note: "typed" } });
-    assert.equal(await processVoiceNote(h.deps, WS, "c1", ctx), status, name);
+    assert.equal(await processVoiceNote(h.deps, WS, "c1", ctx, FIRST), status, name);
     assert.deepEqual(h.saved.map((o) => [o.status, o.note]), [[status, "typed"]], name);
-    assert.equal(h.deleted, 1, `${name}: recording deleted`);
+    assert.equal(h.audio(), null, `${name}: recording dropped with the outcome`);
+    assert.deepEqual(h.deleted, [], name);
   }
 });
 
-test("the recording is deleted even when saving the note throws, and the error reaches the Worker", async () => {
+test("CR2-R12.4: when saving throws, the recording stays and the error reaches the Worker for a retry", async () => {
   const h = await harness({ saveThrows: true });
-  await assert.rejects(processVoiceNote(h.deps, WS, "c1", ctx), /database is down/);
-  assert.equal(h.deleted, 1);
+  await assert.rejects(processVoiceNote(h.deps, WS, "c1", ctx, FIRST), /database is down/);
+  assert.deepEqual(h.deleted, [], "nothing deleted before the outcome is saved");
+  assert.equal(h.audio(), WEBM, "the recording is kept for the retry");
+  assert.equal(h.saved.length, 0);
+  // Every attempt before the last keeps it too.
+  for (let n = 2; n < DEFAULT_MAX_ATTEMPTS; n += 1) await assert.rejects(processVoiceNote(h.deps, WS, "c1", ctx, voiceAttempt(n, DEFAULT_MAX_ATTEMPTS)), /database is down/);
+  assert.equal(h.audio(), WEBM);
 });
 
-test("the recording is deleted even when the Gateway throws an unexpected error", async () => {
+test("CR2-R12.4: the retry runs the voice note again and saves it; the recording goes only then", async () => {
+  const h = await harness({ saveThrows: 1 });
+  await assert.rejects(processVoiceNote(h.deps, WS, "c1", ctx, FIRST), /database is down/);
+  assert.equal(h.audio(), WEBM);
+  assert.equal(await processVoiceNote(h.deps, WS, "c1", ctx, voiceAttempt(2, DEFAULT_MAX_ATTEMPTS)), "done");
+  assert.deepEqual(h.saved.map((o) => o.status), ["done"]);
+  assert.equal(h.audio(), null);
+  assert.deepEqual(h.deleted, []);
+  assert.equal(h.records.length, 2, "the speech port heard it on each try");
+  // A third run (the job delivered again) finds it done and does nothing.
+  assert.equal(await processVoiceNote(h.deps, WS, "c1", ctx, voiceAttempt(3, DEFAULT_MAX_ATTEMPTS)), "skipped");
+});
+
+test("CR2-R12.4: on the final attempt a failed save gives up: the recording is deleted and the voice note reads failed", async () => {
+  const h = await harness({ saveThrows: true });
+  assert.equal(await processVoiceNote(h.deps, WS, "c1", ctx, LAST), "failed");
+  assert.deepEqual(h.deleted, [DEFAULT_MAX_ATTEMPTS], "deleted once, naming the attempts");
+  assert.equal(h.audio(), null);
+  assert.deepEqual(voiceAttempt(4, 5), { attempts: 4, final: false });
+  assert.deepEqual(voiceAttempt(6, 5), { attempts: 6, final: true });
+});
+
+test("an unexpected Gateway error keeps the recording for a retry, and the final attempt deletes it", async () => {
   const broken = { run: async () => Promise.reject(new Error("budget store down")), runTagged: async () => Promise.reject(new Error("budget store down")) } as unknown as Gateway;
   const h = await harness({ gateway: broken });
-  await assert.rejects(processVoiceNote(h.deps, WS, "c1", ctx), /budget store down/);
-  assert.equal(h.deleted, 1);
-  assert.equal(h.saved.length, 0);
+  await assert.rejects(processVoiceNote(h.deps, WS, "c1", ctx, FIRST), /budget store down/);
+  assert.deepEqual([h.deleted, h.saved.length, h.audio()], [[], 0, WEBM]);
+  assert.equal(await processVoiceNote(h.deps, WS, "c1", ctx, LAST), "failed");
+  assert.deepEqual([h.deleted, h.saved.length, h.audio()], [[DEFAULT_MAX_ATTEMPTS], 0, null]);
+});
+
+test("a caller with no queue gets one try: a failed save deletes the recording and reads failed", async () => {
+  const h = await harness({ saveThrows: true });
+  assert.equal(await processVoiceNote(h.deps, WS, "c1", ctx), "failed");
+  assert.deepEqual(h.deleted, [1]);
 });
 
 test("a voice note already handled is skipped; a recording left behind is still deleted; a lost one is reported", async () => {
   const done = await harness({ stored: { voiceStatus: "done", audio: null, audioType: null } });
   assert.equal(await processVoiceNote(done.deps, WS, "c1", ctx), "skipped");
-  assert.deepEqual([done.saved.length, done.deleted], [0, 0]);
+  assert.deepEqual([done.saved.length, done.deleted], [0, []]);
   const stray = await harness({ stored: { voiceStatus: "failed" } });
   assert.equal(await processVoiceNote(stray.deps, WS, "c1", ctx), "skipped");
-  assert.equal(stray.deleted, 1);
+  assert.deepEqual(stray.deleted, [null]);
   const gone = await harness({ stored: null });
   assert.equal(await processVoiceNote(gone.deps, WS, "c1", ctx), "skipped");
   const lost = await harness({ stored: { audio: null, audioType: null } });
   assert.equal(await processVoiceNote(lost.deps, WS, "c1", ctx), "failed");
-  assert.equal(lost.deleted, 1);
+  assert.deepEqual(lost.saved.map((o) => o.status), ["failed"]);
 });

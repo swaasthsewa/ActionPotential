@@ -273,7 +273,7 @@ test("AC-R46.7 words: the Revival sentence, a WhatsApp revive, a hand-over shown
   // own WhatsApp; nothing is sent by the App. The browser then follows the link out of the App (as approvals.spec.ts checks).
   const approved = page.locator("main li.app-card").filter({ hasText: "Kabir Mehta" });
   await expect(approved.getByRole("heading", { level: 2 })).toHaveText("Kabir Mehta: Follow-up by WhatsApp");
-  await expect(approved).toContainText("This opens your own WhatsApp with the message filled in, for you to send. Nothing is sent by ActionPotential.");
+  await expect(approved).toContainText("This opens your own WhatsApp with the message filled in, for you to send. Once you have sent it, choose I sent it below. Nothing is sent by ActionPotential.");
   const link = await handOverLink(page, approved.getByRole("button", { name: "Open in WhatsApp" }));
   expect(link).toMatch(/^https:\/\/wa\.me\/919999901040\?text=/);
   expect(decodeURIComponent(link)).toContain("Our new term prices start next month.");

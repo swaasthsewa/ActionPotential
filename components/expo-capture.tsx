@@ -27,6 +27,13 @@
 // HEIC (CR1-R15.1): the phone decodes the photo with createImageBitmap and exports a JPEG from a canvas; only when it cannot
 // does the page ask for a JPEG photo (src/views/heic.ts). Photos over 10 MB are scaled down in the browser first.
 // The Offline_Queue survives a reload and a browser restart; the service worker (/sw.js) keeps this page available offline.
+// CR-02 W1-E1 (CR2-R12.1): "Not asked" is no longer preselected. The agreement stays optional and outside the tap limit
+// (AC-R3.7b), so the shutter and the tag still save (plus the age at a college fair: at most three taps, AC-R3.7a). A capture
+// saved with no answer or with "Not asked" shows "No follow-up will be drafted. Ask now" with a button that shows the event's
+// booth QR (the visitor QR) on this screen: one tap away, and on the cached page offline too (src/views/expo-consent.ts).
+// CR-02 W1-E3 (CR2-R12.3): a sync that answers 401 (or is sent to /signin) shows "Sign in again to sync N cards" with a
+// sign-in link back to this page; a 503 or any other busy answer shows "Will retry". The queue keeps every capture with its
+// photo and recording in both cases (src/views/expo-sync.ts).
 import { useCallback, useEffect, useRef, useState } from "react";
 import { systemNow } from "../src/platform/clock/index.ts";
 import { toast } from "../src/platform/ui/toast-bus.ts";
@@ -34,6 +41,9 @@ import { captureButtonLabel, captureSeconds, parseDeviceTimings, pushDeviceTimin
 import { HEIC_REFUSED, MAX_PHOTO_BYTES, NOT_A_PHOTO, PHOTO_TOO_LARGE, SCALED_JPEG_QUALITY, canvasSize, classifyPhoto, heicExports, heicOutcome } from "../src/views/heic.ts";
 import { BADGE_FALLBACK_WORDS, parseBadgeQr, type BadgeContact } from "../src/modules/cards/badge-qr.ts";
 import { MAX_VOICE_SECONDS } from "../src/modules/capture/voice-note.ts";
+import { AGREEMENT_CHOICES, ASK_NOW, HIDE_VISITOR_QR, NO_VISITOR_QR, SHOW_VISITOR_QR, VISITOR_QR_LABEL, VISITOR_QR_NOTE, agreementHint, asksNow, rememberedAgreement, storedAgreement, type Agreement } from "../src/views/expo-consent.ts";
+import { SYNC_RETRY_SECONDS, syncAnswerKind, syncBanner } from "../src/views/expo-sync.ts";
+import { BoothQrImage } from "./booth-qr-image.tsx";
 import {
   MIC_FAILED,
   MODE_LABELS,
@@ -55,7 +65,6 @@ import {
 } from "../src/views/expo-modes.ts";
 
 type Tag = "hot" | "warm" | "cold";
-type Agreement = "not_asked" | "card_given" | "staff_verbal";
 interface Queued {
   id: string;
   eventId: string;
@@ -97,11 +106,7 @@ interface Recorder {
   timer: number;
 }
 
-const AGREEMENTS: { value: Agreement; label: string }[] = [
-  { value: "not_asked", label: "Not asked" },
-  { value: "card_given", label: "They gave me their card for a follow-up" },
-  { value: "staff_verbal", label: "They agreed verbally to updates" },
-];
+const AGREEMENTS = AGREEMENT_CHOICES;
 const TAG_LABELS: Record<Tag, string> = { hot: "Hot", warm: "Warm", cold: "Cold" };
 const TAGS = Object.keys(TAG_LABELS) as Tag[];
 const AGE_QUESTION = "Are you 18 or older?";
@@ -276,22 +281,33 @@ export interface ExpoCaptureProps {
   askAge?: boolean;
   /** The site can turn voice notes into text (voiceNotesAvailable in src/platform/ports/index.ts). */
   voiceNotes?: boolean;
+  /** The event's booth QR (the visitor QR), shown after a not-asked save (CR2-R12.1); null when it could not be drawn. */
+  visitorQr?: { url: string; size: number; path: string } | null;
 }
 
-export function ExpoCapture({ eventId, eventName, demo, workspaceMedianSeconds, askAge = false, voiceNotes = false }: ExpoCaptureProps) {
+export function ExpoCapture({ eventId, eventName, demo, workspaceMedianSeconds, askAge = false, voiceNotes = false, visitorQr = null }: ExpoCaptureProps) {
   const agreeKey = `ap-expo-agree:${eventId}`;
   const [online, setOnline] = useState(true);
   const [simOffline, setSimOffline] = useState(false);
   const [queue, setQueue] = useState<Queued[]>([]);
   const [shot, setShot] = useState<Shot | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
-  const [agreement, setAgreement] = useState<Agreement>("not_asked");
+  // CR2-R12.1: nothing is chosen until staff choose (or chose earlier at this event on this phone).
+  const [agreement, setAgreement] = useState<Agreement | null>(null);
+  // After a not-asked save: "No follow-up will be drafted. Ask now", and whether the visitor QR is open.
+  const [askNow, setAskNow] = useState(false);
+  const [qrOpen, setQrOpen] = useState(false);
+  // Why the last sync stopped with captures still waiting (CR2-R12.3), and how many wait.
+  const [stopped, setStopped] = useState<"signed_out" | "busy" | null>(null);
   const [tag, setTag] = useState<Tag | null>(null);
   const [adult, setAdult] = useState<boolean | null>(null);
   const [guardianContact, setGuardianContact] = useState("");
   const [note, setNote] = useState("");
   const [saved, setSaved] = useState("");
   const [problem, setProblem] = useState("");
+  // Set once the island has hydrated, so a test can wait for the handlers before it picks a file (data-ready on the root).
+  const [ready, setReady] = useState(false);
+  useEffect(() => setReady(true), []);
   const [notice, setNotice] = useState("");
   const [working, setWorking] = useState("");
   const [sent, setSent] = useState(0);
@@ -348,20 +364,25 @@ export function ExpoCapture({ eventId, eventName, demo, workspaceMedianSeconds, 
         if (q.audio instanceof Blob && q.adult !== false) fd.set("audio", q.audio, audioFileName(q.audio.type));
         let res: Response;
         try {
-          res = await fetch("/api/captures", { method: "POST", body: fd, credentials: "same-origin" });
+          // A missing cookie is answered with a redirect to /signin: kept manual, so it reads as signed out (CR2-R12.3).
+          res = await fetch("/api/captures", { method: "POST", body: fd, credentials: "same-origin", redirect: "manual" });
         } catch {
           break; // offline again: try later
         }
         const body = (await res.json().catch(() => ({}))) as { ok?: boolean; id?: string; message?: string };
-        if (res.ok && body.ok) {
+        const kind = syncAnswerKind({ status: res.status, type: res.type, redirected: res.redirected, url: res.url, bodyOk: body.ok === true });
+        if (kind === "stored") {
           // The photo, the recording and the badge text leave the phone once the server has them.
           await putQueued({ ...q, image: undefined, audio: undefined, badge: undefined, syncedAt: systemNow().toISOString(), ...(typeof body.id === "string" ? { serverId: body.id } : {}) });
           count += 1;
           setSent((n) => n + 1);
-        } else if (res.status === 422 || res.status === 413) {
+          setStopped(null);
+        } else if (kind === "refused") {
           await putQueued({ ...q, error: body.message ?? "This capture was refused." });
         } else {
-          break; // signed out or the server is busy: keep everything and try again later
+          // Signed out or the server is busy: keep everything, say so, and try again later (CR2-R12.3).
+          setStopped(kind);
+          break;
         }
       }
     } finally {
@@ -369,6 +390,7 @@ export function ExpoCapture({ eventId, eventName, demo, workspaceMedianSeconds, 
       await reload();
     }
     const waiting = (await allQueued()).filter((x) => x.eventId === eventId && waitingToSync(x)).length;
+    if (waiting === 0) setStopped(null);
     return { sent: count, waiting };
   }, [eventId, reload]);
 
@@ -378,8 +400,7 @@ export function ExpoCapture({ eventId, eventName, demo, workspaceMedianSeconds, 
   }, [sync]);
 
   useEffect(() => {
-    const last = localStorage.getItem(agreeKey);
-    if (last === "card_given" || last === "staff_verbal" || last === "not_asked") setAgreement(last);
+    setAgreement(rememberedAgreement(localStorage.getItem(agreeKey)));
     setTimings(parseDeviceTimings(localStorage.getItem(TIMINGS_KEY)));
     setOnline(navigator.onLine);
     const found = readSupport();
@@ -394,7 +415,7 @@ export function ExpoCapture({ eventId, eventName, demo, workspaceMedianSeconds, 
     window.addEventListener("online", up);
     window.addEventListener("offline", down);
     void reload().then(sync);
-    const timer = window.setInterval(() => void sync(), 15_000);
+    const timer = window.setInterval(() => void sync(), SYNC_RETRY_SECONDS * 1000);
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker
         .register("/sw.js")
@@ -489,8 +510,8 @@ export function ExpoCapture({ eventId, eventName, demo, workspaceMedianSeconds, 
       id: newId(),
       eventId,
       tag: t,
-      // A minor gets no basis and no note (AC-R38.2): only the name on the card is kept.
-      agreement: minor ? "not_asked" : agreement,
+      // A minor gets no basis and no note (AC-R38.2): only the name on the card is kept. No answer is stored as not asked.
+      agreement: storedAgreement(agreement, minor),
       note: minor ? "" : note.trim(),
       capturedAt: at.toISOString(),
       startedAt: start.toISOString(),
@@ -504,7 +525,10 @@ export function ExpoCapture({ eventId, eventName, demo, workspaceMedianSeconds, 
     await putQueued(q);
     // The next capture's clock starts right after this save (CR1-R43.2).
     startedAt.current = systemNow();
-    if (!minor) localStorage.setItem(agreeKey, agreement);
+    if (!minor && agreement !== null) localStorage.setItem(agreeKey, agreement);
+    // CR2-R12.1: a not-asked save is never silent; the visitor QR is one tap away.
+    setAskNow(asksNow(agreement, minor));
+    setQrOpen(false);
     const nextTimings = pushDeviceTiming(timings, captureSeconds(q.startedAt, q.savedAt));
     localStorage.setItem(TIMINGS_KEY, JSON.stringify(nextTimings));
     setTimings(nextTimings);
@@ -677,6 +701,7 @@ export function ExpoCapture({ eventId, eventName, demo, workspaceMedianSeconds, 
       ? `Online. Nothing waiting to sync.${sent > 0 ? ` ${sent} sent from this phone.` : ""}`
       : `Online. ${waiting} waiting to sync.`
     : `Offline. ${waiting} waiting to sync. They are kept on this phone and sent when you are back online.`;
+  const banner = isOnline ? syncBanner(stopped, waiting, eventId) : null;
   const pillText = isOnline ? "Online" : "Offline: saving on this phone";
   const pillClass = `pill ${isOnline ? "leaf" : "coral"} expo-net`;
   const label = shutterLabel(mode, shot?.kind ?? null, captureButtonLabel(timings, workspaceMedianSeconds));
@@ -685,7 +710,7 @@ export function ExpoCapture({ eventId, eventName, demo, workspaceMedianSeconds, 
   const badgeShot = shot?.kind === "badge" ? shot.contact : null;
 
   return (
-    <div className="expo">
+    <div className="expo" data-ready={ready ? "true" : undefined}>
       <div className="expo-top">
         <h1 className="expo-title">Expo Mode · {eventName}</h1>
         {demo ? (
@@ -776,7 +801,7 @@ export function ExpoCapture({ eventId, eventName, demo, workspaceMedianSeconds, 
         </div>
       ) : (
         <>
-          <fieldset className="expo-agree">
+          <fieldset className="expo-agree" aria-describedby="expo-agree-hint">
             <legend>How did they agree?</legend>
             {AGREEMENTS.map((a) => (
               <label key={a.value} className="public-tick">
@@ -784,6 +809,9 @@ export function ExpoCapture({ eventId, eventName, demo, workspaceMedianSeconds, 
                 {a.label}
               </label>
             ))}
+            <p id="expo-agree-hint" className="small muted expo-agree-hint">
+              {agreementHint(agreement)}
+            </p>
           </fieldset>
 
           {mode === "voice_note" ? (
@@ -875,6 +903,27 @@ export function ExpoCapture({ eventId, eventName, demo, workspaceMedianSeconds, 
       <p role="status" aria-live="assertive" className="expo-saved">
         {saved}
       </p>
+      {askNow && saved ? (
+        <section className="card pad expo-ask" aria-labelledby="expo-ask-h">
+          <p id="expo-ask-h" className="expo-ask-line">
+            {ASK_NOW}
+          </p>
+          <button type="button" className="btn primary expo-ask-toggle" aria-expanded={qrOpen} aria-controls="expo-ask-qr" onClick={() => setQrOpen((o) => !o)}>
+            {qrOpen ? HIDE_VISITOR_QR : SHOW_VISITOR_QR}
+          </button>
+          <div id="expo-ask-qr" className="expo-ask-qr" hidden={!qrOpen}>
+            {visitorQr ? (
+              <figure className="standee-qr expo-ask-figure">
+                <BoothQrImage className="standee-qr-img expo-ask-img" size={visitorQr.size} path={visitorQr.path} label={VISITOR_QR_LABEL} />
+                <figcaption className="standee-note">{VISITOR_QR_NOTE}</figcaption>
+                <p className="standee-path">{visitorQr.url}</p>
+              </figure>
+            ) : (
+              <p className="small">{NO_VISITOR_QR}</p>
+            )}
+          </div>
+        </section>
+      ) : null}
 
       <section className="card pad tint-bg2 expo-queue" aria-labelledby="expo-queue-h">
         <div className="flex-between">
@@ -888,6 +937,20 @@ export function ExpoCapture({ eventId, eventName, demo, workspaceMedianSeconds, 
         <p className={`expo-status ${isOnline ? "expo-online" : "expo-offline"}`} role="status" aria-live="polite">
           {status}
         </p>
+        {/* CR2-R12.3: why the queue is not moving, and what to do. Mounted always, so the change is announced. */}
+        <div className="expo-sync-banner-slot" role="status" aria-live="polite">
+          {banner ? (
+            <p className={`expo-sync-banner expo-sync-${banner.kind}`}>
+              {banner.text}
+              {banner.link ? (
+                <>
+                  {" "}
+                  <a href={banner.link.href}>{banner.link.label}</a>
+                </>
+              ) : null}
+            </p>
+          ) : null}
+        </div>
         {queue.length === 0 ? (
           <p className="small muted">Nothing on this phone yet.</p>
         ) : (

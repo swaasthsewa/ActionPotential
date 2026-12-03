@@ -3,14 +3,16 @@
 // session, read-only and scoped to the session's workspace through workspaceClient(). It never returns a contact detail: the
 // store selects the id, name and organisation only, and paletteSearchAction copies just those three fields. A same-origin GET
 // sends no Origin header, so instead of crossSite() the route refuses a browser's cross-site fetch by Sec-Fetch-Site.
+// A workspace over its API limit gets apiLimitResponse (429 with Retry-After), never the signed-out 401 (CR2-R8.1, W1-A1).
 // The logic is paletteRoute in src/views/palette.ts (unit tested) and the query is in src/views/palette-store.ts.
 import { logFailure } from "../../../src/web-log.ts";
 import { requireSession } from "../../../src/auth-server.ts";
+import { apiLimitResponse, type ApiLimitRefusal } from "../../../src/api-limit.ts";
 import { workspaceClient } from "../../../src/web-data.ts";
 import { createRateLimiter } from "../../../src/platform/security/rate-limit.ts";
 import { systemNow } from "../../../src/platform/clock/index.ts";
 import { createPgPaletteStore } from "../../../src/views/palette-store.ts";
-import { PALETTE_LIMIT_PER_MINUTE, paletteRoute } from "../../../src/views/palette.ts";
+import { PALETTE_LIMIT_PER_MINUTE, isPaletteLimited, paletteRoute } from "../../../src/views/palette.ts";
 
 export const dynamic = "force-dynamic";
 
@@ -18,12 +20,13 @@ export const dynamic = "force-dynamic";
 const limiter = createRateLimiter(PALETTE_LIMIT_PER_MINUTE, 60_000, () => systemNow().getTime());
 
 export async function GET(req: Request): Promise<Response> {
-  const answer = await paletteRoute(
+  const answer = await paletteRoute<ApiLimitRefusal>(
     {
       secFetchSite: req.headers.get("sec-fetch-site"),
       session: async () => {
         const gate = await requireSession();
-        return gate.ok ? { userId: gate.session.userId, workspaceId: gate.session.workspaceId } : null;
+        if (gate.ok) return { userId: gate.session.userId, workspaceId: gate.session.workspaceId };
+        return gate.limited ? { limited: gate.limited } : null;
       },
       limiter,
       store: async () => createPgPaletteStore(await workspaceClient()),
@@ -31,6 +34,7 @@ export async function GET(req: Request): Promise<Response> {
     },
     new URL(req.url).searchParams.get("q"),
   );
+  if (isPaletteLimited(answer)) return apiLimitResponse(answer.limited);
   return new Response(JSON.stringify(answer.body), {
     status: answer.status,
     headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", ...answer.headers },

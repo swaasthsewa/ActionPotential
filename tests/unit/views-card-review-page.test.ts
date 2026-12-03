@@ -114,8 +114,9 @@ test("finish keeps the photo and stores the regions for a read card, and drops t
   await finishCapture(a.client, WS, CAP, { status: "done", fields: { name: "Priya Nair" }, personId: null, simulated: true, card: CARD });
   const kept = a.log[0]!;
   assert.match(kept.sql, /card = \$7::jsonb/);
-  assert.match(kept.sql, /image = CASE WHEN \$7::jsonb IS NULL THEN NULL ELSE image END/);
+  assert.match(kept.sql, /image = CASE WHEN \$7::jsonb IS NULL AND NOT \$8::boolean THEN NULL ELSE image END/);
   assert.deepEqual(JSON.parse(String(kept.params[6])), CARD);
+  assert.equal(kept.params[7], false);
   for (const status of ["unreadable", "not_a_card", "failed"] as const) {
     const b = fake();
     await finishCapture(b.client, WS, CAP, { status, fields: {}, personId: null, simulated: false, card: CARD });
@@ -124,6 +125,11 @@ test("finish keeps the photo and stores the regions for a read card, and drops t
   const c = fake();
   await finishCapture(c.client, WS, CAP, { status: "done", fields: {}, personId: null, simulated: false });
   assert.equal(c.log[0]!.params[6], null);
+  // CR2-R12.5: a capture with no readable name keeps its photo (and a minor's guardian contact) for its review.
+  const d = fake();
+  await finishCapture(d.client, WS, CAP, { status: "unreadable", fields: { review: "no_name" }, personId: null, simulated: false, card: null, keepPhoto: true });
+  assert.deepEqual([d.log[0]!.params[6], d.log[0]!.params[7]], [null, true]);
+  assert.match(d.log[0]!.sql, /guardian_contact = CASE WHEN \$8::boolean THEN guardian_contact ELSE NULL END/);
 });
 
 test("processCapture hands the extracted card, with its regions, to finish", async () => {

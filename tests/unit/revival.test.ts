@@ -1,4 +1,4 @@
-// AC-R10.1, AC-R10.2, AC-R10.3a, AC-R10.3b, AC-R10.4, AC-R10.5, AC-R10.6a, AC-R10.6b, AC-R10.6c
+// AC-R10.1, AC-R10.2, AC-R10.3a, AC-R10.3b, AC-R10.4, AC-R10.5, AC-R10.6a, AC-R10.6b, AC-R10.6c; CR2-R10.3 (W1-C3: the budget refusal)
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -59,6 +59,24 @@ test("stallReason returns the reason with its quoting Evidence (AC-R10.2)", asyn
   const r = await stallReason(g, opp(), CTX);
   assert.deepEqual(r, { reason: "waiting_for_budget", evidence: { quote: "after April", sourceId: "msg:1" }, confidence: "high", simulated: false });
   assert.deepEqual(seen!.sources, opp().recent);
+});
+
+test("CR2-R10.3: a budget refusal carries the limit and its reset; other refusals carry none", async () => {
+  const resetsAt = new Date("2026-03-11T00:00:00Z");
+  for (const limit of ["daily", "plan_day", "plan_month"] as const) {
+    const g = await engine({ out: new GatewayError("budget", `${limit} token budget would be exceeded`, { kind: "budget_refusal", limit, resetsAt }) });
+    const r = await g.revival.draftRevival(req(), CTX);
+    assert.equal(r.ok, false);
+    assert.deepEqual(!r.ok ? r.budget : null, { kind: "budget_refusal", limit, resetsAt }, limit);
+    assert.equal(g.b.draftRows.size, 0);
+  }
+  // A purpose cap is a budget rejection with no limit named: no BudgetRefusal travels.
+  const cap = await engine({ out: new GatewayError("budget", "purpose budget 100 would be exceeded (needs 200)") });
+  const r = await cap.revival.draftRevival(req(), CTX);
+  assert.equal(!r.ok && r.budget, undefined);
+  const guard = await engine({ out: new GatewayError("guard", "draft cites no confirmed fact") });
+  const r2 = await guard.revival.draftRevival(req(), CTX);
+  assert.equal(!r2.ok && r2.budget, undefined);
 });
 
 test("stallReason falls back to unclear with no Evidence on a refusal, unclear or an unknown reason", async () => {
@@ -169,7 +187,8 @@ test("a revival goes through revival_draft and the DraftService with the stop li
 });
 
 test("70 words pass and 71 are refused; the stop line is not counted (AC-R10.6a)", async () => {
-  const words = (n: number) => Array.from({ length: n }, (_, i) => `w${i}`).join(" ");
+  // Words without digits: composeDraft's number check would refuse "w0" … "w69", which no source holds (CR2-R9.3).
+  const words = (n: number) => Array.from({ length: n }, (_, i) => `w${String.fromCharCode(97 + (i % 26))}`).join(" ");
   const ok = await engine({ out: { body: words(70), evidence_refs: ["fact:1"] } });
   const r = await ok.revival.draftRevival(req(), CTX);
   assert.ok(r.ok);

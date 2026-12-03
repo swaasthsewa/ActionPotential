@@ -1,8 +1,9 @@
 // The showcase islands on / signed out (CR-01 tasks 37.3, 37.4 and 37.5): CR1-R26.1 to CR1-R26.3, CR1-R27.1 to CR1-R27.4,
-// CR1-R28.1 to CR1-R28.4, CR1-P6, OD-L = B, CR1-R23.1, Addendum 15.14 D1.
+// CR1-R28.1 to CR1-R28.4, CR1-P6, OD-L = B, CR1-R23.1, Addendum 15.14 D1; CR2-R17.2 (CR-02 W1-K2).
 //   Venn: every region by click, Enter and Space fills the inspector; parallax at full and 640 px and wider only.
 //   X-ray curtain: arrow keys, Home and End, the range input and a pointer drag move one split (--xray through the CSSOM);
-//   the panels stack at 360 px and at the off motion level.
+//   at 360 px, 320 px and the off motion level the handle and divider hide and the labelled range input, visible and 44 px
+//   high, moves the split from the keyboard (CR2-R17.2).
 //   Playground: the three presets, the first loaded on page load (also in the server render,
 //   before any of the App's script), HTML input shown as text with no
 //   dialog, and no network request on run.
@@ -130,6 +131,41 @@ test.describe("the Venn (CR1-R26)", () => {
   });
 });
 
+/** Below 640 px and at off: no handle or divider; the range is visible, labelled, 44 px high, and the keyboard moves the split. */
+async function rangeOnly(page: Page, label: string, width: number): Promise<void> {
+  await expect(handle(page), label).toBeHidden();
+  await expect(curtain(page).locator(".curtain-divider"), label).toBeHidden();
+  await expect(range(page), label).toBeVisible();
+  await expect(curtain(page).locator(".curtain-range label"), label).toBeVisible();
+  await expect(curtain(page).locator(".curtain-range label"), label).toHaveText("X-ray split position");
+  await expect(range(page), label).toHaveAccessibleDescription("Move the slider, or use the arrow keys, to show more of the raw input or more of the stitched card.");
+  const box = await range(page).boundingBox();
+  if (!box) throw new Error(`${label}: the range is not laid out`);
+  expect(box.height, `${label}: 44 px target`).toBeGreaterThanOrEqual(44);
+  expect(box.x, `${label}: inside the viewport`).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width, `${label}: inside the viewport`).toBeLessThanOrEqual(width);
+
+  // Keyboard: Tab reaches the range; arrows, Home and End move the one split, written to --xray.
+  await range(page).focus();
+  await expect(range(page), label).toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  await expect(range(page), label).toHaveValue("53");
+  expect(await xray(page), label).toBe("53%");
+  await page.keyboard.press("Home");
+  await expect(range(page), label).toHaveValue("10");
+  expect(await xray(page), label).toBe("10%");
+  await page.keyboard.press("End");
+  await expect(range(page), label).toHaveValue("92");
+  expect(await xray(page), label).toBe("92%");
+  // The raw panel still lies over the stitched card and is clipped at the split, so the range changes what is shown.
+  expect(await curtain(page).locator(".curtain-before").evaluate((el) => getComputedStyle(el).clipPath), label).not.toBe("none");
+  await expect(curtain(page).getByText("Raw input: WhatsApp .txt + scanned card + .eml"), label).toBeVisible();
+  await page.keyboard.press("Home");
+  await expect(curtain(page).getByRole("link", { name: "Draft revival" }), label).toBeVisible();
+  // Still only the island's one CSSOM write, no style attribute anywhere else.
+  expect(await curtain(page).locator("[style]").evaluateAll((els) => els.map((e) => e.getAttribute("style"))), label).toEqual(["--xray: 10%;"]);
+}
+
 test.describe("the X-ray curtain (CR1-R27)", () => {
   test("arrow keys, Home, End and the range move one split, written to --xray; the panels carry the sample's content", async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 900 });
@@ -213,27 +249,25 @@ test.describe("the X-ray curtain (CR1-R27)", () => {
     await expect(handle(page)).toBeFocused();
   });
 
-  test("at 360 px and at the off level the panels stack, raw first, and the handle and divider are hidden (CR1-R27.3)", async ({ page }) => {
-    const stacked = async (label: string) => {
-      const before = await curtain(page).locator(".curtain-before").boundingBox();
-      const after = await curtain(page).locator(".curtain-after").boundingBox();
-      if (!before || !after) throw new Error(`${label}: the panels are not laid out`);
-      expect(before.y + before.height, `${label}: raw above stitched`).toBeLessThanOrEqual(after.y + 1);
-      await expect(handle(page), label).toBeHidden();
-      await expect(curtain(page).locator(".curtain-divider"), label).toBeHidden();
-      expect(await curtain(page).locator(".curtain-before").evaluate((el) => getComputedStyle(el).clipPath), label).toBe("none");
-      await expect(curtain(page).getByText("Raw input: WhatsApp .txt + scanned card + .eml"), label).toBeVisible();
-      await expect(curtain(page).getByRole("link", { name: "Draft revival" }), label).toBeVisible();
-    };
-    await page.setViewportSize({ width: 360, height: 740 });
-    await showcase(page);
-    await stacked("360 px");
-    await expectNoHorizontalScroll(page);
+  for (const width of [360, 320]) {
+    test(`at ${width} px the handle and divider hide and the range input is visible and keyboard usable (CR2-R17.2)`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 740 });
+      await showcase(page);
+      await curtain(page).scrollIntoViewIfNeeded();
+      await rangeOnly(page, `${width} px`, width);
+      await expectNoHorizontalScroll(page);
+    });
+  }
 
+  test("at the off level the handle and divider hide and the range input is visible and keyboard usable (CR2-R17.2)", async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 900 });
+    await showcase(page);
     await expect(handle(page)).toBeVisible();
     await storeMotion(page, "off");
-    await stacked("off");
+    await curtain(page).scrollIntoViewIfNeeded();
+    await rangeOnly(page, "off", 1280);
+    // At off the split jumps: nothing animates.
+    expect(await page.evaluate(() => document.getAnimations().length)).toBe(0);
   });
 });
 

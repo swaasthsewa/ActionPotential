@@ -180,7 +180,16 @@ const idOf = (...parts: string[]): string => createHash("sha256").update(parts.j
 export interface PipelinePayload {
   importId: string;
   clockOffsetDays?: number;
+  /**
+   * A later run of the same import's steps, such as after a member adds the other person's phone number (CR2-R14.2). The
+   * next step's job key carries it, so the second run is not taken for the first one's job.
+   */
+  round?: string;
 }
+
+/** The job key of a pipeline step: one per import, and one per later round. */
+export const pipelineJobKey = (queue: string, importId: string, round?: unknown): string =>
+  typeof round === "string" && round.length > 0 ? `${queue}:${importId}:${round}` : `${queue}:${importId}`;
 
 const ctxOf = (workspaceId: string, p: { clockOffsetDays?: unknown }): WorkspaceContext => ({
   workspaceId,
@@ -374,8 +383,12 @@ export function createPipeline(deps: PipelineDeps): Pipeline {
       if (typeof p.importId !== "string" || p.importId.length === 0) throw new Error("pipeline job needs an importId");
       return p.importId;
     };
-    const next = (tx: Parameters<Handler>[1], job: Parameters<Handler>[0], queue: string, importId: string) =>
-      enqueue(tx, { workspaceId: job.workspaceId, queue, payload: { importId, clockOffsetDays: job.payload.clockOffsetDays ?? 0 } }, `${queue}:${importId}`);
+    const next = (tx: Parameters<Handler>[1], job: Parameters<Handler>[0], queue: string, importId: string) => {
+      const round = typeof job.payload.round === "string" ? job.payload.round : undefined;
+      const payload: Record<string, unknown> = { importId, clockOffsetDays: job.payload.clockOffsetDays ?? 0 };
+      if (round) payload.round = round;
+      return enqueue(tx, { workspaceId: job.workspaceId, queue, payload }, pipelineJobKey(queue, importId, round));
+    };
     return {
       [QUEUES.extract]: async (job, tx) => {
         const importId = importIdOf(job.payload);

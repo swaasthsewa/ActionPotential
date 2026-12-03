@@ -9,8 +9,10 @@ import type { ConsentGate } from "../consent/gate/index.ts";
 import type { BasisRecorder } from "../consent/gate/basis.ts";
 import type { ConsentStore } from "../consent/ledger/index.ts";
 import type { Channel, ConsentPurpose } from "../consent/types.ts";
-import { numberEvidence, numbersIn, numbersNotInSources } from "../../platform/ai-gateway/draft-guard.ts";
+import { numberEvidence, numbersIn, numbersNotInSources, type OwnNumbers } from "../../platform/ai-gateway/draft-guard.ts";
 import type { SourceItem } from "../../platform/ai-gateway/index.ts";
+import { ownIdentifiers as contractOwnIdentifiers } from "../../ops/contracts.ts";
+import type { DraftOrigin } from "./contracts.ts";
 
 export const PURPOSES: readonly ConsentPurpose[] = ["follow_up", "marketing_email", "marketing_whatsapp", "event_updates", "admissions_updates"];
 export const CHANNELS: readonly Channel[] = ["email", "whatsapp"];
@@ -42,6 +44,15 @@ export interface Draft {
    * grounded, so a number in them must be removed before Approve (any doubt blocks).
    */
   sources?: SourceItem[];
+  /** CR2-R9.4: where the draft came from (`drafts.origin`, migration 0038). Read back as "manual" for drafts made before it. */
+  origin?: DraftOrigin;
+  /** The campaign a campaign draft belongs to (`drafts.campaign_id`), or null. */
+  campaignId?: string | null;
+  /**
+   * CR2-R9.1, CR2-P7: when the user said "I sent it" (`drafts.sent_confirmed_at`). Only this counts as sent; `handed_over`
+   * means the draft was opened in the user's own WhatsApp or mail app. Null until then.
+   */
+  sentConfirmedAt?: string | null;
 }
 
 /** Audit_Log actions of a Draft (CR1-R3.1, AC-R26.5), named `<entity>.<verb>` like the other audit rows. */
@@ -97,6 +108,21 @@ export interface DraftInput {
   simulated?: boolean;
   /** The sources the AI_Gateway was given for `body`. Framing sources are dropped before storing (numberEvidence). */
   sources?: SourceItem[];
+  /** CR2-R9.4: stored as `drafts.origin`; "manual" when absent. */
+  origin?: DraftOrigin;
+  campaignId?: string;
+  /** "revival": the Consent_Gate refuses every minor (AC-R10.5). Set by composeDraft for origin "revival". */
+  use?: "revival";
+  /** Names the audit row of the create instead of the service's actor (a signed-in member composing in the Web process). */
+  actor?: string;
+}
+
+/**
+ * The DraftService plus the write composeDraft uses (CR2-P2): `createIfAllowed` stores the draft only when the Consent_Gate
+ * allows its purpose and channel at that moment, and otherwise stores nothing and returns the gate's reason.
+ */
+export interface DraftWriter extends DraftService {
+  createIfAllowed(input: DraftInput, ctx: WorkspaceContext): Promise<{ ok: true; draft: Draft } | { ok: false; reason: string }>;
 }
 
 export type ApprovalResult = { ok: true; draft: Draft } | { ok: false; draft: Draft; reason: string };
@@ -128,6 +154,11 @@ export interface DraftDeps {
   actor?: string;
   system?: () => Date;
   newId?: () => string;
+  /**
+   * CR2-R9.3: the business's own phones, emails, GSTIN and SKU codes, which Approve and Save accept without a source. Defaults
+   * to `ownIdentifiers` (src/ops/contracts.ts). A failed read counts as no identifiers, so the check stays closed.
+   */
+  ownIdentifiers?: (workspaceId: string) => Promise<OwnNumbers>;
 }
 
 export interface DraftService {
@@ -216,11 +247,12 @@ const unique = (xs: string[]): string[] => [...new Set(xs)];
 
 /**
  * The draft guard's number rule on `text` against a draft's stored sources: the same numbersNotInSources the AI_Gateway ran
- * when the draft was written. A draft without stored sources grounds nothing (fail closed).
+ * when the draft was written. A number passes only as a whole number, after Indian digits are read as ASCII digits, in a source
+ * or in the business's own identifiers `own` (CR2-R9.3, CR2-P3). A draft without stored sources grounds nothing (fail closed).
  */
-export function checkNumbers(text: string, sources: readonly SourceItem[] | undefined): NumberCheck {
+export function checkNumbers(text: string, sources: readonly SourceItem[] | undefined, own?: OwnNumbers): NumberCheck {
   const evidence = numberEvidence(sources ?? []);
-  const missing = unique(numbersNotInSources(text, evidence));
+  const missing = unique(numbersNotInSources(text, evidence, own));
   const matched = unique(numbersIn(text)).filter((n) => !missing.includes(n));
   return { ok: missing.length === 0, matched, missing };
 }
@@ -236,15 +268,28 @@ export function mailtoLink(email: string, subject: string, text: string): string
   return `mailto:${encodeURIComponent(email).replace(/%40/g, "@")}?subject=${encodeURIComponent(subject.replace(/[\r\n]+/g, " "))}&body=${encodeURIComponent(text)}`;
 }
 
-export function createDraftService(deps: DraftDeps): DraftService {
+export function createDraftService(deps: DraftDeps): DraftWriter {
   const newId = deps.newId ?? randomUUID;
   const actor = deps.actor ?? "system";
   const by = (action: DraftAction, ctx: WorkspaceContext, who: string = actor): DraftAudit => ({ actor: who, ctx, action });
-
-  /** Gate call that fails closed. */
-  async function decide(draft: Pick<Draft, "personId" | "purpose" | "channel">, ctx: WorkspaceContext): Promise<{ ok: true } | { ok: false; reason: string }> {
+  const readOwn = deps.ownIdentifiers ?? contractOwnIdentifiers;
+  /** The own identifiers, or none when they cannot be read: fewer accepted numbers is the closed side. */
+  const own = async (ws: string): Promise<OwnNumbers | undefined> => {
     try {
-      const d = await deps.gate.allow({ personId: draft.personId, purpose: draft.purpose, channel: draft.channel }, ctx);
+      return await readOwn(ws);
+    } catch {
+      return undefined;
+    }
+  };
+
+  /** Gate call that fails closed. A revival draft asks with use "revival", so a minor is refused under any receipt. */
+  async function decide(
+    draft: Pick<Draft, "personId" | "purpose" | "channel"> & { use?: "revival"; origin?: DraftOrigin },
+    ctx: WorkspaceContext,
+  ): Promise<{ ok: true } | { ok: false; reason: string }> {
+    const use = draft.use ?? (draft.origin === "revival" ? "revival" : undefined);
+    try {
+      const d = await deps.gate.allow({ personId: draft.personId, purpose: draft.purpose, channel: draft.channel, ...(use ? { use } : {}) }, ctx);
       return d.allowed ? { ok: true } : { ok: false, reason: d.reason || "consent could not be checked" };
     } catch {
       return { ok: false, reason: "consent could not be checked" };
@@ -273,43 +318,59 @@ export function createDraftService(deps: DraftDeps): DraftService {
     if (!allowed.includes(d.status)) throw new Error(`a ${d.status} draft cannot be ${what}`);
   };
 
+  /** Builds the draft `create` and `createIfAllowed` store: its footer, subject and the gate's verdict at this moment. */
+  async function prepare(input: DraftInput, ctx: WorkspaceContext): Promise<{ draft: Draft; allowed: boolean }> {
+    if (!input?.personId) throw new Error("a draft is addressed to one person");
+    if (!CHANNELS.includes(input.channel)) throw new Error("drafts use WhatsApp or email only");
+    if (!PURPOSES.includes(input.purpose)) throw new Error("unknown consent purpose");
+    if (!input.body?.trim()) throw new Error("the draft needs some text");
+    const person = await deps.people.get(ctx.workspaceId, input.personId);
+    if (!person) throw new Error("person not found");
+
+    // One after another: inside a caller's workspace transaction these share one connection, which runs one query at a time.
+    const identity = await deps.senderIdentity(ctx);
+    const link = await deps.receiptLink(ctx, input.personId);
+    const earlier = await deps.store.forPerson(ctx.workspaceId, input.personId);
+    const receipts = await deps.consent.receiptsForPerson(ctx.workspaceId, input.personId);
+    const firstStaffVerbal = earlier.length === 0 && receipts.some((r) => r.method === "staff_verbal");
+    const footer = footerFor({ channel: input.channel, identity, link, firstStaffVerbal });
+    const verdict = person.status === "erased" ? { ok: false as const, reason: "This person's details were erased" } : await decide(input, ctx);
+    const draft: Draft = {
+      id: newId(),
+      workspaceId: ctx.workspaceId,
+      personId: input.personId,
+      channel: input.channel,
+      purpose: input.purpose,
+      body: `${stripFooter(input.body, footer)}${FOOTER_SEPARATOR}${footer}`,
+      subject: input.channel === "email" ? (input.subject?.trim() || `A note from ${identity}`) : null,
+      evidenceRefs: input.evidenceRefs ?? [],
+      status: verdict.ok ? "waiting" : "blocked",
+      blockedReason: verdict.ok ? null : verdict.reason,
+      approvedBy: null,
+      handedOverAt: null,
+      createdAt: now(ctx, deps.system).toISOString(),
+      simulated: input.simulated === true,
+      ...(input.sources ? { sources: numberEvidence(input.sources).map((x) => ({ id: x.id, text: x.text })) } : {}),
+      origin: input.origin ?? "manual",
+      campaignId: input.campaignId ?? null,
+      sentConfirmedAt: null,
+    };
+    return { draft, allowed: verdict.ok };
+  }
+
   return {
     async create(input, ctx) {
-      if (!input?.personId) throw new Error("a draft is addressed to one person");
-      if (!CHANNELS.includes(input.channel)) throw new Error("drafts use WhatsApp or email only");
-      if (!PURPOSES.includes(input.purpose)) throw new Error("unknown consent purpose");
-      if (!input.body?.trim()) throw new Error("the draft needs some text");
-      const person = await deps.people.get(ctx.workspaceId, input.personId);
-      if (!person) throw new Error("person not found");
-
-      const [identity, link, earlier, receipts] = await Promise.all([
-        deps.senderIdentity(ctx),
-        deps.receiptLink(ctx, input.personId),
-        deps.store.forPerson(ctx.workspaceId, input.personId),
-        deps.consent.receiptsForPerson(ctx.workspaceId, input.personId),
-      ]);
-      const firstStaffVerbal = earlier.length === 0 && receipts.some((r) => r.method === "staff_verbal");
-      const footer = footerFor({ channel: input.channel, identity, link, firstStaffVerbal });
-      const verdict = person.status === "erased" ? { ok: false as const, reason: "This person's details were erased" } : await decide(input, ctx);
-      const draft: Draft = {
-        id: newId(),
-        workspaceId: ctx.workspaceId,
-        personId: input.personId,
-        channel: input.channel,
-        purpose: input.purpose,
-        body: `${stripFooter(input.body, footer)}${FOOTER_SEPARATOR}${footer}`,
-        subject: input.channel === "email" ? (input.subject?.trim() || `A note from ${identity}`) : null,
-        evidenceRefs: input.evidenceRefs ?? [],
-        status: verdict.ok ? "waiting" : "blocked",
-        blockedReason: verdict.ok ? null : verdict.reason,
-        approvedBy: null,
-        handedOverAt: null,
-        createdAt: now(ctx, deps.system).toISOString(),
-        simulated: input.simulated === true,
-        ...(input.sources ? { sources: numberEvidence(input.sources).map((x) => ({ id: x.id, text: x.text })) } : {}),
-      };
-      await deps.store.insert(draft, by("draft.create", ctx));
+      const { draft } = await prepare(input, ctx);
+      await deps.store.insert(draft, by("draft.create", ctx, input.actor ?? actor));
       return draft;
+    },
+
+    async createIfAllowed(input, ctx) {
+      const { draft, allowed } = await prepare(input, ctx);
+      // CR2-P2: a draft exists only if the gate allowed its own purpose and channel at creation, so a refusal stores nothing.
+      if (!allowed) return { ok: false, reason: draft.blockedReason ?? "consent could not be checked" };
+      await deps.store.insert(draft, by("draft.create", ctx, input.actor ?? actor));
+      return { ok: true, draft };
     },
 
     async approve(draftId, approvedBy, ctx) {
@@ -318,7 +379,7 @@ export function createDraftService(deps: DraftDeps): DraftService {
       needsOpen(draft, ["waiting"], "approved");
       // CR1-R38.2: the server applies the number rule again, so a client without script cannot approve an ungrounded number.
       // The draft stays waiting: removing the number and saving is enough.
-      if (!checkNumbers(editableText(draft.body), draft.sources).ok) return { ok: false, draft, reason: UNGROUNDED_REASON };
+      if (!checkNumbers(editableText(draft.body), draft.sources, await own(ctx.workspaceId)).ok) return { ok: false, draft, reason: UNGROUNDED_REASON };
       const v = await decide(draft, ctx);
       if (!v.ok) return block(draft, v.reason, ctx);
       const r = await commit(draft, { ...draft, status: "approved", approvedBy }, by("draft.approve", ctx, approvedBy));
@@ -357,7 +418,7 @@ export function createDraftService(deps: DraftDeps): DraftService {
       const footer = i >= 0 ? draft.body.slice(i + FOOTER_SEPARATOR.length) : stopLine(await deps.receiptLink(ctx, draft.personId));
       const text = stripFooter(input.body, footer);
       // CR1-R38.2: an edit may not add a number no source holds. Nothing is saved, so the stored draft stays approvable.
-      if (!checkNumbers(text, draft.sources).ok) return { ok: false, draft, reason: UNGROUNDED_REASON };
+      if (!checkNumbers(text, draft.sources, await own(ctx.workspaceId)).ok) return { ok: false, draft, reason: UNGROUNDED_REASON };
       const next: Draft = {
         ...draft,
         body: `${text}${FOOTER_SEPARATOR}${footer}`,

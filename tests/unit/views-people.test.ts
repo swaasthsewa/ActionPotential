@@ -1,7 +1,9 @@
+// /people, /people/<id> and the people pipeline view-models (task 23.3); CR2-R10.1 (W1-C1, one stage vocabulary).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { peoplePageView, personCard, personDetailView, pipelinePageView, timelineItem, type PersonRecord, type TimelineRecord } from "../../src/views/people.ts";
 import type { NextActionFacts } from "../../src/modules/next-action/index.ts";
+import { STAGE_LABELS as BOARD_STAGE_LABELS } from "../../src/modules/pipeline/board.ts";
 
 const AT = new Date("2026-03-10T12:00:00Z");
 const system = () => AT;
@@ -26,6 +28,14 @@ test("a card shows organisation, stage, last contact, next action with reason, a
   assert.equal(c.href, `/people/${ID1}`);
 });
 
+test("CR2-R10.1: /people names each stage with the board's words, Negotiating as its own label", () => {
+  assert.equal(personCard(person(ID1, { stage: "new" }), AT).stageLabel, BOARD_STAGE_LABELS.new);
+  assert.equal(personCard(person(ID1, { stage: "contacted" }), AT).stageLabel, "Talked");
+  assert.equal(personCard(person(ID1, { stage: "negotiating" }), AT).stageLabel, "Negotiating");
+  assert.equal(personCard(person(ID1, { stage: null }), AT).stageLabel, "No open deal");
+  for (const s of ["new", "contacted", "quoted", "negotiating"] as const) assert.equal(personCard(person(ID1, { stage: s }), AT).stageLabel, BOARD_STAGE_LABELS[s], s);
+});
+
 test("no Basis reads as ask first, and a withdrawn Person shows status only", () => {
   const ask = personCard(person(ID1, { facts: facts({ hasFollowUpBasis: false }) }), AT);
   assert.equal(ask.nextAction.reason, "No basis to contact yet: ask first");
@@ -40,7 +50,7 @@ test("no Basis reads as ask first, and a withdrawn Person shows status only", ()
 test("the pipeline groups people by stage, with a column for no open deal", () => {
   const v = pipelinePageView({ ok: true, ctx, people: [person(ID1), person(ID2, { name: "Ben", stage: null })] }, system);
   assert.equal(v.state, "ready");
-  assert.deepEqual(v.columns.map((c) => [c.label, c.cards.length]), [["New", 0], ["Contacted", 0], ["Quoted", 1], ["Negotiating", 0], ["No open deal", 1]]);
+  assert.deepEqual(v.columns.map((c) => [c.label, c.cards.length]), [["New or Expo capture", 0], ["Talked", 0], ["Quoted", 1], ["Negotiating", 0], ["No open deal", 1]]);
   assert.equal(v.sentence, "2 people in your pipeline");
   assert.equal(pipelinePageView({ ok: true, ctx, people: [] }).state, "empty");
   assert.equal(pipelinePageView({ ok: false }).state, "error");
