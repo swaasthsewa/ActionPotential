@@ -82,3 +82,14 @@ How to export a WhatsApp chat without media:
 - iPhone: open the chat, tap the contact name, Export Chat, Without Media.
 
 Low-confidence details wait in [the review queue](review-queue.md).
+
+## Since CR-02
+
+- **Times** in a WhatsApp export are read in your workspace's time zone (Asia/Kolkata by default), so they show as written.
+- **Saved-name chats.** When the other person is a saved name with no phone or email, the result asks for one; adding it
+  records the contact and lets the follow-up go ahead.
+- **The result page refreshes itself** every 3 seconds while the import runs, also without JavaScript.
+- **"Paste a chat"** on `/imports/new`: paste up to 20 kB of messages instead of exporting the whole chat. The text is read
+  like an export (WhatsApp lines, or "Name: message" for free text) and joins the person it is from. Pasting the same text
+  again gives the same import. A photo with a paste is not read.
+- **Evidence quotes the one line** a fact came from, not the whole window, and a contact named "You" cannot pose as you.

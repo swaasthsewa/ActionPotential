@@ -76,6 +76,7 @@ export const ACTION_WORDS: Readonly<Record<string, string>> = {
   "card_batch.create": "Card batch started with its cost estimate",
   "card_batch.confirm": "Card batch confirmed",
   "capture.handshake_link": "Visitor linked their consent to a booth capture",
+  "capture.handshake_issue": "Visitor QR made for a booth capture",
   "opportunity.value_change": "Deal value edited",
   "person.create_manual": "Person added by hand",
   "campaign.create": "Campaign saved",

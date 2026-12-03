@@ -10,7 +10,8 @@ import { readDocFile } from "../../src/views/docs-store.ts";
 import { MarkdownBlocks } from "../../components/markdown-view.ts";
 import { checkText } from "../../scripts/check-copy.ts";
 
-const FEATURE_SLUGS = ["imports", "expo-mode", "consent", "review-queue", "approvals", "revival", "demo", "mcp-and-power", "kiro-usage", "security-and-privacy"];
+// CR2-R33.1 (W2-Z1): a page per CR-02 feature (people, reminders, campaigns, account) sits before the demo page.
+const FEATURE_SLUGS = ["imports", "expo-mode", "consent", "review-queue", "approvals", "revival", "people", "reminders", "campaigns", "account", "demo", "mcp-and-power", "kiro-usage", "security-and-privacy"];
 
 test("the index lists every Docs_Page, the [GP] features and the build log", () => {
   const v = docsIndexView();

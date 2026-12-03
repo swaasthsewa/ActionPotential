@@ -161,8 +161,8 @@ stateDiagram-v2
 ### Handshake QR
 
 - ZE creates a capture token (32 random bytes, stored as a hash, single use, 30-minute expiry) when a not-asked
-  capture is saved, and shows `/c/e/<event>?capture=<token>` as a full-screen QR. `app/api/captures/[id]/vcard`
-  returns the rep's vCard (name, organisation and the workspace's public contact only).
+  capture is saved, and shows `/c/e/<event>?capture=<token>` as a full-screen QR. the public `/c/e/<event token>/contact`
+  returns the business's vCard 3.0 (business name and its own phones and emails only; never a member's own contact).
 - ZF's booth form resolves the token through a narrow definer function that returns only the capture id and event,
   then records the visitor's own basis on that capture's person, issues the receipt, and calls `composeDraft` with
   origin `visitor_qr`.

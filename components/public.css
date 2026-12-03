@@ -289,3 +289,14 @@
     -webkit-print-color-adjust: exact;
   }
 }
+
+/* CR-02 W2-E7: "Save our contact" on the booth form. */
+.public-contact-card {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+}
+.public-contact-card .btn {
+  min-height: 44px;
+  justify-self: start;
+}

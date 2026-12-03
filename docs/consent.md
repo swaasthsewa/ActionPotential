@@ -90,3 +90,16 @@ removed from the middle, a receipt that was changed, and a signature that does n
 | "That file is not a ledger export…" | Upload the JSON file from "Download the ledger export", unchanged. |
 | A visitor's receipt says "You withdrew" | Their drafts are blocked. A new sign-up at the booth records a new agreement. |
 | The fingerprint does not match | The export was signed with another key, or it is from another workspace. |
+
+## Since CR-02
+
+- **Passport wallet** on `/consent`: counts by purpose and state and the 5 newest receipts. Withdraw and erase stay on each
+  person's own receipt link.
+- **Trust panel and "Verify an export".** `/consent` shows the chain head and the latest checkpoints. `/verify`, for
+  signed-in members, checks an export of this workspace against its own key and names the first line that was changed.
+  Nothing is published: the key and the result are only shown inside your workspace.
+- **Visitor and guardian loops end in a draft.** A visitor's booth form puts one waiting draft per purpose they ticked on the
+  desk. When a guardian agrees for a student under 18, an admissions update to the guardian waits on the desk; it is handed
+  over to the guardian's own WhatsApp or mail, and the student's own contact is never kept. The guardian link page has a
+  WhatsApp share button and a QR.
+- **"Print this receipt"** opens a receipt page for the browser's Save as PDF.

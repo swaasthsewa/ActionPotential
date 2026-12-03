@@ -111,3 +111,24 @@ tapping it simulates offline, so captures stay in the queue until you tap it aga
 | "No follow-up drafted: they agreed to updates, not to a follow-up." | Expected: a verbal agreement covers event updates only. |
 | A visitor sees "Wait a moment for the form to get ready…" | The form needs JavaScript on, and a few seconds after it opens. |
 | The QR code does not scan | Print at full A5 size, keep the white margin around the code, and avoid glossy glare. The address under the code works too. |
+
+## Since CR-02
+
+- **No silent "Not asked".** Nothing is preselected for how the person agreed. A save with no answer, or with "Not asked",
+  shows "No follow-up will be drafted. Ask now" with two buttons: "Show a QR linked to this card" and "Show the visitor QR".
+  The event page counts not-asked captures with an "Ask via QR" link.
+- **The handshake QR.** "Show a QR linked to this card" opens a full-screen QR once the card has reached the server. The
+  visitor scans it, answers the booth form on their own phone, and their own agreement and receipt are linked to that card,
+  with a draft waiting on the desk. The QR works once and lasts 30 minutes; offline, the booth QR is shown instead. No QR is
+  made for a visitor under 18. The booth form also offers "Save our contact": your business name and its own phones and
+  emails from Admin, Business details.
+- **Sync problems are shown.** If you are signed out, the page says "Sign in again to sync N cards" with a link that brings
+  you back; if the server is busy, it says "Will retry". Cards stay on the phone until they are sent.
+- **The installed app opens offline** on the event list, and the capture screens you opened before still work.
+- **Cards with no readable name** are kept for review with their photo instead of being dropped; for a student under 18 only
+  the photo and the guardian contact are kept until review.
+- **Card batches.** "Upload a card batch" on an event page takes up to 200 photos. It shows the estimated AI cost first
+  (₹0 in Sandbox mode) and reads nothing until you confirm. Each card then goes to card review. Tick "These people gave me
+  their cards for a follow-up" only if they did. In a demo copy, "Upload 12 sample cards" does the same with sample cards.
+- **Staff recap (owner only).** Per staff member: captures, consent rate and drafts approved, plus the event's quoted
+  pipeline. "Print the event packet" opens a page for the browser's Save as PDF.

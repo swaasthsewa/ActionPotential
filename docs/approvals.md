@@ -65,3 +65,15 @@ Any signed-in member, owner or staff, can approve and hand over.
 | A draft says "Withdrawn on …" | The person withdrew through their receipt link. The draft cannot go out. |
 
 How the consent check decides: [Consent records and the ledger](consent.md).
+
+## Since CR-02
+
+- **Opened is not sent.** "Open in WhatsApp" or "Open in email" hands the draft over. Choose "I sent it" once you have sent
+  it; only that counts as sent, and it offers a reminder to check for their reply (1, 3 or 7 days, or a day you choose).
+- **Write a draft yourself** from a person's page ("Draft message"): only the kinds of message they agreed to are offered,
+  with the reason for the others, and numbers are checked as you type. Saving puts it on the desk; nothing is sent.
+- **Numbers.** A number in a draft must come from its sources or be one of your business's own (Admin, Business details).
+  "500" no longer counts as found inside "15000", and Indian digits are read as numbers.
+- **Keyboard shortcuts.** J and K move between drafts, A approves, E edits and S skips. They work once focus is on the desk,
+  never while you type or with Ctrl, Alt, Shift or Cmd held. Screen reader users switch to focus mode first.
+- **Campaign drafts** can be listed on their own from the campaign page.

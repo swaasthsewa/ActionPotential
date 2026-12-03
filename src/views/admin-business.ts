@@ -13,7 +13,7 @@ export const BUSINESS_HREF = adminTabHref("business");
 export const BUSINESS_ACTION = "/api/admin/business";
 
 export const BUSINESS_INTRO =
-  "Your business's own phone numbers, email addresses, GSTIN and product codes. A draft may mention these without a source. Any other number in a draft still needs a source, or the draft is held back for you to check.";
+  "Your business's own phone numbers, email addresses, GSTIN and product codes. A draft may mention these without a source. Any other number in a draft still needs a source, or the draft is held back for you to check. The first two phone numbers and email addresses also go on the contact card visitors can save from your booth form.";
 
 export interface KindInfo {
   heading: string;

@@ -12,6 +12,8 @@ import { headers } from "next/headers";
 import { publicDeps } from "../../../../src/web-data.ts";
 import { AGE_ANSWERS, AGE_QUESTION, FIELD_MAX, formErrorText, GUARDIAN_FIELD_MAX, visitorFormView } from "../../../../src/views/public-consent.ts";
 import { POW_SCRIPT } from "../../../../src/platform/security/pow.ts";
+import { CONTACT_CARD_HINT, CONTACT_CARD_LINK, contactCardPath, loadContactCard } from "../../../../src/views/expo-contact-card.ts";
+import { ownIdentifiers } from "../../../../src/ops/contracts.ts";
 
 export const dynamic = "force-dynamic";
 
@@ -49,8 +51,12 @@ export default async function VisitorFormPage({
   const q = (await searchParams) ?? {};
   const nonce = (await headers()).get("x-nonce") ?? undefined;
   let view;
+  let card = false;
   try {
-    view = await visitorFormView((await publicDeps()).visitor, eventToken, { age: q.age, capture: q.capture });
+    const visitor = (await publicDeps()).visitor;
+    view = await visitorFormView(visitor, eventToken, { age: q.age, capture: q.capture });
+    // CR2-R23.1 (W2-E7): the business's contact card, when it has a business phone or email. It never stops the form.
+    card = view.state === "ready" && (await loadContactCard({ ...visitor, own: ownIdentifiers }, eventToken).catch(() => null)) !== null;
   } catch {
     return <Refused title="Sign-up is not available" message="This page could not be loaded right now. Try again in a moment." />;
   }
@@ -86,6 +92,14 @@ export default async function VisitorFormPage({
         <p className="muted public-lede">{view.message}</p>
       </header>
       {view.handshakeLine ? <p className="app-status public-handshake">{view.handshakeLine}</p> : null}
+      {card ? (
+        <p className="public-contact-card">
+          <a className="btn line" href={contactCardPath(eventToken)} download>
+            {CONTACT_CARD_LINK}
+          </a>
+          <span className="small muted">{CONTACT_CARD_HINT}</span>
+        </p>
+      ) : null}
       {error ? <p role="alert" className="app-error">{error}</p> : null}
       <section className="card pad-lg public-section" aria-label="Consent notice">
         <h2>What happens to your details</h2>

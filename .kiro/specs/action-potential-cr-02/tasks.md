@@ -468,7 +468,7 @@ It adds to the original and CR-01 plans and does not change them, except that CR
 - [ ] W2-E7 Booth handshake QR (WIN-01) ▶ video
   - Zone: ZE · Size: M · Source: WIN-01; persona 3
   - Files: `components/expo-capture.tsx`, NEW `components/expo/handshake-qr.tsx`, NEW
-    `app/api/captures/[id]/vcard/route.ts`
+    `app/api/captures/[id]/handshake/route.ts` (ZE) and `app/c/e/[eventToken]/contact/route.ts` (public vCard, ZF path)
   - _Requirements: CR2-R23.1_
   - _Depends on: W1-E1, W2-F4_
   - Zone check: e2e `expo.spec.ts` at 360 with two browser contexts
