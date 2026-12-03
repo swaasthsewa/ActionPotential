@@ -96,18 +96,19 @@ test("without a guardian contact the minor is kept by name with the line that sa
   assert.deepEqual([calls.minors[0]?.contact, calls.minors[0]?.fields.guardian], [null, MINOR_CAPTURE_WORDS.no_contact]);
 });
 
-test("a minor is never turned into a person without the minor writer, and an unread name keeps nothing", async () => {
+test("a minor is never turned into a person without the minor writer", async () => {
   const noWriter = await fakes({ adult: false }, { recordMinor: false });
   await processCapture(noWriter.deps, WS, "c1", { workspaceId: WS, clockOffsetDays: 0 });
   assert.equal(noWriter.calls.people, 0);
-  assert.deepEqual(noWriter.calls.finished.map((f) => [f.status, f.personId, f.card ?? null, f.fields]), [["done", null, null, { minor: true, guardian: MINOR_CAPTURE_WORDS.no_name }]]);
+  assert.deepEqual(noWriter.calls.finished.map((f) => [f.status, f.personId, f.card ?? null, f.fields]), [["done", null, null, { minor: true }]]);
 });
 
 test("an adult at a college fair, or a capture elsewhere, takes the usual path", async () => {
   for (const adult of [true, null, undefined]) {
     const { deps, calls } = await fakes({ adult, agreement: "card_given" });
     await processCapture(deps, WS, "c1", { workspaceId: WS, clockOffsetDays: 0 });
-    assert.deepEqual([calls.people, calls.basis, calls.minors.length], [1, 1, 0], String(adult));
+    // The simulated card has a phone and an email: one basis per channel (CR2-R12.5).
+    assert.deepEqual([calls.people, calls.basis, calls.minors.length], [1, 2, 0], String(adult));
   }
 });
 

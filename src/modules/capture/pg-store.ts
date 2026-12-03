@@ -5,6 +5,9 @@
 // Plan limits (CR-01 task 63.2; CR1-R56.3, CR1-R56.6, CR1-R56.7, CR1-P11): a new capture is counted on captures_month and its
 // photo and recording on storage_mb, in the transaction that stores it, and is never refused for a limit (countAlways). Both
 // keys are soft by OD-Z = A; the use past a limit is recorded as overage. A capture sent again counts nothing.
+// CR-02 W1-E5 (CR2-R12.5): finishCapture can keep the photo of a capture with no readable name (fields.review "no_name") for
+// review, and a minor's guardian contact with it. reviewNamelessCapture records the member's review: the name typed (the job
+// runs again to make the person) or the card removed; either way the photo is deleted in that transaction.
 import { withWorkspace, type TxClient } from "../../platform/tenancy/index.ts";
 import { countAlways } from "../../platform/limits/enforce.ts";
 import { enqueue } from "../../platform/jobs/index.ts";
@@ -29,7 +32,7 @@ import type { ExtractedCard } from "../cards/index.ts";
 import { now } from "../../platform/clock/index.ts";
 import { createMinorPerson, createPgGuardianStore } from "../guardian/pg-store.ts";
 import { asksAge } from "../../views/events.ts";
-import { CAPTURE_QUEUE, processCapture, type Agreement, type CaptureSource, type CaptureStore, type FollowUpInput, type ProcessDeps, type StoredCapture } from "./index.ts";
+import { CAPTURE_QUEUE, MINOR_CAPTURE_WORDS, processCapture, reviewStateOf, type Agreement, type CaptureSource, type CaptureStore, type FollowUpInput, type ProcessDeps, type ReviewedDetails, type StoredCapture } from "./index.ts";
 import { asBadgeContact } from "../cards/badge-qr.ts";
 import { voiceStatusOf, type VoiceStatus } from "./voice-note.ts";
 
@@ -151,14 +154,71 @@ export async function listCaptures(client: TxClient, ws: string, eventId: string
  */
 export async function finishCapture(tx: TxClient, ws: string, id: string, r: Parameters<ProcessDeps["finish"]>[2]): Promise<void> {
   const card = r.status === "done" && r.card ? JSON.stringify(r.card) : null;
+  const keep = r.keepPhoto === true;
   await tx.query(
-    // guardian_contact goes in every case: for a minor it now lives on the Guardian_Request (0032).
-    // badge goes in every case too: once read, a badge's details live in card and fields only (0033).
-    "UPDATE captures SET status = $3, fields = $4::jsonb, person_id = $5::uuid, simulated = $6, card = $7::jsonb, guardian_contact = NULL, badge = NULL, " +
-      "image = CASE WHEN $7::jsonb IS NULL THEN NULL ELSE image END, image_type = CASE WHEN $7::jsonb IS NULL THEN NULL ELSE image_type END " +
+    // guardian_contact goes, except on a minor's capture kept for review (CR2-R12.5): otherwise it lives on the Guardian_Request
+    // (0032). badge goes in every case: once read, a badge's details live in card and fields only (0033).
+    // The photo stays with a card kept for its review, or with a capture with no readable name (keepPhoto, CR2-R12.5).
+    "UPDATE captures SET status = $3, fields = $4::jsonb, person_id = $5::uuid, simulated = $6, card = $7::jsonb, " +
+      "guardian_contact = CASE WHEN $8::boolean THEN guardian_contact ELSE NULL END, badge = NULL, " +
+      "image = CASE WHEN $7::jsonb IS NULL AND NOT $8::boolean THEN NULL ELSE image END, image_type = CASE WHEN $7::jsonb IS NULL AND NOT $8::boolean THEN NULL ELSE image_type END " +
       "WHERE workspace_id = $1::uuid AND id = $2::uuid",
-    [ws, id, r.status, JSON.stringify(r.fields), r.personId, r.simulated, card],
+    [ws, id, r.status, JSON.stringify(r.fields), r.personId, r.simulated, card, keep],
   );
+}
+
+/** What a member did on the review of a capture with no readable name (CR2-R12.5). A minor's review takes a name only. */
+export type NamelessReview = { action: "name"; details: ReviewedDetails } | { action: "remove" };
+
+/**
+ * Records a member's review of a capture kept because no name could be read (CR2-R12.5, CR2-P5), in one transaction:
+ *   * "name": the typed details wait in fields.reviewed (a minor's phone and email are never kept), fields.review becomes
+ *     "naming", and capture_process is enqueued again to make the person (a basis per channel, or the minor's guardian path);
+ *   * "remove": nothing is kept; fields.review becomes "discarded", and the guardian contact goes too.
+ * Either way the photo and the read card are deleted, reviewed_at is set, and one audit row names the action and which details
+ * were typed (never their values). "gone" when the capture is not waiting for this review.
+ */
+export async function reviewNamelessCapture(
+  client: TxClient,
+  ctx: { workspaceId: string; clockOffsetDays: number },
+  id: string,
+  memberId: string,
+  review: NamelessReview,
+): Promise<"done" | "gone"> {
+  const ws = ctx.workspaceId;
+  return withWorkspace(client, ws, async (tx) => {
+    const r = rowsOf(await tx.query("SELECT fields, reviewed_at FROM captures WHERE workspace_id = $1::uuid AND id = $2::uuid FOR UPDATE", [ws, id]))[0];
+    const fields = r && typeof r.fields === "object" && r.fields !== null ? (r.fields as Record<string, unknown>) : typeof r?.fields === "string" ? (JSON.parse(r.fields) as Record<string, unknown>) : {};
+    if (!r || r.reviewed_at != null || reviewStateOf(fields) !== "no_name") return "gone";
+    const minor = fields.minor === true;
+    const at = now(ctx).toISOString();
+    let patch: Record<string, unknown>;
+    if (review.action === "name") {
+      // CR2-P5: a minor's own contact is never stored, not even typed on the review.
+      const details = minor ? { name: review.details.name, phone: null, email: null } : review.details;
+      patch = { review: "naming", reviewed: details };
+    } else {
+      patch = minor ? { review: "discarded", guardian: MINOR_CAPTURE_WORDS.removed } : { review: "discarded", reason: "Removed on review. The photo was deleted." };
+    }
+    await tx.query(
+      "UPDATE captures SET fields = fields || $3::jsonb, image = NULL, image_type = NULL, card = NULL, reviewed_at = $4::timestamptz, reviewed_by = $5::uuid, " +
+        "guardian_contact = CASE WHEN $6::boolean THEN guardian_contact ELSE NULL END WHERE workspace_id = $1::uuid AND id = $2::uuid",
+      [ws, id, JSON.stringify(patch), at, memberId, review.action === "name"],
+    );
+    if (review.action === "name") {
+      await enqueue(tx, { workspaceId: ws, queue: CAPTURE_QUEUE, payload: { captureId: id, clockOffsetDays: ctx.clockOffsetDays } }, `${CAPTURE_QUEUE}:${id}:named`);
+    }
+    const typed = review.action === "name" ? (["name", "phone", "email"] as const).filter((k) => (minor && k !== "name" ? null : review.details[k]) !== null) : [];
+    await recordAudit(tx, ctx, {
+      actor: memberId,
+      action: review.action === "name" ? "capture.review_name" : "capture.review_remove",
+      entity: "capture",
+      entityId: id,
+      before: { review: "no_name" },
+      after: { review: patch.review, typed_fields: typed, image_dropped: true, ...(minor ? { minor: true } : {}) },
+    });
+    return "done";
+  });
 }
 
 export interface CaptureReviewRow {
@@ -268,8 +328,9 @@ export async function confirmCardReview(
 ): Promise<"done" | "gone" | "reviewed"> {
   const ws = ctx.workspaceId;
   return withWorkspace(client, ws, async (tx) => {
-    const r = rowsOf(await tx.query("SELECT status, reviewed_at, person_id FROM captures WHERE workspace_id = $1::uuid AND id = $2::uuid FOR UPDATE", [ws, id]))[0];
-    if (!r || r.status !== "done") return "gone";
+    const r = rowsOf(await tx.query("SELECT status, reviewed_at, person_id, fields->>'review' AS review FROM captures WHERE workspace_id = $1::uuid AND id = $2::uuid FOR UPDATE", [ws, id]))[0];
+    // A capture with no readable name is reviewed by naming it (reviewNamelessCapture), never confirmed as it is (CR2-R12.5).
+    if (!r || r.status !== "done" || r.review != null) return "gone";
     if (r.reviewed_at != null) return "reviewed";
     await tx.query(
       "UPDATE captures SET fields = fields || $3::jsonb, image = NULL, image_type = NULL, card = NULL, reviewed_at = $4::timestamptz, reviewed_by = $5::uuid " +
@@ -357,7 +418,7 @@ export function captureHandlers(o: CaptureJobOptions): Record<string, Handler> {
         const r = rowsOf(
           await tx.query(
             "SELECT c.id, c.agreement, c.captured_by, c.captured_at, c.image, c.status, coalesce(e.notice_version, 'v1') AS notice_version, e.name AS event_name, " +
-              "c.event_id, c.adult, c.guardian_contact, c.badge FROM captures c JOIN events e ON e.id = c.event_id WHERE c.workspace_id = $1::uuid AND c.id = $2::uuid",
+              "c.event_id, c.adult, c.guardian_contact, c.badge, c.fields FROM captures c JOIN events e ON e.id = c.event_id WHERE c.workspace_id = $1::uuid AND c.id = $2::uuid",
             [ws, id],
           ),
         )[0];
@@ -377,6 +438,7 @@ export function captureHandlers(o: CaptureJobOptions): Record<string, Handler> {
           guardianContact: typeof r.guardian_contact === "string" ? r.guardian_contact : null,
           // Checked again on the way out of the database: only a contact with a name, organisation, phone or email is read.
           badge: asBadgeContact(typeof r.badge === "string" ? JSON.parse(r.badge) : r.badge),
+          fields: r.fields && typeof r.fields === "object" ? (r.fields as Record<string, unknown>) : typeof r.fields === "string" ? (JSON.parse(r.fields) as Record<string, unknown>) : null,
         };
       }),
     ensurePerson: (ws, p, by) => people.ensure(ws, p, { via: "card_capture", actor: by.actor, ctx: by.ctx }),

@@ -227,6 +227,51 @@ button.expo-net {
   font-weight: 800;
 }
 
+/* CR-02 W1-E1: after a not-asked save, "Ask now" and the visitor QR one tap away. The QR uses the standee's black on white. */
+.expo-agree-hint {
+  margin: 6px 0 0;
+}
+.card.pad.expo-ask {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+  border-color: var(--sun);
+  background: var(--sun-bg);
+}
+.expo-ask-line {
+  margin: 0;
+  color: var(--sun-deep);
+  font-weight: 800;
+}
+.expo-ask-toggle {
+  min-height: 48px;
+}
+.expo-ask-qr[hidden] {
+  display: none;
+}
+.standee-qr.expo-ask-figure {
+  margin: 0 auto;
+}
+.standee-qr .expo-ask-img {
+  width: min(260px, 100%);
+}
+
+/* CR-02 W1-E3: why the queue is not moving (signed out, or the server is busy). */
+.expo-sync-banner {
+  margin: 0;
+  padding: 10px 14px;
+  border: 1.5px solid var(--sun);
+  border-radius: var(--r);
+  background: var(--sun-bg);
+  color: var(--sun-deep);
+  font-size: var(--type-size-sm);
+  font-weight: 800;
+}
+.expo-sync-banner a {
+  color: inherit;
+  text-decoration: underline;
+}
+
 /* The queue card: newest first, one pill per capture. */
 .expo-queue {
   display: grid;

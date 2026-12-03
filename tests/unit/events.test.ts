@@ -17,6 +17,8 @@ import {
   asksAge,
   COLLEGE_FAIR_TEMPLATE,
   validDate,
+  visitorQrFor,
+  OFFLINE_CAPTURE_PAGES,
   type EventRow,
   type EventStore,
   type NewEvent,
@@ -151,8 +153,22 @@ test("the events list shows each event, an empty state, and the create button to
   const v = eventsListView("staff", [row], { grievanceContact: null });
   assert.equal(v.state, "ready");
   assert.equal(v.canCreate, false);
-  assert.deepEqual(v.items[0], { id: ID, name: "Expo", kindLabel: "School or college event", when: "2026-03-14 to 2026-03-15", href: `/events/${ID}` });
+  assert.deepEqual(v.items[0], { id: ID, name: "Expo", kindLabel: "School or college event", when: "2026-03-14 to 2026-03-15", href: `/events/${ID}`, captureHref: `/capture/${ID}` });
+  // CR2-R12.2: the list links into Expo Mode and names the capture pages the service worker keeps, at most 20, newest first.
+  assert.deepEqual(v.offlinePaths, [`/capture/${ID}`]);
+  const many = eventsListView("owner", Array.from({ length: 25 }, (_, n) => ({ ...row, id: `${String(n).padStart(8, "0")}-7777-4777-8777-777777777777` })), settings);
+  assert.equal(many.offlinePaths.length, OFFLINE_CAPTURE_PAGES);
+  assert.equal(many.offlinePaths[0], "/capture/00000000-7777-4777-8777-777777777777");
   assert.equal(v.needsGrievance, GRIEVANCE_REQUIRED);
+});
+
+test("CR2-R12.1: the visitor QR Expo Mode shows is the event's own booth address and code, the poster's", () => {
+  const qr = visitorQrFor("https://app.example/", KEY, WS, ID);
+  const poster = eventDetailView(row, settings, "https://app.example", KEY, WS).poster;
+  assert.ok(qr && poster.qrImage);
+  assert.equal(qr.url, poster.url);
+  assert.deepEqual([qr.size, qr.path], [poster.qrImage.size, poster.qrImage.path]);
+  assert.equal(readQr(poster.qrImage.modules).text, qr.url, "the same code, which decodes to the booth address");
 });
 
 test("the poster carries the booth address, the notice in words and the grievance contact (AC-R2.2b)", () => {
