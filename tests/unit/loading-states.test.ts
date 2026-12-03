@@ -16,7 +16,13 @@ const REDIRECT_ONLY = new Set(["settings"]);
  * Signed-in pages that must render without script and so stream nothing in front of their content: /imports/[id] refreshes
  * itself with a <noscript> meta refresh while an import is in progress (CR2-R14.3, W1-G3), which needs the server render.
  */
-const NO_SCRIPT_SIGNED_IN = new Set(["app/imports/[id]/page.tsx"]);
+const NO_SCRIPT_SIGNED_IN = new Set([
+  "app/imports/[id]/page.tsx",
+  // CR-02 W2-E6: the card batch pages keep a no-script form (a number of cards, then a few photos per post), so no loading
+  // state sits above them: the event list and event page keep theirs inside the (list) and (detail) route groups.
+  "app/events/[id]/cards/page.tsx",
+  "app/events/[id]/cards/[batchId]/page.tsx",
+]);
 /** Public pages that must render without script (CR2-R8.3 names / and /pricing; the marketing pages and sign-in go with them). */
 // /reset (CR-02 W2-A6) is a signed-out form like sign-in.
 const NO_SCRIPT_PUBLIC = ["features", "how-it-works", "pricing", "trust", "lab", "signin", "signup", "reset"];
@@ -64,13 +70,27 @@ test("CR2-R8.3: every signed-in route folder has its own loading state, for ever
 });
 
 test("CR2-R8.3: the new loading states reuse LoadingSkeleton and loadingView, are busy and name their page", () => {
-  for (const f of ["app/admin/loading.tsx", "app/capture/loading.tsx"]) {
+  for (const f of ["app/admin/loading.tsx"]) {
     const src = readFileSync(f, "utf8");
     assert.match(src, /import \{ LoadingSkeleton \} from "\.\.\/\.\.\/components\/loading-skeleton\.tsx";/, f);
     assert.match(src, /loadingView\("root"\)/, f);
     assert.match(src, /title: "[^"]+", label: "Loading [^"]+"/, f);
   }
   assert.match(readFileSync("components/loading-skeleton.tsx", "utf8"), /aria-busy="true"/, "tests wait for aria-busy to clear");
+});
+
+test("CR2-R32.1 (W2-E9): the events, Expo Mode, card review and card batch loading states have the AppPage head, are busy and name their page", () => {
+  const files = ["app/events/(list)/loading.tsx", "app/events/new/loading.tsx", "app/events/[id]/(detail)/loading.tsx", "app/capture/loading.tsx", "app/captures/[id]/loading.tsx"];
+  for (const f of files) {
+    const src = readFileSync(f, "utf8");
+    assert.match(src, /import \{ ZonePageLoading \} from "(\.\.\/)+components\/expo\/page-loading\.tsx";/, f);
+    assert.match(src, /<ZonePageLoading kicker="[^"]+" label="Loading [^"]+"/, f);
+  }
+  // Expo Mode's skeleton keeps the compact head of the capture screen.
+  assert.match(readFileSync("app/capture/loading.tsx", "utf8"), /className="expo-page"/);
+  const shared = readFileSync("components/expo/page-loading.tsx", "utf8");
+  assert.match(shared, /<AppPage kicker=\{kicker\} title=\{label\}/);
+  assert.match(shared, /aria-busy="true"/, "tests wait for aria-busy to clear");
 });
 
 test("CR2-R8.3: the redirect-only /settings page needs no loading state", () => {

@@ -5,7 +5,7 @@
 // the note (labelled Simulated when the speech Simulator made it), and a voice note that is waiting or did not work says so.
 // CR-02 W1-E1 (CR2-R12.1): the summary counts the not-asked captures (an under-18 visitor is not one: a guardian is asked
 // instead) and offers "Ask via QR", which goes to the event's visitor QR on the same page. W1-E5 (CR2-R12.5): a capture kept
-// for review because no name could be read says so and links to its review.
+// for review because no name could be read says so and links to its review. W2-E6 (CR2-R22.2): a card from a card batch says so.
 import { AGREEMENT_LABELS, type Agreement, type CaptureSource } from "../modules/capture/index.ts";
 import { VOICE_WORDS, type VoiceStatus } from "../modules/capture/voice-note.ts";
 
@@ -23,6 +23,8 @@ export interface CaptureInput {
   source?: CaptureSource;
   noteSimulated?: boolean;
   voiceStatus?: VoiceStatus | null;
+  /** The card batch the capture came from (CR-02 W2-E6, migration 0044); absent or null for an Expo Mode capture. */
+  batchId?: string | null;
 }
 
 /** The id of the visitor QR on /events/[id] (the standee QR), which "Ask via QR" goes to. */
@@ -31,6 +33,9 @@ export const ASK_VIA_QR = "Ask via QR";
 
 /** fields.review on a capture kept for review (src/modules/capture/index.ts, CR2-R12.5). */
 export const NEEDS_NAME_TITLE = "No name could be read: review this card";
+
+/** The line a card of a card batch shows (CR2-R22.2). */
+export const FROM_CARD_BATCH = "From a card batch";
 
 /** The line a badge capture shows, here and on the card review (AC-R3.6). */
 export const FROM_BADGE_QR = "From the badge QR";
@@ -93,7 +98,7 @@ export function eventCapturesView(captures: CaptureInput[]): EventCapturesView {
       agreementLabel: AGREEMENT_LABELS[c.agreement] ?? "Unknown",
       statusWord: needsName ? "Needs review" : STATUS_WORDS[c.status] ?? "Status unknown",
       // fields.guardian: a college fair minor's line, which points staff to the guardian link on the person page (CR1-R46.1).
-      lines: [c.source === "badge_qr" ? FROM_BADGE_QR : null, str(f.title), str(f.organisation), str(f.email), str(f.phone), str(f.reason), str(f.followUp), str(f.guardian)].filter((x): x is string => x !== null),
+      lines: [c.source === "badge_qr" ? FROM_BADGE_QR : c.batchId ? FROM_CARD_BATCH : null, str(f.title), str(f.organisation), str(f.email), str(f.phone), str(f.reason), str(f.followUp), str(f.guardian)].filter((x): x is string => x !== null),
       note: c.note,
       noteSimulated: c.note !== null && c.noteSimulated === true,
       voiceLine: c.voiceStatus && c.voiceStatus !== "done" ? VOICE_WORDS[c.voiceStatus] : null,

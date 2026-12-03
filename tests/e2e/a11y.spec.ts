@@ -33,7 +33,7 @@ test("Today, Events (list, new, detail with the Booth_QR), Expo Mode and card re
   await captureAndRead(page, eventPath, { card: 0 });
   await page.getByRole("region", { name: "Captured cards" }).locator("li.app-card").filter({ hasText: "Kavya Reddy" }).getByRole("link", { name: "Review this card" }).click();
   await page.waitForURL(/\/captures\/[0-9a-f-]{36}$/);
-  await check(page, null, /^Review this card/);
+  await check(page, null, /^Card review: Review this card/);
 });
 
 test("Imports (list, new, result), Review, People, a Person and the Pipeline", async ({ page }) => {

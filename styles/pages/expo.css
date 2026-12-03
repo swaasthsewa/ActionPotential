@@ -16,7 +16,7 @@
   margin: 0;
 }
 
-/* Top row: "Expo Mode · {event}" and the network pill. */
+/* Top row: the network pill (the heading is AppPage's compact head since CR-02 W2-E9, at the end of this file). */
 .expo-top {
   display: flex;
   flex-wrap: wrap;
@@ -24,15 +24,6 @@
   justify-content: space-between;
   gap: var(--space-2);
   min-width: 0;
-}
-.expo-title {
-  min-width: 0;
-  margin: 0;
-  font-family: var(--font-display);
-  font-size: 18px;
-  font-weight: 800;
-  line-height: 1.2;
-  overflow-wrap: anywhere;
 }
 .expo-net {
   min-height: var(--layout-target);
@@ -390,4 +381,91 @@ button.expo-net {
   font-family: var(--font-mono);
   font-size: var(--type-size-sm);
   overflow-wrap: anywhere;
+}
+
+/* ─── Staff and quoted pipeline on /events/[id], owner only (CR-02 W2-E8) ───
+   The table scrolls inside its own focusable region on a phone, so the page itself never scrolls sideways. */
+.staff-recap {
+  min-width: 0;
+}
+.staff-recap h2,
+.staff-recap p {
+  margin: 0;
+}
+.staff-quoted .kpi-value {
+  font-size: 24px;
+  color: var(--leaf-deep);
+  overflow-wrap: anywhere;
+}
+.staff-table-wrap {
+  max-width: 100%;
+  overflow-x: auto;
+}
+.staff-table-wrap:focus-visible {
+  outline: 2px solid var(--accent-deep);
+  outline-offset: 2px;
+}
+.staff-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--type-size-sm);
+}
+.staff-table caption {
+  margin-bottom: var(--space-2);
+  font-weight: 800;
+  text-align: left;
+}
+.staff-table th,
+.staff-table td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--line-2);
+  text-align: left;
+  vertical-align: top;
+}
+.staff-table thead th {
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+.staff-table tbody th,
+.staff-table tfoot th {
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.staff-table tfoot th,
+.staff-table tfoot td {
+  border-bottom: 0;
+  font-weight: 800;
+}
+.staff-definitions {
+  margin: 0;
+  padding-left: var(--space-5);
+}
+
+/* ─── Expo Mode inside AppPage (CR-02 W2-E9, CR2-R32.1) ───
+   The capture screen keeps its phone-first head: AppPage's h1 is drawn as the old one-line "EXPO MODE  {event}" at 18 px
+   rather than the display-size sentence, so the mode chips, the tags and the shutter stay where one hand reaches them at
+   320 to 360 px. The network pill sits on its own row in the island under it. */
+.expo-page .ap-page-head {
+  gap: var(--space-2);
+}
+.expo-page .ap-page-title {
+  display: flex;
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 0.5em;
+  max-width: none;
+}
+.expo-page .ap-page-title .kicker {
+  display: inline;
+  margin: 0;
+}
+.expo-page .ap-page-sentence {
+  display: inline;
+  min-width: 0;
+  font-size: 18px;
+  line-height: 1.2;
+}
+.expo-page .expo-top {
+  justify-content: flex-end;
 }
