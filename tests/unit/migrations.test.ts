@@ -52,7 +52,10 @@ test("the app role has no BYPASSRLS and the definer functions are narrow", () =>
   // Plus, in 0040 (CR-02 W2-J5 and W2-J6, CR2-R30.1): ops_set_live and ops_go_live_facts (owned by ap_ops_definer, run by ap_ops
   // only), and the ops_storage_bytes and purge_demo_workspace replacements with go_live_events and workspace_own_identifiers
   // (workspaces_live_guard runs as the caller).
-  assert.equal((all.match(/SECURITY DEFINER/g) ?? []).length, 57);
+  // Plus, in 0043 (CR-02 W2-A6, CR2-R18), seven password reset functions: auth_request_password_reset,
+  // auth_password_reset_mailed, auth_password_reset_status, auth_use_password_reset, auth_issue_member_reset and
+  // account_mail_outbox_add (owned by ap_definer, ap_web_login only), and ops_issue_owner_reset (ap_ops_definer, ap_ops only).
+  assert.equal((all.match(/SECURITY DEFINER/g) ?? []).length, DEFINER_COUNT_PLACEHOLDER);
   assert.match(all, /CREATE OR REPLACE FUNCTION claim_job[\s\S]*?locked_until/);
   // The only UPDATE any role holds on an append-only table is the erasure exception of AC-R26.3: two columns, to ap_eraser.
   const erasureGrant = "GRANT SELECT, UPDATE (guardian, field_salts) ON consent_receipts TO ap_eraser;";

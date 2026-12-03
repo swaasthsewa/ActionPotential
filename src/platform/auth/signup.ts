@@ -1,5 +1,6 @@
 // Sign-up and sign-in logic (AC-R1.1a, AC-R1.1b, AC-R33.7). Pure: storage sits behind AuthStore, time is injected.
-// Email and password is the only method. There is no magic link, no one-time code and no reset-by-email, because the App sends no email.
+// Email and password is the only way to sign in. There is no magic link and no one-time code. The one mail the App sends is a
+// password reset link to the account's own address (CR-02 D1, src/platform/auth/reset.ts), and that link only sets a password.
 import { hashPassword, needsRehash, PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH, verifyPassword, type ScryptParams, DEFAULT_PARAMS } from "./password.ts";
 import { hashSessionToken, newSession, type NewSession, type SessionInfo } from "./session.ts";
 
@@ -83,6 +84,11 @@ export function normaliseEmail(raw: unknown): string {
     throw new AuthRefusal("email");
   }
   return email;
+}
+
+/** The password rules for a new password: sign-up, an invite and a password reset (CR2-R18.3) all use these. */
+export function checkNewPassword(raw: unknown): string {
+  return checkPasswordForSignUp(raw);
 }
 
 function checkPasswordForSignUp(raw: unknown): string {

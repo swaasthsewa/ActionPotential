@@ -2,7 +2,7 @@
 // zone ZA; used by ZA's password reset and ZJ's operator-issued reset. Decision D1 (owner, 2026-12-03): the owner arranges the
 // email sender; until then the live adapter is a placeholder that refuses with AccountMailNotSetUp, and the reset page says so.
 // It never carries a message to a contact (people, visitors, guardians): drafts are still only handed over (principle 1).
-import { NotBuilt } from "../contracts.ts";
+import { accountMailPort, checkAccountMail } from "./sender.ts";
 
 export const ACCOUNT_MAIL_KINDS = ["password_reset"] as const;
 export type AccountMailKind = (typeof ACCOUNT_MAIL_KINDS)[number];
@@ -38,6 +38,7 @@ export const PLACEHOLDER_ACCOUNT_MAIL: AccountMailPort = {
   },
 };
 
-export async function sendAccountMail(_mail: AccountMail): Promise<void> {
-  throw new NotBuilt("sendAccountMail", "ZA");
+/** Built in W2-A6: checks the mail, then sends it through the process's sender (sender.ts; the placeholder until configured). */
+export async function sendAccountMail(mail: AccountMail): Promise<void> {
+  await accountMailPort().send(checkAccountMail(mail));
 }

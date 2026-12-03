@@ -1,9 +1,11 @@
 // /signin (task 11.1). UNVERIFIED: Next.js is not installed here. Posts to /api/auth/signin, which redirects back with ?error=<code>.
 // "Create an account" shows only while SIGNUP_OPEN is true; while it is false the line offers "Ask for an invite", which opens
-// the closed /signup notice (CR2-R8.2, D5; signInSwitch in src/platform/auth/signup-page.ts).
+// the closed /signup notice (CR2-R8.2, D5; signInSwitch in src/platform/auth/signup-page.ts). "Forgot password" opens
+// /reset/request (CR-02 W2-A6, CR2-R18.1).
 import { messageForCode, noticeForCode, safeNext } from "../../src/platform/auth/handlers.ts";
 import { signInSwitch } from "../../src/platform/auth/signup-page.ts";
 import { signUpOpen } from "../../src/auth-server.ts";
+import { RESET_REQUEST_PATH } from "../../src/platform/auth/reset-link.ts";
 
 export const dynamic = "force-dynamic";
 
@@ -19,7 +21,7 @@ export default async function SignInPage({ searchParams }: { searchParams?: Prom
   return (
     <main className="auth-page">
       <h1>Sign in</h1>
-      <p className="auth-lede">Sign in with your email and password. There is no email link, because ActionPotential sends no email.</p>
+      <p className="auth-lede">Sign in with your email and password.</p>
       {notice ? (
         <p className="auth-lede" role="status">
           {notice}
@@ -42,6 +44,9 @@ export default async function SignInPage({ searchParams }: { searchParams?: Prom
         </label>
         <button type="submit">Sign in</button>
       </form>
+      <p className="auth-switch">
+        <a href={RESET_REQUEST_PATH}>Forgot password</a>
+      </p>
       <p className="auth-switch">
         {newHere.lead} <a href={newHere.link.href}>{newHere.link.text}</a>
       </p>
