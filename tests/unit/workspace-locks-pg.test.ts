@@ -134,6 +134,44 @@ test("CR2-P11: setDemoClockOffset moves a live demo copy's clock; a forged setti
   }
 });
 
+test("CR2-P11: the demo clock works for a role that is a member of ap_app, as the deployed Web process's login is", { skip }, async () => {
+  // The Web process logs in as its own role (ap_e2e_app in the e2e database), a member of ap_app; current_user is that role,
+  // not ap_app. Found at the Wave 3 e2e gate: the trigger compared current_user with 'ap_app' and refused every pill.
+  const c = await open();
+  const login = `ap_test_member_${randomUUID().slice(0, 8)}`;
+  await c.admin.query(`CREATE ROLE ${login} NOLOGIN NOBYPASSRLS IN ROLE ap_app`);
+  try {
+    const demo = await workspace(c, "live");
+    const asMember = <T>(fn: (q: (sql: string, params?: unknown[]) => Promise<{ rows: Row[] }>) => Promise<T>) => asRole(c.admin, login, demo, fn);
+    await asMember(async (q) => {
+      await q("SELECT set_config($1, $2, true)", [DEMO_ACTION_SETTING, DEMO_CLOCK_ACTION]);
+      return q("UPDATE workspaces SET clock_offset_days = 14 WHERE id = $1::uuid", [demo]);
+    });
+    assert.equal((await row(c, demo)).clock_offset_days, 14);
+    // The member is held to the same rules as ap_app: no setting, past the bound, or another locked column is refused.
+    await assert.rejects(asMember((q) => q("UPDATE workspaces SET clock_offset_days = 30 WHERE id = $1::uuid", [demo])), refused);
+    await assert.rejects(
+      asMember(async (q) => {
+        await q("SELECT set_config($1, $2, true)", [DEMO_ACTION_SETTING, DEMO_CLOCK_ACTION]);
+        return q("UPDATE workspaces SET clock_offset_days = 121 WHERE id = $1::uuid", [demo]);
+      }),
+      refused,
+    );
+    await assert.rejects(asMember((q) => q("UPDATE workspaces SET signing_key_id = 'k9' WHERE id = $1::uuid", [demo])), refused);
+    // A role outside ap_app gets nothing from the setting (it cannot even update the row).
+    await assert.rejects(
+      asRole(c.admin, "ap_ops_definer", demo, async (q) => {
+        await q("SELECT set_config($1, $2, true)", [DEMO_ACTION_SETTING, DEMO_CLOCK_ACTION]);
+        return q("UPDATE workspaces SET clock_offset_days = 30 WHERE id = $1::uuid", [demo]);
+      }),
+    );
+    assert.equal((await row(c, demo)).clock_offset_days, 14);
+  } finally {
+    await c.admin.query(`DROP ROLE IF EXISTS ${login}`).catch(() => undefined);
+    await close(c);
+  }
+});
+
 test("CR2-R40.1: ops_set_live still changes sandbox, as ap_ops_definer", { skip }, async () => {
   const c = await open();
   try {

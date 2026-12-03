@@ -3,8 +3,9 @@
 --   * workspaces_locked_columns (BEFORE INSERT OR UPDATE, runs as the caller). ap_app holds UPDATE on the whole workspaces row
 --     (0001), so before this migration it could change its own sandbox flag, signing key and clock. Now:
 --       - signing_key_id changes only inside rotate_signing_key(), whose statements run as its owner ap_key_rotator;
---       - clock_offset_days changes only as ap_app while the transaction-local setting app.demo_action is 'demo_clock' (set only by
---         setDemoClockOffset, src/modules/demo/clock-pg.ts), only on a live demo copy, and only to 0 to 120 days (CR2-P11);
+--       - clock_offset_days changes only as ap_app or a role that is a member of it (the Web process's login is), while the
+--         transaction-local setting app.demo_action is 'demo_clock' (set only by setDemoClockOffset,
+--         src/modules/demo/clock-pg.ts), only on a live demo copy, and only to 0 to 120 days (CR2-P11);
 --       - sandbox and live_since keep the 0040 guard (workspaces_live_guard: only ops_set_live, as ap_ops_definer);
 --       - a new row made by any role but a superuser starts in Sandbox_Mode with clock_offset_days 0, so an INSERT cannot skip
 --         ops_set_live or the demo action. Sign-up (auth_create_account) and demo copies already insert exactly that.
@@ -66,7 +67,7 @@ BEGIN
     RAISE EXCEPTION 'signing_key_id changes only through rotate_signing_key' USING ERRCODE = 'insufficient_privilege';
   END IF;
   IF NEW.clock_offset_days IS DISTINCT FROM OLD.clock_offset_days AND NOT (
-       current_user = 'ap_app'
+       pg_has_role(current_user, 'ap_app', 'MEMBER')
        AND current_setting('app.demo_action', true) = 'demo_clock'
        AND OLD.demo_expires_at IS NOT NULL AND OLD.demo_expires_at > now()
        AND NEW.clock_offset_days BETWEEN 0 AND 120) THEN
