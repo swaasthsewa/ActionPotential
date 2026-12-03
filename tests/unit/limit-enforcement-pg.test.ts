@@ -22,6 +22,7 @@ import { usage } from "../../src/platform/limits/pg-store.ts";
 import { countVisitorForm, isLimitRefused } from "../../src/platform/limits/enforce.ts";
 import { withWorkspace } from "../../src/platform/tenancy/index.ts";
 import { createSqlBudgetStore } from "../../src/platform/ai-gateway/budget-store.ts";
+import type { ReserveAnswer } from "../../src/platform/ai-gateway/budget-contracts.ts";
 import { createPgAuditWriter } from "../../src/platform/audit/index.ts";
 import { createPgImportWriteStore } from "../../src/modules/imports/pg-store.ts";
 import { createPgCaptureStore } from "../../src/modules/capture/pg-store.ts";
@@ -76,6 +77,8 @@ const monthCounter = (s: S, ws: string, key: Parameters<typeof usage>[3]) => wit
 /** Whether an upsert stored a new capture ({ id, created }); the other shapes are refusals this test does not expect. */
 const created = (r: object): boolean => "created" in r && r.created === true;
 
+/** The limit a budget reservation was refused by, or "reserved" (CR2-R16.3). */
+const refused = (a: ReserveAnswer): string => (a === true ? "reserved" : a.limit);
 const refusedOn = (key: string) => (e: unknown): boolean => isLimitRefused(e) && e.key === key;
 
 async function newEvent(s: S, w: Workspace, name = "Limits Expo"): Promise<{ id: string; token: string }> {
@@ -194,13 +197,13 @@ test("CR1-R56.3, CR1-P11: the AI budget is capped by the plan's day value and AI
 
     // A hard day value lowers the global budget; it never raises it.
     await setPlan(admin, w.ws, { ai_tokens_day: hard(100), ai_tokens_month: hard(150) });
-    assert.equal(await budget.reserve(w.ctx, 70, 1000), false, "40 + 70 is past the plan's 100");
+    assert.equal(refused(await budget.reserve(w.ctx, 70, 1000)), "plan_day", "40 + 70 is past the plan's 100");
     assert.equal(await budget.reserve(w.ctx, 50, 1000), true);
-    assert.equal(await budget.reserve(w.ctx, 20, 60), false, "the global 60 is lower than the plan's 100");
+    assert.equal(refused(await budget.reserve(w.ctx, 20, 60)), "daily", "the global 60 is lower than the plan's 100");
     await setPlan(admin, w.ws, { ai_tokens_day: hard(10_000), ai_tokens_month: hard(150) });
     // 90 this month: 70 more would pass the month's 150, so the day's reservation is rolled back with it.
     assert.equal(await day(), 90);
-    assert.equal(await budget.reserve(w.ctx, 70, 1000), false);
+    assert.equal(refused(await budget.reserve(w.ctx, 70, 1000)), "plan_month");
     assert.equal(await day(), 90, "the day's reservation went with the refused month");
     assert.deepEqual(await monthCounter(s, w.ws, "ai_tokens_month"), { value: 90, overage: 0 });
     // adjust() moves the month by the same delta as the day.

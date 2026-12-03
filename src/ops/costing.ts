@@ -34,12 +34,16 @@
 // remainders (ties in workspace id order), so the shares add up exactly to the fixed cost. With no active workspace the
 // whole fixed cost is reported as unshared.
 //
-// Revenue of a month: the plan's monthly price (whole month, no proration; the yearly price is not used here) plus the
-// month's service charges: a one-time or per-event charge in the month it was added, price times quantity; a monthly charge
-// in every month from the month it was added, for each row the caller passes. The console and the owner's statement pass only
-// the month's workspace_charges rows (ops_workspace_charges(month)), so an operator adds a monthly charge again each month
-// (migration 0036; docs/decisions.md, phase M). Demo copies bring no revenue. Margin = revenue - cost;
-// the margin percent (one decimal, half away from zero) is given only when revenue is above 0.
+// Revenue of a month: the plan's monthly price (whole month, no proration) plus the month's service charges. The yearly price
+// (CR2-R16.1): no billing period is recorded for a workspace (workspace_plans copies both prices of the version but not which
+// one the workspace pays, and billing is manual, OD-X = A), so a month counts the monthly price. The yearly price is carried
+// for the pages to show next to it; a plan with a yearly price and no monthly price brings no plan revenue in a month and says
+// so (revenueNote "yearly_only") rather than reading as not priced. The service charges: a one-time or per-event charge in
+// the month it was added, price times quantity; a monthly charge in every month from the month it was added, for each row the
+// caller passes. The console and the owner's statement pass only the month's workspace_charges rows
+// (ops_workspace_charges(month)), so an operator adds a monthly charge again each month (migration 0036; docs/decisions.md,
+// phase M). Demo copies bring no revenue. Margin = revenue - cost; the margin percent (one decimal, half away from zero) is
+// given only when revenue is above 0.
 import { SIMULATOR_MODEL } from "../platform/ai-gateway/index.ts";
 import { groupIndian } from "../views/money.ts";
 
@@ -214,6 +218,8 @@ export interface PlanInput {
   name: string;
   /** Whole rupees excluding GST; null while the plan has no price. */
   priceMonthlyInr: number | null;
+  /** Whole rupees excluding GST for a year; null or absent when the plan has no yearly price. Shown, never counted in a month. */
+  priceYearlyInr?: number | null;
   displayOrder?: number;
 }
 
@@ -241,14 +247,8 @@ export const COST_LINE_LABELS: Readonly<Record<CostLineKey, string>> = {
   stack: "Share of the stack",
 };
 
-/** Why a workspace has no plan revenue, or null when it has. */
-export type RevenueNote = "demo" | "no_plan" | "not_priced" | null;
-
-export const REVENUE_NOTES: Readonly<Record<Exclude<RevenueNote, null>, string>> = {
-  demo: "Demo copies bring no revenue.",
-  no_plan: "No plan is assigned.",
-  not_priced: "The plan has no price yet.",
-};
+/** Why a workspace has no plan revenue, or null when it has. yearly_only: the plan has a yearly price and no monthly one. */
+export type RevenueNote = "demo" | "no_plan" | "not_priced" | "yearly_only" | null;
 
 export interface WorkspaceEstimate {
   workspaceId: string;
@@ -333,6 +333,8 @@ export interface StatementEstimate {
   month: string;
   /** The plan's monthly price, or null when there is no plan or no price. */
   plan: Money | null;
+  /** The plan's yearly price, shown next to the monthly one; never added to the month's total (no billing period is recorded). */
+  planYearly: Money | null;
   priced: boolean;
   charges: ChargeLine[];
   chargesTotal: Money;
@@ -705,6 +707,8 @@ export function chargesForMonth(charges: readonly ChargeInput[], month: string):
 
 const planPriceOf = (plan: PlanInput | null): Money | null =>
   plan && plan.priceMonthlyInr !== null ? money(wholeRupees(plan.priceMonthlyInr, "a plan price") * PAISE_PER_RUPEE) : null;
+const planYearlyOf = (plan: PlanInput | null): Money | null =>
+  plan && plan.priceYearlyInr !== undefined && plan.priceYearlyInr !== null ? money(wholeRupees(plan.priceYearlyInr, "a plan price") * PAISE_PER_RUPEE) : null;
 
 /** Margin percent with one decimal, half away from zero; null when revenue is not above 0. */
 export function marginPercent(marginPaise: number, revenuePaise: number): number | null {
@@ -733,7 +737,8 @@ export function workspaceEstimate(
   const cost = sumMoney(lines.map((l) => l.cost));
   const chargeLines = chargesForMonth(own, month);
   const planPrice = planPriceOf(workspace.plan);
-  const revenueNote: RevenueNote = workspace.demo ? "demo" : !workspace.plan ? "no_plan" : !planPrice ? "not_priced" : null;
+  const yearlyOnly = !planPrice && workspace.plan !== null && planYearlyOf(workspace.plan) !== null;
+  const revenueNote: RevenueNote = workspace.demo ? "demo" : !workspace.plan ? "no_plan" : yearlyOnly ? "yearly_only" : !planPrice ? "not_priced" : null;
   const planRevenue = workspace.demo ? ZERO : (planPrice ?? ZERO);
   const chargeRevenue = workspace.demo ? ZERO : sumMoney(chargeLines.map((l) => l.amount));
   const f = figures(cost, sumMoney([planRevenue, chargeRevenue]));
@@ -836,14 +841,19 @@ export function planRollup(estimates: readonly WorkspaceEstimate[]): PlanRollupR
 
 // ─── Statement estimate ───
 
-/** The owner's statement estimate for a month (CR1-R59.1): the plan's monthly price plus the month's charges, excluding GST. */
-export function statementEstimate(planPriceMonthlyInr: number | null, charges: readonly ChargeInput[], month: string): StatementEstimate {
+/**
+ * The owner's statement estimate for a month (CR1-R59.1): the plan's monthly price plus the month's charges, excluding GST.
+ * The yearly price, when given, is returned for the page to show; it is not added, because no billing period is recorded.
+ */
+export function statementEstimate(planPriceMonthlyInr: number | null, charges: readonly ChargeInput[], month: string, planPriceYearlyInr: number | null = null): StatementEstimate {
   const plan = planPriceMonthlyInr === null ? null : money(wholeRupees(planPriceMonthlyInr, "a plan price") * PAISE_PER_RUPEE);
+  const planYearly = planPriceYearlyInr === null ? null : money(wholeRupees(planPriceYearlyInr, "a plan price") * PAISE_PER_RUPEE);
   const lines = chargesForMonth(charges, month);
   const chargesTotal = sumMoney(lines.map((l) => l.amount));
   return {
     month,
     plan,
+    planYearly,
     priced: plan !== null,
     charges: lines,
     chargesTotal,

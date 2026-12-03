@@ -41,6 +41,8 @@ export interface RequestablePlan {
   name: string;
   version: number;
   priceMonthlyInr: number | null;
+  /** Whole rupees a year excluding GST, or null (CR2-R16.1: shown next to the monthly price). */
+  priceYearlyInr: number | null;
 }
 
 export interface PlanUsageRecord {
@@ -83,7 +85,7 @@ async function contextOf(tx: TxClient, ws: string): Promise<{ ctx: WorkspaceCont
   };
 }
 
-const PUBLISHED_SQL = "SELECT code, name, version, price_monthly_inr FROM published_plans WHERE code <> $1 ORDER BY display_order, code";
+const PUBLISHED_SQL = "SELECT code, name, version, price_monthly_inr, price_yearly_inr FROM published_plans WHERE code <> $1 ORDER BY display_order, code";
 
 export function loadPlanUsage(client: TxClient, ws: string, system?: () => Date): Promise<PlanUsageRecord> {
   return withWorkspace(client, ws, async (tx) => {
@@ -131,7 +133,13 @@ export function loadPlanUsage(client: TxClient, ws: string, system?: () => Date)
       }),
     );
     const published = rowsOf(await tx.query(PUBLISHED_SQL, [DEMO_PLAN_CODE])).map(
-      (r): RequestablePlan => ({ code: String(r.code), name: String(r.name), version: num(r.version), priceMonthlyInr: r.price_monthly_inr === null ? null : num(r.price_monthly_inr) }),
+      (r): RequestablePlan => ({
+        code: String(r.code),
+        name: String(r.name),
+        version: num(r.version),
+        priceMonthlyInr: r.price_monthly_inr === null || r.price_monthly_inr === undefined ? null : num(r.price_monthly_inr),
+        priceYearlyInr: r.price_yearly_inr === null || r.price_yearly_inr === undefined ? null : num(r.price_yearly_inr),
+      }),
     );
     return { plan, levels, counters, charges, requests, published, now: at, month, timeZone, demo };
   });

@@ -22,7 +22,7 @@ const KEY_CONTENT: Record<string, string[]> = {
   jobs: ["Pending jobs", "Oldest pending job", "By kind and state", "Failures in the last 24 hours"],
   "ai-spend": ["Daily ceiling, tokens per workspace", "Cost (estimate), all workspaces", "Estimate"],
   "demo-copies": ["Age of the oldest", "Database size used", "Run demo purge now"],
-  flags: ["/actionpotential/DEMO_ENABLED", "/actionpotential/AI_MODE", "/actionpotential/SANDBOX_MODE", "/actionpotential/AI_DAILY_TOKEN_BUDGET", "Sign-up mode", "Text model"],
+  flags: ["/actionpotential/DEMO_ENABLED", "/actionpotential/AI_MODE", "/actionpotential/SANDBOX_MODE", "/actionpotential/AI_DAILY_TOKEN_BUDGET", "Sign-up mode", "/actionpotential/SIGNUP_OPEN", "Text model"],
   workspaces: ["Plan price", "Margin (Estimate)", "AI cost this month (Estimate)", "Costing per plan"],
   // Phase M (tasks 62 to 65): the seeded plans and charges of migrations 0029 and 0036.
   plans: ["Create a plan", "Starter, version 1", "Demo, version 1"],

@@ -4,6 +4,8 @@
 // GB-month (2^30 bytes), the stack shared evenly or by usage with exact remainders, revenue from the plan price and each
 // service charge kind, demo copies with no revenue, the plan rollup, the owner's statement estimate and the rupee formatter.
 // Every expected figure is exact paise worked out by hand from fixed rates.
+// CR2-R16.1 (W1-J1): no billing period is recorded, so a month counts the monthly price; the yearly price is carried for the
+// pages, never added; a yearly-only plan says so (revenueNote yearly_only) rather than reading as not priced.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -550,4 +552,21 @@ test("rupees are shown whole with Indian digit grouping, paise rounded half up",
   assert.equal(formatRate(250), "₹0.025");
   assert.equal(formatRate(15_000_000), "₹1,500");
   assert.equal(formatRate(1), "₹0.0001");
+});
+
+test("CR2-R16.1: a month counts the monthly price; the yearly price is carried, never added; a yearly-only plan says so", () => {
+  const both = workspaceEstimate({ id: "w9", name: "B", demo: false, plan: { ...growth, priceYearlyInr: 29_990 } }, "2026-03", {}, []);
+  assert.deepEqual([both.revenueNote, both.planRevenue.paise, both.revenue.paise], [null, 299_900, 299_900]);
+  const yearly = workspaceEstimate({ id: "w9", name: "B", demo: false, plan: { ...growth, priceMonthlyInr: null, priceYearlyInr: 29_990 } }, "2026-03", { stack: p(100) }, []);
+  assert.deepEqual([yearly.revenueNote, yearly.planPrice, yearly.planRevenue.paise], ["yearly_only", null, 0]);
+  const neither = workspaceEstimate({ id: "w9", name: "B", demo: false, plan: { ...growth, priceMonthlyInr: null, priceYearlyInr: null } }, "2026-03", {}, []);
+  assert.equal(neither.revenueNote, "not_priced");
+  const demo = workspaceEstimate({ id: "w1", name: "Demo", demo: true, plan: { code: "demo", version: 1, name: "Demo", priceMonthlyInr: null, priceYearlyInr: 100 } }, "2026-03", {}, []);
+  assert.equal(demo.revenueNote, "demo");
+  // The owner's statement: the yearly price is returned for the page and left out of the total.
+  const s = statementEstimate(2_999, [], "2026-03", 29_990);
+  assert.deepEqual([paiseOf(s.plan), paiseOf(s.planYearly), s.total.paise], [299_900, 2_999_000, 299_900]);
+  const only = statementEstimate(null, [], "2026-03", 29_990);
+  assert.deepEqual([only.plan, only.priced, paiseOf(only.planYearly), only.total.paise], [null, false, 2_999_000, 0]);
+  assert.equal(statementEstimate(2_999, [], "2026-03").planYearly, null, "the yearly price is optional");
 });

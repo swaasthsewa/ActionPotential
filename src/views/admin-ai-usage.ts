@@ -5,6 +5,7 @@
 // CR-A01), with the input and output tokens, the calls and an estimated cost at the configured rates. "Items made" counts facts
 // per Gateway purpose (facts.ai_purpose) and drafts.
 import { groupIndian } from "./money.ts";
+import { formatRate, rateE4 } from "../ops/costing.ts";
 import { aiCostInr, type AiCostRates } from "../platform/ai-gateway/index.ts";
 
 export const USAGE_DAYS = 14;
@@ -85,7 +86,7 @@ export interface PurposeSplitView {
   calls: string;
   input: string;
   output: string;
-  /** Estimated cost in rupees, for example "Rs 0.42"; "Rs 0" for the Simulators. */
+  /** Estimated cost in rupees, for example "₹0.42"; "₹0" for the Simulators. */
   cost: string;
 }
 
@@ -111,19 +112,22 @@ export const SIMULATED_NOTE = "Simulated: the Simulators use no paid tokens";
 export const PURPOSE_NOTE = "Tokens are counted per day for the whole workspace. Tokens per purpose below splits the same days by what the AI was asked to do.";
 export const SPLIT_EMPTY = `No AI calls were recorded in the last ${USAGE_DAYS} days.`;
 
-/** "Rs 0.4213": rupees to at most four decimals, for estimates of a few paise. */
+/** "₹0.4213": rupees to at most four decimals with Indian grouping, for estimates of a few paise (CR2-R16.1). */
 export const costText = (inr: number): string => {
   const v = Number.isFinite(inr) && inr > 0 ? Math.round(inr * 10_000) / 10_000 : 0;
   const [whole, frac] = v.toFixed(4).split(".");
   const cut = (frac ?? "").replace(/0+$/, "");
-  return `Rs ${groupIndian(whole ?? "0")}${cut ? `.${cut}` : ""}`;
+  return `₹${groupIndian(whole ?? "0")}${cut ? `.${cut}` : ""}`;
 };
+
+/** A configured rate in rupees: "₹0.25", "₹1,500"; a bad or negative rate reads ₹0, as aiCostInr counts it. */
+const rateText = (inr: number): string => formatRate(Number.isFinite(inr) && inr > 0 ? rateE4(inr) : 0);
 
 export function costNoteFor(rates: AiCostRates | undefined): string {
   const set = !!rates && (rates.inputPer1kInr > 0 || rates.outputPer1kInr > 0);
   return set
-    ? `Estimate at Rs ${rates.inputPer1kInr} per 1,000 input tokens and Rs ${rates.outputPer1kInr} per 1,000 output tokens. Calls the Simulators answered cost nothing.`
-    : "Estimate: no cost rates are set (AI_COST_PER_1K_INPUT_INR and AI_COST_PER_1K_OUTPUT_INR), so every cost reads Rs 0.";
+    ? `Estimate at ${rateText(rates.inputPer1kInr)} per 1,000 input tokens and ${rateText(rates.outputPer1kInr)} per 1,000 output tokens. Calls the Simulators answered cost nothing.`
+    : "Estimate: no cost rates are set (AI_COST_PER_1K_INPUT_INR and AI_COST_PER_1K_OUTPUT_INR), so every cost reads ₹0.";
 }
 
 /** The split rows: one per purpose and model, most tokens first, then by purpose. */

@@ -1,16 +1,16 @@
 // View-model for the operator console Flags tab (CR-01 task 59.1; CR1-R54.5; design "Flags view"). Pure and read-only:
 // the console has no write path for a flag. Each row shows a value of src/platform/config and where it is set.
-//   * Flags set by an SSM parameter: DEMO_ENABLED, AI_MODE, SANDBOX_MODE and the budgets (AI_DAILY_TOKEN_BUDGET and the cost
-//     rates). The parameter name is the manifest's path and the key, as scripts/deploy/load-env.sh maps them
+//   * Flags set by an SSM parameter: DEMO_ENABLED, AI_MODE, SANDBOX_MODE, SIGNUP_OPEN (CR2-R8.2) and the budgets
+//     (AI_DAILY_TOKEN_BUDGET and the cost rates, in ₹ with Indian grouping, CR2-R16.1). The parameter name is the manifest's path and the key, as scripts/deploy/load-env.sh maps them
 //     (/actionpotential/AUTH_SECRET becomes AUTH_SECRET), read from infra/parameters.json.
-//   * Settings fixed in the code, with no parameter: the sign-up mode (anyone may sign up at /signup; there is no invite-only
-//     switch) and the model ids (src/platform/ai-live: the Bedrock text and vision model ids and Amazon Transcribe). The row
+//   * Settings fixed in the code, with no parameter: the model ids (src/platform/ai-live: the Bedrock text and vision model ids and Amazon Transcribe). The row
 //     says so rather than naming a parameter that does not exist.
 // Only the keys listed in SSM_FLAGS appear, each must be a non-secret parameter in the manifest, and a key the manifest marks
 // secret is never shown (tests/unit/ops-flags.test.ts checks both). No secret value can reach this page.
 import type { EnvShape } from "../platform/config/index.ts";
 import { DEFAULT_TEXT_MODEL_ID, DEFAULT_VISION_MODEL_ID } from "../platform/ai-live/bedrock.ts";
 import { TRANSCRIBE_MODEL } from "../platform/ai-live/transcribe.ts";
+import { formatRate, rateE4 } from "../ops/costing.ts";
 import { tokensText } from "./admin-ai-usage.ts";
 
 export interface ParameterManifest {
@@ -19,7 +19,7 @@ export interface ParameterManifest {
 }
 
 /** The non-secret config keys the tab shows, in order. */
-export const SSM_FLAGS = ["DEMO_ENABLED", "AI_MODE", "SANDBOX_MODE", "AI_DAILY_TOKEN_BUDGET", "AI_COST_PER_1K_INPUT_INR", "AI_COST_PER_1K_OUTPUT_INR"] as const;
+export const SSM_FLAGS = ["DEMO_ENABLED", "AI_MODE", "SANDBOX_MODE", "SIGNUP_OPEN", "AI_DAILY_TOKEN_BUDGET", "AI_COST_PER_1K_INPUT_INR", "AI_COST_PER_1K_OUTPUT_INR"] as const;
 export type SsmFlag = (typeof SSM_FLAGS)[number];
 
 type FlagConfig = { get<K extends SsmFlag>(key: K): EnvShape[K] };
@@ -44,7 +44,8 @@ export interface FlagGroup {
 }
 
 const onOff = (v: boolean): string => (v ? "On (true)" : "Off (false)");
-const rupees = (n: number): string => `Rs ${n} per 1,000 tokens`;
+/** A cost rate as "₹0.25 per 1,000 tokens", Indian grouping, the decimals as set (at most four). */
+export const rupees = (n: number): string => `${formatRate(rateE4(n))} per 1,000 tokens`;
 
 /** The SSM parameter name of a config key, as the infra writes it: `<path>/<key>`. Null when the manifest has no such entry. */
 export function parameterName(manifest: ParameterManifest, key: string): string | null {
@@ -83,7 +84,14 @@ export function flagsView(config: FlagConfig, manifest: ParameterManifest): { gr
           ssm("DEMO_ENABLED", "Demo copies", onOff(config.get("DEMO_ENABLED")), "When on, /demo signs a visitor in to a private demo copy of the sample workspace."),
           ssm("AI_MODE", "AI mode", config.get("AI_MODE"), "simulator: the Simulators answer every AI call. live: the AI Gateway calls the models below."),
           ssm("SANDBOX_MODE", "Sandbox mode", onOff(config.get("SANDBOX_MODE")), "When on, the site is a sandbox: no live model is called, whatever AI_MODE says."),
-          code("SIGN_UP_MODE", "Sign-up mode", "Open", "Anyone may create a workspace at /signup with an email and a password. There is no invite-only switch.", "src/platform/auth/signup.ts"),
+          ssm(
+            "SIGNUP_OPEN",
+            "Sign-up mode",
+            config.get("SIGNUP_OPEN") ? "Open (true)" : "Closed (false)",
+            config.get("SIGNUP_OPEN")
+              ? "Anyone may create a workspace at /signup with an email and a password."
+              : "Nobody can create a workspace at /signup. /pricing asks a business to write to the sales contact instead.",
+          ),
         ]),
       },
       {
