@@ -2,8 +2,10 @@
 // printable receipt) and ZI's own /verify. Decision D2 (owner, 2026-12-03): nothing is public. The bundle is read only inside
 // a signed-in workspace (the owner, and a judge in their own demo copy) to verify that workspace's exports; no route serves it
 // to the public, and no key is published.
+// Built by ZI in W2-I2 (src/modules/consent/ledger/key-bundle.ts): the reader a process wires once with configureKeyBundle,
+// which reads inside the context's own workspace scope. Unwired, a call is refused with KeyBundleNotConfigured.
 import type { WorkspaceContext } from "../../../platform/clock/index.ts";
-import { NotBuilt } from "../../../platform/contracts.ts";
+import { keyBundleReader } from "./key-bundle.ts";
 
 export interface VerificationKeyBundle {
   keyId: string;
@@ -13,6 +15,6 @@ export interface VerificationKeyBundle {
   checkpoints: { seq: number; headHash: string; signedAt: string }[];
 }
 
-export async function verificationKeyBundle(_ctx: WorkspaceContext): Promise<VerificationKeyBundle | null> {
-  throw new NotBuilt("verificationKeyBundle", "ZI");
+export async function verificationKeyBundle(ctx: WorkspaceContext): Promise<VerificationKeyBundle | null> {
+  return (await keyBundleReader())(ctx);
 }

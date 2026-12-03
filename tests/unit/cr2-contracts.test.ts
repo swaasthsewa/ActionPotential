@@ -13,6 +13,7 @@ import { eligibleAudience, EXCLUSION_REASONS } from "../../src/modules/consent/c
 import { createPersonManual } from "../../src/modules/people/contracts.ts";
 import { goLiveStatus, ownIdentifiers } from "../../src/ops/contracts.ts";
 import { verificationKeyBundle } from "../../src/modules/consent/ledger/contracts.ts";
+import { configureKeyBundle, KeyBundleNotConfigured } from "../../src/modules/consent/ledger/key-bundle.ts";
 import { importSnippet } from "../../src/modules/imports/contracts.ts";
 import { budgetRefusalWords, isBudgetRefusal } from "../../src/platform/ai-gateway/budget-contracts.ts";
 import { AccountMailNotSetUp, PLACEHOLDER_ACCOUNT_MAIL, sendAccountMail } from "../../src/platform/account-mail/contracts.ts";
@@ -36,7 +37,6 @@ test("each stub throws NotBuilt with its zone", async () => {
     ["eligibleAudience", () => eligibleAudience({ purpose: "marketing_email", channel: "email" }, ctx), "ZF"],
     ["createPersonManual", () => createPersonManual({ name: "Asha Test", consentMethod: "ask_via_qr" }, ctx), "ZC"],
     ["goLiveStatus", () => goLiveStatus(ctx.workspaceId), "ZJ"],
-    ["verificationKeyBundle", () => verificationKeyBundle(ctx), "ZI"],
     ["importSnippet", () => importSnippet({ text: "hello" }, ctx), "ZG"],
     ["sendAccountMail", () => sendAccountMail({ kind: "password_reset", to: "a@example.com", subject: "s", text: "t" }), "ZA"],
   ];
@@ -68,6 +68,22 @@ test("the reminder contract is built (W1-D1): unwired, it asks for configureRemi
     ["done", () => done("r", ctx)],
   ];
   for (const [name, call] of calls) await assert.rejects(call, RemindersNotConfigured, name);
+});
+
+test("verificationKeyBundle is built (W2-I2): unwired it asks for configureKeyBundle; wired it reads the context's workspace", async () => {
+  await assert.rejects(verificationKeyBundle(ctx), KeyBundleNotConfigured);
+  const seen: string[] = [];
+  const bundle = { keyId: "k1", publicKey: "A".repeat(43), checkpoints: [{ seq: 2, headHash: "ab".repeat(32), signedAt: "2026-12-01T09:00:00.000Z" }] };
+  configureKeyBundle(() => async (c) => {
+    seen.push(c.workspaceId);
+    return bundle;
+  });
+  try {
+    assert.deepEqual(await verificationKeyBundle(ctx), bundle);
+    assert.deepEqual(seen, [ctx.workspaceId]);
+  } finally {
+    configureKeyBundle(null);
+  }
 });
 
 test("ownIdentifiers answers empty lists until W2-J6", async () => {

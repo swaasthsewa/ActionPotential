@@ -62,7 +62,9 @@ test("Revival, Approvals (with a waiting and a blocked draft), Consent and Admin
   await open(page, "/approvals");
   await expect(page.locator(".app-status").filter({ hasText: /^Blocked$/ })).toHaveCount(1);
   await check(page, null, "Approvals");
-  await check(page, "/consent", /Consent/);
+  // CR2-R32.4, CR2-R32.6 (W2-I3): /consent on AppPage ("Consent ledger: <sentence>"); /verify (W2-I2) likewise. NOT RUN by ZI.
+  await check(page, "/consent", /^Consent ledger: /);
+  await check(page, "/verify", /^Verify an export: /);
   await check(page, "/admin?tab=workspace", /^Admin/);
   await check(page, "/admin?tab=members", /^Admin/);
 });

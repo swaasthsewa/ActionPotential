@@ -3,7 +3,9 @@
 // CR2-R15.1 (CR-02 W1-I1): the Passport wallet on /consent, where Judge_Tour step 8 (/consent#passport-wallet) lands.
 //   /consent as the owner of a demo copy: the Tamper_Lab passes, breaks by purpose and by deletion, resets, and never changes
 //   the stored ledger; no animation at off; axe in every theme; 320 px.
-//   /trust signed out: the same flow on the sample ledger, the sample passport, the public upload check, /verify.
+//   /trust signed out: the same flow on the sample ledger, the sample passport, the public upload check; /verify is signed in (D2).
+//   CR-02 W2-I2 (CR2-R29.1 to CR2-R29.3): in a demo copy the Trust panel on /consent carries the Judge Mode highlight, and the
+//   judge verifies the copy's own export on /verify, where a changed line is named. WRITTEN, NOT RUN (Z0 runs e2e).
 //   /c/r/[token] in a demo copy: withdraw one purpose, download the scoped JSON, erase at once with the chain still valid.
 //   /c/r/[token] in a real workspace: erase records a request; the owner completes it from Today.
 import { readFile } from "node:fs/promises";
@@ -158,6 +160,52 @@ test.describe("/consent Passport wallet in a demo copy (CR2-R15.1)", () => {
   });
 });
 
+test.describe("/consent Trust panel and /verify in a demo copy (CR2-R29.1, CR2-R29.2)", () => {
+  test("the panel carries the Judge Mode highlight, and the judge verifies the copy's own export with a changed line named", async ({ page }) => {
+    await persona(page, "Owner");
+    await demoAction(page, "Simulate a visitor consenting at the booth");
+    await page.waitForURL(/\/c\/r\//);
+    await open(page, "/consent");
+    await expect(page.getByRole("heading", { level: 1, name: /^Consent ledger: Your ledger holds / })).toBeVisible();
+    const panel = page.locator("#trust-panel");
+    await expect(panel).toHaveClass(/\bjudge-spot\b/);
+    await expect(panel).toHaveAttribute("data-judge-spot", "true");
+    await expect(panel.getByText("Judge Mode: verify this demo copy's own export. Change one line in the file and the check names it.")).toBeVisible();
+    await expect(panel.getByRole("heading", { level: 2, name: "Trust" })).toBeVisible();
+    await expect(panel).toContainText(/The chain head is event \d+/);
+    // The wallet from W1-I1 is still on the page.
+    await expect(page.locator("#passport-wallet")).toBeVisible();
+    await expectNoHorizontalScroll(page);
+    await expectNoAxeViolationsInAllThemes(page);
+
+    await panel.getByRole("link", { name: "Verify an export" }).click();
+    await page.waitForURL((u) => u.pathname === "/verify");
+    await settled(page);
+    await expect(page.getByRole("heading", { level: 1, name: /^Verify an export: / })).toBeVisible();
+    const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("link", { name: "Download the ledger export" }).click()]);
+    const text = await readFile(await download.path(), "utf8");
+    const data = JSON.parse(text) as { events: { at: string }[] };
+    expect(data.events.length).toBeGreaterThanOrEqual(2);
+
+    await page.locator("#verify-export-file").setInputFiles({ name: "ledger.json", mimeType: "application/json", buffer: Buffer.from(text) });
+    await page.getByRole("button", { name: "Verify the export" }).click();
+    await page.waitForURL(/check=ok/);
+    await expect(page.getByRole("status", { name: "Result of the export check" })).toContainText("Passed: No break found in the export");
+
+    data.events[1].at = "2020-01-01T00:00:00.000Z";
+    await page.locator("#verify-export-file").setInputFiles({ name: "ledger.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(data)) });
+    await page.getByRole("button", { name: "Verify the export" }).click();
+    await page.waitForURL(/check=break&seq=2/);
+    await expect(page.getByRole("alert", { name: "Result of the export check" })).toContainText("Failed: Break found at event 2");
+    await expectNoHorizontalScroll(page);
+    await expectNoAxeViolationsInAllThemes(page);
+
+    // CR1-P8, CR2-P6: the stored ledger still verifies.
+    await open(page, "/consent");
+    await expect(page.getByRole("status", { name: "Check of the stored ledger" })).toContainText("Passed: No break found");
+  });
+});
+
 test.describe("/consent at 320 px", () => {
   test.use({ viewport: { width: 320, height: 640 } });
   test("the chain track is one column and nothing scrolls sideways", async ({ page }) => {
@@ -197,7 +245,7 @@ test.describe("/trust signed out", () => {
     await expect(page.getByText("Not legal advice.", { exact: false })).toBeVisible();
   });
 
-  test("/verify opens the upload check, and a workspace's own export is reported as not signed with the sample key", async ({ page, browser, clientIp }) => {
+  test("the public check on /trust#verify reports a workspace's own export as not signed with the sample key; /verify is not public", async ({ page, browser, clientIp }) => {
     const owner = await createBoothEventAsOwner(page);
     const visitor = await browser.newContext({ extraHTTPHeaders: { "x-forwarded-for": `${clientIp.split(".").slice(0, 3).join(".")}.9` } });
     await submitVisitorForm(await visitor.newPage(), owner.formPath);
@@ -207,8 +255,10 @@ test.describe("/trust signed out", () => {
     const text = await readFile(await download.path(), "utf8");
 
     await page.context().clearCookies();
+    // D2 (CR2-R29.3): /verify is the signed-in check of a workspace's own exports, so a visitor is sent to sign in.
     await page.goto("/verify");
-    await expect(page).toHaveURL(/\/trust#verify$/);
+    await expect(page).toHaveURL(/\/signin/);
+    await page.goto("/trust#verify");
     await page.locator("#verify-file").setInputFiles({ name: "ledger.json", mimeType: "application/json", buffer: Buffer.from(text) });
     const answered = page.waitForResponse((r) => r.url().endsWith("/api/trust/verify"));
     await page.getByRole("button", { name: "Check this file" }).click();

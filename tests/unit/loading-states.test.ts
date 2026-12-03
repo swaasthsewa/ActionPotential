@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { toPosix } from "./posix-path.ts";
 
 /** Public route folders: they render for a signed-out visitor, so they get no new loading state from this task. */
-const PUBLIC = new Set(["features", "how-it-works", "pricing", "trust", "lab", "c", "signin", "signup", "demo", "docs", "verify", "ops", "invite"]);
+const PUBLIC = new Set(["features", "how-it-works", "pricing", "trust", "lab", "c", "signin", "signup", "demo", "docs", "ops", "invite"]);
 /** Folders whose page only redirects: a loading state would turn the redirect into a streamed page. */
 const REDIRECT_ONLY = new Set(["settings"]);
 /**

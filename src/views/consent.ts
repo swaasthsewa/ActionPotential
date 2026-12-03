@@ -116,6 +116,8 @@ export interface ConsentPageView {
   lab?: { copy: LedgerExport; initial: PlainVerifyResult } | null;
   /** The Passport wallet (CR2-R15.1, `#passport-wallet`): receipts by purpose and the newest receipts. Null only in the error state. */
   wallet?: ConsentWalletView | null;
+  /** The chain head, the newest event's seq and full hash, for the Trust panel (CR2-R29.2). Null without events. */
+  head?: { seq: number; hash: string } | null;
 }
 
 const fmt = (iso: string): string => {
@@ -175,7 +177,7 @@ export function ledgerEvents(events: ConsentEvent[], receipts: SignedReceipt[], 
 }
 
 export async function consentPageView(role: Role, workspaceId: string, deps: ConsentDeps): Promise<ConsentPageView> {
-  const blank = { stored: null, events: [], total: 0, receipts: 0, key: null, checkpoint: null, lab: null, wallet: null };
+  const blank = { stored: null, events: [], total: 0, receipts: 0, key: null, checkpoint: null, lab: null, wallet: null, head: null };
   if (role !== "owner") return { state: "owner_only", sentence: OWNER_ONLY, ...blank };
   requireOwnerPage(role, "/consent");
   let events: ConsentEvent[], receipts: SignedReceipt[], keyId: string | null, latest: LedgerCheckpoint | null;
@@ -207,7 +209,9 @@ export async function consentPageView(role: Role, workspaceId: string, deps: Con
   const lab = { copy, initial: plainResult(verifyLedger(copy, { trustedPublicKeys: snapshot.publicKeys })) };
   const names = await walletNames(deps, workspaceId, receipts);
   const wallet = consentWalletView({ receipts, events, names, chain: result.ok ? { ok: true } : { ok: false, seq: result.firstBreakSeq }, keyId });
-  return { state: "ready", sentence, stored, events: ledgerEvents(events, receipts), total: n, receipts: receipts.length, key, checkpoint, lab, wallet };
+  const newest = events.reduce((a, e) => (e.seq > a.seq ? e : a));
+  const head = { seq: newest.seq, hash: newest.hash };
+  return { state: "ready", sentence, stored, events: ledgerEvents(events, receipts), total: n, receipts: receipts.length, key, checkpoint, lab, wallet, head };
 }
 
 /** The names the wallet may show (members only: the caller has passed the owner check). A failed read shows no names. */

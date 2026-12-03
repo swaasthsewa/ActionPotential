@@ -498,3 +498,70 @@
 .today-erasure .erasure-list {
   margin-top: var(--space-3);
 }
+
+/* ─── The Trust panel on /consent (#trust-panel) and the signed-in /verify page (CR-02 W2-I2; CR2-R29.1, CR2-R29.2) ─── */
+.trust-panel,
+.verify-workspace,
+.verify-bundle {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+.trust-panel {
+  scroll-margin-top: var(--space-6);
+}
+.trust-panel > *,
+.verify-workspace > *,
+.verify-bundle > * {
+  margin-block: 0;
+}
+.trust-panel-facts {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--space-1) var(--space-4);
+  margin: 0;
+}
+.trust-panel-facts dt {
+  font-weight: 800;
+}
+.trust-panel-facts dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  word-break: break-all;
+}
+.trust-panel-checkpoints {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding-left: 1.2em;
+}
+.trust-panel-checkpoints li {
+  overflow-wrap: anywhere;
+}
+.trust-panel-h3 {
+  font-size: var(--type-size-base);
+}
+/* The Judge Mode highlight: only in a demo copy (src/views/trust-panel.ts), so a judge finds the panel in their own copy. */
+.judge-spot {
+  outline: 3px solid var(--accent-deep);
+  outline-offset: 3px;
+}
+.judge-spot-label {
+  justify-self: start;
+  white-space: normal;
+}
+.verify-workspace-form textarea {
+  width: 100%;
+  min-width: 0;
+  font-family: var(--font-mono);
+  font-size: var(--type-size-sm);
+}
+@media (max-width: 480px) {
+  .trust-panel-facts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .trust-panel-facts dd + dt {
+    margin-top: var(--space-2);
+  }
+}
