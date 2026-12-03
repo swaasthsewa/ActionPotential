@@ -70,8 +70,9 @@ export default async function AdminPage({ searchParams }: { searchParams?: Promi
       <header className="admin-head">
         {/* The kicker sits inside the h1, so the heading names the page before the sentence (AC-R34.9), as on Today. */}
         <h1 className="admin-title">
-          <span className="kicker">Admin</span>
-          <span className="visually-hidden">: </span>
+          <span className="kicker">
+            Admin<span className="sr-suffix">:</span>
+          </span>{" "}
           <span className="admin-sentence">{adminHeadline(summary)}</span>
         </h1>
       </header>

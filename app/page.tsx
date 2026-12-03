@@ -97,8 +97,10 @@ async function TodayPage({ session, q, demo }: { session: SessionInfo; q: HomeQu
         <h1 className="today-title">
           {view.kicker ? (
             <>
-              <span className="kicker">{view.kicker}</span>
-              <span className="visually-hidden">: </span>
+              <span className="kicker">
+                {view.kicker}
+                <span className="sr-suffix">:</span>
+              </span>{" "}
             </>
           ) : null}
           <span className="today-sentence">{view.sentence}</span>

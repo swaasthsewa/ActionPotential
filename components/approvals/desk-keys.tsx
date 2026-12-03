@@ -65,7 +65,12 @@ export function DeskKeys({ children }: { children: ReactNode }) {
         const details = here.querySelector<HTMLDetailsElement>(EDIT);
         if (details) {
           details.open = true;
-          details.querySelector<HTMLTextAreaElement>("textarea")?.focus();
+          const box = details.querySelector<HTMLTextAreaElement>("textarea");
+          if (box) {
+            box.focus();
+            // The caret goes to the end of the text, so typing continues the draft rather than starting it.
+            box.setSelectionRange(box.value.length, box.value.length);
+          }
         }
       } else {
         here.querySelector<HTMLButtonElement>(step.command === "approve" ? APPROVE : SKIP)?.click();

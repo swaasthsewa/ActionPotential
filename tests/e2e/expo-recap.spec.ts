@@ -185,10 +185,11 @@ test("the owner sees per member captures, consent rate and drafts approved, and 
   await expect(cell(page, 1)).toHaveText(`100% (${captures + 1} of ${captures + 1})`);
   await expect(cell(page, 3)).toHaveText(String(drafts + 1));
 
-  // A card saved with no agreement lowers the consent rate.
+  // A card saved with no agreement lowers the consent rate. Expo Mode remembers the last answer for this event, so the
+  // visitor here is marked Not asked.
   await page.getByRole("link", { name: "Open Expo Mode" }).click();
   await page.waitForURL(/\/capture\/[0-9a-f-]{36}$/);
-  await captureCard(page, { tag: "Cold", card: 5 });
+  await captureCard(page, { tag: "Cold", card: 5, agreement: "Not asked" });
   await expect(page.locator(".expo-status")).toHaveText(/Nothing waiting to sync/, { timeout: 20_000 });
   await open(page, eventPath);
   await expect(cell(page, 0)).toHaveText(String(captures + 2));

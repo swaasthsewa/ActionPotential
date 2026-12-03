@@ -102,8 +102,9 @@ test("after hand-over: not sent yet, I sent it sets a reminder on Today, then Th
   await open(page, "/");
   await expect(page.getByRole("heading", { level: 1 })).toContainText("1 reminder is due this week");
   const reminders = page.getByRole("region", { name: "Reminders due" });
-  await expect(reminders.getByRole("link", { name: KABIR })).toHaveAttribute("href", /^\/people\/[0-9a-f-]{36}$/);
-  await expect(reminders).toContainText(/Due on \d{1,2} [A-Z][a-z]{2} \d{4}/);
+  await expect(reminders.getByRole("link", { name: KABIR, exact: true })).toHaveAttribute("href", /^\/people\/[0-9a-f-]{36}$/);
+  // The one reminder shows once (the user reminder I sent it made), so its words are the reminder list's.
+  await expect(reminders).toContainText(/Due (today|tomorrow|on \d{1,2} [A-Z][a-z]{2} \d{4})/);
 
   // After I sent it the strip offers only what may replace it.
   await open(page, "/approvals");

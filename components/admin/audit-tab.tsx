@@ -95,7 +95,7 @@ export async function AuditTab({ session, query }: AdminTabProps) {
                         <>
                           {" "}
                           <a className="small" href={r.personHref}>
-                            Only this person<span className="visually-hidden">&apos;s rows</span>
+                            Only this person<span className="sr-suffix">&apos;s rows</span>
                           </a>
                         </>
                       ) : null}

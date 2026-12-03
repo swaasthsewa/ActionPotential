@@ -32,8 +32,12 @@ export function AppPage({ kicker, title, lede, actions, notice, className, headi
     <main className={appPageClass(className)}>
       <header className="ap-page-head">
         <h1 className="ap-page-title" id={headingId}>
-          <span className="kicker">{kicker}</span>
-          <span className="visually-hidden">: </span>
+          {/* The colon sits inside the kicker as .sr-suffix: the kicker is a block, and an absolutely positioned
+              .visually-hidden colon makes the accessible name "Kicker : title" (found at the Wave 2 e2e gate). */}
+          <span className="kicker">
+            {kicker}
+            <span className="sr-suffix">:</span>
+          </span>{" "}
           <span className="ap-page-sentence">{title}</span>
         </h1>
         {actions ? <div className="ap-page-actions">{actions}</div> : null}

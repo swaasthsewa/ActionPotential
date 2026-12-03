@@ -103,56 +103,56 @@ export default async function NewCampaignPage({ searchParams }: { searchParams?:
         <section className="card pad stack" aria-labelledby="who-h">
           <h2 id="who-h">Who</h2>
           <div className="campaign-filter">
-            <label>
-              Purpose
-              <select name="purpose" defaultValue={spec.purpose} data-counts="">
+            <div className="field">
+              <label htmlFor="campaign-purpose">Purpose</label>
+              <select id="campaign-purpose" name="purpose" defaultValue={spec.purpose} data-counts="">
                 {opts.purposes.map((o) => (
                   <option key={o.value} value={o.value}>
                     {o.label}
                   </option>
                 ))}
               </select>
-            </label>
-            <label>
-              Channel
-              <select name="channel" defaultValue={spec.channel} data-counts="">
+            </div>
+            <div className="field">
+              <label htmlFor="campaign-channel">Channel</label>
+              <select id="campaign-channel" name="channel" defaultValue={spec.channel} data-counts="">
                 {opts.channels.map((o) => (
                   <option key={o.value} value={o.value}>
                     {o.label}
                   </option>
                 ))}
               </select>
-            </label>
-            <label>
-              Event
-              <select name="event" defaultValue={ev} data-counts="">
+            </div>
+            <div className="field">
+              <label htmlFor="campaign-event">Event</label>
+              <select id="campaign-event" name="event" defaultValue={ev} data-counts="">
                 {opts.events.map((o) => (
                   <option key={o.value || "any"} value={o.value}>
                     {o.label}
                   </option>
                 ))}
               </select>
-            </label>
-            <label>
-              Tag
-              <select name="tag" defaultValue={spec.filter.tag ?? ""} data-counts="">
+            </div>
+            <div className="field">
+              <label htmlFor="campaign-tag">Tag</label>
+              <select id="campaign-tag" name="tag" defaultValue={spec.filter.tag ?? ""} data-counts="">
                 {opts.tags.map((o) => (
                   <option key={o.value || "any"} value={o.value}>
                     {o.label}
                   </option>
                 ))}
               </select>
-            </label>
-            <label>
-              Deal stage
-              <select name="stage" defaultValue={spec.filter.stage ?? ""} data-counts="">
+            </div>
+            <div className="field">
+              <label htmlFor="campaign-stage">Deal stage</label>
+              <select id="campaign-stage" name="stage" defaultValue={spec.filter.stage ?? ""} data-counts="">
                 {opts.stages.map((o) => (
                   <option key={o.value || "any"} value={o.value}>
                     {o.label}
                   </option>
                 ))}
               </select>
-            </label>
+            </div>
           </div>
           <div aria-live="polite" className="stack">
             {counts ? (
@@ -190,21 +190,21 @@ export default async function NewCampaignPage({ searchParams }: { searchParams?:
         <section className="card pad stack" aria-labelledby="what-h">
           <h2 id="what-h">What</h2>
           <div className="campaign-template">
-            <label>
-              Campaign name
-              <input name="name" defaultValue={name} maxLength={MAX_NAME_CHARS} required autoComplete="off" />
-            </label>
+            <div className="field">
+              <label htmlFor="campaign-name">Campaign name</label>
+              <input id="campaign-name" name="name" defaultValue={name} maxLength={MAX_NAME_CHARS} required autoComplete="off" />
+            </div>
             {spec.channel === "email" ? (
-              <label>
-                Email subject
-                <input name="subject" defaultValue={template.subject ?? ""} maxLength={MAX_SUBJECT_CHARS} required autoComplete="off" />
-              </label>
+              <div className="field">
+                <label htmlFor="campaign-subject">Email subject</label>
+                <input id="campaign-subject" name="subject" defaultValue={template.subject ?? ""} maxLength={MAX_SUBJECT_CHARS} required autoComplete="off" />
+              </div>
             ) : null}
-            <label>
-              Message
-              <span className="app-muted">{TEMPLATE_HINT}</span>
-              <textarea name="body" defaultValue={template.body} maxLength={MAX_BODY_CHARS} required aria-describedby={check ? "campaign-check" : undefined} />
-            </label>
+            <div className="field">
+              <label htmlFor="campaign-body">Message</label>
+              <span id="campaign-hint" className="app-muted">{TEMPLATE_HINT}</span>
+              <textarea id="campaign-body" name="body" defaultValue={template.body} maxLength={MAX_BODY_CHARS} required aria-describedby={check ? "campaign-hint campaign-check" : "campaign-hint"} />
+            </div>
             {check ? (
               <p id="campaign-check" role="alert" className="app-error">
                 {check}

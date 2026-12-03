@@ -10,8 +10,9 @@ export default function Loading() {
     <main className={appPageClass("imports-page")} aria-busy="true">
       <header className="ap-page-head">
         <h1 className="ap-page-title">
-          <span className="kicker">Imports</span>
-          <span className="visually-hidden">: </span>
+          <span className="kicker">
+            Imports<span className="sr-suffix">:</span>
+          </span>{" "}
           <span className="ap-page-sentence" role="status">
             Loading your imports
           </span>

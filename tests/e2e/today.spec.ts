@@ -103,7 +103,7 @@ test("a due reminder shows in the Reminders due card with Done and Snooze, count
   await expect(page.getByRole("heading", { level: 1 })).toContainText(/\d+ reminders? (is|are) due this week/);
   const card = page.getByRole("region", { name: "Reminders due" });
   const item = card.locator("li[data-reminder]").filter({ hasText: "Today spec reminder" });
-  await expect(item.getByRole("link", { name: "Kabir Mehta" })).toHaveAttribute("href", `/people/${personId}`);
+  await expect(item.getByRole("link", { name: "Kabir Mehta", exact: true })).toHaveAttribute("href", `/people/${personId}`);
   await expect(item.getByRole("button", { name: "Done: Follow up with Kabir Mehta" })).toBeVisible();
   await expect(item.getByRole("button", { name: "Snooze 1 day: Follow up with Kabir Mehta" })).toBeVisible();
   await expect(item.getByRole("button", { name: "Snooze 3 days: Follow up with Kabir Mehta" })).toBeVisible();

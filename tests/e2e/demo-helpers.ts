@@ -66,6 +66,8 @@ import { cardPhoto } from "../../scripts/lib/card-photo.ts";
 /** Captures one card in Expo Mode (already open) and waits for "Saved". */
 export async function captureCard(page: Page, opts: { tag?: "Hot" | "Warm" | "Cold"; card?: number; agreement?: string } = {}): Promise<void> {
   const tag = opts.tag ?? "Hot";
+  // Expo Mode streams behind its loading state; a photo set before the page is swapped in is lost.
+  await settled(page);
   if (opts.agreement) await page.getByRole("radio", { name: opts.agreement }).check();
   await page.locator(".expo-shutter input[type=file]").setInputFiles(cardPhoto(opts.card));
   await expect(page.getByRole("button", { name: tag, exact: true })).toBeEnabled();

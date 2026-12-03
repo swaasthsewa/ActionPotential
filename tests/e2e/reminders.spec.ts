@@ -59,7 +59,7 @@ test("the person page form adds a reminder; Today lists it with Done and Snooze;
   await expect(page.getByRole("heading", { level: 1 })).toContainText(/\d+ reminders? (is|are) due this week/);
   const card = remindersCard(page);
   const item = card.locator("li[data-reminder]").filter({ hasText: "Ask about the Diwali order" });
-  await expect(item.getByRole("link", { name: KABIR })).toHaveAttribute("href", `/people/${id}`);
+  await expect(item.getByRole("link", { name: KABIR, exact: true })).toHaveAttribute("href", `/people/${id}`);
   await expect(item).toContainText("Call");
   await expect(item).toContainText("Due today");
   for (const name of [`Done: Call ${KABIR}`, `Snooze 1 day: Call ${KABIR}`, `Snooze 3 days: Call ${KABIR}`]) await expect(item.getByRole("button", { name })).toBeVisible();

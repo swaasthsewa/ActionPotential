@@ -52,7 +52,7 @@ test("the owner builds an audience with live counts, and the page passes axe at 
   await page.getByLabel("Event").selectOption({ label: "Delhi Stationery Expo" });
   await page.waitForURL(/event=[0-9a-f-]{36}/);
   await settled(page);
-  await page.getByLabel("Tag").selectOption("hot");
+  await page.getByLabel("Tag", { exact: true }).selectOption("hot");
   await page.waitForURL(/tag=hot/);
   await settled(page);
   await expect(page.locator("#campaign-counts")).toHaveText(COUNT_LINE);
@@ -117,8 +117,8 @@ test("a wave makes one waiting draft per eligible person with the withdraw link;
   await page.locator("main").getByRole("link", { name: "Open its drafts on the Approval desk" }).click();
   await page.waitForURL(/\/approvals\?campaign=[0-9a-f-]{36}$/);
   await settled(page);
-  const draft = page.locator("main li.app-card").filter({ hasText: "thank you for visiting our stall" }).first();
-  await expect(draft.locator("pre.app-draft")).toContainText("To stop further messages, open your receipt and withdraw:");
+  const draft = page.locator("main li.desk-card").filter({ hasText: "thank you for visiting our stall" }).first();
+  await expect(draft.locator(".app-footer-text")).toContainText("To stop further messages, open your receipt and withdraw:");
 });
 
 test("without script, Update counts keeps every field (CR2-R27.1)", async ({ page, browser, clientIp }) => {

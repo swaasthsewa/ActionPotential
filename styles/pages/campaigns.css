@@ -29,8 +29,8 @@
   gap: var(--space-3);
   min-width: 0;
 }
-.campaign-filter label,
-.campaign-template label {
+.campaign-filter .field,
+.campaign-template .field {
   display: grid;
   gap: var(--space-1);
   min-width: 0;

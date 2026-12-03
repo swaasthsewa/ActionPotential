@@ -8,7 +8,7 @@ export default function Loading() {
   const view = loadingView("demo");
   return (
     <AppPage kicker="Demo" title={view.title ?? "Try ActionPotential"} lede={<span role="status">{view.label}</span>} className="demo-page">
-      <div aria-hidden="true">
+      <div aria-hidden="true" aria-busy="true">
         {view.blocks.map((b, i) => (
           <div key={i} className={b === "card" ? "app-card app-skeleton" : "shell-skeleton"} />
         ))}

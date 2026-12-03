@@ -17,21 +17,27 @@ function DueItem({ r }: { r: ReminderItemView }) {
       <div className="today-ureminder-actions">
         <form method="post" action={r.doneAction}>
           <button type="submit" className="btn line sm">
-            Done<span className="visually-hidden">: {r.title}</span>
+            <span>
+              Done<span className="sr-suffix">: {r.title}</span>
+            </span>
           </button>
         </form>
         {SNOOZE_DAYS.map((d) => (
           <form key={d} method="post" action={r.snoozeAction}>
             <input type="hidden" name="days" value={String(d)} />
             <button type="submit" className="btn line sm">
-              Snooze {d === 1 ? "1 day" : `${d} days`}
-              <span className="visually-hidden">: {r.title}</span>
+              <span>
+                Snooze {d === 1 ? "1 day" : `${d} days`}
+                <span className="sr-suffix">: {r.title}</span>
+              </span>
             </button>
           </form>
         ))}
         <details className="today-ureminder-pick">
           <summary className="btn line sm">
-            Pick a date<span className="visually-hidden">: {r.title}</span>
+            <span>
+              Pick a date<span className="sr-suffix">: {r.title}</span>
+            </span>
           </summary>
           <form method="post" action={r.snoozeAction} className="today-ureminder-date">
             <div className="field">
@@ -39,12 +45,16 @@ function DueItem({ r }: { r: ReminderItemView }) {
               <input id={`snooze-${r.id}`} type="date" name="until" required min={r.snoozeMin} max={r.snoozeMax} defaultValue={r.snoozeMin} />
             </div>
             <button type="submit" className="btn line sm">
-              Snooze<span className="visually-hidden">: {r.title}</span>
+              <span>
+                Snooze<span className="sr-suffix">: {r.title}</span>
+              </span>
             </button>
           </form>
         </details>
         <a className="small today-ureminder-ics" href={r.icsHref}>
-          Add to calendar<span className="visually-hidden">: {r.title}</span>
+          <span>
+            Add to calendar<span className="sr-suffix">: {r.title}</span>
+          </span>
         </a>
       </div>
     </li>
@@ -56,7 +66,9 @@ function UpcomingItem({ r }: { r: ReminderItemView }) {
     <li data-reminder={r.id}>
       <a href={r.href}>{r.name}</a> <span className="pill glass">{r.kindLabel}</span> <span className="pill glass">{r.due}</span>{" "}
       <a className="small today-ureminder-ics" href={r.icsHref}>
-        Add to calendar<span className="visually-hidden">: {r.title}</span>
+        <span>
+          Add to calendar<span className="sr-suffix">: {r.title}</span>
+        </span>
       </a>
     </li>
   );

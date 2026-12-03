@@ -6,6 +6,7 @@
 // The CR-02 parts were written in Wave 2 and not run by the zone (owner rule: local e2e runs only at the end of a wave, by Z0).
 import type { Browser, Page } from "@playwright/test";
 import { expect, expectNoAxeViolationsInAllThemes, expectNoHorizontalScroll, test } from "./fixtures.ts";
+import { open } from "./demo-helpers.ts";
 
 test.describe.configure({ timeout: 120_000 });
 
@@ -95,7 +96,7 @@ test("two demo sign-ins get two private copies with different signing keys", asy
   await persona(page, "Owner");
   await act(page, "Simulate a visitor consenting at the booth");
   await page.waitForURL(/\/c\/r\//);
-  await page.goto("/consent");
+  await open(page, "/consent");
   const keyA = await page.getByLabel("Public signing key in PEM format").innerText();
 
   const other = await otherBrowser(browser, "10.77.0.2");
@@ -104,7 +105,7 @@ test("two demo sign-ins get two private copies with different signing keys", asy
   // The second copy has only its own seed receipts, not the first copy's visitor: the stalled deal's earlier conversation (by
   // mail and on WhatsApp), and the dashboard cases' (CR1-R49.1; tests/unit/demo-seed-cases-pg.test.ts counts them): one
   // withdrawn, so 8 events for 7 receipts.
-  await p2.goto("/consent");
+  await open(p2, "/consent");
   await expect(p2.locator("main h1 .ap-page-sentence")).toHaveText("Your ledger holds 8 consent events for 7 receipts. The check on this page found no break.");
   expect(await p2.getByLabel("Public signing key in PEM format").innerText()).not.toEqual(keyA);
   await other.close();

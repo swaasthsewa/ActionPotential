@@ -151,7 +151,7 @@ test("after the visitor withdraws, the waiting draft is blocked with the reason 
   await demoAction(page, "Withdraw as a visitor");
   await page.waitForURL(/withdrawn=/);
   await open(page, "/approvals");
-  const blocked = page.locator("main li.app-card");
+  const blocked = page.locator("main li.desk-card");
   await expect(blocked.locator(".app-status")).toHaveText("Blocked");
   await expect(blocked).toContainText("Blocked: this message cannot go out");
   await expect(blocked.getByRole("alert")).not.toBeEmpty();
@@ -193,7 +193,7 @@ test("keyboard shortcuts: J and K move, E edits, A approves, S skips, with a hin
   await expect(cards.nth(1)).toBeFocused();
   await page.keyboard.press("j");
   await expect(cards.nth(1)).toBeFocused();
-  await expect(page.locator(".desk-keys [aria-live=polite]")).toHaveText(DESK_KEY_WORDS.last);
+  await expect(page.locator(".desk-keys > p[aria-live=polite]")).toHaveText(DESK_KEY_WORDS.last);
   await page.keyboard.press("k");
   await expect(cards.nth(0)).toBeFocused();
 

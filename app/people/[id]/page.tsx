@@ -259,14 +259,13 @@ export default async function PersonPage({ params, searchParams }: { params: Pro
               </button>
             </form>
           ) : null}
-        </section>
-      ) : null}
-
-      {/* CR-02 W2-C5 (CR2-R20.4) and W2-F3 (CR2-R25.1): zone ZF's "Draft admissions update", for a guardian-confirmed minor
-          only; the action link above lands on #admissions-update. */}
-      {view.state === "ready" && guardian?.status === "confirmed" ? (
-        <section id="admissions-update" aria-label="Draft admissions update">
-          <GuardianUpdateDraft view={guardian.update} notice={one(sp.guardian_update)} />
+          {/* CR-02 W2-C5 (CR2-R20.4) and W2-F3 (CR2-R25.1): zone ZF's "Draft admissions update", inside the card, for a
+              guardian-confirmed minor only; the action link above lands on #admissions-update. */}
+          {view.state === "ready" && guardian.status === "confirmed" ? (
+            <div id="admissions-update">
+              <GuardianUpdateDraft view={guardian.update} notice={one(sp.guardian_update)} />
+            </div>
+          ) : null}
         </section>
       ) : null}
 

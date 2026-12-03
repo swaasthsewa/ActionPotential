@@ -93,7 +93,7 @@ test("the printable receipt: hashes, signature, the verify QR for signed-in use 
   await expect(sheet).toContainText("Payload digest (SHA-256)");
   await expect(sheet.locator(".export-signature")).toHaveText(/Signature valid$/);
   await expect(sheet.getByRole("img", { name: "QR code of the Verify page, for someone signed in to this workspace" })).toBeVisible();
-  await expect(sheet).toContainText(/\/verify$/m);
+  await expect(sheet.locator(".export-verify .export-hash")).toHaveText(/^https?:\/\/[^/]+\/verify$/);
   await expect(sheet).toContainText("It works only for someone signed in to this workspace: nothing about this receipt is public.");
   await expect(page.getByRole("button", { name: "Print or save as PDF" })).toBeVisible();
   await expectNoHorizontalScroll(page);

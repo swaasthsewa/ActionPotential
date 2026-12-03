@@ -18,8 +18,10 @@ function Confirm({ label, hidden, who, sentence, yes, action }: { label: string;
   return (
     <details className="admin-confirm">
       <summary className="btn line sm">
-        {label}
-        <span className="visually-hidden">: {who}</span>
+        <span>
+          {label}
+          <span className="sr-suffix">: {who}</span>
+        </span>
       </summary>
       <form method="post" action={action} className="card pad tint-bg2 admin-confirm-body">
         {Object.entries(hidden).map(([k, v]) => (
@@ -27,8 +29,10 @@ function Confirm({ label, hidden, who, sentence, yes, action }: { label: string;
         ))}
         <p className="small">{sentence}</p>
         <button type="submit" className="btn primary sm">
-          {yes}
-          <span className="visually-hidden">: {who}</span>
+          <span>
+            {yes}
+            <span className="sr-suffix">: {who}</span>
+          </span>
         </button>
       </form>
     </details>

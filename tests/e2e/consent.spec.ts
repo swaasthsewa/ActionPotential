@@ -5,6 +5,7 @@
 import { readFile } from "node:fs/promises";
 import type { Page } from "@playwright/test";
 import { createBoothEventAsOwner, expect, expectNoAxeViolationsInAllThemes, expectNoHorizontalScroll, newOwner, signIn, submitVisitorForm, test } from "./fixtures.ts";
+import { settled } from "./demo-helpers.ts";
 
 const sentence = (page: Page) => page.locator("main h1 .ap-page-sentence");
 const trustPanel = (page: Page) => page.getByRole("region", { name: "Trust", exact: true });
@@ -31,6 +32,7 @@ test("the owner sees the ledger, downloads the export, and a changed event in th
   await visitor.close();
 
   await page.goto("/consent");
+  await settled(page);
   await expect(page.getByRole("heading", { level: 1, name: /^Consent ledger: / })).toBeVisible();
   await expect(sentence(page)).toHaveText("Your ledger holds 1 consent event for 1 receipt. The check on this page found no break.");
   await expect(page.getByRole("status", { name: "Check of the stored ledger" })).toContainText("Passed: No break found");
@@ -97,12 +99,14 @@ test("the owner sees the ledger, downloads the export, and a changed event in th
   await signIn(page, owner.email, owner.password);
   await page.waitForURL((u) => u.pathname === "/");
   await page.goto("/consent");
+  await settled(page);
   await expect(page.getByRole("heading", { level: 3, name: "Event 1: Agreed" })).toBeVisible();
 });
 
 test("a new workspace shows the empty state with one next step and its public key", async ({ page }) => {
   await newOwner(page);
   await page.goto("/consent");
+  await settled(page);
   await expect(page.getByRole("heading", { name: "No consent events yet" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Add an event" })).toHaveAttribute("href", "/events/new");
   await expect(page.getByLabel("Public signing key in PEM format")).toContainText("BEGIN PUBLIC KEY");
@@ -114,10 +118,12 @@ test("a new workspace shows the empty state with one next step and its public ke
 
 test("/consent and /verify need a session; the verify route reads nothing without one (CR2-R29.3)", async ({ page }) => {
   await page.goto("/consent");
+  await settled(page);
   await expect(page).toHaveURL(/\/signin/);
   const r = await page.request.get("/api/consent/export", { maxRedirects: 0 });
   expect(r.status()).toBe(303);
   await page.goto("/verify");
+  await settled(page);
   await expect(page).toHaveURL(/\/signin/);
   await expect(page.getByText("signing key", { exact: false })).toHaveCount(0);
   const posted = await page.request.post("/api/consent/verify?to=verify", { multipart: { pasted: "{}" }, maxRedirects: 0 });
@@ -133,6 +139,7 @@ test("a member verifies an export of their own workspace on /verify, and a chang
   await visitor.close();
 
   await page.goto("/consent");
+  await settled(page);
   const head = await trustPanel(page).locator("dd").first().innerText();
   await trustPanel(page).getByRole("link", { name: "Verify an export" }).click();
   await page.waitForURL((u) => u.pathname === "/verify");
@@ -172,6 +179,7 @@ test("a member verifies an export of their own workspace on /verify, and a chang
 
   // CR2-P6: the checks wrote nothing; the stored ledger and its head are the same.
   await page.goto("/consent");
+  await settled(page);
   await expect(page.getByRole("status", { name: "Check of the stored ledger" })).toContainText("Passed: No break found");
   await expect(sentence(page)).toHaveText("Your ledger holds 1 consent event for 1 receipt. The check on this page found no break.");
   await expect(trustPanel(page).locator("dd").first()).toHaveText(head);
