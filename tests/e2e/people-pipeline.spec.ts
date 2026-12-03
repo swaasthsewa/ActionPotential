@@ -1,4 +1,4 @@
-// People, Person and Pipeline_Board (task 23.3): AC-R9.1, AC-R9.3, AC-R9.4a, AC-R46.5, AC-R46.6, AC-R35.1.
+// People, Person and Pipeline_Board (task 23.3): AC-R9.1, AC-R9.3, AC-R9.4a, AC-R46.5, AC-R46.6, AC-R35.1; CR2-R10.1 (W1-C1).
 // A Demo_Copy (owner persona) holds the stalled deal (Kabir Mehta, negotiating) and Priya Nair, saved from her card at an earlier
 // expo; the sample mailbox adds more people with their mail threads (Kabir's and Priya's join them), so the Timeline has imported
 // items with Evidence.
@@ -21,6 +21,8 @@ test("the people list shows each person with organisation, stage, next action an
   await expect(kabir).toContainText(/Last contact: \d{4}-\d{2}-\d{2}/);
   await expect(kabir).toContainText(/Next: .+\. .+/);
   await expect(kabir.locator(".app-status")).toHaveText("Agreed to follow-ups");
+  // CR2-R10.1: /people names stages with the board's words (Rohan Mehta's deal is new, the board's New or Expo capture).
+  await expect(cards(page).filter({ hasText: "Rohan Mehta" })).toContainText("Stage: New or Expo capture");
 
   await demoImport(page, "mailbox");
   await open(page, "/people");
@@ -72,7 +74,7 @@ test("a person's Timeline lists every item newest first, each with its Evidence"
 });
 
 // CR-01 task 22.2 replaced the per-stage list with the Kanban board of D2 (OD-R = A): one card per deal in the columns New or
-// Expo capture, Talked, Quoted (quoted and negotiating), Quiet or Revival (stalled open deals) and Handed over or Won. So Kabir's
+// Expo capture, Talked, Quoted (quoted and negotiating), Quiet or Revival (stalled open deals) and Won (CR2-R10.1). So Kabir's
 // stalled negotiating deal is now in Quiet or Revival, and people with no deal (Sunita Verma from the mailbox) are on /people
 // only. The full board is tested in tests/e2e/pipeline-board.spec.ts.
 test("the Pipeline_Board groups deals into the D2 columns, each card with a next action and its reason", async ({ page }) => {
@@ -81,9 +83,11 @@ test("the Pipeline_Board groups deals into the D2 columns, each card with a next
   await open(page, "/pipeline");
   const board = page.locator("[data-board]");
   const stages = board.getByRole("heading", { level: 2 });
-  await expect(stages).toHaveText([/^New or Expo capture \(\d+\)$/, /^Talked \(\d+\)$/, /^Quoted \(\d+\)$/, /^Quiet or Revival \(\d+\)$/, /^Handed over or Won \(\d+\)$/]);
+  await expect(stages).toHaveText([/^New or Expo capture \(\d+\)$/, /^Talked \(\d+\)$/, /^Quoted \(\d+\)$/, /^Quiet or Revival \(\d+\)$/, /^Won \(\d+\)$/]);
   const quiet = board.getByRole("region", { name: /^Quiet or Revival/ });
   await expect(quiet.locator("li.deal-card").filter({ hasText: "Kabir Mehta" })).toHaveCount(1);
+  // Negotiating shows as its own label on the board too (CR2-R10.1), as it does on /people.
+  await expect(quiet.locator("li.deal-card").filter({ hasText: "Kabir Mehta" }).locator("[data-stage-badge]")).toHaveText("Stage: Negotiating");
   await expect(board.locator("li.deal-card").filter({ hasText: "Sunita Verma" })).toHaveCount(0);
   // Every card names its next action and the reason (AC-R9.3, AC-R46.6).
   for (const c of await board.locator("li.deal-card").all()) await expect(c).toContainText(/Next: [^.]+\. \S+/);

@@ -1,6 +1,6 @@
 // The Deal_Autopsy on /revival and the live number check on /approvals (CR-01 tasks 28.1 to 28.4 and 29.1): CR1-R35.1,
 // CR1-R35.3 (Revival lens), CR1-R36.1 to CR1-R36.5, CR1-R37.1 to CR1-R37.3, CR1-R38.2, CR1-P4 (off motion), AC-R34.9 (320 px),
-// and axe in every theme. Each test signs in as the Owner Demo_Persona, so it has its own Demo_Copy with the seed's stalled
+// CR2-R10.2 (Revival naming), and axe in every theme. Each test signs in as the Owner Demo_Persona, so it has its own Demo_Copy with the seed's stalled
 // deal (Kabir Mehta, Mehta Stationers, negotiating, Rs 2,00,000, a valid WhatsApp and email basis), the withdrawn Ananya Rao
 // (Lotus Public Trust, stalled) and the minor Aarav Patel (no deal).
 // WRITTEN, NOT RUN YET (the lead runs Playwright at the phase gate).
@@ -19,7 +19,16 @@ const protectedBox = (page: Page): Locator => page.locator("main details.protect
 test("Kabir's autopsy: pills, finding, seismograph, the six preflight pills and a preselected fact chip (CR1-R36.1 to CR1-R36.5)", async ({ page }) => {
   await persona(page, "Owner");
   await open(page, "/revival");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText(/^Resurrection · Deal autopsy: ?1 stalled deal is worth reviving$/);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(/^Revival › Deal autopsy: ?1 stalled deal is worth reviving$/);
+  // CR2-R10.2: "Resurrection" is only the Kiroween theme's kicker, outside the h1, so the heading is the same in every theme.
+  const themeKicker = page.locator(".revival-theme-kicker");
+  await expect(themeKicker).toBeHidden();
+  await page.evaluate(() => document.documentElement.setAttribute("data-theme", "kiroween"));
+  await expect(themeKicker).toBeVisible();
+  await expect(themeKicker).toHaveText("Resurrection");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(/^Revival › Deal autopsy: ?1 stalled deal is worth reviving$/);
+  await page.evaluate(() => document.documentElement.setAttribute("data-theme", "light"));
+  await expect(themeKicker).toBeHidden();
   const deal = autopsy(page);
   await expect(deal).toHaveCount(1);
   await expect(deal.locator(".autopsy-pill")).toHaveText([/^Score 82 · 1[12]\d days quiet$/, "Basis: valid", "Quoted ₹2,00,000"]);

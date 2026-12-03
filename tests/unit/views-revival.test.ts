@@ -1,6 +1,21 @@
+// /revival view-model and the Revive action (task 23.5, AC-R10.3c, AC-R46.7); CR2-R10.3 (W1-C3: which AI budget ran out, and when it resets).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { revivalPageView, revivalRows, reviveAction, reviveErrorMessage, REVIVE_ERRORS, type RevivalData, type ReviveDeps } from "../../src/views/revival.ts";
+import {
+  BUDGET_ERROR_CODES,
+  budgetLimitOf,
+  budgetRefusalMessage,
+  resetOnWords,
+  revivalPageView,
+  revivalRows,
+  reviveAction,
+  reviveErrorMessage,
+  REVIVE_ERRORS,
+  type RevivalData,
+  type ReviveDeps,
+} from "../../src/views/revival.ts";
+import { BUDGET_LIMITS, type BudgetLimit } from "../../src/platform/ai-gateway/budget-contracts.ts";
+import { checkText } from "../../scripts/check-copy.ts";
 import type { Opportunity } from "../../src/modules/revival/index.ts";
 
 const AT = new Date("2026-03-10T12:00:00Z");
@@ -92,4 +107,55 @@ test("engine refusal reason and engine failure both come back as plain messages"
   assert.equal(reviveErrorMessage("constructor"), null);
   const failed = await reviveAction(deps({ engine: { draftRevival: async () => { throw new Error("boom"); } } }), { opportunityId: "a", channel: "email", reasonNow: "x" });
   assert.equal(failed.error, REVIVE_ERRORS.unavailable);
+});
+
+// ---- CR2-R10.3: which AI budget ran out, and when it resets ----
+
+const budgetEngine = (limit: BudgetLimit): ReviveDeps["engine"] => ({
+  draftRevival: async () => ({ ok: false, reason: "The revival could not be written: ai gateway refused (budget)", budget: { kind: "budget_refusal", limit, resetsAt: new Date("2026-03-11T00:00:00Z") } }),
+});
+
+test("CR2-R10.3: a budget refusal goes back with one fixed code per limit, never the reset time or other text", async () => {
+  assert.deepEqual(BUDGET_LIMITS.map((l) => BUDGET_ERROR_CODES[l]), ["budget_daily", "budget_plan_day", "budget_plan_month"]);
+  for (const limit of BUDGET_LIMITS) {
+    const r = await reviveAction(deps({ engine: budgetEngine(limit) }), { opportunityId: "a", channel: "email", reasonNow: "x" });
+    assert.equal(r.location, `/revival?error=${BUDGET_ERROR_CODES[limit]}`, limit);
+    assert.equal(r.error, REVIVE_ERRORS[BUDGET_ERROR_CODES[limit]]);
+    assert.equal(budgetLimitOf(new URL(r.location, "https://x.test").searchParams.get("error") ?? undefined), limit);
+  }
+  // A refusal with no budget limit stays the generic one.
+  const plain = await reviveAction(deps({ engine: { draftRevival: async () => ({ ok: false, reason: "no" }) } }), { opportunityId: "a", channel: "email", reasonNow: "x" });
+  assert.equal(plain.location, "/revival?error=refused");
+  for (const bad of [undefined, "", "budget", "budget_weekly", "constructor", "toString"]) assert.equal(budgetLimitOf(bad), null, String(bad));
+});
+
+test("CR2-R10.3: each limit gets its own sentence with the reset written in the workspace time zone", () => {
+  // 10 March 2026, 20:00 UTC = 11 March, 01:30 IST: the day count resets at 00:00 UTC on 11 March (05:30 IST).
+  const at = new Date("2026-03-10T20:00:00Z");
+  const clock = { at, timeZone: "Asia/Kolkata" };
+  assert.equal(reviveErrorMessage("budget_daily", clock), "No revival draft was made. Today's AI budget for this site is used up. It resets on 11 March at 05:30 IST.");
+  assert.equal(reviveErrorMessage("budget_plan_day", clock), "No revival draft was made. Your plan's AI tokens for today are used up. They reset on 11 March at 05:30 IST.");
+  assert.equal(reviveErrorMessage("budget_plan_month", clock), "No revival draft was made. Your plan's AI tokens for this month are used up. They reset on 1 April.");
+  // The three sentences differ, so the reader can tell which limit ran out.
+  assert.equal(new Set(BUDGET_LIMITS.map((l) => budgetRefusalMessage(l, at, "Asia/Kolkata"))).size, 3);
+  // In UTC, and with an unknown zone (read as UTC, and labelled so).
+  assert.equal(resetOnWords("daily", new Date("2026-03-11T00:00:00Z"), "UTC"), "11 March at 00:00 UTC");
+  assert.equal(resetOnWords("plan_day", new Date("2026-03-11T00:00:00Z"), "Mars/Olympus"), "11 March at 00:00 UTC");
+  assert.equal(resetOnWords("plan_month", new Date("2026-04-01T00:00:00Z"), "Asia/Kolkata"), "1 April");
+  // The month limit at the end of December resets on 1 January.
+  assert.match(budgetRefusalMessage("plan_month", new Date("2026-12-31T10:00:00Z"), "Asia/Kolkata"), /They reset on 1 January\.$/);
+});
+
+test("CR2-R10.3: without the workspace clock the page shows the fixed words; the URL never supplies the text", () => {
+  for (const limit of BUDGET_LIMITS) {
+    const code = BUDGET_ERROR_CODES[limit];
+    assert.equal(reviveErrorMessage(code), REVIVE_ERRORS[code]);
+    assert.ok(!REVIVE_ERRORS[code].includes("resets on"));
+  }
+  assert.equal(reviveErrorMessage("budget_daily&resets=2099-01-01", { at: AT, timeZone: "UTC" }), null);
+  const copy = [...BUDGET_LIMITS.map((l) => REVIVE_ERRORS[BUDGET_ERROR_CODES[l]]), ...BUDGET_LIMITS.map((l) => budgetRefusalMessage(l, AT, "Asia/Kolkata"))];
+  for (const t of copy) {
+    assert.ok(!t.includes("!"), t);
+    assert.deepEqual(checkText("revival.ts", t), [], t);
+  }
 });
