@@ -75,7 +75,7 @@ test("a soft limit lets the action through and records the overage: visitor form
   // Both people are in the ledger.
   await page.goto("/consent");
   await settled(page);
-  await expect(page.locator(".app-lede")).toContainText("for 2 receipts");
+  await expect(page.locator("main h1 .ap-page-sentence")).toContainText("for 2 receipts");
 });
 
 test("with every limit at 0 and hard, the never-limited actions all work (CR1-P10)", async ({ page, browser, clientIp }) => {

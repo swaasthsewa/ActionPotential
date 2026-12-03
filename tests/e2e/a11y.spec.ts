@@ -74,7 +74,9 @@ test("Revival, Approvals (with a waiting and a blocked draft), Consent and Admin
   await page.waitForURL(/\/people\/[0-9a-f-]{36}$/);
   const person = new URL(page.url()).pathname.split("/").pop() ?? "";
   await check(page, `/approvals/compose?person=${person}`, /^Approvals:\s?New draft$/);
-  await check(page, "/consent", /Consent/);
+  // CR2-R32.4, CR2-R32.6 (W2-I3): /consent on AppPage ("Consent ledger: <sentence>"); /verify (W2-I2) likewise.
+  await check(page, "/consent", /^Consent ledger: /);
+  await check(page, "/verify", /^Verify an export: /);
   await check(page, "/admin?tab=workspace", /^Admin/);
   await check(page, "/admin?tab=members", /^Admin/);
 });

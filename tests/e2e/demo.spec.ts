@@ -78,7 +78,7 @@ test("a simulated visitor consents, withdraws, and the tampered export breaks wh
   await expect(page.getByRole("alert", { name: "Check of the uploaded file" })).toContainText("Failed: Break found in the file at event");
   await expect(page.getByRole("status", { name: "Check of the stored ledger" })).toContainText("Passed: No break found");
   // Granted events for the visitor's receipts plus the withdrawal; the check of the stored ledger finds no break.
-  await expect(page.locator(".app-lede")).toHaveText(/^Your ledger holds \d+ consent events for \d+ receipts\. The check on this page found no break\.$/);
+  await expect(page.locator("main h1 .ap-page-sentence")).toHaveText(/^Your ledger holds \d+ consent events for \d+ receipts\. The check on this page found no break\.$/);
 });
 
 test("two demo sign-ins get two private copies with different signing keys", async ({ page, browser }) => {
@@ -95,7 +95,7 @@ test("two demo sign-ins get two private copies with different signing keys", asy
   // mail and on WhatsApp), and the dashboard cases' (CR1-R49.1; tests/unit/demo-seed-cases-pg.test.ts counts them): one
   // withdrawn, so 8 events for 7 receipts.
   await p2.goto("/consent");
-  await expect(p2.locator(".app-lede")).toHaveText("Your ledger holds 8 consent events for 7 receipts. The check on this page found no break.");
+  await expect(p2.locator("main h1 .ap-page-sentence")).toHaveText("Your ledger holds 8 consent events for 7 receipts. The check on this page found no break.");
   expect(await p2.getByLabel("Public signing key in PEM format").innerText()).not.toEqual(keyA);
   await other.close();
 });

@@ -17,6 +17,7 @@ import { configureOwnWorkspace, OwnWorkspaceNotConfigured } from "../../src/ops/
 import { verificationKeyBundle } from "../../src/modules/consent/ledger/contracts.ts";
 import { importSnippet, MAX_SNIPPET_BYTES } from "../../src/modules/imports/contracts.ts";
 import { bindSnippetImporter, isDuplicateSnippet, pastedBy, pasterOf } from "../../src/modules/imports/snippet-bind.ts";
+import { configureKeyBundle, KeyBundleNotConfigured } from "../../src/modules/consent/ledger/key-bundle.ts";
 import { budgetRefusalWords, isBudgetRefusal } from "../../src/platform/ai-gateway/budget-contracts.ts";
 import { AccountMailNotSetUp, PLACEHOLDER_ACCOUNT_MAIL, sendAccountMail } from "../../src/platform/account-mail/contracts.ts";
 import { configureAccountMail } from "../../src/platform/account-mail/sender.ts";
@@ -39,7 +40,6 @@ test("each stub throws NotBuilt with its zone", async () => {
   const calls: [string, () => Promise<unknown>, string][] = [
     ["eligibleAudience", () => eligibleAudience({ purpose: "marketing_email", channel: "email" }, ctx), "ZF"],
     ["createPersonManual", () => createPersonManual({ name: "Asha Test", consentMethod: "ask_via_qr" }, ctx), "ZC"],
-    ["verificationKeyBundle", () => verificationKeyBundle(ctx), "ZI"],
   ];
   for (const [name, call, zone] of calls) {
     await assert.rejects(call, (e: unknown) => e instanceof NotBuilt && e.contract === name && e.zone === zone, name);
@@ -113,6 +113,22 @@ test("ownIdentifiers and goLiveStatus are built (W2-J5, W2-J6): unwired they ask
     assert.deepEqual(seen, [`own:${ctx.workspaceId}`, `facts:${ctx.workspaceId}`]);
   } finally {
     configureOwnWorkspace(null);
+  }
+});
+
+test("verificationKeyBundle is built (W2-I2): unwired it asks for configureKeyBundle; wired it reads the context's workspace", async () => {
+  await assert.rejects(verificationKeyBundle(ctx), KeyBundleNotConfigured);
+  const seen: string[] = [];
+  const bundle = { keyId: "k1", publicKey: "A".repeat(43), checkpoints: [{ seq: 2, headHash: "ab".repeat(32), signedAt: "2026-12-01T09:00:00.000Z" }] };
+  configureKeyBundle(() => async (c) => {
+    seen.push(c.workspaceId);
+    return bundle;
+  });
+  try {
+    assert.deepEqual(await verificationKeyBundle(ctx), bundle);
+    assert.deepEqual(seen, [ctx.workspaceId]);
+  } finally {
+    configureKeyBundle(null);
   }
 });
 
