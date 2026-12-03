@@ -10,6 +10,7 @@ import { createDirectUploads, directUploadsFor, normaliseType, parseTicketReques
 import { isRawKeyOf, parseRawKey, rawKey, RAW_PREFIX, uploadOrigin, UPLOAD_PURPOSES } from "../../src/platform/storage/raw-keys.ts";
 import { readTicket, typeForUpload, uploadDirect, type BrowserUploadResult } from "../../src/platform/storage/browser-upload.ts";
 import { SimulatorStorage } from "../../src/platform/simulators/index.ts";
+import { callHandler, isStaged } from "../../src/platform/jobs/index.ts";
 import { fakeS3 } from "./s3-fake.ts";
 
 // Built from parts so the secret scan does not flag them; synthetic values only.
@@ -284,9 +285,11 @@ test("storage_delete deletes the job's own raw object, ignores any other key, an
   const { storage, s3 } = setup();
   const key = rawKey(WS, "card_photo", "cccccccc-0000-4000-8000-000000000001");
   await storage.put(key, JPEG, "image/jpeg");
-  const handler = storageDeleteHandler({ storage: () => storage });
+  const staged = storageDeleteHandler({ storage: () => storage });
+  assert.ok(isStaged(staged), "the S3 call runs with no job transaction open (W3-L1)");
   const job = (payload: Record<string, unknown>, workspaceId = WS) => ({ id: "j1", workspaceId, queue: STORAGE_DELETE_QUEUE, payload, idempotencyKey: `storage_delete:${String(payload.key)}`, attempts: 0, leaseToken: "t" });
   const tx = { query: async () => ({ rows: [] }) };
+  const handler = (j: ReturnType<typeof job>, client: typeof tx) => callHandler(staged, j, client);
   await handler(job({ key }, OTHER_WS), tx);
   assert.ok(s3.objects.has(key), "another workspace's job cannot delete it");
   await handler(job({ key: "raw/../x" }), tx);
@@ -297,8 +300,8 @@ test("storage_delete deletes the job's own raw object, ignores any other key, an
   await handler(job({ key }), tx);
   assert.equal(STORAGE_DELETE_QUEUE, "storage_delete", "the queue name migration 0048's trigger uses");
   // The Simulator holds no uploads, so there is nothing to delete; a port that is not ready makes the job retry.
-  await storageDeleteHandler({ storage: () => new SimulatorStorage() })(job({ key }), tx);
-  await assert.rejects(storageDeleteHandler({ storage: () => undefined })(job({ key }), tx), /not ready/);
+  await callHandler(storageDeleteHandler({ storage: () => new SimulatorStorage() }), job({ key }), tx);
+  await assert.rejects(callHandler(storageDeleteHandler({ storage: () => undefined }), job({ key }), tx), /not ready/);
 });
 
 test("readTicketBody refuses a missing, oversize or non-object body before the ticket is made", async () => {

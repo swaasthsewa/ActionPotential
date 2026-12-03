@@ -7,12 +7,13 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { clientIp, createEdgeGuard, devFallbackIp } from "./src/platform/security/edge-guard.ts";
 import { newNonce } from "./src/platform/security/headers.ts";
-import { loadOpsConfig, nodeEnvFromEnv, opsEnabled } from "./src/platform/config/index.ts";
+import { loadOpsConfig, nodeEnvFromEnv, opsEnabled, uploadOriginsFromEnv } from "./src/platform/config/index.ts";
 import { systemNow } from "./src/platform/clock/index.ts";
 import { parseCidrList, type CidrRule } from "./src/ops/cidr.ts";
 import { OPS_ADDRESS_REFUSAL, OPS_SIGNIN_PATH, OPS_ZONE_HEADER, OPS_ZONE_HEADERS, zoneDecision } from "./src/ops/zone.ts";
 
-const guard = createEdgeGuard({ now: () => systemNow().getTime() });
+// The upload pages may PUT straight to the S3 bucket (CR2-R37.1); every other page keeps connect-src 'self'.
+const guard = createEdgeGuard({ now: () => systemNow().getTime(), uploadOrigins: uploadOriginsFromEnv() });
 
 let opsZone: { enabled: boolean; cidrs: CidrRule[] } | undefined;
 /** Read once per process. Invalid operator keys leave the console off here; the Node side reports the ConfigError. */

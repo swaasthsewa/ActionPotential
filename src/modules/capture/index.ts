@@ -22,6 +22,7 @@
 import type { WorkspaceContext } from "../../platform/clock/index.ts";
 import type { Gateway } from "../../platform/ai-gateway/index.ts";
 import { sniff } from "../upload/index.ts";
+import type { UploadRule } from "../../platform/storage/direct-upload.ts";
 import { extractCard, type ExtractedCard } from "../cards/index.ts";
 import type { CardReading } from "../cards/reader.ts";
 import type { Channel } from "../consent/types.ts";
@@ -69,7 +70,24 @@ export interface SyncInput {
   badgeText?: unknown;
   /** A voice note recording, if one was made (up to MAX_AUDIO_BYTES). */
   audio?: Uint8Array | null;
+  /**
+   * With S3 (CR2-R37.1): the photo or the recording the phone PUT straight to the bucket, as the route checked it
+   * (DirectUploads.received: key, size and first bytes). Used instead of `image` or `audio`; the content is sniffed from the
+   * first bytes, so the declared type is still ignored (AC-R29.3).
+   */
+  imageRef?: UploadedRef | null;
+  audioRef?: UploadedRef | null;
 }
+
+/** An object the browser uploaded, as the Web process checked it after the PUT. */
+export interface UploadedRef {
+  key: string;
+  sizeBytes: number;
+  firstBytes: Uint8Array;
+}
+
+/** The card photo rule for direct uploads (CR2-R37.1): the same size limit and the two types Expo Mode sends. */
+export const CARD_PHOTO_UPLOAD: UploadRule = { purpose: "card_photo", maxBytes: MAX_IMAGE_BYTES, contentTypes: ["image/jpeg", "image/png"] };
 
 export interface NewCapture {
   clientCaptureId: string;
@@ -81,15 +99,21 @@ export interface NewCapture {
   /** Both set or both null: a pair that is missing, backwards or over 10 minutes apart is stored as no timing. */
   startedAt: string | null;
   savedAt: string | null;
-  /** Null for a badge capture: its details come from the code, so no photo is kept. */
+  /** Null for a badge capture: its details come from the code, so no photo is kept. Null too when the photo is in S3. */
   image: Uint8Array | null;
   imageType: "jpeg" | "png" | null;
+  /** The S3 key and size of a photo uploaded straight to the bucket (CR2-R37.1); absent or null otherwise. */
+  imageKey?: string | null;
+  imageSize?: number | null;
   source: CaptureSource;
   /** The badge's contact, parsed on the server; set only for a badge capture. */
   badge: BadgeContact | null;
   /** The voice note recording and its container, or null; always null for a minor (AC-R38.8). */
   audio: Uint8Array | null;
   audioType: AudioType | null;
+  /** The S3 key and size of a recording uploaded straight to the bucket (CR2-R37.1); absent or null otherwise. */
+  audioKey?: string | null;
+  audioSize?: number | null;
   /** The age answer: true (18 or older), false (under 18), or null when it was not asked (not a college fair). */
   adult: boolean | null;
   /** The guardian's contact, normalised (E.164 or lowercase email); only for a minor. */
@@ -132,13 +156,18 @@ export function validateSync(i: SyncInput, nowIso: string): { ok: true; capture:
   }
   let image: Uint8Array | null = null;
   let imageType: "jpeg" | "png" | null = null;
+  let imageRef: UploadedRef | null = null;
   if (!badge) {
-    if (!i.image || i.image.length === 0) return bad("image_missing");
-    if (i.image.length > MAX_IMAGE_BYTES) return bad("image_too_large");
-    const kind = sniff(i.image);
+    // A photo in S3 (CR2-R37.1) is checked by its size and first bytes; a photo in the request by its bytes.
+    const ref = !i.image && i.imageRef ? i.imageRef : null;
+    const size = ref ? ref.sizeBytes : (i.image?.length ?? 0);
+    if (size === 0) return bad("image_missing");
+    if (size > MAX_IMAGE_BYTES) return bad("image_too_large");
+    const kind = sniff(ref ? ref.firstBytes : (i.image as Uint8Array));
     if (kind === "heic") return bad("heic");
     if (kind !== "jpeg" && kind !== "png") return bad("not_image");
-    image = i.image;
+    if (ref) imageRef = ref;
+    else image = i.image as Uint8Array;
     imageType = kind;
   }
   const at = typeof i.capturedAt === "string" ? new Date(i.capturedAt) : new Date(Number.NaN);
@@ -158,11 +187,17 @@ export function validateSync(i: SyncInput, nowIso: string): { ok: true; capture:
   const note = !minor && typeof i.note === "string" && i.note.trim() !== "" ? i.note.trim().slice(0, 1000) : null;
   let audio: Uint8Array | null = null;
   let audioType: AudioType | null = null;
+  let audioRef: UploadedRef | null = null;
   if (!minor && i.audio && i.audio.length > 0) {
     if (i.audio.length > MAX_AUDIO_BYTES) return bad("audio_too_large");
     audioType = sniffAudio(i.audio);
     if (!audioType) return bad("not_audio");
     audio = i.audio;
+  } else if (!minor && i.audioRef && i.audioRef.sizeBytes > 0) {
+    if (i.audioRef.sizeBytes > MAX_AUDIO_BYTES) return bad("audio_too_large");
+    audioType = sniffAudio(i.audioRef.firstBytes);
+    if (!audioType) return bad("not_audio");
+    audioRef = i.audioRef;
   }
   // The timing never refuses a capture: an implausible pair is dropped and the card is still stored (CR1-R43.2).
   const timing = validTiming(i.startedAt, i.savedAt);
@@ -179,10 +214,14 @@ export function validateSync(i: SyncInput, nowIso: string): { ok: true; capture:
       savedAt: timing?.savedAt ?? null,
       image,
       imageType,
+      imageKey: imageRef?.key ?? null,
+      imageSize: imageRef?.sizeBytes ?? null,
       source: badge ? "badge_qr" : "card_photo",
       badge,
       audio,
       audioType,
+      audioKey: audioRef?.key ?? null,
+      audioSize: audioRef?.sizeBytes ?? null,
       adult,
       guardianContact: guardian ? guardian.value : null,
     },

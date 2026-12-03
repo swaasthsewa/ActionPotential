@@ -14,6 +14,7 @@
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import { estimateWords, MAX_BATCH_CARDS, TOO_MANY_WORDS, CARD_GIVEN_HINT, CARD_GIVEN_LABEL, cardsWord, type EstimateBasis } from "../../src/modules/cards/batch-words.ts";
 import { preparePhoto } from "./photo-prep.ts";
+import { createUploader } from "../../src/platform/storage/browser-upload.ts";
 
 export interface CardBatchUploadProps {
   eventId: string;
@@ -103,6 +104,8 @@ export function CardBatchUpload({ eventId, basis, createAction }: CardBatchUploa
       if (confirmed.status === 401) return stop(SIGNED_OUT);
       if (!confirmed.answer.ok) return stop(confirmed.answer.message ?? NOT_SENT);
       const upload = `/api/captures?batch=${encodeURIComponent(batchId)}&event=${encodeURIComponent(eventId)}`;
+      // CR2-R37.1: with S3 each photo goes straight to the bucket and the request carries its key; without it, the photo itself.
+      const uploader = createUploader("/api/captures/upload", (u, i) => fetch(u, i));
       let done = 0;
       for (let i = 0; i < files.length; i++) {
         const f = files[i];
@@ -112,9 +115,17 @@ export function CardBatchUpload({ eventId, basis, createAction }: CardBatchUploa
           setFailures((xs) => [...xs, { name: f.name || `Photo ${i + 1}`, message: photo.message }]);
           continue;
         }
+        let up = await uploader.upload(photo.blob, { purpose: "card_photo" });
+        if (!up.ok && up.reason === "offline") up = await uploader.upload(photo.blob, { purpose: "card_photo" });
+        if (!up.ok && up.reason === "signed_out") return stop(SIGNED_OUT);
+        if (!up.ok) {
+          setFailures((xs) => [...xs, { name: f.name || `Photo ${i + 1}`, message: up.reason === "refused" ? (up.message ?? NOT_SENT) : NOT_SENT }]);
+          continue;
+        }
         const body = new FormData();
         body.set("index", String(i));
-        body.set("image", photo.blob, f.name || "card.jpg");
+        if (up.key) body.set("imageKey", up.key);
+        else body.set("image", photo.blob, f.name || "card.jpg");
         let r = await post(upload, body).catch(() => ({ status: 0, answer: {} as Answer }));
         // A busy or lost answer is tried once more: the same place in the batch is the same card, so a repeat is harmless.
         if (r.status === 0 || r.status === 429 || r.status >= 500) r = await post(upload, body).catch(() => ({ status: 0, answer: {} as Answer }));

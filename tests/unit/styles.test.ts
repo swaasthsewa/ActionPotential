@@ -366,3 +366,13 @@ test("a button-styled link inside a status keeps its own colours (Wave 1 gate, a
   assert.match(css, /\.app-status a:not\(\.app-button\):not\(\.btn\) \{\s*color: inherit;/);
   assert.doesNotMatch(css, /\.app-status a \{\s*color: inherit;/);
 });
+
+// CR-02 W3-L7 (CR2-R41.1, CR-U07): bare summary and select elements get the 44 px target.
+test("summary and select have the 44 px touch target in base.css", () => {
+  const css = readFileSync(new URL("../../styles/base.css", import.meta.url), "utf8");
+  for (const el of ["summary", "select"]) {
+    const block = new RegExp(`:where\\(${el}\\) \\{([^}]*)\\}`).exec(css)?.[1] ?? "";
+    assert.match(block, /min-height: var\(--layout-target\);/, el);
+  }
+  assert.match(readFileSync(new URL("../../styles/tokens.css", import.meta.url), "utf8"), /--layout-target: 44px;/);
+});

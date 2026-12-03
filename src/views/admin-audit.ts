@@ -103,6 +103,7 @@ export const ACTION_WORDS: Readonly<Record<string, string>> = {
   "guardian_request.expire": "Guardian link expired",
   "import.answer": "Import question answered",
   "import.contact_added": "Phone or email added to an imported chat contact",
+  "import.receive": "Uploaded import file received",
   "import.start": "Import started",
   "invite.revoke": "Invite withdrawn",
   "mcp_key.create": "MCP key created",

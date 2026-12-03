@@ -16,6 +16,8 @@ import { contactLabel, escapeContinuation, escapeMailBody, mailFromLabel, USER_L
 import { knownTimeZone, zonedToUtc } from "./time-zone.ts";
 
 import { IMPORT_KINDS, isChatSource, PASTE_SOURCE, type FileImportKind, type ImportSourceKind } from "./sources.ts";
+import type { DirectUploads, UploadRule } from "../../platform/storage/direct-upload.ts";
+import { parseRawKey } from "../../platform/storage/raw-keys.ts";
 
 // A pasted chat is source "paste" (importSnippet, CR2-R26.1, src/modules/imports/snippet.ts); sources.ts holds the list.
 export { CHAT_SOURCES, IMPORT_KINDS, isChatSource, PASTE_SOURCE, type FileImportKind, type ImportSourceKind } from "./sources.ts";
@@ -74,8 +76,19 @@ export interface ImportWriteStore {
       errors: string[];
       sizeBytes?: number;
       items?: NewSourceItem[];
+      /**
+       * A file the browser put in S3 (CR2-R37.1): the import is made with status "pending" and a placeholder hash, and an
+       * import_receive job for this key is enqueued in the same transaction; the Worker reads the file (receiveImport).
+       */
+      receiveKey?: string;
     },
   ): Promise<{ id: string; created: boolean }>;
+  /**
+   * The Worker's answer for an import made from an S3 upload: the file's hash and decoded text (the question then opens, as for
+   * a file posted to the Web process), or a refusal with its plain words. Applies only while the import is still "pending", so
+   * a retried job writes once. The same file imported before refuses this one and names the earlier import (AC-R29.7).
+   */
+  received?(ws: string, id: string, r: { ok: true; fileHash: string; pendingText: string; sizeBytes: number } | { ok: false; message: string }): Promise<"done" | "duplicate" | "gone">;
   get(ws: string, id: string): Promise<ImportRow | null>;
   /**
    * One transaction: drop the pending text, write the items, set status, counts and errors, and enqueue pipeline_extract when there
@@ -104,16 +117,74 @@ const CHAT_ISSUES: Record<string, string> = {
 export async function startImport(store: ImportWriteStore, ws: string, memberId: string, kind: string, bytes: Uint8Array): Promise<StartResult> {
   if (!IMPORT_KINDS.includes(kind as FileImportKind)) return { ok: false, code: "kind", message: "Choose a WhatsApp chat or a mailbox file." };
   const source = kind as FileImportKind;
-  if (bytes.length > SIZE_LIMITS[UPLOAD_KIND[source]]) {
-    return { ok: false, code: "too_large", message: source === "whatsapp" ? CHAT_ISSUES.too_large : "This mailbox file is larger than 200 MB. Export a shorter period or fewer folders and try again." };
-  }
+  const read = readImportFile(source, bytes);
+  if (!read.ok) return read;
+  const r = await store.create(ws, { source, fileHash: read.fileHash, startedBy: memberId, pendingText: read.text, status: "needs_answer", counts: {}, errors: [], sizeBytes: bytes.length });
+  return { ok: true, id: r.id, duplicate: !r.created };
+}
+
+const TOO_LARGE_WORDS = (source: FileImportKind): string =>
+  source === "whatsapp" ? CHAT_ISSUES.too_large : "This mailbox file is larger than 200 MB. Export a shorter period or fewer folders and try again.";
+
+/**
+ * The checks of the Upload_Service on a whole file (size per kind, content sniffing that ignores the declared type, zip
+ * traversal and expansion bomb), then its content hash and decoded text. Shared by the Web path (startImport) and the Worker
+ * path for S3 uploads (receiveImport).
+ */
+export function readImportFile(source: FileImportKind, bytes: Uint8Array): { ok: true; fileHash: string; text: string } | Extract<StartResult, { ok: false }> {
+  if (bytes.length > SIZE_LIMITS[UPLOAD_KIND[source]]) return { ok: false, code: "too_large", message: TOO_LARGE_WORDS(source) };
   const checked = inspect(UPLOAD_KIND[source], bytes);
   if (!checked.ok) return { ok: false, code: checked.code, message: checked.reason };
-  const fileHash = sha256Hex(bytes);
   const text = decodeFor(source, bytes, checked.sniffed);
   if (!text.ok) return { ok: false, code: "unreadable", message: text.message };
-  const r = await store.create(ws, { source, fileHash, startedBy: memberId, pendingText: text.text, status: "needs_answer", counts: {}, errors: [], sizeBytes: bytes.length });
+  return { ok: true, fileHash: sha256Hex(bytes), text: text.text };
+}
+
+// ---------- files the browser put in S3 (CR-02 W3-L3, CR2-R37.1) ----------
+
+/** The Worker queue that reads an import's file from S3 (receiveImport). */
+export const IMPORT_RECEIVE_QUEUE = "import_receive";
+
+/** The direct upload rule of each file kind: its size limit and the types a browser gives such a file. */
+export const IMPORT_UPLOAD_RULES: Record<FileImportKind, UploadRule> = {
+  whatsapp: { purpose: "import_whatsapp", maxBytes: SIZE_LIMITS.whatsapp, contentTypes: ["text/plain", "application/zip", "application/x-zip-compressed", "application/octet-stream"] },
+  mbox: { purpose: "import_mbox", maxBytes: SIZE_LIMITS.mbox, contentTypes: ["application/mbox", "message/rfc822", "text/plain", "application/octet-stream"] },
+};
+
+/**
+ * Starts an import from a file the browser PUT to S3 and the route checked (DirectUploads.received). The import waits as
+ * "pending" with a placeholder hash, and the Worker reads, checks and decodes the file (receiveImport), so the Web process never
+ * holds it. Plan limits (import_max_mb, imports_month) apply here as for a posted file.
+ */
+export async function startUploadedImport(store: ImportWriteStore, ws: string, memberId: string, kind: string, file: { key: string; sizeBytes: number }): Promise<StartResult> {
+  if (!IMPORT_KINDS.includes(kind as FileImportKind)) return { ok: false, code: "kind", message: "Choose a WhatsApp chat or a mailbox file." };
+  const source = kind as FileImportKind;
+  if (file.sizeBytes > IMPORT_UPLOAD_RULES[source].maxBytes) return { ok: false, code: "too_large", message: TOO_LARGE_WORDS(source) };
+  const upload = parseRawKey(file.key);
+  if (!upload || upload.purpose !== IMPORT_UPLOAD_RULES[source].purpose) return { ok: false, code: "unknown_file", message: "The file was not found. Send it again." };
+  const r = await store.create(ws, { source, fileHash: `upload:${upload.uploadId}`, startedBy: memberId, pendingText: null, status: "pending", counts: {}, errors: [], sizeBytes: file.sizeBytes, receiveKey: file.key });
   return { ok: true, id: r.id, duplicate: !r.created };
+}
+
+/**
+ * The Worker side of an S3 upload: reads the file within its kind's limit, runs readImportFile, records the answer, then
+ * deletes the object. A failure before the answer is recorded throws and keeps the object, so the job's retry can read it again;
+ * the bucket's raw/ rule deletes anything a last failed attempt leaves.
+ */
+export async function receiveImport(deps: { store: ImportWriteStore; uploads: DirectUploads | null }, ws: string, importId: string, kind: string, key: string): Promise<void> {
+  const received = deps.store.received;
+  if (!received) throw new Error("this import store cannot receive uploads");
+  if (!IMPORT_KINDS.includes(kind as FileImportKind)) throw new Error("import_receive needs a file kind");
+  const source = kind as FileImportKind;
+  if (!deps.uploads) throw new Error("this import's file is in S3, but the Worker has no S3 storage");
+  const got = await deps.uploads.read(ws, IMPORT_UPLOAD_RULES[source], key);
+  if (!got.ok) {
+    await received.call(deps.store, ws, importId, { ok: false, message: got.code === "too_large" ? TOO_LARGE_WORDS(source) : "The file was not found. Send it again." });
+  } else {
+    const read = readImportFile(source, got.bytes);
+    await received.call(deps.store, ws, importId, read.ok ? { ok: true, fileHash: read.fileHash, pendingText: read.text, sizeBytes: got.bytes.length } : { ok: false, message: read.message });
+  }
+  await deps.uploads.discard(key);
 }
 
 function decodeFor(source: FileImportKind, bytes: Uint8Array, _sniffed: Sniffed): { ok: true; text: string } | { ok: false; message: string } {

@@ -25,7 +25,8 @@ const status = async (pool: Pool, ws: string, id: string): Promise<string> =>
 
 async function runRetention(client: TxClient, ws: string, key: string, handler: JobHandler): Promise<string> {
   const id = await withWorkspace(client, ws, async (tx) => {
-    await enqueue(tx, { workspaceId: ws, queue: RETENTION_QUEUE, runAfter: LONG_AGO }, key);
+    // Priority 0, so the claim meets it before the due jobs other test files leave at the default priority.
+    await enqueue(tx, { workspaceId: ws, queue: RETENTION_QUEUE, runAfter: LONG_AGO, priority: 0 }, key);
     return String(((await tx.query("SELECT id FROM jobs WHERE workspace_id = $1::uuid AND queue = $2 AND idempotency_key = $3", [ws, RETENTION_QUEUE, key])) as { rows: Row[] }).rows[0].id);
   });
   const job = await claimMineEventually(client, (j) => j.id === id);

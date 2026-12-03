@@ -83,7 +83,7 @@ export function uptimeOf(rows: readonly Pick<OpsHeartbeat, "startedAt" | "at">[]
   return { upMs, windowMs, downSpans };
 }
 
-/** "99.9%": the share rounded down to one decimal, so only a full window reads 100%. */
+/** "99.9%": the share rounded down to one decimal, so only a full window reads a full hundred. */
 export function percentText(part: number, whole: number): string {
   if (!(whole > 0)) return "0%";
   const pct = Math.floor((Math.min(Math.max(part, 0), whole) / whole) * 1000) / 10;

@@ -26,7 +26,19 @@ import { paletteView, showsJudgeTour } from "../components/shell/chrome-model.ts
 import { MAIN_ID } from "../src/platform/ui/bar.ts";
 import { OPS_ZONE_HEADER } from "../src/ops/zone.ts";
 
-export const metadata = { title: "ActionPotential", manifest: "/manifest.webmanifest" };
+// PNG app icons beside the SVG mark (CR2-R41.1, CR-U07): browsers and phones that do not take an SVG icon use the PNGs.
+export const metadata = {
+  title: "ActionPotential",
+  manifest: "/manifest.webmanifest",
+  icons: {
+    icon: [
+      { url: "/icon.svg", type: "image/svg+xml" },
+      { url: "/icon-192.png", type: "image/png", sizes: "192x192" },
+      { url: "/icon-512.png", type: "image/png", sizes: "512x512" },
+    ],
+    apple: [{ url: "/apple-touch-icon.png", sizes: "180x180" }],
+  },
+};
 
 // The shell (task 15.1, CR1-R19, CR1-R22): the top bar, the page, the legal strip, then the toast region, the Judge_Tour (CR-01
 // task 38.1), the command palette for a signed-in member (CR-01 task 46.1, CR1-R47.1) and the parallax island. Pages render their own <main>, so the skip link target #main is a focusable div around

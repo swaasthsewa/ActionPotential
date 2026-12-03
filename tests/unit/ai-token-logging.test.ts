@@ -128,9 +128,14 @@ test("the budget store adds one call per answer to ai_usage_calls inside the wor
   const inserts = log.filter((l) => l.sql.startsWith("INSERT INTO ai_usage_calls"));
   assert.equal(inserts.length, 2);
   assert.match(inserts[0]?.sql ?? "", /ON CONFLICT \(workspace_id, day, purpose, model\) DO UPDATE SET input_tokens = ai_usage_calls\.input_tokens \+ EXCLUDED\.input_tokens, output_tokens = ai_usage_calls\.output_tokens \+ EXCLUDED\.output_tokens, calls = ai_usage_calls\.calls \+ 1/);
-  assert.match(inserts[0]?.sql ?? "", /\$1::uuid, \(now\(\) AT TIME ZONE 'utc'\)::date/);
-  assert.deepEqual(inserts[0]?.params, [ctx.workspaceId, "chat_extract", "anthropic.m", 12, 0]);
-  assert.deepEqual(inserts[1]?.params, [ctx.workspaceId, "card_read", "unknown", 5, 0]);
+  // The day is the call's own (CR2-R38.1): the Gateway passes the instant it read at the start; without one, the store's Clock.
+  assert.match(inserts[0]?.sql ?? "", /VALUES \(\$1::uuid, \$6::date,/);
+  const day = (inserts[0]?.params ?? [])[5];
+  assert.match(String(day), /^\d{4}-\d{2}-\d{2}$/);
+  assert.deepEqual(inserts[0]?.params, [ctx.workspaceId, "chat_extract", "anthropic.m", 12, 0, day]);
+  assert.deepEqual(inserts[1]?.params, [ctx.workspaceId, "card_read", "unknown", 5, 0, day]);
+  await store.recordCall?.(ctx, { purpose: "p", model: "m", inputTokens: 1, outputTokens: 1 }, new Date("2026-12-03T23:59:59.999Z"));
+  assert.equal(log.filter((l) => l.sql.startsWith("INSERT INTO ai_usage_calls")).at(-1)?.params[5], "2026-12-03");
   assert.ok(log.some((l) => l.sql.includes("set_config")), "inside the workspace scope (RLS)");
 });
 

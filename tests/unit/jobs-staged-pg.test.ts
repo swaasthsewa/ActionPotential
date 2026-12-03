@@ -319,17 +319,33 @@ test("CR2-R36.2: claim_job hands out the most urgent priority first, and enqueue
     const client = workerClient(pool);
     const ws = await newWorkspace(pool, "priority");
     const queue = `prio_${randomUUID().slice(0, 8)}`;
-    const low = await enqueueMine(client, ws, queue, "low", PRIORITY.housekeeping);
-    const high = await enqueueMine(client, ws, queue, "high", PRIORITY.interactive);
-    const mid = await enqueueMine(client, ws, queue, "mid");
-    assert.equal((await jobRow(pool, ws, mid)).priority, PRIORITY.scheduled, "a queue without its own priority gets the default");
+    // A queue with no priority of its own gets the default (never due, so no claim meets it).
+    const plain = await enqueueMine(client, ws, queue, "plain", undefined, new Date("2100-01-01T00:00:00Z"));
+    assert.equal((await jobRow(pool, ws, plain)).priority, PRIORITY.scheduled, "a queue without its own priority gets the default");
+    // The claim order is checked inside one transaction that is rolled back. The three jobs are enqueued never due and become
+    // due only inside it, so no other test file's claim can take or hold them while this runs, and every foreign job claimed
+    // here is released by the rollback. They use priorities 0 to 2, ahead of the thousands of due jobs other files leave at
+    // the default priority in a full run.
+    const notDue = new Date("2100-01-01T00:00:00Z");
+    const low = await enqueueMine(client, ws, queue, "low", 2, notDue);
+    const high = await enqueueMine(client, ws, queue, "high", 0, notDue);
+    const mid = await enqueueMine(client, ws, queue, "mid", 1, notDue);
     const order: string[] = [];
-    for (let i = 0; i < 3; i++) {
-      const j = await claimMine(client, (c) => c.queue === queue);
-      assert.ok(j, "each of the three jobs is claimed");
-      order.push(j.id);
+    const c = await pool.connect();
+    try {
+      await c.query("BEGIN");
+      await c.query("SELECT set_config('app.workspace_id', $1, true)", [ws]);
+      await c.query("UPDATE jobs SET run_after = $3 WHERE workspace_id = $1::uuid AND queue = $2", [ws, queue, LONG_AGO]);
+      for (let i = 0; i < 500 && order.length < 3; i++) {
+        const row = (await c.query("SELECT id, queue FROM claim_job(5, 300)")).rows[0] as Row | undefined;
+        if (!row) break;
+        if (row.queue === queue) order.push(String(row.id));
+      }
+    } finally {
+      await c.query("ROLLBACK");
+      c.release();
     }
-    assert.deepEqual(order, [high, mid, low]);
+    assert.deepEqual(order, [high, mid, low], "the most urgent priority is claimed first");
     // Never due, so no other test file's claim meets them.
     const later = new Date("2100-01-01T00:00:00Z");
     const capture = await enqueueMine(client, ws, "capture_process", `prio-${randomUUID()}`, undefined, later);

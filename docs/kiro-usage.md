@@ -83,8 +83,9 @@ approval. Each tool calls the same module the App's pages call, inside that work
 
 | Tool | What it returns or does |
 |---|---|
-| `today` | Reviews waiting, follow-ups due, revival candidates and drafts waiting |
+| `today` | Reviews waiting, follow-ups due, revival candidates, drafts waiting, and the recent and coming events with their dates |
 | `search_people` | People by name, organisation, event or tag. A withdrawn person shows only the status withdrawn |
+| `people_without_basis` | The people with no consent in force for any purpose, with or without a tag or event; reads only |
 | `get_timeline` | One person's history across sources, with evidence |
 | `import_status` | An import's progress and findings |
 | `explain_consent` | A person's basis, receipts and history; changes nothing |

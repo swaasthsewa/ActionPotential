@@ -33,6 +33,9 @@ import { isMain } from "./platform/entry/index.ts";
 import { jobTransactionOpen } from "./platform/jobs/index.ts";
 import { instanceId } from "./platform/heartbeat/index.ts";
 import { createPgHeartbeatStore } from "./platform/heartbeat/pg-store.ts";
+import { directUploadsFor } from "./platform/storage/direct-upload.ts";
+import { STORAGE_DELETE_QUEUE, storageDeleteHandler } from "./platform/storage/delete-job.ts";
+import { importReceiveHandlers } from "./modules/imports/receive-job.ts";
 
 export async function main(config: Config = loadConfig()): Promise<void> {
   const log = createLogger((line) => console.log(line));
@@ -69,8 +72,14 @@ export async function main(config: Config = loadConfig()): Promise<void> {
       // Expo_Mode after-sync processing (task 21.3). Simulated card reading whenever the AI runs on the Simulators.
       // Voice notes (CR-01 task 50.3): the speech port compose selects, then voice_transcribe; the recording is deleted after.
       extraHandlers: {
+        // CR2-R37.1: an uploaded object whose row let it go (migration 0048's trigger) is deleted from S3 after that commit.
+        [STORAGE_DELETE_QUEUE]: storageDeleteHandler({ storage: () => ports?.storage }),
+        // An import file the browser put in S3 is read, checked and decoded here, not in the Web process (CR2-R37.1).
+        ...importReceiveHandlers({ client, uploads: () => directUploadsFor(ports?.storage) }),
         ...voiceHandlers({
           client,
+          // A voice note the phone put in S3 (CR2-R37.1) is read from there; late-bound like the other ports.
+          uploads: () => directUploadsFor(ports?.storage),
           gateway,
           speech: () => ports?.speech,
           allowSimulator: config.get("NODE_ENV") !== "production" || config.get("SANDBOX_MODE"),
@@ -80,6 +89,8 @@ export async function main(config: Config = loadConfig()): Promise<void> {
         ...captureHandlers({
           client,
           gateway,
+          // A card photo the phone put in S3 (CR2-R37.1) is read from there with the photo limit.
+          uploads: () => directUploadsFor(ports?.storage),
           masterKey: config.get("CONSENT_MASTER_KEY"),
           appBaseUrl: config.get("APP_BASE_URL"),
           // Bedrock vision when AI_MODE=live with credentials; otherwise the Vision Simulator, refused in production outside SANDBOX_MODE.

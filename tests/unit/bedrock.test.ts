@@ -80,7 +80,7 @@ test("vision adapter sends the image as base64 with the detected format", async 
 });
 
 test("composition supplies Bedrock factories only for live mode with region and credentials", () => {
-  const base = { NODE_ENV: "test", APP_BASE_URL: "https://a.example.com", DATABASE_URL: "postgres://u:p@h:5432/d", AUTH_SECRET: "a".repeat(32), CONSENT_MASTER_KEY: "b".repeat(32) };
+  const base = { NODE_ENV: "test", APP_BASE_URL: "https://a.example.com", DATABASE_URL: "postgres://u:p@db.test:5432/d", AUTH_SECRET: "a".repeat(32), CONSENT_MASTER_KEY: "b".repeat(32) };
   const pick = (env: Record<string, string>, extra: { s3Credentials?: typeof creds } = {}) =>
     bedrockFactories({ config: parseEnv({ ...base, ...env }), ...extra } as never);
   assert.deepEqual(Object.keys(pick({ AI_MODE: "simulator", AWS_REGION: "r" }, { s3Credentials: creds })), []);
@@ -140,4 +140,15 @@ test("usage that is missing or partial is reported as 0 tokens with no split, so
   }
   const f = fakeFetch({ output: { message: { content: [{ text: "{}" }] } } });
   assert.deepEqual(await createBedrockText({ region: "r", credentials: creds, fetch: f.fetch, now }).generate({ purpose: "p", system: "s", data: "d" }), { output: {}, tokens: 0 });
+});
+
+test("composition builds Bedrock with the configured model ids and each purpose's maxOutputTokens (CR2-R38.1)", async () => {
+  const base = { NODE_ENV: "test", APP_BASE_URL: "https://a.example.com", DATABASE_URL: "postgres://u:p@db.test:5432/d", AUTH_SECRET: "a".repeat(32), CONSENT_MASTER_KEY: "b".repeat(32), AI_MODE: "live", AWS_REGION: "ap-south-1" };
+  const f = fakeFetch(ok("{}"));
+  const live = bedrockFactories({ config: parseEnv({ ...base, AI_VISION_MODEL_ID: "global.anthropic.claude-haiku-4-5-20251001-v1:0" }), s3Credentials: creds, bedrock: { fetch: f.fetch, now } });
+  assert.equal(live.text!().model, INDIA_HAIKU_4_5_PROFILE);
+  assert.equal(live.vision!().model, "global.anthropic.claude-haiku-4-5-20251001-v1:0");
+  await live.text!().generate({ purpose: "revival_draft", system: "s", data: "d" });
+  const shipped = JSON.parse((await import("node:fs")).readFileSync(new URL("../../prompts/revival_draft/budget.json", import.meta.url), "utf8")) as { maxOutputTokens: number };
+  assert.equal(JSON.parse(f.seen[0]!.body).inferenceConfig.maxTokens, shipped.maxOutputTokens);
 });

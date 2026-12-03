@@ -62,7 +62,7 @@ export function secondsText(s: number): string {
   return s < 10 ? `${(Math.round(s * 10) / 10).toFixed(1)} s` : `${Math.round(s)} s`;
 }
 
-/** A whole percent, but never "0%" for a share above zero or "100%" for one below one. */
+/** A whole percent, but never zero percent for a share above zero or a full hundred for one below one. */
 export function percentText(share: number): string {
   const p = Math.round(share * 100);
   const clamped = share > 0 && p === 0 ? 1 : share < 1 && p === 100 ? 99 : p;

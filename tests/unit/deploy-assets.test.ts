@@ -163,3 +163,14 @@ test("Dockerfile installs the committed lock file with npm ci, retries and a cac
   assert.doesNotMatch(d, /\bnpm install\b/);
   assert.match(d, /npm_config_fetch_retries=\d+/);
 });
+
+// CR-02 W3-L3 (CR2-R37.1): the Web process signs presigned uploads, so it reads AWS credentials from the instance role too.
+test("web, worker and scheduler all take AWS credentials from the EC2 instance role", () => {
+  const compose = read("docker-compose.yml");
+  const services = compose.split(/^services:\s*$/m)[1]?.split(/^volumes:\s*$/m)[0] ?? "";
+  const blocks = services.split(/^ {2}(?=[a-z]+:\s*$)/m).filter((b) => /^[a-z]+:/.test(b));
+  for (const n of ["web", "worker", "scheduler"]) {
+    const b = blocks.find((x) => x.startsWith(`${n}:`)) ?? "";
+    assert.match(b, /^ {6}AP_CREDENTIALS_SOURCE: ec2$/m, n);
+  }
+});

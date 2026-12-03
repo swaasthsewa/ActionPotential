@@ -2,7 +2,7 @@
 // go. Migration 0048's captures_drop_upload trigger enqueues it in the same transaction that drops a card photo or a voice note
 // (card confirm, nameless review, the 7-day photo purge, the voice job, deleting a capture), so the object goes once the change
 // has committed, and a failed delete is retried by the job queue. The bucket's raw/ lifecycle rule is the backstop.
-import type { Handler } from "../jobs/index.ts";
+import { staged, type StagedHandler } from "../jobs/index.ts";
 import type { StoragePort } from "../ports/index.ts";
 import { isRawKeyOf } from "./raw-keys.ts";
 
@@ -18,13 +18,14 @@ export interface StorageDeleteDeps {
  * other payload is dropped without a call (a job cannot delete another workspace's object). Deleting an object that is already
  * gone succeeds, so a retry is harmless. Without S3 (the Simulator holds no uploaded objects) there is nothing to delete.
  */
-export function storageDeleteHandler(deps: StorageDeleteDeps): Handler {
-  return async (job) => {
+export function storageDeleteHandler(deps: StorageDeleteDeps): StagedHandler {
+  // Staged (W3-L1): the S3 call runs with no job transaction open.
+  return staged(async (job) => {
     const key = job.payload.key;
     if (!isRawKeyOf(key, job.workspaceId)) return;
     const storage = deps.storage();
     if (!storage) throw new Error("storage port is not ready");
     if (storage.kind !== "s3") return;
     await storage.delete(key);
-  };
+  });
 }

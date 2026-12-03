@@ -82,7 +82,9 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { createRevivalEngine } from "./modules/revival/index.ts";
 import { buildLiveGateway } from "./live-gateway.ts";
-import { bedrockFactories } from "./composition.ts";
+import { bedrockFactories, s3Factory } from "./composition.ts";
+import { parseBudgetFile } from "./platform/ai-live/output-limits.ts";
+import { createDirectUploads, type DirectUploads } from "./platform/storage/direct-upload.ts";
 import { voiceNotesAvailable } from "./platform/ports/index.ts";
 import { aiCostRates, ec2CredentialsFromEnv, ecsCredentialsUriFromEnv } from "./platform/config/index.ts";
 import { SimulatorText } from "./platform/simulators/index.ts";
@@ -103,10 +105,12 @@ export function gatewayForWeb(): Promise<Gateway> {
     const text = live.text ? live.text() : new SimulatorText();
     const log = createLogger((line) => console.log(line));
     const root = join(process.cwd(), "prompts");
+    // The input and output budget come from prompts/revival_draft/budget.json, as for every other purpose (CR2-R38.1, CR-A02).
+    const budget = parseBudgetFile("revival_draft", readFileSync(join(root, "revival_draft", "budget.json"), "utf8"));
     return buildLiveGateway({
       client: await workspaceClient(),
       promptsRoot: root,
-      purposes: { revival_draft: { name: "revival_draft", systemPrompt: readFileSync(join(root, "revival_draft", "prompt.md"), "utf8"), schema: revivalDraft.schema, guard: revivalDraft.guard, maxInputTokens: 1500 } },
+      purposes: { revival_draft: { name: "revival_draft", systemPrompt: readFileSync(join(root, "revival_draft", "prompt.md"), "utf8"), schema: revivalDraft.schema, guard: revivalDraft.guard, maxInputTokens: budget.maxInputTokens, maxOutputTokens: budget.maxOutputTokens } },
       dailyTokenBudget: config.get("AI_DAILY_TOKEN_BUDGET"),
       allowSimulator: config.get("NODE_ENV") !== "production" || config.get("SANDBOX_MODE"),
       text: () => text,
@@ -118,6 +122,20 @@ export function gatewayForWeb(): Promise<Gateway> {
     throw e;
   });
   return webGateway;
+}
+
+let uploads: DirectUploads | null | undefined;
+/**
+ * Presigned browser uploads to S3 (CR2-R37.1, src/platform/storage/direct-upload.ts), or null where the Worker keeps the
+ * Simulator (outside production, or without S3_BUCKET): the upload routes then keep their multipart path. Production always has
+ * S3 (compose refuses to start without it), so there every upload goes straight to the bucket.
+ */
+export function directUploads(): DirectUploads | null {
+  if (uploads !== undefined) return uploads;
+  const config = loadConfig();
+  const storage = config.get("NODE_ENV") === "production" ? s3Factory({ config, ecsCredentialsUri: ecsCredentialsUriFromEnv(), ec2Credentials: ec2CredentialsFromEnv() }) : undefined;
+  uploads = storage ? createDirectUploads(storage()) : null;
+  return uploads;
 }
 
 /** `actor` is the signed-in member, named in the audit row of the revival Draft (CR1-R3.1). */

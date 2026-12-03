@@ -9,8 +9,9 @@ Kiro Power in `power/` packages the server with two skills. Approving, handing o
 
 | Tool | What it returns or does |
 |---|---|
-| `today` | Reviews waiting, follow-ups due, revival candidates and drafts waiting |
-| `search_people` | People by name, organisation, event or tag (hot, warm, cold) |
+| `today` | Reviews waiting, follow-ups due, revival candidates, drafts waiting, and the events of the last 30 days and the coming ones, with their dates |
+| `search_people` | People by name, organisation, event or tag (hot, warm, cold), matched over the same people the People page lists |
+| `people_without_basis` | The people with no consent in force for any purpose, with or without a tag or event, newest first (up to 100) with the total; reads only |
 | `get_timeline` | One person's history across sources, with evidence |
 | `import_status` | An import's progress and findings |
 | `explain_consent` | A person's basis, receipts and history; changes nothing |

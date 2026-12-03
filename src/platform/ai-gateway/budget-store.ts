@@ -27,11 +27,12 @@ class MonthRefused extends Error {
   }
 }
 
-const DAY = "(now() AT TIME ZONE 'utc')::date";
+/** The UTC day of `at`, as ai_usage.day holds it. One call passes the same `at` to every method (CR2-R38.1, CR-A02). */
+const dayOf = (at: Date): string => at.toISOString().slice(0, 10);
 
 /** The Postgres budget store; reserve() answers `true | BudgetRefusal` (budget-contracts.ts). */
 export type SqlBudgetStore = Omit<BudgetStore, "reserve"> & {
-  reserve(ctx: WorkspaceContext, tokens: number, cap: number): Promise<ReserveAnswer>;
+  reserve(ctx: WorkspaceContext, tokens: number, cap: number, at?: Date): Promise<ReserveAnswer>;
 };
 
 export interface SqlBudgetStoreOptions {
@@ -51,17 +52,17 @@ export function dayLimitThatRefused(limits: PlanLimits | null | undefined, cap: 
 export function createSqlBudgetStore(client: TxClient, opts: SqlBudgetStoreOptions = {}): SqlBudgetStore {
   const now = opts.now ?? clockNow;
   return {
-    async reserve(ctx: WorkspaceContext, tokens: number, cap: number): Promise<ReserveAnswer> {
+    async reserve(ctx: WorkspaceContext, tokens: number, cap: number, given?: Date): Promise<ReserveAnswer> {
       const ws = ctx.workspaceId;
-      const at = now(ctx);
+      const at = given ?? now(ctx);
       try {
         return await withWorkspace(client, ws, async (tx): Promise<ReserveAnswer> => {
           const limits = await planLimits(tx, ws);
           const r = await tx.query(
-            `INSERT INTO ai_usage (workspace_id, day, tokens) SELECT $1::uuid, ${DAY}, $2::bigint WHERE $2::bigint <= $3::bigint ` +
+            "INSERT INTO ai_usage (workspace_id, day, tokens) SELECT $1::uuid, $4::date, $2::bigint WHERE $2::bigint <= $3::bigint " +
               "ON CONFLICT (workspace_id, day) DO UPDATE SET tokens = ai_usage.tokens + EXCLUDED.tokens " +
               "WHERE ai_usage.tokens + EXCLUDED.tokens <= $3::bigint RETURNING tokens",
-            [ws, tokens, dailyTokenCap(limits, cap)],
+            [ws, tokens, dailyTokenCap(limits, cap), dayOf(at)],
           );
           const reserved = Array.isArray((r as { rows?: unknown[] } | undefined)?.rows) && (r as { rows: unknown[] }).rows.length > 0;
           if (!reserved) return refusal(dayLimitThatRefused(limits, cap), at);
@@ -76,28 +77,30 @@ export function createSqlBudgetStore(client: TxClient, opts: SqlBudgetStoreOptio
         throw e;
       }
     },
-    async adjust(ctx: WorkspaceContext, delta: number): Promise<void> {
+    async adjust(ctx: WorkspaceContext, delta: number, given?: Date): Promise<void> {
+      const at = given ?? now(ctx);
       await withWorkspace(client, ctx.workspaceId, async (tx) => {
         await tx.query(
-          `INSERT INTO ai_usage (workspace_id, day, tokens) VALUES ($1::uuid, ${DAY}, GREATEST(0, $2::bigint)) ` +
+          "INSERT INTO ai_usage (workspace_id, day, tokens) VALUES ($1::uuid, $3::date, GREATEST(0, $2::bigint)) " +
             "ON CONFLICT (workspace_id, day) DO UPDATE SET tokens = GREATEST(0, ai_usage.tokens + $2::bigint)",
-          [ctx.workspaceId, delta],
+          [ctx.workspaceId, delta, dayOf(at)],
         );
         const units = Number.isFinite(delta) ? Math.trunc(delta) : 0;
         if (units === 0) return;
         // A correction down, or more tokens with no month limit, is a plain count; past a limit the overage is recorded.
-        if (units < 0 || !limitFor(await planLimits(tx, ctx.workspaceId), "ai_tokens_month")) await countUsage(tx, ctx.workspaceId, "ai_tokens_month", units, now(ctx));
-        else await countAlways(tx, ctx.workspaceId, "ai_tokens_month", units, now(ctx));
+        if (units < 0 || !limitFor(await planLimits(tx, ctx.workspaceId), "ai_tokens_month")) await countUsage(tx, ctx.workspaceId, "ai_tokens_month", units, at);
+        else await countAlways(tx, ctx.workspaceId, "ai_tokens_month", units, at);
       });
     },
-    async recordCall(ctx: WorkspaceContext, call: AiCall): Promise<void> {
+    async recordCall(ctx: WorkspaceContext, call: AiCall, given?: Date): Promise<void> {
       // One upsert per answered call, on the same UTC day as the budget (CR-A01, migration 0031).
+      const day = dayOf(given ?? now(ctx));
       await withWorkspace(client, ctx.workspaceId, (tx) =>
         tx.query(
-          `INSERT INTO ai_usage_calls (workspace_id, day, purpose, model, input_tokens, output_tokens, calls) VALUES ($1::uuid, ${DAY}, $2, $3, $4::bigint, $5::bigint, 1) ` +
+          "INSERT INTO ai_usage_calls (workspace_id, day, purpose, model, input_tokens, output_tokens, calls) VALUES ($1::uuid, $6::date, $2, $3, $4::bigint, $5::bigint, 1) " +
             "ON CONFLICT (workspace_id, day, purpose, model) DO UPDATE SET input_tokens = ai_usage_calls.input_tokens + EXCLUDED.input_tokens, " +
             "output_tokens = ai_usage_calls.output_tokens + EXCLUDED.output_tokens, calls = ai_usage_calls.calls + 1",
-          [ctx.workspaceId, call.purpose, modelId(call.model), count(call.inputTokens), count(call.outputTokens)],
+          [ctx.workspaceId, call.purpose, modelId(call.model), count(call.inputTokens), count(call.outputTokens), day],
         ),
       );
     },

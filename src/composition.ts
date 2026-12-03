@@ -6,6 +6,8 @@ import type { JobHandler } from "./platform/jobs/index.ts";
 import { selectPorts, type LiveAdapters, type Ports } from "./platform/ports/index.ts";
 import { createBedrockText, createBedrockVision, type BedrockOptions } from "./platform/ai-live/bedrock.ts";
 import { createTranscribeSpeech } from "./platform/ai-live/transcribe.ts";
+import { readOutputLimits } from "./platform/ai-live/output-limits.ts";
+import { join } from "node:path";
 import { createS3Storage, ec2InstanceRoleCredentials, ecsTaskRoleCredentials, type S3Credentials, type S3Options } from "./platform/storage/s3.ts";
 import { createPipeline, type PipelineDeps } from "./modules/extract/pipeline/index.ts";
 import {
@@ -32,8 +34,12 @@ export interface CompositionOptions {
   /** Static credentials or a provider, for tests and S3-compatible endpoints. Wins over the two sources above. */
   s3Credentials?: S3Options["credentials"];
   s3?: Pick<S3Options, "host" | "fetch" | "now">;
-  /** Bedrock model ids and test overrides (fetch, host, now). Region and credentials come from the config and the S3 credential source. */
-  bedrock?: Pick<BedrockOptions, "host" | "fetch" | "now" | "maxTokens"> & { textModelId?: string; visionModelId?: string };
+  /**
+   * Bedrock test overrides (fetch, host, now, output limits) and model ids. Region and credentials come from the config and the
+   * S3 credential source; the model ids default to AI_TEXT_MODEL_ID and AI_VISION_MODEL_ID, and the output limits to each
+   * prompts/<purpose>/budget.json's maxOutputTokens (CR2-R38.1).
+   */
+  bedrock?: Pick<BedrockOptions, "host" | "fetch" | "now" | "maxTokens" | "outputLimits"> & { textModelId?: string; visionModelId?: string; promptsRoot?: string };
   /** Other live adapters, passed through to selectPorts. Win over the Bedrock ones. */
   live?: Omit<LiveAdapters, "storage">;
   pipeline: PipelineDeps;
@@ -60,8 +66,11 @@ function credentialSource(o: AiSourceOptions): S3Options["credentials"] | undefi
   return o.ec2Credentials ? ec2InstanceRoleCredentials() : undefined;
 }
 
-/** Builds the S3 adapter, or returns undefined when bucket, region or credentials are missing. `compose` keeps the simulator outside production and throws in production. */
-export function s3Factory(o: CompositionOptions): (() => ReturnType<typeof createS3Storage>) | undefined {
+/**
+ * Builds the S3 adapter, or returns undefined when bucket, region or credentials are missing. `compose` keeps the simulator
+ * outside production and throws in production. The Web process calls it too, for presigned uploads (src/web-data.ts).
+ */
+export function s3Factory(o: AiSourceOptions & Pick<CompositionOptions, "s3">): (() => ReturnType<typeof createS3Storage>) | undefined {
   const bucket = o.config.get("S3_BUCKET");
   const region = o.config.get("AWS_REGION");
   const credentials: S3Options["credentials"] | undefined =
@@ -80,10 +89,12 @@ export function bedrockFactories(o: AiSourceOptions): Pick<LiveAdapters, "text" 
   const credentials: S3Options["credentials"] | undefined =
     credentialSource(o);
   if (o.config.get("AI_MODE") !== "live" || !region || !credentials) return {};
-  const { textModelId, visionModelId, ...rest } = o.bedrock ?? {};
+  const { textModelId, visionModelId, promptsRoot, outputLimits, ...rest } = o.bedrock ?? {};
+  // Each call's maxTokens is its purpose's maxOutputTokens, the amount the Gateway reserved (CR2-R38.1, CR-A02).
+  const limits = outputLimits ?? readOutputLimits(promptsRoot ?? join(process.cwd(), "prompts"));
   return {
-    text: () => createBedrockText({ region, credentials, ...rest, ...(textModelId ? { modelId: textModelId } : {}) }),
-    vision: () => createBedrockVision({ region, credentials, ...rest, ...(visionModelId ? { modelId: visionModelId } : {}) }),
+    text: () => createBedrockText({ region, credentials, ...rest, outputLimits: limits, modelId: textModelId ?? o.config.get("AI_TEXT_MODEL_ID") }),
+    vision: () => createBedrockVision({ region, credentials, ...rest, outputLimits: limits, modelId: visionModelId ?? o.config.get("AI_VISION_MODEL_ID") }),
     speech: () => createTranscribeSpeech(),
   };
 }

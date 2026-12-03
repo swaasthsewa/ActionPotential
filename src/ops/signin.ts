@@ -10,8 +10,20 @@
 //   6. the TOTP code, with the replay guard.
 // Steps 4 to 6 fail with one message (`failed`), so the page never says whether an email is an operator. For an email off
 // the list, an unknown email and a disabled operator, a decoy hash is still verified so the time taken is about the same.
+// When password hashing is full (2 running, 16 waiting; CR2-R35.1) step 5 answers 503 with Retry-After and fixed words
+// (HASH_BUSY_MESSAGES.ops_signin) for every email alike, before the TOTP code is read, so the code is not spent.
 // Middleware (src/ops/zone.ts) already answers 1 and 2 for every zone path; the handlers check again, because they act.
-import { hashPassword, PASSWORD_MAX_LENGTH, verifyPassword, DEFAULT_PARAMS, type ScryptParams } from "../platform/auth/password.ts";
+import {
+  hashPassword,
+  HASH_BUSY_MESSAGES,
+  PASSWORD_HASHING,
+  PASSWORD_MAX_LENGTH,
+  PasswordHashBusy,
+  verifyPassword,
+  DEFAULT_PARAMS,
+  type HashLimiter,
+  type ScryptParams,
+} from "../platform/auth/password.ts";
 import { addressAllowed, type CidrRule } from "./cidr.ts";
 import { openSecret } from "./secret-box.ts";
 import {
@@ -61,6 +73,7 @@ export function opsNoticeMessage(code: string | null | undefined): string | null
 export type OpsResponse =
   | { status: 404 }
   | { status: 403; body: string }
+  | { status: 503; body: string; retryAfterSeconds: number }
   | { status: 303; location: string; setCookies: string[] };
 
 export const OPS_NOT_FOUND: OpsResponse = { status: 404 };
@@ -92,6 +105,8 @@ export interface OpsSignInDeps extends OpsZoneSettings {
   now: () => Date;
   /** Defaults to DEFAULT_PARAMS; tests pass cheap ones. */
   params?: ScryptParams;
+  /** Defaults to the process's PASSWORD_HASHING (CR2-R35.1); tests pass their own. */
+  hashLimiter?: HashLimiter;
   /** Reason codes only: never the email, the password, the code or the address. */
   log?: (message: string, fields: Record<string, string>) => void;
 }
@@ -109,13 +124,20 @@ export interface OpsSignInRequest {
 }
 
 const decoys = new Map<string, Promise<string>>();
-/** Verified against when there is no usable operator, so a refusal at step 4 costs about the same time as one at step 5. */
-function decoyHash(params: ScryptParams): Promise<string> {
+/**
+ * Verified against when there is no usable operator, so a refusal at step 4 costs about the same time as one at step 5. A
+ * refused attempt (PasswordHashBusy) is not kept, so the next sign-in makes it again.
+ */
+function decoyHash(params: ScryptParams, limiter: HashLimiter): Promise<string> {
   const key = `${params.N}:${params.r}:${params.p}`;
   let h = decoys.get(key);
   if (!h) {
-    h = hashPassword("decoy operator password, never matches", params);
-    decoys.set(key, h);
+    const made = hashPassword("decoy operator password, never matches", params, limiter);
+    decoys.set(key, made);
+    made.catch(() => {
+      if (decoys.get(key) === made) decoys.delete(key);
+    });
+    h = made;
   }
   return h;
 }
@@ -129,6 +151,7 @@ export async function handleOpsSignIn(deps: OpsSignInDeps, req: OpsSignInRequest
     return fail("rate_limited");
   }
   const params = deps.params ?? DEFAULT_PARAMS;
+  const limiter = deps.hashLimiter ?? PASSWORD_HASHING;
   const refuse = (reason: string): OpsResponse => {
     deps.log?.("ops sign-in refused", { reason });
     return fail("failed");
@@ -139,7 +162,7 @@ export async function handleOpsSignIn(deps: OpsSignInDeps, req: OpsSignInRequest
     const listed = email !== null && emailAllowed(email, deps.allowedEmails);
     const operator = listed ? await deps.store.findOperator(email) : null;
     const usable = operator !== null && !operator.disabled;
-    const passwordOk = await verifyPassword(password, usable ? operator.passwordHash : await decoyHash(params));
+    const passwordOk = await verifyPassword(password, usable ? operator.passwordHash : await decoyHash(params, limiter), limiter);
     if (!listed) return refuse("not_listed");
     if (!usable) return refuse(operator === null ? "unknown" : "disabled");
     if (!passwordOk) return refuse("password");
@@ -157,6 +180,10 @@ export async function handleOpsSignIn(deps: OpsSignInDeps, req: OpsSignInRequest
     if (!opened.ok) return refuse("code_replayed");
     return { status: 303, location: OPS_HOME_PATH, setCookies: opsSessionCookies(session.token) };
   } catch (e) {
+    if (e instanceof PasswordHashBusy) {
+      deps.log?.("ops sign-in refused", { reason: "hashing_busy" });
+      return { status: 503, body: HASH_BUSY_MESSAGES.ops_signin, retryAfterSeconds: e.retryAfterSeconds };
+    }
     // The error name only: its message could carry the email or a connection string.
     deps.log?.("ops sign-in failed", { error: e instanceof Error ? e.name : "unknown" });
     return fail("server");

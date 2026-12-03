@@ -7,13 +7,16 @@
 // written; the server's own upload size limits (SIZE_LIMITS) are checked before this and still apply.
 // A paste (W2-G5) that needs no question is created with its Source_Items and its pipeline_extract job in one transaction;
 // storage_mb then counts the items' text.
+// CR-02 W3-L3 (CR2-R37.1): a file the browser put in S3 is created "pending" with a placeholder hash and an import_receive job
+// in one transaction; received() then writes the Worker's answer: the real hash and the pending text (storage_mb counted then),
+// or a refusal; the same file imported before refuses the new import and names the earlier one.
 import { withWorkspace, type TxClient } from "../../platform/tenancy/index.ts";
 import { now } from "../../platform/clock/index.ts";
-import { enforce } from "../../platform/limits/enforce.ts";
+import { enforce, isLimitRefused } from "../../platform/limits/enforce.ts";
 import { enqueue } from "../../platform/jobs/index.ts";
 import { recordAudit } from "../../platform/audit/index.ts";
 import { QUEUES } from "../extract/pipeline/index.ts";
-import type { ImportRow, ImportSourceKind, ImportWriteStore, NewSourceItem } from "./index.ts";
+import { IMPORT_RECEIVE_QUEUE, type ImportRow, type ImportSourceKind, type ImportWriteStore, type NewSourceItem } from "./index.ts";
 
 type Row = Record<string, unknown>;
 const rowsOf = (r: unknown): Row[] => ((r as { rows?: Row[] })?.rows ?? []) as Row[];
@@ -74,6 +77,8 @@ export function createPgImportWriteStore(client: TxClient): ImportWriteStore {
         await enforce(tx, ws, "imports_month", 1, at);
         // A paste that needs no question starts the pipeline in the same transaction (W2-G5).
         if (items.length > 0) await enqueue(tx, { workspaceId: ws, queue: QUEUES.extract, payload: { importId: id, clockOffsetDays: ctx.clockOffsetDays } }, `${QUEUES.extract}:${id}`);
+        // A file in S3 (CR2-R37.1): the Worker reads it; the key travels in the job, not in the import.
+        if (i.receiveKey) await enqueue(tx, { workspaceId: ws, queue: IMPORT_RECEIVE_QUEUE, payload: { importId: id, kind: i.source, key: i.receiveKey } }, `${IMPORT_RECEIVE_QUEUE}:${id}`);
         await recordAudit(tx, ctx, { actor: i.startedBy ?? "system", action: "import.start", entity: "import", entityId: id, before: null, after: { source: i.source, status: i.status, items: items.length } });
         return { id, created: true };
       }),
@@ -95,6 +100,31 @@ export function createPgImportWriteStore(client: TxClient): ImportWriteStore {
         };
       });
     },
+    received: (ws, id, r) =>
+      withWorkspace(client, ws, async (tx) => {
+        const row = rowsOf(await tx.query("SELECT source, status FROM imports WHERE workspace_id = $1::uuid AND id = $2::uuid FOR UPDATE", [ws, id]))[0];
+        if (!row || row.status !== "pending") return "gone" as const;
+        const ctx = { workspaceId: ws, clockOffsetDays: await offsetOf(tx, ws) };
+        const refuse = async (errors: string[], counts: Record<string, unknown>, outcome: "done" | "duplicate") => {
+          await tx.query("UPDATE imports SET status = 'refused', errors = $3::jsonb, counts = $4::jsonb WHERE workspace_id = $1::uuid AND id = $2::uuid", [ws, id, JSON.stringify(errors), JSON.stringify(counts)]);
+          await recordAudit(tx, ctx, { actor: "system:import_receive", action: "import.receive", entity: "import", entityId: id, before: { status: "pending" }, after: { status: "refused", duplicate: outcome === "duplicate" } });
+          return outcome;
+        };
+        if (!r.ok) return refuse([r.message], {}, "done");
+        const earlier = rowsOf(await tx.query("SELECT id FROM imports WHERE workspace_id = $1::uuid AND source = $2 AND file_hash = $3 AND id <> $4::uuid", [ws, row.source, r.fileHash, id]))[0];
+        if (earlier) return refuse(["This file was imported before. Open the earlier import from the Imports page."], { duplicateOf: String(earlier.id) }, "duplicate");
+        try {
+          await enforce(tx, ws, "storage_mb", Buffer.byteLength(r.pendingText, "utf8") / MIB, now(ctx));
+        } catch (e) {
+          // A hard storage limit refuses the file with words, instead of failing the job until it gives up.
+          if (isLimitRefused(e)) return refuse(["This file would pass your plan's storage limit, so nothing was imported. Ask the workspace owner about the plan."], {}, "done");
+          throw e;
+        }
+        await tx.query("UPDATE imports SET status = 'needs_answer', file_hash = $3 WHERE workspace_id = $1::uuid AND id = $2::uuid", [ws, id, r.fileHash]);
+        await tx.query("INSERT INTO source_items (workspace_id, import_id, kind, text) VALUES ($1::uuid, $2::uuid, $3, $4)", [ws, id, PENDING_KIND, r.pendingText]);
+        await recordAudit(tx, ctx, { actor: "system:import_receive", action: "import.receive", entity: "import", entityId: id, before: { status: "pending" }, after: { status: "needs_answer" } });
+        return "done" as const;
+      }),
     finish: (ws, id, r) =>
       withWorkspace(client, ws, async (tx) => {
         const row = rowsOf(await tx.query("SELECT status FROM imports WHERE workspace_id = $1::uuid AND id = $2::uuid FOR UPDATE", [ws, id]))[0];

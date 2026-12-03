@@ -198,6 +198,17 @@ a {
 button {
   cursor: pointer;
 }
+/* 44 px touch targets for bare disclosure summaries and selects (CR2-R41.1, CR-U07; ui.md rule 4). Zero specificity, so a
+   component that sizes its own summary or select keeps its size. */
+:where(summary) {
+  min-height: var(--layout-target);
+  padding-block: 10px;
+  box-sizing: border-box;
+  cursor: pointer;
+}
+:where(select) {
+  min-height: var(--layout-target);
+}
 button:disabled {
   cursor: not-allowed;
 }

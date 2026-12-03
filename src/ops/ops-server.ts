@@ -47,6 +47,12 @@ export function toOpsResponse(r: OpsResponse): Response {
     h.set("Content-Type", "text/plain; charset=utf-8");
     return new Response(r.body, { status: 403, headers: h });
   }
+  if (r.status === 503) {
+    // Password hashing is full (CR2-R35.1): the fixed words, and when to try again.
+    h.set("Content-Type", "text/plain; charset=utf-8");
+    h.set("Retry-After", String(r.retryAfterSeconds));
+    return new Response(r.body, { status: 503, headers: h });
+  }
   h.set("Location", r.location);
   for (const c of r.setCookies) h.append("Set-Cookie", c);
   return new Response(null, { status: 303, headers: h });

@@ -4,12 +4,16 @@
 // is the page's sync script, not a form.
 // The same clientCaptureId sent again answers { ok: true, duplicate: true } and stores nothing new (AC-P7).
 // CR-02 W2-E6: ?batch=<batchId>&event=<eventId> is a card batch upload, handled by ./batch-upload.ts.
+// CR-02 W3-L3 (CR2-R37.1): with S3 the phone PUTs the photo and the voice note straight to the bucket (./upload/route.ts) and
+// sends imageKey and audioKey here instead of the files; the route checks each object (size, type, first bytes) without
+// reading it, and the Worker reads it from S3. A refused or repeated capture's objects are deleted at once.
 import { logFailure } from "../../../src/web-log.ts";
 import { crossSite, requireSession } from "../../../src/auth-server.ts";
 import { apiLimitResponse } from "../../../src/api-limit.ts";
-import { captureStore } from "../../../src/web-data.ts";
-import { MAX_IMAGE_BYTES, syncCapture } from "../../../src/modules/capture/index.ts";
-import { MAX_AUDIO_BYTES } from "../../../src/modules/capture/voice-note.ts";
+import { captureStore, directUploads } from "../../../src/web-data.ts";
+import { CARD_PHOTO_UPLOAD, MAX_IMAGE_BYTES, syncCapture, SYNC_MESSAGES, type SyncRefusal, type UploadedRef } from "../../../src/modules/capture/index.ts";
+import { MAX_AUDIO_BYTES, VOICE_NOTE_UPLOAD } from "../../../src/modules/capture/voice-note.ts";
+import type { DirectUploads, ReceiveRefusal, UploadRule } from "../../../src/platform/storage/direct-upload.ts";
 import { systemNow } from "../../../src/platform/clock/index.ts";
 import { UPLOAD_BODY_LIMITS, checkContentLength, megabytes } from "../../../src/modules/upload/content-length.ts";
 import { see, wantsJson } from "../../../src/views/event-cards-http.ts";
@@ -23,6 +27,23 @@ const IMAGE_TOO_LARGE = `This capture is over ${megabytes(UPLOAD_BODY_LIMITS.cap
 async function fileBytes(f: FormDataEntryValue | null, max: number): Promise<Uint8Array | null> {
   if (!f || typeof f === "string") return null;
   return f.size <= max ? new Uint8Array(await f.arrayBuffer()) : new Uint8Array(max + 1);
+}
+
+/** The object behind a key field, checked after the phone's PUT; a refusal in the capture's own words. */
+async function uploaded(uploads: DirectUploads, ws: string, rule: UploadRule, key: FormDataEntryValue | null): Promise<UploadedRef | null | SyncRefusal["code"]> {
+  if (typeof key !== "string" || key === "") return null;
+  const r = await uploads.received(ws, rule, key);
+  if (r.ok) return { key: r.key, sizeBytes: r.sizeBytes, firstBytes: r.firstBytes };
+  const photo = rule.purpose === "card_photo";
+  const codes: Record<ReceiveRefusal, SyncRefusal["code"]> = {
+    foreign: photo ? "image_missing" : "not_audio",
+    missing: photo ? "image_missing" : "not_audio",
+    empty: photo ? "image_missing" : "not_audio",
+    size_mismatch: photo ? "image_missing" : "not_audio",
+    too_large: photo ? "image_too_large" : "audio_too_large",
+    type: photo ? "not_image" : "not_audio",
+  };
+  return codes[r.code];
 }
 
 const json = (status: number, body: unknown): Response => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" } });
@@ -46,9 +67,25 @@ export async function POST(req: Request): Promise<Response> {
     if (!length.ok) return json(length.status, { ok: false, code: length.code === "too_large" ? "image_too_large" : length.code, message: length.reason });
     const data = await req.formData();
     const s = (k: string): unknown => data.get(k);
-    const image = await fileBytes(data.get("image"), MAX_IMAGE_BYTES);
-    const audio = await fileBytes(data.get("audio"), MAX_AUDIO_BYTES);
-    const r = await syncCapture(await captureStore(), gate.session.workspaceId, gate.session.memberId, {
+    const ws = gate.session.workspaceId;
+    const uploads = directUploads();
+    // With S3 only keys are taken; without it only files (a key then means nothing on this site).
+    const image = uploads ? null : await fileBytes(data.get("image"), MAX_IMAGE_BYTES);
+    const audio = uploads ? null : await fileBytes(data.get("audio"), MAX_AUDIO_BYTES);
+    const imageRef = uploads ? await uploaded(uploads, ws, CARD_PHOTO_UPLOAD, data.get("imageKey")) : null;
+    const audioRef = uploads ? await uploaded(uploads, ws, VOICE_NOTE_UPLOAD, data.get("audioKey")) : null;
+    const keys = [imageRef, audioRef].flatMap((x) => (x && typeof x === "object" ? [x.key] : []));
+    // Deleting a refused or repeated capture's objects must not change the answer; the bucket's raw/ rule is the backstop.
+    const drop = async () => {
+      if (uploads) await Promise.all(keys.map((k) => uploads.discard(k).catch(() => undefined)));
+    };
+    for (const x of [imageRef, audioRef]) {
+      if (typeof x === "string") {
+        await drop();
+        return json(422, { ok: false, code: x, message: SYNC_MESSAGES[x] });
+      }
+    }
+    const r = await syncCapture(await captureStore(), ws, gate.session.memberId, {
       clientCaptureId: s("clientCaptureId"),
       eventId: s("eventId"),
       tag: s("tag"),
@@ -65,7 +102,11 @@ export async function POST(req: Request): Promise<Response> {
       badgeText: s("badgeText"),
       image,
       audio,
+      imageRef: imageRef && typeof imageRef === "object" ? imageRef : null,
+      audioRef: audioRef && typeof audioRef === "object" ? audioRef : null,
     }, systemNow().toISOString());
+    // A refused capture keeps nothing; a repeat keeps the first copy's objects, so this copy's go.
+    if (!r.ok || r.duplicate) await drop();
     return r.ok ? json(200, r) : json(422, r);
   } catch (e) {
     logFailure("/api/captures", e);

@@ -1,9 +1,10 @@
 // The invite accept page and route (CR-01 task 52.2, original task 38): AC-R1.4a (the invited email joins with the invited
 // role), AC-R1.5 (an expired, used or revoked link is refused and the page says why), AC-R25.4 (the token is looked up by its
-// hash), CR1-R51.2. The definers behind InviteStore are tested against Postgres in tests/unit/admin-members-pg.test.ts.
+// hash), CR1-R51.2, CR2-R35.1 (busy password hashing answers 503; CR-02 task W3-A7). The definers behind InviteStore are
+// tested against Postgres in tests/unit/admin-members-pg.test.ts.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { hashPassword, verifyPassword, type ScryptParams } from "../../src/platform/auth/password.ts";
+import { HASH_BUSY_MESSAGES, HASH_BUSY_RETRY_AFTER_SECONDS, hashPassword, PasswordHashBusy, verifyPassword, type HashLimiter, type ScryptParams } from "../../src/platform/auth/password.ts";
 import { hashSessionToken, type SessionInfo } from "../../src/platform/auth/session.ts";
 import type { AuthStore } from "../../src/platform/auth/signup.ts";
 import { createRateLimiter } from "../../src/platform/security/rate-limit.ts";
@@ -191,4 +192,22 @@ test("a bad token, no client address, the rate limit, an unknown mode and a stor
   broken.deps.log = (message, fields) => void logged.push(`${message} ${JSON.stringify(fields)}`);
   assert.equal((await handleInviteAccept(broken.deps, { token: TOKEN, form: { mode: "signup", password: "a long enough phrase" }, ip: "10.0.0.1" })).location, `/invite/${TOKEN}?error=server`);
   assert.ok(logged.length === 1 && !logged[0].includes("secret"), "only the error name is logged");
+});
+
+// ─── Busy hashing (CR-02 task W3-A7; CR2-R35.1) ───
+
+test("accepting an invite while password hashing is full answers 503 with the invite words, in both modes, and uses nothing", async () => {
+  const full: HashLimiter = { running: 2, waiting: 16, run: () => Promise.reject(new PasswordHashBusy()) };
+  const hash = await hashPassword("existing account phrase", CHEAP);
+  for (const mode of ["signup", "signin"] as const) {
+    const f = fakes({ credentials: { email: open.email, hash, userId: "u-old" } });
+    const r = await handleInviteAccept({ ...f.deps, hashLimiter: full }, { token: TOKEN, form: { mode, password: mode === "signup" ? "a long enough phrase" : "existing account phrase" }, ip: "198.51.100.4" });
+    assert.equal(r.status, 503, mode);
+    assert.equal(r.busy?.text, HASH_BUSY_MESSAGES.invite);
+    assert.equal(r.busy?.retryAfterSeconds, HASH_BUSY_RETRY_AFTER_SECONDS);
+    assert.equal(r.setCookie, undefined);
+    assert.ok(!r.location.includes("error="), "neither server nor credentials");
+    assert.deepEqual(f.calls.filter((c) => c.op !== "lookup").map((c) => c.op), [], "no account made and the invite not accepted");
+    assert.equal(f.sessions.size, 0);
+  }
 });

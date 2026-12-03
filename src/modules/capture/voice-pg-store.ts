@@ -13,25 +13,36 @@ import type { AiSpeechPort } from "../../platform/ports/index.ts";
 import { DEFAULT_MAX_ATTEMPTS } from "../../platform/jobs/index.ts";
 import type { WorkspaceContext } from "../../platform/clock/index.ts";
 import { processVoiceNote, voiceAttempt, type StoredVoiceNote, type VoiceDeps } from "./voice.ts";
-import { voiceStatusOf, type AudioType } from "./voice-note.ts";
+import { VOICE_NOTE_UPLOAD, voiceStatusOf, type AudioType } from "./voice-note.ts";
+import type { DirectUploads } from "../../platform/storage/direct-upload.ts";
 import { VOICE_QUEUE } from "./pg-store.ts";
 
 type Row = Record<string, unknown>;
 const rowsOf = (r: unknown): Row[] => ((r as { rows?: Row[] })?.rows ?? []) as Row[];
 const audioTypeOf = (v: unknown): AudioType | null => (v === "webm" || v === "ogg" || v === "mp4" ? v : null);
 
-export async function loadVoiceNote(client: TxClient, ws: string, id: string): Promise<StoredVoiceNote | null> {
-  return withWorkspace(client, ws, async (tx) => {
-    const r = rowsOf(await tx.query("SELECT id, voice_status, audio, audio_type, note FROM captures WHERE workspace_id = $1::uuid AND id = $2::uuid", [ws, id]))[0];
-    if (!r) return null;
-    return {
-      id: String(r.id),
-      voiceStatus: voiceStatusOf(r.voice_status),
-      audio: r.audio instanceof Uint8Array ? r.audio : null,
-      audioType: audioTypeOf(r.audio_type),
-      note: r.note == null ? null : String(r.note),
-    };
-  });
+/**
+ * A recording in S3 (CR2-R37.1, migration 0048 audio_key) is read through `uploads` with the voice note limit; one that is gone
+ * reads as no recording. W3-E10 (Amazon Transcribe) reads the same object by its s3:// URI instead (DirectUploads.uri).
+ */
+export async function loadVoiceNote(client: TxClient, ws: string, id: string, uploads: DirectUploads | null = null): Promise<StoredVoiceNote | null> {
+  const r = await withWorkspace(client, ws, async (tx) =>
+    rowsOf(await tx.query("SELECT id, voice_status, audio, audio_key, audio_type, note FROM captures WHERE workspace_id = $1::uuid AND id = $2::uuid", [ws, id]))[0],
+  );
+  if (!r) return null;
+  let audio: Uint8Array | null = r.audio instanceof Uint8Array ? r.audio : null;
+  if (!audio && typeof r.audio_key === "string") {
+    if (!uploads) throw new Error("this voice note is in S3, but the Worker has no S3 storage");
+    const got = await uploads.read(ws, VOICE_NOTE_UPLOAD, r.audio_key);
+    audio = got.ok ? got.bytes : null;
+  }
+  return {
+    id: String(r.id),
+    voiceStatus: voiceStatusOf(r.voice_status),
+    audio,
+    audioType: audioTypeOf(r.audio_type),
+    note: r.note == null ? null : String(r.note),
+  };
 }
 
 /**
@@ -42,7 +53,7 @@ export async function deleteVoiceAudio(client: TxClient, ws: string, id: string,
   await withWorkspace(client, ws, async (tx) => {
     const r = await tx.query(
       "UPDATE captures SET audio = NULL, audio_type = NULL, voice_status = CASE WHEN voice_status = 'waiting' THEN 'failed' ELSE voice_status END " +
-        "WHERE workspace_id = $1::uuid AND id = $2::uuid AND (audio IS NOT NULL OR voice_status = 'waiting') RETURNING id",
+        "WHERE workspace_id = $1::uuid AND id = $2::uuid AND (audio IS NOT NULL OR audio_key IS NOT NULL OR voice_status = 'waiting') RETURNING id",
       [ws, id],
     );
     // The final attempt gave up: say so in the audit log (counts only, as for a saved voice note).
@@ -69,11 +80,13 @@ export interface VoiceJobOptions {
   clockMs?: () => number;
   /** The Worker's attempt ceiling (RunDeps.maxAttempts); the default is the queue's. */
   maxAttempts?: number;
+  /** Late-bound: direct uploads on the storage port compose selected, or null without S3 (CR2-R37.1). */
+  uploads?: () => DirectUploads | null;
 }
 
 export function voiceDeps(o: VoiceJobOptions): VoiceDeps {
   return {
-    load: (ws, id) => loadVoiceNote(o.client, ws, id),
+    load: (ws, id) => loadVoiceNote(o.client, ws, id, o.uploads?.() ?? null),
     speech: o.speech,
     allowSimulator: o.allowSimulator,
     gateway: o.gateway,

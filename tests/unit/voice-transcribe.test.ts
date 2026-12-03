@@ -21,7 +21,7 @@ import { runRedteam } from "../../scripts/redteam.ts";
 const WS = "11111111-1111-4111-8111-111111111111";
 const ctx = { workspaceId: WS, clockOffsetDays: 0 };
 const WEBM = new Uint8Array([0x1a, 0x45, 0xdf, 0xa3, 0x9f, 0x42, 0x86, 0x81, 7, 7, 7]);
-const base = { NODE_ENV: "test", APP_BASE_URL: "https://a.example.com", DATABASE_URL: "postgres://u:p@h:5432/d", AUTH_SECRET: "a".repeat(32), CONSENT_MASTER_KEY: "b".repeat(32) };
+const base = { NODE_ENV: "test", APP_BASE_URL: "https://a.example.com", DATABASE_URL: "postgres://u:p@db.test:5432/d", AUTH_SECRET: "a".repeat(32), CONSENT_MASTER_KEY: "b".repeat(32) };
 
 async function gateway(output?: unknown, records: GatewayRecord[] = []): Promise<Gateway> {
   return createGateway({

@@ -19,6 +19,7 @@ The Worker reads AWS credentials from the EC2 instance role through IMDSv2 (`AP_
 | 3 | Public domain name (OWNER DECISION 8) | parameter `DOMAIN` and `APP_BASE_URL`, DNS record | `app.yourdomain.in` |
 | 4 | Email for budget and alarm messages | `-c budgetEmail=...` | you@yourdomain.in |
 | 5 | Monthly budget limit in USD | `-c budgetLimitUsd=...` | `60` |
+| 5a | Public host name, the same value as the `DOMAIN` parameter: the upload bucket's CORS rule allows browser uploads from `https://<domain>` only (CR2-R37.1) | `-c domain=...` | `app.example.com` |
 | 6 | Optional: ARN of the role or user allowed to run deploys | `-c deployerPrincipalArn=...` | leave empty to allow this account |
 | 7 | Three random secrets you generate yourself | SSM parameters | see section 6 |
 | 8 | Database passwords | SSM parameters | see section 7 |
@@ -71,7 +72,7 @@ npx cdk bootstrap aws://<ACCOUNT_ID>/ap-south-1
 Bootstrap does not need the stack values, so the app skips the stack when `budgetEmail` and `budgetLimitUsd` are absent. If bootstrap still complains about missing context, pass the same values as in section 5:
 
 ```
-npx cdk bootstrap aws://<ACCOUNT_ID>/ap-south-1 -c account=<ACCOUNT_ID> -c budgetEmail=<EMAIL> -c budgetLimitUsd=60
+npx cdk bootstrap aws://<ACCOUNT_ID>/ap-south-1 -c account=<ACCOUNT_ID> -c budgetEmail=<EMAIL> -c budgetLimitUsd=60 -c domain=<DOMAIN>
 ```
 
 PowerShell: run these on one line, and set the profile first with `$env:AWS_PROFILE = "<profile>"` (or add `--profile <profile>`). If an argument is mangled, quote it, for example `-c "budgetEmail=you@example.com"`.
@@ -83,8 +84,8 @@ This creates a small staging bucket and roles that CDK uses. It costs almost not
 ```
 cd infra
 npm test          # CDK assertion tests (unverified until you run them)
-npx cdk synth -c account=<ACCOUNT_ID> -c budgetEmail=<EMAIL> -c budgetLimitUsd=60
-npx cdk deploy -c account=<ACCOUNT_ID> -c budgetEmail=<EMAIL> -c budgetLimitUsd=60
+npx cdk synth -c account=<ACCOUNT_ID> -c budgetEmail=<EMAIL> -c budgetLimitUsd=60 -c domain=<DOMAIN>
+npx cdk deploy -c account=<ACCOUNT_ID> -c budgetEmail=<EMAIL> -c budgetLimitUsd=60 -c domain=<DOMAIN>
 ```
 
 Add `-c deployerPrincipalArn=<ARN>` if you want to limit who may assume the deploy role. Optional `-c dbBackupDays=<0-35>` (default 7) and `-c instanceType=<ARM64 type>` (default `t4g.medium`; must be Graviton such as `t4g.`, `m7g.`, `c7g.`) change the sizes.
@@ -92,7 +93,7 @@ Add `-c deployerPrincipalArn=<ARN>` if you want to limit who may assume the depl
 **Free plan accounts.** An AWS account on the Free plan (new-account credits) rejects 7-day RDS backups and allows only free-tier-eligible EC2 types. Deploy with:
 
 ```
-npx cdk deploy -c account=<ACCOUNT_ID> -c budgetEmail=<EMAIL> -c budgetLimitUsd=60 -c dbBackupDays=1 -c instanceType=t4g.small
+npx cdk deploy -c account=<ACCOUNT_ID> -c budgetEmail=<EMAIL> -c budgetLimitUsd=60 -c domain=<DOMAIN> -c dbBackupDays=1 -c instanceType=t4g.small
 ```
 
 `t4g.small` has 2 GiB RAM for web, worker, scheduler and Caddy, so the host creates a 2 GiB swap file on first boot. See the decision "Hosting on the AWS Free plan" in `docs/decisions.md`.
@@ -121,7 +122,7 @@ What the stack contains and why:
 - VPC with public subnets (server) and isolated subnets (database); no NAT gateway, which saves about 35 USD a month.
 - EC2 `t4g.medium` by default, `t4g.small` on the Free plan (Amazon Linux 2023, ARM64), Elastic IP, security group open only on 80 and 443, no SSH (you get a shell through Session Manager), IMDSv2 required, auto-recover alarm on system status.
 - RDS PostgreSQL 16 `db.t4g.micro`, one zone, private, encrypted, 7-day backups by default (1 day on the Free plan), TLS required (`rds.force_ssl=1`), reachable only from the server's security group. The admin password is generated and stored in Secrets Manager.
-- S3 bucket: private, encrypted (SSE-S3), HTTPS only, objects deleted after 7 days.
+- S3 bucket: private, encrypted (SSE-S3), HTTPS only. Browsers upload imports, card photos and voice notes straight to it with a presigned PUT (300 seconds, exact size and type, no overwrite) under `raw/`; the app deletes each object after processing and a lifecycle rule deletes anything under `raw/` after 7 days. CORS allows only a PUT from `https://<domain>`. The host role may read, write and delete under `raw/` only.
 - ECR repositories `actionpotential/web`, `worker`, `scheduler`.
 - Log group `/actionpotential/app` (30 days).
 - Alarms: instance status, system status (with auto-recover), `/api/health` failing (the server publishes a metric each minute), RDS free storage under 3 GiB.
@@ -208,7 +209,7 @@ A session ends after 30 minutes without a request, and always after 8 hours. Sig
 
 ### Bedrock and the AI keys
 
-A live Bedrock adapter exists (`src/platform/ai-live/bedrock.ts`, Converse API, SigV4 with the same credentials as S3). It is unverified against real Bedrock. `AI_MODE=simulator` needs no Bedrock access. To try it: set `AI_MODE=live` and `SANDBOX_MODE=false`, request model access per model in the console (Bedrock, Model access) in a region that offers the model, (the stack already gives the host role `bedrock:InvokeModel`). The default model id is `anthropic.claude-3-haiku-20240307-v1:0`. Not every model is offered in `ap-south-1`. Without region or credentials the app keeps the simulators.
+A live Bedrock adapter exists (`src/platform/ai-live/bedrock.ts`, Converse API, SigV4 with the same credentials as S3). It is unverified against real Bedrock. `AI_MODE=simulator` needs no Bedrock access. To try it: set `AI_MODE=live` and `SANDBOX_MODE=false`, request model access per model in the console (Bedrock, Model access) in a region that offers the model, (the stack already gives the host role `bedrock:InvokeModel`). The default model id is Claude Haiku 4.5 through the India inference profile, `in.anthropic.claude-haiku-4-5-20251001-v1:0` (Claude 3 Haiku ended in `ap-south-1` on 2026-11-13); set `AI_TEXT_MODEL_ID` and `AI_VISION_MODEL_ID` to use another. Check the id with `aws bedrock list-inference-profiles --region ap-south-1` and run one live call before switching `AI_MODE=live`. Each call's output limit is its purpose's `maxOutputTokens` in `prompts/<purpose>/budget.json`. Without region or credentials the app keeps the simulators.
 
 ## 7. Database users and connection strings
 
@@ -309,7 +310,7 @@ Set the budget limit (value 5) a little above this, for example 60. New accounts
 
 1. Back up anything you need: take a manual RDS snapshot and export data.
 2. Empty the S3 bucket and the three ECR repositories (the stack keeps them on delete so data is not lost by accident): delete the images and objects in the console, then delete the buckets and repositories.
-3. `cd infra && npx cdk destroy -c account=<ACCOUNT_ID> -c budgetEmail=<EMAIL> -c budgetLimitUsd=60`. The database makes a final snapshot (delete it later if you do not want it, or it keeps costing a few cents).
+3. `cd infra && npx cdk destroy -c account=<ACCOUNT_ID> -c budgetEmail=<EMAIL> -c budgetLimitUsd=60 -c domain=<DOMAIN>`. The database makes a final snapshot (delete it later if you do not want it, or it keeps costing a few cents).
 4. Delete the parameters: `aws ssm delete-parameters-by-path` is not available, so delete them in the console (Parameter Store, filter `/actionpotential/`).
 5. Remove the DNS record. Optionally close the AWS account.
 

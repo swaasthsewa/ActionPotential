@@ -47,6 +47,7 @@ import { NOT_A_PHOTO, PHOTO_TOO_LARGE, classifyPhoto } from "../src/views/heic.t
 import { draw, fitPhoto, heicToJpeg } from "./expo/photo-prep.ts";
 import { BADGE_FALLBACK_WORDS, parseBadgeQr, type BadgeContact } from "../src/modules/cards/badge-qr.ts";
 import { MAX_VOICE_SECONDS } from "../src/modules/capture/voice-note.ts";
+import { createUploader } from "../src/platform/storage/browser-upload.ts";
 import { AGREEMENT_CHOICES, ASK_NOW, HIDE_VISITOR_QR, NO_VISITOR_QR, SHOW_VISITOR_QR, VISITOR_QR_LABEL, VISITOR_QR_NOTE, agreementHint, asksNow, rememberedAgreement, storedAgreement, type Agreement } from "../src/views/expo-consent.ts";
 import { SYNC_RETRY_SECONDS, syncAnswerKind, syncBanner } from "../src/views/expo-sync.ts";
 import { BoothQrImage } from "./booth-qr-image.tsx";
@@ -278,6 +279,9 @@ export function ExpoCapture({ eventId, demo, workspaceMedianSeconds, askAge = fa
   const startedAt = useRef<Date>(systemNow());
   const fileRef = useRef<HTMLInputElement>(null);
   const recRef = useRef<Recorder | null>(null);
+  // CR2-R37.1: with S3 the photo and the recording go straight to the bucket and the capture carries their keys; without it
+  // (the ticket route answers not_direct) the files go with the capture as before.
+  const uploader = useRef(createUploader("/api/captures/upload", (u, i) => fetch(u, i)));
 
   const offlineNow = (): boolean => simOfflineRef.current || !navigator.onLine;
   const minorNow = askAge && adult === false;
@@ -313,10 +317,26 @@ export function ExpoCapture({ eventId, demo, workspaceMedianSeconds, askAge = fa
         fd.set("adult", q.adult === true ? "yes" : q.adult === false ? "no" : "");
         fd.set("guardianContact", q.adult === false ? (q.guardianContact ?? "") : "");
         // A badge capture sends the code's text instead of the photo (AC-R3.6).
-        if (typeof q.badge === "string") fd.set("badgeText", q.badge);
-        else if (q.image instanceof Blob) fd.set("image", q.image, q.image.type === "image/png" ? "card.png" : "card.jpg");
+        const photo = typeof q.badge === "string" ? null : q.image instanceof Blob ? q.image : null;
         // AC-R38.8: never a voice note for a minor, whatever was queued.
-        if (q.audio instanceof Blob && q.adult !== false) fd.set("audio", q.audio, audioFileName(q.audio.type));
+        const recording = q.audio instanceof Blob && q.adult !== false ? q.audio : null;
+        const imageUp = photo ? await uploader.current.upload(photo, { purpose: "card_photo" }) : null;
+        const audioUp = recording && (!imageUp || imageUp.ok) ? await uploader.current.upload(recording, { purpose: "voice_note" }) : null;
+        const failed = [imageUp, audioUp].find((x) => x && !x.ok);
+        if (failed && !failed.ok) {
+          if (failed.reason === "offline") break; // try later
+          if (failed.reason === "signed_out") {
+            setStopped("signed_out");
+            break;
+          }
+          await putQueued({ ...q, error: (failed.reason === "refused" ? failed.message : undefined) ?? "This capture was refused. Take the photo or the recording again." });
+          continue;
+        }
+        if (typeof q.badge === "string") fd.set("badgeText", q.badge);
+        else if (imageUp?.ok && imageUp.key) fd.set("imageKey", imageUp.key);
+        else if (photo) fd.set("image", photo, photo.type === "image/png" ? "card.png" : "card.jpg");
+        if (audioUp?.ok && audioUp.key) fd.set("audioKey", audioUp.key);
+        else if (recording) fd.set("audio", recording, audioFileName(recording.type));
         let res: Response;
         try {
           // A missing cookie is answered with a redirect to /signin: kept manual, so it reads as signed out (CR2-R12.3).

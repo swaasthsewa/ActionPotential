@@ -1,10 +1,11 @@
 // CR1-R53.1, CR1-R53.2 (CR-01 task 56.2): operator sign-in and sign-out decisions. The order of the checks (console on,
 // address, rate limits, allow-list, password, TOTP with the replay guard), one message for every wrong email, password or
-// code, distinct answers for rate limiting and the address, and both ap_ops cookies on success. Synthetic data only.
+// code, distinct answers for rate limiting and the address, and both ap_ops cookies on success. CR2-R35.1 (CR-02 task
+// W3-A7): busy password hashing answers 503 with fixed words, never "failed" or "server". Synthetic data only.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
-import { hashPassword, type ScryptParams } from "../../src/platform/auth/password.ts";
+import { HASH_BUSY_MESSAGES, HASH_BUSY_RETRY_AFTER_SECONDS, hashPassword, PasswordHashBusy, type HashLimiter, type ScryptParams } from "../../src/platform/auth/password.ts";
 import { parseCidrList } from "../../src/ops/cidr.ts";
 import { sealSecret } from "../../src/ops/secret-box.ts";
 import { createOpsSignInLimiters, hashOpsToken, OPS_HARD_LIMIT_MS } from "../../src/ops/session-rules.ts";
@@ -213,4 +214,20 @@ test("only known ?error= and ?notice= codes become text", () => {
   assert.equal(opsNoticeMessage("constructor"), null);
   assert.equal(opsErrorMessage(null), null);
   for (const text of [...Object.values(OPS_ERROR_MESSAGES), ...Object.values(OPS_NOTICE_MESSAGES), OPS_ADDRESS_REFUSAL]) assert.doesNotMatch(text, /!/);
+});
+
+test("while password hashing is full, every email gets the 503 busy words, the code is not spent and no session opens (CR2-R35.1)", async () => {
+  const full: HashLimiter = { running: 2, waiting: 16, run: () => Promise.reject(new PasswordHashBusy()) };
+  const f = await fixture({ hashLimiter: full });
+  for (const over of [{}, { email: "stranger@example.com" }, { password: "a wrong passphrase" }]) {
+    const r = await handleOpsSignIn(f.deps, { form: form(f.secret, over), ip: IP });
+    assert.deepEqual(r, { status: 503, body: HASH_BUSY_MESSAGES.ops_signin, retryAfterSeconds: HASH_BUSY_RETRY_AFTER_SECONDS });
+  }
+  assert.equal(f.opened.length, 0);
+  assert.equal(f.operator.totpLastStep, null, "the code can still be used");
+  assert.ok(f.logs.every((l) => l.reason === "hashing_busy"));
+  assert.notEqual(HASH_BUSY_MESSAGES.ops_signin, OPS_ERROR_MESSAGES.failed);
+  // Once hashing is free, the same code signs in.
+  const free = await handleOpsSignIn({ ...f.deps, hashLimiter: undefined }, { form: form(f.secret), ip: IP });
+  assert.equal(free.status, 303);
 });
