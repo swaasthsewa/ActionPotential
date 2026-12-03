@@ -34,6 +34,7 @@ import {
   type GuardianStore,
 } from "../modules/guardian/index.ts";
 import { CHANNEL_WORDS, INVALID_LINK, type BusinessInfo, type EventContext, type PublicResolver } from "./public-consent.ts";
+import { guardianShare, type GuardianShare } from "./guardian-share.ts";
 
 export interface GuardianPerson {
   name: string;
@@ -98,6 +99,8 @@ export interface GuardianPageView {
   /** The student's view (?new=1): the link to forward, with no confirmation form. */
   forStudent: boolean;
   link: string | null;
+  /** The student's view: "Share on WhatsApp" and the link's QR beside Copy (CR2-R13.2); null otherwise. */
+  share: GuardianShare | null;
   receipt: GuardianReceiptView | null;
   legal: string;
 }
@@ -115,6 +118,7 @@ const BLANK: Omit<GuardianPageView, "state" | "title" | "message"> = {
   relations: [],
   forStudent: false,
   link: null,
+  share: null,
   receipt: null,
   legal: "Not legal advice.",
 };
@@ -248,6 +252,7 @@ export async function guardianPageView(deps: GuardianPageDeps, token: string, op
     };
   }
   const forStudent = opts.new === "1";
+  const link = forStudent ? guardianUrl(deps.baseUrl, guardianToken(deps.masterKey, f.workspaceId, f.request.id).token) : null;
   return {
     ...base,
     state: "pending",
@@ -256,7 +261,8 @@ export async function guardianPageView(deps: GuardianPageDeps, token: string, op
       ? "Send this link to your parent or guardian, for example on WhatsApp. When they agree on it, we may follow up about admissions. Until then nobody contacts you."
       : "A student you look after asked to hear about admissions. Because they are under 18, we need your agreement first.",
     forStudent,
-    link: forStudent ? guardianUrl(deps.baseUrl, guardianToken(deps.masterKey, f.workspaceId, f.request.id).token) : null,
+    link,
+    share: link ? guardianShare(link, f.business.name) : null,
     receipt: null,
   };
 }

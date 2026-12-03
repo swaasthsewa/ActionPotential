@@ -5,6 +5,8 @@
 // A yes gives the usual form with the college fair purposes. A no gives a form that records only what the Guardian_Request
 // needs: the student's name and their guardian's phone or email. No purpose is offered, the person is marked as under 18, and
 // the student lands on the guardian link to forward (src/views/guardian.ts).
+// CR2-R13.1 (W1-F1): after an adult's receipts are stored, each ticked purpose yields at most one waiting draft through
+// composeDraft (origin visitor_qr, follow_up first); a refused or failing draft never fails the submit, and nothing is sent.
 // Tokens are resolved through resolve_public_token (the `resolve` port); everything after that runs under the workspace's RLS.
 // Nothing here is shown to anyone but the holder of the token, and the Receipt_Page only reads that person's own receipts.
 import { randomUUID } from "node:crypto";
@@ -16,7 +18,8 @@ import type { BasisRecorder } from "../modules/consent/gate/basis.ts";
 import type { ConsentStore } from "../modules/consent/ledger/index.ts";
 import type { Channel, ConsentEvent, ConsentPurpose, Method, SignedReceipt } from "../modules/consent/types.ts";
 import { normaliseEmail, normalisePhone } from "../modules/identity/index.ts";
-import { formatWhen, type WithdrawalService } from "../modules/drafts/index.ts";
+import { formatWhen, type Draft, type DraftStatus, type WithdrawalService } from "../modules/drafts/index.ts";
+import type { BlockReason, ComposeDraftInput, ComposeResult } from "../modules/drafts/contracts.ts";
 import { asksAge, COLLEGE_FAIR_TEMPLATE, type EventRow } from "./events.ts";
 import { GUARDIAN_CONTACT_MAX, parseGuardianContact, type GuardianStore } from "../modules/guardian/index.ts";
 import { givenOnReceipts, linkReceipts, type GivenValues, type HolderCandidates, type HolderStore } from "./holder.ts";
@@ -130,9 +133,24 @@ export interface VisitorDeps {
    * a visitor form over the capture limit is stored and counted. Optional so test doubles need not count.
    */
   countVisit?(workspaceId: string, ctx: WorkspaceContext): Promise<void>;
+  /**
+   * CR2-R13.1 (W1-F1): drafts for the purposes the visitor ticked, made through composeDraft after the receipts are stored.
+   * Without it a submit makes no draft (the demo's booth simulation makes its own).
+   */
+  compose?: VisitorCompose;
   tx: TxRunner;
   powSecret: string;
   nowMs: () => number;
+}
+
+/** What the visitor form needs to make its drafts (CR2-R13.1). */
+export interface VisitorCompose {
+  /** composeDraft (src/modules/drafts/contracts.ts): the Consent_Gate, the injection and number checks; it never sends. */
+  draft(input: ComposeDraftInput, ctx: WorkspaceContext): Promise<ComposeResult>;
+  /** The person's drafts (DraftStore.forPerson), so a repeat submit does not add a second draft for the same purpose. */
+  existing(workspaceId: string, personId: string): Promise<Pick<Draft, "purpose" | "status" | "origin">[]>;
+  /** Told about a draft step that threw. The visitor's submit still succeeds: their receipts are already stored. */
+  failed?(err: unknown): void;
 }
 
 /** The age step of a college fair (AC-R38.1): not asked, waiting for the answer, or answered. */
@@ -253,7 +271,7 @@ export const formErrorText = (code: string | undefined): string | null => (code 
  * A receipt for an adult, or for a college fair visitor under 18 the Guardian_Request's link token (no receipt, AC-R38.2).
  */
 export type VisitorResult =
-  | { ok: true; kind: "receipt"; receiptToken: string; receiptCount: number }
+  | { ok: true; kind: "receipt"; receiptToken: string; receiptCount: number; drafts: VisitorDraftOutcome[] }
   | { ok: true; kind: "guardian"; guardianToken: string; personId: string }
   | { ok: false; error: string; code: string; status: 400 | 404 };
 
@@ -307,7 +325,7 @@ export async function submitVisitor(deps: VisitorDeps, token: string, input: Vis
   const ctx = ec.business.ctx;
   const { token: receiptToken, hash } = newToken();
   // One transaction: a failure leaves no Person, no receipt and no token.
-  const receipts = await deps.tx.run(workspaceId, async () => {
+  const { personId, receipts } = await deps.tx.run(workspaceId, async () => {
     const personId = await deps.people.ensure(workspaceId, { name, organisation: organisation === "" ? null : organisation, phone, email }, { via: "visitor_form", ctx });
     const made = await deps.recorderFor(ec.business.signingKeyId).recordSelfQr(
       { personId, noticeVersion: ec.event.noticeVersion, personal, ticks, evidenceRef: `event:${ec.event.id};form:${randomUUID()}` },
@@ -316,9 +334,109 @@ export async function submitVisitor(deps: VisitorDeps, token: string, input: Vis
     if (made.length === 0) throw new Error("no receipt was recorded");
     await deps.issueReceiptToken(workspaceId, made[0].id, hash);
     await deps.countVisit?.(workspaceId, ctx);
-    return made;
+    return { personId, receipts: made };
   });
-  return { ok: true, kind: "receipt", receiptToken, receiptCount: receipts.length };
+  // After the commit, so a draft that is refused or fails never undoes the visitor's receipts (CR2-R13.1).
+  const drafts = deps.compose ? await visitorDrafts(deps.compose, workspaceId, personId, ticks, ctx) : [];
+  return { ok: true, kind: "receipt", receiptToken, receiptCount: receipts.length, drafts };
+}
+
+/* ---------------------------------------------------------------- Visitor drafts (CR2-R13.1, W1-F1) */
+
+/**
+ * The fixed text of each purpose's visitor draft. The Web process has no AI writer, so composeDraft gets this body. It holds
+ * no number, so the number check passes with no sources, and no name, so nothing typed on the form ends up in it. The rep
+ * edits it on the Approval desk before handing it over; composeDraft adds the sender, the stop line and the receipt link.
+ */
+export const VISITOR_DRAFTS: Record<ConsentPurpose, { subject: string; body: string }> = {
+  follow_up: {
+    subject: "Following up on our conversation",
+    body: "Thank you for stopping by our stand and for asking us to follow up. When would be a good time to talk about what you were looking for?",
+  },
+  event_updates: {
+    subject: "Updates about the event",
+    body: "Thank you for asking for updates about the event where we met. We will write when there is news about it, and only about it.",
+  },
+  marketing_email: {
+    subject: "Our news and offers",
+    body: "Thank you for asking for our news and offers by email. We will write when we have something useful to share.",
+  },
+  marketing_whatsapp: {
+    subject: "Our news and offers",
+    body: "Thank you for asking for our news and offers on WhatsApp. We will message you when we have something useful to share.",
+  },
+  admissions_updates: {
+    subject: "Updates about admissions",
+    body: "Thank you for asking for updates about admissions. We will share the next steps and dates as they are announced.",
+  },
+};
+
+/** What happened to one ticked purpose: a draft was made, an earlier one still waits, the gate refused, or the step failed. */
+export interface VisitorDraftOutcome {
+  purpose: ConsentPurpose;
+  outcome: "made" | "kept" | "blocked" | "failed";
+  /** The channel of the draft made, or of the last channel tried; null when none was tried. */
+  channel: Channel | null;
+  draftId?: string;
+  reason?: BlockReason;
+}
+
+/** WhatsApp first when the visitor gave a phone number for the purpose, then email. */
+const CHANNEL_ORDER: readonly Channel[] = ["whatsapp", "email"];
+/** A visitor draft that a person has not handed over yet: a repeat submit leaves it as it is. */
+const PENDING: ReadonlySet<DraftStatus> = new Set<DraftStatus>(["waiting", "approved"]);
+
+/** The ticked purposes once each, follow_up first, then in the order the ticks were recorded. */
+export function draftOrder(ticks: readonly { purpose: ConsentPurpose }[]): ConsentPurpose[] {
+  const purposes = [...new Set(ticks.map((t) => t.purpose))];
+  return [...purposes.filter((p) => p === "follow_up"), ...purposes.filter((p) => p !== "follow_up")];
+}
+
+/**
+ * At most one waiting draft per ticked purpose, origin visitor_qr. A purpose that already has a visitor draft waiting or
+ * approved for this person is kept as it is. A refusal (no channel, no basis, a minor) or a throw is recorded and the next
+ * purpose goes on; nothing is sent. When the person's drafts cannot be read, no draft is made, so a repeat cannot double up.
+ */
+export async function visitorDrafts(
+  c: VisitorCompose,
+  workspaceId: string,
+  personId: string,
+  ticks: readonly { purpose: ConsentPurpose; channel: Channel }[],
+  ctx: WorkspaceContext,
+): Promise<VisitorDraftOutcome[]> {
+  const purposes = draftOrder(ticks);
+  let pending: Set<ConsentPurpose>;
+  try {
+    const existing = await c.existing(workspaceId, personId);
+    pending = new Set(existing.filter((d) => d.origin === "visitor_qr" && PENDING.has(d.status)).map((d) => d.purpose));
+  } catch (e) {
+    c.failed?.(e);
+    return purposes.map((purpose) => ({ purpose, outcome: "failed", channel: null }));
+  }
+  const out: VisitorDraftOutcome[] = [];
+  for (const purpose of purposes) {
+    if (pending.has(purpose)) {
+      out.push({ purpose, outcome: "kept", channel: null });
+      continue;
+    }
+    const text = VISITOR_DRAFTS[purpose];
+    let result: VisitorDraftOutcome = { purpose, outcome: "failed", channel: null };
+    for (const channel of CHANNEL_ORDER.filter((ch) => ticks.some((t) => t.purpose === purpose && t.channel === ch))) {
+      try {
+        const r = await c.draft({ personId, purpose, channel, origin: "visitor_qr", body: text.body, ...(channel === "email" ? { subject: text.subject } : {}) }, ctx);
+        if (r.ok) {
+          result = { purpose, outcome: "made", channel, draftId: r.draft.id };
+          break;
+        }
+        result = { purpose, outcome: "blocked", channel, reason: r.blocked.reason };
+      } catch (e) {
+        c.failed?.(e);
+        result = { purpose, outcome: "failed", channel };
+      }
+    }
+    out.push(result);
+  }
+  return out;
 }
 
 /**

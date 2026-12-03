@@ -2,7 +2,9 @@
 // AC-R2.3, AC-R2.4b, AC-R12.9, AC-R38.1 to AC-R38.9. The Visitor_Form asks the age at a college fair and a "no" leads to the
 // guardian link; the guardian confirms on their own page; an expired link is refused; Expo Mode asks the same question; the
 // Pipeline's "Minor protected" chip and the admissions persona show the minor. Every page passes axe in all themes and has no
-// horizontal scroll (the narrow-320 project runs each test at 320 px).
+// horizontal scroll (the narrow-320 project runs each test at 320 px). CR-02 W1-F2 (CR2-R13.2): the student's link page also
+// offers "Share on WhatsApp" (wa.me/?text=, no number) and a QR of the link; WRITTEN, NOT RUN (local e2e runs only at the end
+// of the wave, by Z0).
 import type { Page } from "@playwright/test";
 import { readOnly, expireGuardianRequest } from "./db.ts";
 import { expect, expectNoAxeViolationsInAllThemes, expectNoHorizontalScroll, newOwner, test } from "./fixtures.ts";
@@ -70,6 +72,16 @@ test("at a college fair the form asks the age first, and 'no' records only the n
   const shown = page.getByRole("region", { name: "The link for your parent or guardian" });
   await expect(shown.locator("code")).toHaveText(new RegExp(`${link.replace(/[/]/g, "\\/")}$`));
   await expect(shown.getByRole("button", { name: "Copy guardian link" })).toBeVisible();
+  // CR2-R13.2 (W1-F2): beside Copy, a WhatsApp share link with the prefilled text and no number, and a QR of the link.
+  const fullLink = (await shown.locator("code").innerText()).trim();
+  const share = shown.getByRole("link", { name: "Share on WhatsApp" });
+  await expect(share).toBeVisible();
+  await expect(share).toHaveAttribute("rel", /noreferrer/);
+  const shareUrl = new URL((await share.getAttribute("href")) ?? "");
+  expect([shareUrl.origin, shareUrl.pathname, [...shareUrl.searchParams.keys()]]).toEqual(["https://wa.me", "/", ["text"]]);
+  expect(shareUrl.searchParams.get("text")).toContain(fullLink);
+  await expect(shown.getByRole("img", { name: /QR code of the guardian link/ })).toBeVisible();
+  // The App sends nothing: the share is a plain link that opens the student's own WhatsApp.
   await expect(page.locator("form[action^='/api/c/g/']")).toHaveCount(0);
   await checkPage(page);
 
@@ -88,6 +100,8 @@ test("the guardian page explains the request and the guardian's confirmation cre
   const link = await minorSignUp(page, formPath);
   await page.goto(link);
   await expect(page.getByRole("heading", { level: 1, name: /asks for your agreement$/ })).toBeVisible();
+  // The guardian's own view has no share row: only the student forwards the link.
+  await expect(page.getByRole("link", { name: "Share on WhatsApp" })).toHaveCount(0);
   const what = page.getByRole("region", { name: "What happened" });
   await expect(what).toContainText("Aarav Student told us they are under 18");
   await expect(what).toContainText("may follow up about admissions for Aarav Student");

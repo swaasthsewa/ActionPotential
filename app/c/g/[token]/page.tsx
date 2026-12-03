@@ -2,13 +2,14 @@
 // page of a Guardian_Request. No sign-in: the token is the only credential, resolved through resolve_public_token (kind
 // guardian). It says in plain words what the student did and what the guardian is asked to confirm (admissions follow-ups
 // only). The form posts to /api/c/g/[token]. With ?new=1 (the student, straight after the college fair form) it shows the link to
-// forward instead. The query carries fixed codes and a receipt token only. Logic: src/views/guardian.ts.
+// forward instead, with Copy, "Share on WhatsApp" and a QR of the link (CR2-R13.2). The query carries fixed codes and a receipt
+// token only. Logic: src/views/guardian.ts and src/views/guardian-share.ts.
 import { publicDeps } from "../../../../src/web-data.ts";
 import { logFailure } from "../../../../src/web-log.ts";
 import { guardianFormErrorText, guardianPageView } from "../../../../src/views/guardian.ts";
 import { GUARDIAN_NAME_MAX } from "../../../../src/modules/guardian/index.ts";
 import { Field } from "../../../../components/shell.tsx";
-import { CopyGuardianLink } from "../../../../components/guardian/copy-guardian-link.tsx";
+import { GuardianShare } from "../../../../components/guardian/guardian-share.tsx";
 
 export const dynamic = "force-dynamic";
 
@@ -86,7 +87,7 @@ export default async function GuardianPage({ params, searchParams }: { params: P
           <p>
             <code>{view.link}</code>
           </p>
-          <CopyGuardianLink link={view.link} />
+          <GuardianShare link={view.link} share={view.share} />
           <p className="app-muted">{view.validUntil} We do not send this link to anyone: please send it yourself.</p>
         </section>
       ) : null}
