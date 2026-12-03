@@ -545,9 +545,9 @@ Task numbers are unique but not in reading order: tasks 52 to 66 were added for 
     - _Requirements: CR1-R48.1, AC-R48.3_
     - _Depends on: 39, 43_
     - Done when the gallery README lists three themes for each page.
-- [ ] 48. CI, demo-path assertions, docs and dates
-  - [ ] 48.1 CI on every PR to `main` (checks, Postgres unit tests, build), `npm ci` with cache, infra test job
-    - Built 2026-12-02: ci.yml runs checks, Postgres unit tests, infra tests and the build on every PR to main (OD-D = A). Tick when CI is green on a PR.
+- [x] 48. CI, demo-path assertions, docs and dates
+  - [x] 48.1 CI on every PR to `main` (checks, Postgres unit tests, build), `npm ci` with cache, infra test job
+    - Verified 2026-12-02: ci.yml runs checks, Postgres unit tests, Windows unit tests, the Docker image build, infra tests and the build on every PR to main (OD-D = A). Green on PRs #46, #47, #48 and #49. The phase I PR (#45) merged before the pull_request trigger ran, so the later PRs stand in for it.
     - _Requirements: CR1-R16.1, AC-R23.1 to AC-R23.12_
     - _Depends on: —_
     - Done when CI is green on the phase I PR.
