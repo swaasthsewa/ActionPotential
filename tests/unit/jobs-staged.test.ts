@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  InsideJobTransaction, MAX_STEP_CHARS, PRIORITY, QUEUE_PRIORITY, assertNoJobTransaction, enqueue, isStaged, jobTransactionOpen, priorityFor, runJob,
+  InsideJobTransaction, MAX_STEP_CHARS, PRIORITY, QUEUE_PRIORITY, assertNoJobTransaction, callHandler, enqueue, isStaged, jobTransactionOpen, priorityFor, runJob,
   staged, type ClaimedJob,
 } from "../../src/platform/jobs/index.ts";
 import { createGateway, type Purpose } from "../../src/platform/ai-gateway/index.ts";
@@ -194,4 +194,22 @@ test("CR2-R36.2: every queue named in QUEUE_PRIORITY is a real queue, and a pers
   assert.ok(priorityFor(QUEUES.extract) < priorityFor(REVIVAL_QUEUE));
   assert.ok(priorityFor(REVIVAL_QUEUE) < priorityFor(RETENTION_QUEUE));
   assert.equal(priorityFor(LEDGER_CHECKPOINT_QUEUE), PRIORITY.scheduled);
+});
+
+test("callHandler runs either kind of handler on one client; inlineJobScope remembers steps by name", async () => {
+  const client = { query: async () => ({ rows: [] }) };
+  const seen: string[] = [];
+  await callHandler(async () => void seen.push("classic"), job(), client);
+  const steps = new Map<string, unknown>();
+  let calls = 0;
+  const h = staged(async (_j, scope) => {
+    const a = await scope.step("a", async () => ++calls);
+    const b = await scope.once("b", async () => ++calls);
+    seen.push(`staged:${a}:${b}:${await scope.tx(async (tx) => (tx === client ? "same" : "other"))}`);
+  });
+  await callHandler(h, job(), client, steps);
+  await callHandler(h, job(), client, steps);
+  assert.deepEqual(seen, ["classic", "staged:1:2:same", "staged:1:2:same"]);
+  assert.equal(calls, 2, "a second run with the same steps runs neither again");
+  await assert.rejects(callHandler(undefined, job(), client), /no handler/);
 });

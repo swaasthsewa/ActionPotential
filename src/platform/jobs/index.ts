@@ -278,6 +278,31 @@ function scopeFor(client: TxClient, job: ClaimedJob): JobScope {
   };
 }
 
+/**
+ * A JobScope over one client, for unit tests and tools that call a handler directly: `tx` runs `fn` on that client (opening
+ * nothing), and `step` and `once` keep their results in memory, keyed by name, so a second call returns the first result. It
+ * makes no claim about transactions; runJob is the one that guarantees none is open around a step.
+ */
+export function inlineJobScope(client: TxClient, steps: Map<string, unknown> = new Map()): JobScope {
+  const remember = async <T>(name: string, fn: () => Promise<T>): Promise<T> => {
+    if (steps.has(name)) return steps.get(name) as T;
+    const value = stepJson(name, await fn()).value;
+    steps.set(name, value);
+    return value as T;
+  };
+  return {
+    tx: (fn) => fn(client),
+    step: (name, fn) => remember(name, fn),
+    once: (name, fn) => remember(name, () => fn(client)),
+  };
+}
+
+/** Calls either kind of handler on one client: a classic one with it as its transaction, a staged one with inlineJobScope. */
+export function callHandler(handler: JobHandler | undefined, job: ClaimedJob, client: TxClient, steps?: Map<string, unknown>): Promise<void> {
+  if (!handler) return Promise.reject(new Error(`no handler for queue ${job.queue}`));
+  return isStaged(handler) ? handler.run(job, inlineJobScope(client, steps)) : handler(job, client);
+}
+
 export interface RunDeps {
   handlers: Record<string, JobHandler>;
   /** Single attempt ceiling: drain passes it to claim() and runJob uses it for retry versus failed. */
