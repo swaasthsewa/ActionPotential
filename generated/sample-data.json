@@ -1204,31 +1204,31 @@
       "id": "chat-1",
       "kind": "chat_window",
       "label": "WhatsApp chat with Meera Kapoor, part 1 of 5",
-      "occurredAt": "2026-09-20T09:29:00Z"
+      "occurredAt": "2026-09-20T03:59:00.000Z"
     },
     {
       "id": "chat-2",
       "kind": "chat_window",
       "label": "WhatsApp chat with Meera Kapoor, part 2 of 5",
-      "occurredAt": "2026-10-03T09:45:00Z"
+      "occurredAt": "2026-10-03T04:15:00.000Z"
     },
     {
       "id": "chat-3",
       "kind": "chat_window",
       "label": "WhatsApp chat with Meera Kapoor, part 3 of 5",
-      "occurredAt": "2026-10-16T12:45:00Z"
+      "occurredAt": "2026-10-16T07:15:00.000Z"
     },
     {
       "id": "chat-4",
       "kind": "chat_window",
       "label": "WhatsApp chat with Meera Kapoor, part 4 of 5",
-      "occurredAt": "2026-10-29T14:01:00Z"
+      "occurredAt": "2026-10-29T08:31:00.000Z"
     },
     {
       "id": "chat-5",
       "kind": "chat_window",
       "label": "WhatsApp chat with Meera Kapoor, part 5 of 5",
-      "occurredAt": "2026-11-11T13:33:00Z"
+      "occurredAt": "2026-11-11T08:03:00.000Z"
     },
     {
       "id": "mail-1",
@@ -1384,7 +1384,7 @@
     },
     {
       "stage": "captured",
-      "label": "Captured",
+      "label": "New or Expo capture",
       "count": 1
     },
     {
@@ -1404,7 +1404,7 @@
     },
     {
       "stage": "won",
-      "label": "Handed over or Won",
+      "label": "Won",
       "count": 1
     }
   ],

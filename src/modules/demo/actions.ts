@@ -78,7 +78,8 @@ export function solvePow(challenge: string, bits: number = POW_BITS): string {
 export async function simulateVisitorConsent(deps: DemoActionDeps, ctx: WorkspaceContext): Promise<ActionResult<{ receiptToken: string; location: string; personId: string; draft: Draft }>> {
   const token = await deps.boothToken(ctx);
   const challenge = issueChallenge(deps.powSecret, deps.nowMs());
-  const form = await submitVisitor(deps.visitor, token, { ...DEMO_VISITOR, website: "", powChallenge: challenge, powNonce: solvePow(challenge), ticked: ["follow_up"] });
+  // The demo makes its own demo-origin draft below; the visitor form's own drafts (W1-F1) are left out here.
+  const form = await submitVisitor({ ...deps.visitor, compose: undefined }, token, { ...DEMO_VISITOR, website: "", powChallenge: challenge, powNonce: solvePow(challenge), ticked: ["follow_up"] });
   if (!form.ok) return { ok: false, message: form.error };
   // The demo booth is a trade show (demoBoothEvent), so the form always records a receipt.
   if (form.kind !== "receipt") return { ok: false, message: "The demo booth asked for a guardian instead of recording a receipt." };

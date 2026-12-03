@@ -133,6 +133,8 @@ export async function loadToday(workspaceId: string): Promise<TodayDashboard> {
 }
 
 import { createDraftService } from "./modules/drafts/index.ts";
+import { composeDraft } from "./modules/drafts/contracts.ts";
+import { logFailure } from "./web-log.ts";
 import { configureReminders, createReminderService } from "./modules/next-action/reminders.ts";
 import { createPgReminderStore } from "./modules/next-action/reminders-pg-store.ts";
 import { createPgDraftStore } from "./modules/drafts/pg-store.ts";
@@ -289,6 +291,12 @@ export async function publicDeps(): Promise<{ visitor: VisitorDeps; receipt: Rec
       guardian: guardians,
       // CR1-R56.6: one capture of the month per stored form, in the form's transaction; never refused.
       countVisit: (ws, ctx) => countVisitorForm(tx.client, ws, now(ctx)),
+      // CR2-R13.1 (W1-F1): one waiting draft per ticked purpose through composeDraft, after the receipts are stored.
+      compose: {
+        draft: composeDraft,
+        existing: (ws, personId) => createPgDraftStore(tx.client).forPerson(ws, personId),
+        failed: (e) => logFailure("visitor draft", e),
+      },
       tx: tx.runner,
       powSecret: masterKey(),
       nowMs: () => systemNow().getTime(),
