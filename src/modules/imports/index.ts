@@ -4,12 +4,19 @@
 //
 // WhatsApp: "Which of these is you?" (and the date order when both remain possible), then windows of about 150 messages with
 // 20 overlap (AC-R5.5), each one Source_Item, the user's lines written as "You" (a contact named "You" or "me" as "<name>
-// (contact)", look-alike speaker lines escaped, CR2-R14.4), times read in the Workspace's zone (CR2-R14.1). More than one other sender: refused as a group
-// chat, nothing stored (AC-R5.4). Mailbox: "Which of these addresses are yours?", then one Source_Item per kept thread, with the
-// filter report and the "You owe a reply" list kept in the import's counts (AC-R6.4b, AC-R6.7).
+// (contact)", look-alike speaker lines escaped, CR2-R14.4), times read in the Workspace's zone (CR2-R14.1). Mailbox: "Which of
+// these addresses are yours?", then one Source_Item per kept thread, with the filter report and the "You owe a reply" list
+// kept in the import's counts (AC-R6.4b, AC-R6.7).
+// CR-02 W3-G7 (CR2-R44.1, CR2-R44.2, D7): a WhatsApp export where more than two people wrote is a group chat. One form asks
+// who the user is and which others are buyers; each buyer gets windows of their own lines and the user's, so each is one
+// person, and no basis is recorded from a group (conversation.ts). The business's own numbers and names (Own_Identifiers and
+// the Workspace's name) are never offered. A pasted group chat is still refused. A mail thread where several outside
+// addresses wrote is one Source_Item per sender (one owner per sender, CR1-R50.9); the business's addresses are the user's.
 import { chatText, parse, type DateOrder, type ParseResult } from "../import-whatsapp/index.ts";
 import { decodeMailboxInput, parseMailbox, type MailboxResult } from "../import-mailbox/index.ts";
-import { dateRange, mailboxFlowView, whatsappFlowView, type WhatsappFlowView } from "../../views/import-flows.ts";
+import { fromAddress, splitBySender } from "../import-mailbox/senders.ts";
+import { groupMessagesFor, type OwnParticipants } from "../import-whatsapp/group.ts";
+import { dateRange, GROUP_TEXT, mailboxFlowView, whatsappFlowView, type WhatsappFlowView } from "../../views/import-flows.ts";
 import { inspect, sha256Hex, SIZE_LIMITS, type Refusal, type Sniffed, type UploadKind } from "../upload/index.ts";
 import { encodeLineRef } from "./line-ref.ts";
 import { contactLabel, escapeContinuation, escapeMailBody, mailFromLabel, USER_LABEL } from "./speaker.ts";
@@ -53,6 +60,8 @@ export interface ImportRow {
   pendingText: string | null;
   /** The Workspace's time zone (workspaces.timezone), to read a chat's local times (CR2-R14.1). Absent: Asia/Kolkata. */
   timeZone?: string;
+  /** The Workspace's name (workspaces.name): the business itself, never offered as a buyer in a group chat (W3-G7). */
+  businessName?: string;
 }
 
 export interface ImportWriteStore {
@@ -207,13 +216,18 @@ export interface MailParticipant {
 /** A pasted chat asks the same questions as a WhatsApp export (`source` "whatsapp"), so the page shows one form. */
 export type QuestionView =
   | { source: "whatsapp"; flow: WhatsappFlowView }
-  | { source: "mbox"; sentence: string; kept: number; skipped: number; addresses: MailParticipant[] };
+  | {
+      source: "mbox";
+      sentence: string;
+      kept: number;
+      skipped: number;
+      /** Addresses to tick: every sender except the business's own addresses. */
+      addresses: MailParticipant[];
+      /** Senders in the file that are the business's own addresses (Own_Identifiers): always counted as the user's (W3-G7). */
+      ownAddresses: MailParticipant[];
+    };
 
-const addressOf = (from: string | null): string | null => {
-  if (!from) return null;
-  const m = /<([^<>\s]+)>/.exec(from) ?? /([^\s<>"',;]+@[^\s<>"',;]+)/.exec(from);
-  return m ? m[1].toLowerCase() : null;
-};
+const addressOf = fromAddress;
 
 export function mailParticipants(r: MailboxResult): MailParticipant[] {
   const counts = new Map<string, number>();
@@ -226,11 +240,37 @@ export function mailParticipants(r: MailboxResult): MailParticipant[] {
 
 const isOrder = (v: unknown): v is DateOrder => v === "dayFirst" || v === "monthFirst";
 
-export function questionView(row: ImportRow, dateOrder?: string): QuestionView | null {
+/** The business itself for this import: Own_Identifiers from the caller, and the Workspace's name from the row. */
+function ownOf(row: ImportRow, own: OwnParticipants | null | undefined): OwnParticipants {
+  const names = [...(own?.names ?? [])];
+  if (row.businessName && row.businessName.trim() !== "") names.push(row.businessName);
+  return { phones: own?.phones ?? [], emails: own?.emails ?? [], names };
+}
+
+/** Group chats are asked about only in a WhatsApp export; a pasted group chat is refused when it is pasted (snippet.ts). */
+const groupsFor = (source: string): boolean => source === "whatsapp";
+
+/**
+ * The open question of an import. `own` is the business's Own_Identifiers (src/ops/contracts.ts ownIdentifiers): in a group
+ * chat they are never offered as buyers, and in a mailbox their addresses are listed apart and always count as the user's.
+ */
+export function questionView(row: ImportRow, dateOrder?: string, own?: OwnParticipants | null): QuestionView | null {
   if (row.pendingText === null) return null;
-  if (isChatSource(row.source)) return { source: "whatsapp", flow: whatsappFlowView(parseChat(row.source, row.pendingText, isOrder(dateOrder) ? dateOrder : undefined)) };
+  if (isChatSource(row.source)) {
+    const parsed = parseChat(row.source, row.pendingText, isOrder(dateOrder) ? dateOrder : undefined);
+    return { source: "whatsapp", flow: whatsappFlowView(parsed, null, { groups: groupsFor(row.source), own: ownOf(row, own) }) };
+  }
   const r = parseMailbox(row.pendingText);
-  return { source: "mbox", sentence: "Which of these addresses are yours?", kept: r.kept.length, skipped: r.skipped.length, addresses: mailParticipants(r) };
+  const ownEmails = new Set((own?.emails ?? []).map((e) => e.toLowerCase()));
+  const all = mailParticipants(r);
+  return {
+    source: "mbox",
+    sentence: "Which of these addresses are yours?",
+    kept: r.kept.length,
+    skipped: r.skipped.length,
+    addresses: all.filter((a) => !ownEmails.has(a.address)),
+    ownAddresses: all.filter((a) => ownEmails.has(a.address)),
+  };
 }
 
 // ---------- the answer step ----------
@@ -246,6 +286,12 @@ export interface ChatWindowOptions {
    * in this zone and stored as its UTC instant (CR2-R14.1). Defaults to Asia/Kolkata, the column's default.
    */
   timeZone?: string;
+  /**
+   * The other person of every window, as written in the export (a group chat buyer, W3-G7). Each window's author label is then
+   * theirs even when a window holds only the user's lines, so every window joins the buyer's conversation. Absent: the first
+   * sender in the window who is not the user, as before.
+   */
+  counterpart?: string;
 }
 
 /** A message's text with its continuation lines escaped, so none of them reads as a new speaker line (speaker.ts). */
@@ -270,7 +316,7 @@ export function chatWindows(r: ParseResult, me: string, opts: ChatWindowOptions 
   const step = Math.max(1, size - overlap);
   for (let start = 0; start < msgs.length; start += step) {
     const slice = msgs.slice(start, start + size);
-    const other = slice.find((m) => m.sender !== me)?.sender ?? null;
+    const other = o.counterpart ?? slice.find((m) => m.sender !== me)?.sender ?? null;
     const counterpart = other === null ? null : contactLabel(other);
     const rendered = slice.map((m) => `${stamp(m.at)}${m.sender === me ? USER_LABEL : contactLabel(m.sender as string)}: ${messageText(m.text)}`);
     // A message's continuation lines follow its first line in the export, so text line k of a message is export line m.line + k.
@@ -287,21 +333,58 @@ export function chatWindows(r: ParseResult, me: string, opts: ChatWindowOptions 
   return out;
 }
 
+const GROUP_STAMP = /^\[\d{4}-\d{2}-\d{2} \d{2}:\d{2}\] /;
+
+/**
+ * The Source_Items of a group chat (W3-G7, CR2-R44.1): for each chosen buyer, windows of the buyer's lines and the user's
+ * lines only (groupMessagesFor), each labelled with the buyer, so identity resolution makes one person per buyer and every
+ * fact stays with the buyer whose windows hold it. A window that holds none of the buyer's own lines is left out. Lines of
+ * people not chosen and of the business's other numbers are in no window.
+ */
+export function groupChatWindows(r: ParseResult, me: string, buyers: readonly string[], opts: ChatWindowOptions = {}): NewSourceItem[] {
+  const out: NewSourceItem[] = [];
+  for (const buyer of buyers) {
+    if (buyer === me) continue;
+    const said = `${contactLabel(buyer)}: `;
+    const windows = chatWindows({ ...r, messages: groupMessagesFor(r.messages, me, buyer) }, me, { ...opts, counterpart: buyer });
+    // Only a message's first line carries a stamp; a continuation line that starts with "[" is escaped (speaker.ts).
+    out.push(...windows.filter((w) => w.text.split("\n").some((l) => GROUP_STAMP.test(l) && l.replace(GROUP_STAMP, "").startsWith(said))));
+  }
+  return out;
+}
+
 export type AnswerResult = { ok: true; status: string } | { ok: false; code: "not_found" | "answered" | "question"; message: string };
 
 export interface WhatsappAnswer {
   me?: string;
   dateOrder?: string;
+  /** A group chat's ticked buyers (W3-G7). */
+  buyers?: readonly string[];
+  /** A group chat closed without buyers ("Import nobody and close"): refused with the reason, nothing stored. */
+  close?: boolean;
 }
 
-export async function answerWhatsapp(store: ImportWriteStore, ws: string, id: string, actor: string, a: WhatsappAnswer): Promise<AnswerResult> {
+/** The import's counts for a group chat (no names: the people are listed from their interactions). */
+export interface GroupCounts {
+  participants: number;
+  buyers: number;
+  /** Participants that are the business's own and were not offered. */
+  ownLeftOut: number;
+}
+
+/**
+ * The answer to a chat's question. `own` is the business's Own_Identifiers (src/ops/contracts.ts ownIdentifiers); with the
+ * Workspace's name it decides who in a group chat is never offered or imported as a buyer (W3-G7).
+ */
+export async function answerWhatsapp(store: ImportWriteStore, ws: string, id: string, actor: string, a: WhatsappAnswer, own?: OwnParticipants | null): Promise<AnswerResult> {
   const row = await store.get(ws, id);
   // A pasted chat with two senders asks "Which of these is you?" here too (W2-G5, src/modules/imports/snippet.ts).
   if (!row || !isChatSource(row.source)) return { ok: false, code: "not_found", message: "That import was not found." };
   if (row.pendingText === null) return { ok: false, code: "answered", message: "This import was already answered." };
   const order = isOrder(a.dateOrder) ? a.dateOrder : undefined;
   const parsed = parseChat(row.source, row.pendingText, order);
-  const flow = whatsappFlowView(parsed, typeof a.me === "string" ? a.me : null);
+  const business = ownOf(row, own);
+  const flow = whatsappFlowView(parsed, typeof a.me === "string" ? a.me : null, { groups: groupsFor(row.source), own: business, buyers: a.buyers ?? [] });
   const refuse = async (message: string) => {
     await store.finish(ws, id, { actor, status: "refused", counts: {}, errors: [message], items: [] });
     return { ok: true as const, status: "refused" };
@@ -316,6 +399,24 @@ export async function answerWhatsapp(store: ImportWriteStore, ws: string, id: st
       return { ok: false, code: "question", message: "Choose the date order this chat uses." };
     case "who_are_you":
       return { ok: false, code: "question", message: "Choose which of these is you." };
+    case "group_buyers":
+      if (a.close === true) return refuse(GROUP_TEXT.none);
+      return { ok: false, code: "question", message: GROUP_TEXT.error };
+    case "group_ready": {
+      if (a.close === true) return refuse(GROUP_TEXT.none);
+      const items = groupChatWindows(parsed, flow.me, flow.buyers, { timeZone: row.timeZone });
+      if (items.length === 0) return refuse("No messages with text were found for the buyers you chose. Nothing was imported.");
+      const range = dateRange(parsed);
+      const group: GroupCounts = { participants: flow.participantCount, buyers: flow.buyers.length, ownLeftOut: flow.ownLeftOut };
+      const done = await store.finish(ws, id, {
+        actor,
+        status: "processing",
+        counts: { total: items.length, processed: 0, failed: 0, messages: flow.messageCount, counterpart: null, group, from: range?.from ?? null, to: range?.to ?? null },
+        errors: [],
+        items,
+      });
+      return done ? { ok: true, status: "processing" } : { ok: false, code: "answered", message: "This import was already answered." };
+    }
     case "ready": {
       const items = chatWindows(parsed, a.me as string, { timeZone: row.timeZone });
       const range = dateRange(parsed);
@@ -331,7 +432,14 @@ export async function answerWhatsapp(store: ImportWriteStore, ws: string, id: st
   }
 }
 
-export async function answerMailbox(store: ImportWriteStore, ws: string, id: string, actor: string, mine: string[]): Promise<AnswerResult> {
+/**
+ * The answer to a mailbox's question: the user's own addresses. The business's addresses in Own_Identifiers (`business`) always
+ * count as the user's, ticked or not, so they are never a person. Each thread is one Source_Item when at most one outside
+ * address wrote in it, as before; a thread where several outside addresses wrote is one Source_Item per sender, with that
+ * sender's mails and the user's (src/modules/import-mailbox/senders.ts), so each sender is their own person (CR2-R44.2,
+ * CR1-R50.9: one owner per sender).
+ */
+export async function answerMailbox(store: ImportWriteStore, ws: string, id: string, actor: string, mine: string[], business?: Pick<OwnParticipants, "emails"> | null): Promise<AnswerResult> {
   const row = await store.get(ws, id);
   if (!row || row.source !== "mbox") return { ok: false, code: "not_found", message: "That import was not found." };
   if (row.pendingText === null) return { ok: false, code: "answered", message: "This import was already answered." };
@@ -340,22 +448,26 @@ export async function answerMailbox(store: ImportWriteStore, ws: string, id: str
     await store.finish(ws, id, { actor, status: "refused", counts: {}, errors: [r.refusal ?? "The mailbox file could not be read. Nothing was imported."], items: [] });
     return { ok: true, status: "refused" };
   }
-  const own = new Set(mine.map((m) => m.trim().toLowerCase()).filter((m) => m.includes("@")));
+  const own = new Set([...mine, ...(business?.emails ?? [])].map((m) => m.trim().toLowerCase()).filter((m) => m.includes("@")));
   const view = mailboxFlowView(r, [...own]);
   const byIndex = new Map(r.kept.map((m) => [m.index, m] as const));
   const items: NewSourceItem[] = [];
+  let multiParty = 0;
   for (const t of r.threads) {
     const mails = t.mailIndexes.map((i) => byIndex.get(i)).filter((m) => m !== undefined);
     if (mails.length === 0) continue;
-    const other = mails.map((m) => addressOf(m.from)).find((x) => x !== null && !own.has(x)) ?? null;
-    const text = mails
-      .map((m) => {
-        const a = addressOf(m.from);
-        // A sender named "You" and a fake header in a body cannot pose as the user's own mail (CR2-R14.4, speaker.ts).
-        return `From: ${mailFromLabel(m.from, a !== null && own.has(a))}\nDate: ${m.at ?? "unknown"}\nSubject: ${m.subject}\n\n${escapeMailBody(m.body)}`;
-      })
-      .join("\n\n");
-    if (text.trim()) items.push({ kind: "mail_thread", occurredAt: mails[0].at, authorLabel: other, text });
+    const parts = splitBySender(mails, own);
+    if (parts.length > 1) multiParty++;
+    for (const part of parts) {
+      const text = part.mails
+        .map((m) => {
+          const a = addressOf(m.from);
+          // A sender named "You" and a fake header in a body cannot pose as the user's own mail (CR2-R14.4, speaker.ts).
+          return `From: ${mailFromLabel(m.from, a !== null && own.has(a))}\nDate: ${m.at ?? "unknown"}\nSubject: ${m.subject}\n\n${escapeMailBody(m.body)}`;
+        })
+        .join("\n\n");
+      if (text.trim()) items.push({ kind: "mail_thread", occurredAt: part.mails[0]?.at ?? null, authorLabel: part.sender, text });
+    }
   }
   const done = await store.finish(ws, id, {
     actor,
@@ -369,6 +481,8 @@ export async function answerMailbox(store: ImportWriteStore, ws: string, id: str
       threads: view.threads.length,
       oweReply: view.oweReply.map((o) => ({ subject: o.subject, from: o.from, lastAt: o.lastAt })),
       myAddresses: own.size,
+      // Only when a thread was split, so a mailbox without one keeps the counts it had (W3-G7).
+      ...(multiParty > 0 ? { multiParty } : {}),
     },
     errors: items.length > 0 ? [] : ["No mail threads were left after newsletters and automatic mail were skipped."],
     items,

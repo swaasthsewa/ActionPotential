@@ -14,6 +14,8 @@
 // CR-02: a chat's stamped local times are read in the Workspace's zone and kept as UTC instants (CR2-R14.1); only the exact
 // markers "You" and "me" are the user, and only a stamped line starts a message, so a contact cannot pose as the user
 // (CR2-R14.4, speaker.ts); a number typed for a saved-name chat is a phone Fact that runs the steps again (CR2-R14.2).
+// W3-G7 (CR2-R44.1): a group chat import records no basis for its buyers (SKIP_REASONS.group); interactions and promise
+// dates are written as for any chat.
 import { identityUuid } from "../identity/pg-store.ts";
 import { normaliseEmail, normalisePhone, type IdentityPerson, type IdentityState } from "../identity/index.ts";
 import { isClearNo } from "../revival/index.ts";
@@ -34,8 +36,9 @@ export const MAIL_KIND = "mail_thread";
 export const CHAT_KIND = "chat_window";
 
 /**
- * Identity resolution's conversation key for a chat window (PipelineDeps.conversations): the windows of one WhatsApp import are
- * one one-to-one conversation (a group chat is refused, AC-R5.4), so they share the key and are one counterpart.
+ * Identity resolution's conversation key for a chat window (PipelineDeps.conversations): the windows of one WhatsApp import
+ * with the same counterpart are one conversation, so they share the key and are one person. A group chat's windows are
+ * labelled with their buyer (W3-G7), so each buyer has a key of their own.
  */
 export const chatConversationKey = (importId: string, counterpart: string): string => `chat:${importId}:${counterpart}`;
 
@@ -314,6 +317,8 @@ export interface ImportConversation {
   items: ConversationItem[];
   /** The Workspace's time zone (workspaces.timezone) for a chat's local times. Absent: Asia/Kolkata. */
   timeZone?: string;
+  /** A WhatsApp group chat (W3-G7, CR2-R44.1): its buyers get interactions and promise dates, and no basis. */
+  group?: boolean;
 }
 
 export interface PromiseFact {
@@ -350,6 +355,7 @@ export const SKIP_REASONS = {
   noPhone: "no phone number in the chat",
   noSigner: "receipts cannot be signed in this process",
   noMember: "no member is named on the import",
+  group: "no basis is assumed from a group chat",
 } as const;
 
 const truncate = (s: string): string => {
@@ -477,6 +483,12 @@ export function createImportFollowThrough(deps: FollowThroughDeps) {
     const ref = `import:${importId}`;
     const recorder = deps.recorder(conv.signingKeyId);
     for (const person of people) {
+      // A group chat records no basis for anyone in it (D7, compliance.md): the people the user chose as buyers exist, and
+      // wait for a basis of their own (a booth form, a card, a reply in a one-to-one chat).
+      if (conv.group === true) {
+        skip(SKIP_REASONS.group);
+        continue;
+      }
       const contact = await deps.people.get(ws, person.id);
       if (!contact) {
         skip(SKIP_REASONS.noContact);

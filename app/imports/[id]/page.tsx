@@ -7,6 +7,9 @@
 // CR-02 W2-G6 (CR2-R32.3): on the V1 shell (AppPage); the <noscript> meta refresh stays in the page body, outside any
 // loading state (this route is not in the (streamed) group). W2-G5 (CR2-R26.2): a finished import links to the person it
 // joined and to their open drafts ("Who this joined", src/views/import-stitch.ts).
+// W3-G7 (CR2-R44.1, CR2-R44.2): a WhatsApp group chat asks, in one plain form that works without JavaScript, who the user is
+// and which others are buyers; the business's own numbers and names (Own_Identifiers) are not offered. A mailbox lists the
+// business's own addresses apart: they always count as the user's.
 import { logFailure } from "../../../src/web-log.ts";
 import { notFound } from "next/navigation";
 import { workspaceClient, importFacts, importsReader, importWriteStore, sessionOrRedirect } from "../../../src/web-data.ts";
@@ -14,7 +17,8 @@ import { importPromises } from "../../../src/modules/imports/conversation-store.
 import { localDay } from "../../../src/modules/imports/promises.ts";
 import { now } from "../../../src/platform/clock/index.ts";
 import { importDetailView, REFRESH_SECONDS } from "../../../src/views/imports.ts";
-import { CONTACT_MESSAGES, isContactCode, type ContactAskView } from "../../../src/views/import-flows.ts";
+import { CONTACT_MESSAGES, GROUP_TEXT, isContactCode, type ContactAskView } from "../../../src/views/import-flows.ts";
+import { ownIdentifiers } from "../../../src/ops/contracts.ts";
 import { MAX_CONTACT_INPUT } from "../../../src/modules/imports/conversation.ts";
 import { AutoRefresh } from "./auto-refresh.tsx";
 import { importResultView, type ImportResultView } from "../../../src/views/import-result.ts";
@@ -45,6 +49,11 @@ function Question({ id, q, error, dateOrder }: { id: string; q: QuestionView; er
             </label>
           ))}
         </fieldset>
+        {q.ownAddresses.length > 0 ? (
+          <p>
+            These are your business&apos;s own addresses, so their mails always count as yours: {q.ownAddresses.map((a) => a.address).join(", ")}.
+          </p>
+        ) : null}
         <button type="submit">Read the mails</button>
       </form>
     );
@@ -64,6 +73,60 @@ function Question({ id, q, error, dateOrder }: { id: string; q: QuestionView; er
         </fieldset>
         <button type="submit">Use this date order</button>
       </form>
+    );
+  }
+  if (f.step === "group_buyers") {
+    const keepOrder = dateOrder === "dayFirst" || dateOrder === "monthFirst" ? <input type="hidden" name="dateOrder" value={dateOrder} /> : null;
+    return (
+      <>
+        <form method="post" action={action} className="auth-form">
+          <input type="hidden" name="source" value="whatsapp" />
+          {keepOrder}
+          {error ? (
+            <p role="alert" className="app-error">
+              {GROUP_TEXT.error}
+            </p>
+          ) : null}
+          <p>
+            This is a group chat: {f.messageCount} messages from {f.participants.length} people{f.range ? `, from ${f.range.from} to ${f.range.to}` : ""}.
+          </p>
+          <fieldset>
+            <legend>{f.sentence}</legend>
+            {f.participants.map((p, i) => (
+              <div key={p.name} className="public-tick">
+                <input type="radio" id={`me-${i}`} name="me" value={p.name} required />
+                <label htmlFor={`me-${i}`}>
+                  {p.name} ({p.messageCount} {p.messageCount === 1 ? "message" : "messages"})
+                </label>
+              </div>
+            ))}
+          </fieldset>
+          <fieldset aria-describedby="buyers-hint">
+            <legend>{f.buyersSentence}</legend>
+            <p id="buyers-hint" className="auth-hint">
+              {GROUP_TEXT.buyersHint}
+              {f.ownLeftOut > 0 ? ` ${GROUP_TEXT.ownLeftOut}` : ""}
+            </p>
+            {f.candidates.map((p, i) => (
+              <div key={p.name} className="public-tick">
+                <input type="checkbox" id={`buyer-${i}`} name="buyer" value={p.name} />
+                <label htmlFor={`buyer-${i}`}>
+                  {p.name} ({p.messageCount} {p.messageCount === 1 ? "message" : "messages"})
+                </label>
+              </div>
+            ))}
+          </fieldset>
+          <button type="submit">Import the buyers</button>
+        </form>
+        <form method="post" action={action} className="auth-form">
+          <input type="hidden" name="source" value="whatsapp" />
+          <input type="hidden" name="close" value="group" />
+          {keepOrder}
+          <button type="submit" className="app-button">
+            Import nobody and close
+          </button>
+        </form>
+      </>
     );
   }
   if (f.step === "who_are_you") {
@@ -175,7 +238,11 @@ function Stitch({ s }: { s: ImportStitchView }) {
 function Result({ id, r, contactError }: { id: string; r: ImportResultView; contactError: string | null }) {
   return (
     <>
-      {r.chat ? (
+      {r.chat?.group ? (
+        <p>
+          {r.chat.group.sentence} {r.chat.messages} {r.chat.messages === 1 ? "message" : "messages"}{r.chat.from ? `, from ${r.chat.from} to ${r.chat.to}` : ""}.
+        </p>
+      ) : r.chat ? (
         <p>
           Chat with {r.chat.counterpart ?? "one person"}: {r.chat.messages} {r.chat.messages === 1 ? "message" : "messages"}{r.chat.from ? `, from ${r.chat.from} to ${r.chat.to}` : ""}.
         </p>
@@ -186,6 +253,7 @@ function Result({ id, r, contactError }: { id: string; r: ImportResultView; cont
           <p>
             {r.mailbox.kept} mails kept, in {r.mailbox.threads} threads.
           </p>
+          {r.multiParty ? <p>{r.multiParty}</p> : null}
           <ul>
             {r.mailbox.skipped.map((s) => (
               <li key={s.label}>
@@ -275,7 +343,8 @@ export default async function ImportPage({ params, searchParams }: { params: Pro
     load = { ok: true, record };
     if (record?.status === "needs_answer") {
       const row = await (await importWriteStore()).get(session.workspaceId, id);
-      question = row ? questionView(row, q.dateOrder) : null;
+      // The business's own numbers, addresses and name are never offered as people (W3-G7); a failed read shows the error state.
+      question = row ? questionView(row, q.dateOrder, row.pendingText === null ? null : await ownIdentifiers(session.workspaceId)) : null;
     } else if (record && (record.status === "processing" || record.status === "done")) {
       const p = await importPromises(await workspaceClient(), session.workspaceId, id);
       const today = localDay(now({ clockOffsetDays: p.clockOffsetDays }), p.timeZone);
