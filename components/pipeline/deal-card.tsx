@@ -21,6 +21,14 @@ export function DealCard({ card, back, moved }: { card: DealCardView; back: stri
         {/* Shown by the drag and drop island only; keyboard users use "Move to". */}
         {card.move ? <span className="deal-grip" data-drag-handle="" aria-hidden="true" hidden /> : null}
       </div>
+      {card.stageBadge ? (
+        <p className="deal-stage">
+          <span className="pill glass deal-stage-pill" data-stage-badge="">
+            <span className="visually-hidden">Stage: </span>
+            {card.stageBadge}
+          </span>
+        </p>
+      ) : null}
       {card.protectedReason ? <p className="small deal-reason">{card.protectedReason}</p> : null}
       {card.context ? <p className="small muted deal-context">{card.context}</p> : null}
       <div className="deal-status">

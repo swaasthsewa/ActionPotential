@@ -1,4 +1,4 @@
-// Pipeline board mapping and the stage rule (task 19.2). CR1-R31.2, CR1-R31.4, OD-R = A.
+// Pipeline board mapping and the stage rule (task 19.2). CR1-R31.2, CR1-R31.4, OD-R = A; CR2-R10.1 (W1-C1, one stage vocabulary).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -13,6 +13,8 @@ import {
   moveTargets,
   movedMessage,
   MOVE_REFUSALS,
+  QUIET_LABEL,
+  stageBadge,
   stageForColumn,
   stalledIds,
   STAGE_LABELS,
@@ -25,10 +27,28 @@ test("the columns and their labels follow D2 and OD-R", () => {
   assert.deepEqual([...BOARD_COLUMNS], ["captured", "talked", "quoted", "quiet", "won", "lost"]);
   assert.deepEqual(
     BOARD_COLUMNS.map((c) => COLUMN_LABELS[c]),
-    ["New or Expo capture", "Talked", "Quoted", "Quiet or Revival", "Handed over or Won", "Lost"],
+    ["New or Expo capture", "Talked", "Quoted", "Quiet or Revival", "Won", "Lost"],
   );
   assert.deepEqual([...DEAL_STAGES], ["new", "contacted", "quoted", "negotiating", "won", "lost"]);
   assert.deepEqual([...STAGES], ["new", "contacted", "quoted", "negotiating"], "the revival score keeps its four open stages");
+});
+
+test("CR2-R10.1: one stage map names the stages and the columns; Negotiating keeps its own label", () => {
+  assert.deepEqual(DEAL_STAGES.map((s) => STAGE_LABELS[s]), ["New or Expo capture", "Talked", "Quoted", "Negotiating", "Won", "Lost"]);
+  // Every column but the derived Quiet is named by the stage it stores.
+  for (const c of BOARD_COLUMNS) {
+    const stored = stageForColumn(c);
+    assert.equal(COLUMN_LABELS[c], stored === null ? QUIET_LABEL : STAGE_LABELS[stored], c);
+  }
+  assert.ok(!Object.values(STAGE_LABELS).some((l) => l.includes("Handed over")), "a stage is never called handed over");
+});
+
+test("CR2-R10.1: a card names its stored stage when the column does not", () => {
+  assert.equal(stageBadge("negotiating", "quoted"), "Negotiating");
+  assert.equal(stageBadge("quoted", "quoted"), null);
+  assert.equal(stageBadge("negotiating", "quiet"), "Negotiating", "a stalled negotiating deal keeps its badge in Quiet");
+  assert.equal(stageBadge("new", "quiet"), "New or Expo capture");
+  for (const s of DEAL_STAGES) assert.equal(stageBadge(s, columnOf(s, false)), s === "negotiating" ? "Negotiating" : null, s);
 });
 
 test("each stored stage maps to its column; stalled wins for open deals only", () => {
@@ -115,7 +135,7 @@ test("isDealStage accepts only stored stages", () => {
 
 test("the confirmation and every refusal are plain fixed sentences", () => {
   assert.equal(movedMessage("Kabir Mehta", "contacted"), "Moved Kabir Mehta to Talked");
-  assert.equal(movedMessage("Kabir Mehta", "won"), "Moved Kabir Mehta to Handed over or Won");
+  assert.equal(movedMessage("Kabir Mehta", "won"), "Moved Kabir Mehta to Won");
   assert.equal(MOVE_REFUSALS.no_basis, "There is no valid basis to work this deal. Record consent first.");
   const all = [...Object.values(MOVE_REFUSALS), ...Object.values(STAGE_LABELS), ...Object.values(COLUMN_LABELS)];
   for (const t of all) assert.ok(!t.includes("!"), t);

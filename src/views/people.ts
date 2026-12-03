@@ -2,6 +2,7 @@
 // UNVERIFIED under Next.js. The next action comes from the Next_Action_Engine, so these pages never disagree with Today.
 import { nextAction, type NextAction, type NextActionFacts } from "../modules/next-action/index.ts";
 import { STAGES, type Stage } from "../modules/revival/index.ts";
+import { STAGE_LABELS } from "../modules/pipeline/board.ts";
 import { searchPeople, type SearchablePerson } from "../modules/people/search.ts";
 import { now, type WorkspaceContext } from "../platform/clock/index.ts";
 import type { PageState } from "./imports.ts";
@@ -19,7 +20,8 @@ export interface PersonRecord {
   facts: NextActionFacts;
 }
 
-export const STAGE_LABELS: Record<Stage, string> = { new: "New", contacted: "Contacted", quoted: "Quoted", negotiating: "Negotiating" };
+/** The board's stage words (CR2-R10.1): People and Pipeline read the one map in src/modules/pipeline/board.ts. */
+export { STAGE_LABELS };
 export const NO_DEAL_LABEL = "No open deal";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** The next action's short label, shared with the pipeline board's deal cards (src/views/pipeline-board.ts). */

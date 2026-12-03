@@ -52,8 +52,8 @@ test("Imports (list, new, result), Review, People, a Person and the Pipeline", a
 
 test("Revival, Approvals (with a waiting and a blocked draft), Consent and Admin", async ({ page }) => {
   await persona(page, "Owner");
-  // CR-01 task 28.3: the h1 is the Deal_Autopsy kicker and the revival sentence.
-  await check(page, "/revival", /^Resurrection · Deal autopsy/);
+  // CR-01 task 28.3: the h1 is the Deal_Autopsy kicker and the revival sentence; CR2-R10.2: the kicker says Revival.
+  await check(page, "/revival", /^Revival › Deal autopsy/);
   await demoAction(page, "Simulate a visitor consenting at the booth");
   await page.waitForURL(/\/c\/r\//);
   await check(page, "/approvals", "Approvals");

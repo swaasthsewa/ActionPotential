@@ -358,6 +358,14 @@
 .deal-reason {
   font-weight: 700;
 }
+/* The stored stage when the column does not name it, e.g. Negotiating in Quoted (CR2-R10.1). */
+.deal-stage {
+  margin: 0;
+}
+.deal-stage-pill {
+  padding: 4px 9px;
+  font-size: 11px;
+}
 .deal-status {
   display: flex;
   flex-wrap: wrap;

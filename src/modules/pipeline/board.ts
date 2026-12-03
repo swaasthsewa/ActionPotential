@@ -19,23 +19,30 @@ export const isClosedStage = (s: DealStage): s is ClosedStage => (CLOSED_STAGES 
 export const BOARD_COLUMNS = ["captured", "talked", "quoted", "quiet", "won", "lost"] as const;
 export type BoardColumnId = (typeof BOARD_COLUMNS)[number];
 
-export const COLUMN_LABELS: Record<BoardColumnId, string> = {
-  captured: "New or Expo capture",
-  talked: "Talked",
-  quoted: "Quoted",
-  quiet: "Quiet or Revival",
-  won: "Handed over or Won",
-  lost: "Lost",
-};
-
-/** A stage as the "Move to" menu and the "Moved {name} to {stage}" confirmation name it. */
+/**
+ * The one stage vocabulary (CR2-R10.1). Every screen that names a stage reads it from here: the board's columns and funnel,
+ * the "Move to" menu, the "Moved {name} to {stage}" confirmation, and the stage on /people and /people/<id>.
+ */
 export const STAGE_LABELS: Record<DealStage, string> = {
   new: "New or Expo capture",
   contacted: "Talked",
   quoted: "Quoted",
   negotiating: "Negotiating",
-  won: "Handed over or Won",
+  won: "Won",
   lost: "Lost",
+};
+
+/** The derived Quiet column's name; it is not a stored stage. */
+export const QUIET_LABEL = "Quiet or Revival";
+
+/** Each column is named after the stage it stores; Quoted also holds negotiating deals, which carry their own badge. */
+export const COLUMN_LABELS: Record<BoardColumnId, string> = {
+  captured: STAGE_LABELS.new,
+  talked: STAGE_LABELS.contacted,
+  quoted: STAGE_LABELS.quoted,
+  quiet: QUIET_LABEL,
+  won: STAGE_LABELS.won,
+  lost: STAGE_LABELS.lost,
 };
 
 const STORED_COLUMN: Record<DealStage, Exclude<BoardColumnId, "quiet">> = {
@@ -51,6 +58,14 @@ const STORED_COLUMN: Record<DealStage, Exclude<BoardColumnId, "quiet">> = {
 export function columnOf(stage: DealStage, stalled: boolean): BoardColumnId {
   if (stalled && isOpenStage(stage)) return "quiet";
   return STORED_COLUMN[stage];
+}
+
+/**
+ * The stored stage a card names next to its column, when the column does not already say it (CR2-R10.1): "Negotiating" in
+ * Quoted, and the stage of a stalled open deal in Quiet or Revival. Null when the column is the stage.
+ */
+export function stageBadge(stage: DealStage, column: BoardColumnId): string | null {
+  return COLUMN_LABELS[column] === STAGE_LABELS[stage] ? null : STAGE_LABELS[stage];
 }
 
 /** The stage a drop on a column stores, for drag and drop. Null for Quiet, which cannot be set by hand. */

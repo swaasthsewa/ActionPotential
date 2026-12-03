@@ -12,6 +12,7 @@ import {
   COLUMN_LABELS,
   moveTargets,
   MOVE_REFUSALS,
+  stageBadge,
   stageForColumn,
   STAGE_LABELS,
   type BoardColumnId,
@@ -32,13 +33,14 @@ import { GUARDIAN_STATUS_WORDS, type GuardianStatus } from "../modules/guardian/
 /** The funnel's six buttons, left to right: everyone, then one per board column except Lost. */
 export const FUNNEL_STAGES = ["all", "captured", "talked", "quoted", "quiet", "won"] as const;
 export type FunnelStage = (typeof FUNNEL_STAGES)[number];
+/** Each funnel button names its column with the board's own words (CR2-R10.1). */
 export const FUNNEL_LABELS: Record<FunnelStage, string> = {
   all: "All people",
-  captured: "Captured",
-  talked: "Talked",
-  quoted: "Quoted",
-  quiet: "Quiet or Revival",
-  won: "Handed over or Won",
+  captured: COLUMN_LABELS.captured,
+  talked: COLUMN_LABELS.talked,
+  quoted: COLUMN_LABELS.quoted,
+  quiet: COLUMN_LABELS.quiet,
+  won: COLUMN_LABELS.won,
 };
 
 /** The single-choice chips. `show_lost` is everyone plus the Lost column (OD-R = A). */
@@ -226,6 +228,8 @@ export interface DealCardView {
   personId: string;
   stage: DealStage;
   column: BoardColumnId;
+  /** The stored stage when the column does not name it ("Negotiating" in Quoted; any stage in Quiet), else null (CR2-R10.1). */
+  stageBadge: string | null;
   /** Shown as "Protected contact" with the reason only (OD-P = A). */
   hidden: boolean;
   /** The name, or "Protected contact". */
@@ -289,11 +293,13 @@ export function dealCard(d: BoardDealInput, column: BoardColumnId, viewer: Board
   const move = d.basisValid && d.status === "active" ? { action, targets: moveTargets(d.stage).map((stage) => ({ stage, label: STAGE_LABELS[stage] })) } : null;
   const inspect = move ? null : { href: viewer.role === "owner" ? "/consent" : (personPath ?? "/people"), label: "Inspect rule" };
   const badgeDetail = badge === "minor_guardian" ? guardianDetail(d.guardian ?? null) : null;
-  const base = { id: d.id, personId: d.personId, stage: d.stage, column, badge, badgeDetail, protectedReason: reason, move, inspect, quotedMinor: countedValue(d) };
+  const base = { id: d.id, personId: d.personId, stage: d.stage, column, stageBadge: stageBadge(d.stage, column), badge, badgeDetail, protectedReason: reason, move, inspect, quotedMinor: countedValue(d) };
   if (!shown.showName) {
     return {
       ...base,
       hidden: true,
+      // A protected card shows only "Protected contact" and the reason (OD-P = A).
+      stageBadge: null,
       title: PROTECTED_TITLE,
       href: null,
       tag: null,

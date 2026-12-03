@@ -1,6 +1,6 @@
 // The /pipeline board view-model (CR-01 tasks 22.1 and 22.2): CR1-R30.1 to CR1-R30.4 (funnel, search, chips, URL filters,
 // quoted-value sums), CR1-R31.2, CR1-R31.3 (columns and deal cards), CR1-R37.2 (protected people, OD-P = A), and the pure
-// rules of the drag and drop island (CR1-R31.4, WCAG 2.5.7). D2 "Value flow funnel", "Search and filter chips", "Kanban board".
+// rules of the drag and drop island (CR1-R31.4, WCAG 2.5.7); CR2-R10.1 (W1-C1, one stage vocabulary). D2 "Value flow funnel", "Search and filter chips", "Kanban board".
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -111,8 +111,8 @@ test("the query keeps every filter but the defaults, and each form carries the o
   assert.deepEqual(hiddenFields(DEFAULT_FILTERS, "q"), []);
 });
 
-test("the funnel and chip labels are those of D2, and the copy passes the copy rules", () => {
-  assert.deepEqual(FUNNEL_STAGES.map((s) => FUNNEL_LABELS[s]), ["All people", "Captured", "Talked", "Quoted", "Quiet or Revival", "Handed over or Won"]);
+test("the funnel names its stages with the board's columns (CR2-R10.1), and the copy passes the copy rules", () => {
+  assert.deepEqual(FUNNEL_STAGES.map((s) => FUNNEL_LABELS[s]), ["All people", "New or Expo capture", "Talked", "Quoted", "Quiet or Revival", "Won"]);
   assert.deepEqual(BOARD_CHIPS.map((c) => CHIP_LABELS[c]), ["All contacts", "Consent valid", "Hot at Expo", "You owe a reply", "Minor protected", "Show lost"]);
   assert.equal(SEARCH_LABEL, "Search by name, organisation, event, tag or price");
   const copy = [...Object.values(FUNNEL_LABELS), ...Object.values(CHIP_LABELS), SEARCH_LABEL, EMPTY_COLUMN, PROTECTED_TITLE, ...Object.values(PROTECTED_REASONS)];
@@ -203,7 +203,7 @@ test("a deal card with a valid basis: name link, tag, organisation and event, ba
   assert.equal(c.inspect, null);
   assert.equal(c.move?.action, `/api/opportunities/${d.id}/move`);
   assert.deepEqual(c.move?.targets.map((t) => t.stage), moveTargets("quoted"));
-  assert.deepEqual(c.move?.targets.map((t) => t.label), ["New or Expo capture", "Talked", "Negotiating", "Handed over or Won", "Lost"]);
+  assert.deepEqual(c.move?.targets.map((t) => t.label), ["New or Expo capture", "Talked", "Negotiating", "Won", "Lost"]);
   assert.equal(c.quotedMinor, 88_000_00);
   assert.deepEqual(dealCard(deal({ tag: "warm" }), "quoted", OWNER_DEMO, AT).tag, { label: "WARM", tint: "sun" });
   assert.deepEqual(dealCard(deal({ tag: "cold" }), "quoted", OWNER_DEMO, AT).tag, { label: "COLD", tint: "glass" });
@@ -303,7 +303,7 @@ test("the board: columns per OD-R, stalled deals in Quiet, sums per column and f
   assert.equal(v.state, "ready");
   assert.equal(v.kicker, "Pipeline");
   assert.equal(v.sentence, "4 open deals are on your board, and 2 have gone quiet");
-  assert.deepEqual(v.columns.map((c) => c.label), ["New or Expo capture", "Talked", "Quoted", "Quiet or Revival", "Handed over or Won"], "Lost only with Show lost");
+  assert.deepEqual(v.columns.map((c) => c.label), ["New or Expo capture", "Talked", "Quoted", "Quiet or Revival", "Won"], "Lost only with Show lost");
   const col = (id: string) => v.columns.find((c) => c.id === id);
   assert.deepEqual(col("captured")?.cards.map((c) => c.title), ["Rohan Mehta"]);
   assert.deepEqual(col("talked")?.cards, []);
@@ -311,6 +311,9 @@ test("the board: columns per OD-R, stalled deals in Quiet, sums per column and f
   assert.deepEqual(col("quoted")?.cards.map((c) => c.title), ["Suresh Kulkarni"]);
   assert.deepEqual(col("quiet")?.cards.map((c) => c.title), ["Kabir Mehta", "Ananya Rao"]);
   assert.deepEqual(col("won")?.cards.map((c) => c.title), ["Vikram Desai"]);
+  // CR2-R10.1: a card names its stored stage when the column does not (Kabir negotiating, Ananya quoted, both stalled).
+  assert.deepEqual(col("quiet")?.cards.map((c) => c.stageBadge), ["Negotiating", "Quoted"]);
+  assert.deepEqual([col("captured"), col("quoted"), col("won")].flatMap((c) => c?.cards.map((x) => x.stageBadge) ?? []), [null, null, null]);
   assert.equal(col("quoted")?.sumLabel, "Quoted value ₹88,000");
   assert.equal(col("quiet")?.sumLabel, "Quoted value ₹2,00,000", "Ananya's withdrawn deal is not summed");
   assert.equal(col("won")?.sumLabel, "Quoted value ₹1,85,000");
@@ -320,11 +323,11 @@ test("the board: columns per OD-R, stalled deals in Quiet, sums per column and f
     v.funnel.items.map((i) => [i.label, i.count, i.barPercent, i.pressed]),
     [
       ["All people", 5, 100, true],
-      ["Captured", 1, 20, false],
+      ["New or Expo capture", 1, 20, false],
       ["Talked", 0, 12, false],
       ["Quoted", 1, 20, false],
       ["Quiet or Revival", 2, 40, false],
-      ["Handed over or Won", 1, 20, false],
+      ["Won", 1, 20, false],
     ],
   );
   assert.deepEqual(v.chips.items.map((c) => [c.label, c.pressed]), BOARD_CHIPS.map((c) => [CHIP_LABELS[c], c === "all"]));
@@ -384,7 +387,7 @@ test("in a real workspace a staff member sees protected people as 'Protected con
 
 test("after a move the notice names the deal; a refused move shows the fixed text only", () => {
   const s = seedBoard();
-  assert.equal(view(s.load, {}, OWNER_DEMO, { moved: "won", deal: s.suresh.id }).notice, "Moved Suresh Kulkarni to Handed over or Won");
+  assert.equal(view(s.load, {}, OWNER_DEMO, { moved: "won", deal: s.suresh.id }).notice, "Moved Suresh Kulkarni to Won");
   assert.equal(view(s.load, {}, OWNER_DEMO, { moved: "contacted", deal: "not-a-deal" }).notice, "Moved the deal to Talked");
   assert.equal(view(s.load, {}, OWNER_DEMO, { moved: "quiet", deal: s.suresh.id }).notice, null, "an unknown stage shows nothing");
   assert.equal(view(s.load, {}, OWNER_DEMO, { error: "quiet" }).error, MOVE_ERRORS.quiet);
@@ -417,4 +420,12 @@ test("a drop posts the column's stored stage; Quiet refuses with its reason; the
   assert.deepEqual(dropDecision({ from: "quoted", to: "quiet", dropStage: "", refusal: null }), { kind: "none" });
   assert.equal(dragStarted(DRAG_START_PX - 1, 0), false);
   assert.equal(dragStarted(4, 5), true);
+});
+
+test("CR2-R10.1: a negotiating deal in Quoted shows a Negotiating badge; a protected card shows no stage", () => {
+  assert.equal(dealCard(deal({ stage: "negotiating" }), "quoted", OWNER_DEMO, AT).stageBadge, "Negotiating");
+  assert.equal(dealCard(deal({ stage: "quoted" }), "quoted", OWNER_DEMO, AT).stageBadge, null);
+  const hidden = dealCard(deal({ stage: "negotiating", status: "withdrawn" }), "quoted", STAFF_REAL, AT);
+  assert.equal(hidden.hidden, true);
+  assert.equal(hidden.stageBadge, null);
 });

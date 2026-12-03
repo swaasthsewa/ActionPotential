@@ -1,10 +1,10 @@
 // The /pipeline board (CR-01 tasks 22.1 and 22.2): CR1-R30.1 to CR1-R30.4, CR1-R31.2 to CR1-R31.5, CR1-R37.2; page spec D2
-// "Value flow funnel", "Search and filter chips" and "Kanban board"; OD-P = A, OD-R = A; WCAG 2.5.7 (the "Move to" menu beside
+// "Value flow funnel", "Search and filter chips" and "Kanban board"; OD-P = A, OD-R = A; CR2-R10.1 (one stage vocabulary); WCAG 2.5.7 (the "Move to" menu beside
 // drag and drop). Each test signs in as the Owner Demo_Persona, so it has a private Demo_Copy with the seed's deals:
 // - New or Expo capture: Rohan Mehta (Apex Engineering, hot at the Mumbai Stationery Expo, booth form basis);
 // - Quoted: Suresh Kulkarni (Deccan Vidya Mandir, Rs 88,000 with its quote, owes a reply, card basis);
 // - Quiet or Revival: Kabir Mehta (negotiating, stalled) and Ananya Rao (withdrawn, quoted Rs 65,000, stalled);
-// - Handed over or Won: Vikram Desai.
+// - Won: Vikram Desai.
 // Aarav Patel (a minor) and Priya Nair have no deal, so they are not on the board.
 // WRITTEN, NOT RUN YET (the lead runs Playwright at the phase gate).
 import type { Locator, Page } from "@playwright/test";
@@ -20,7 +20,7 @@ const card = (scope: Page | Locator, name: string): Locator => scope.locator("li
 const funnel = (page: Page): Locator => page.getByRole("region", { name: "Value flow funnel" });
 const query = (page: Page): URLSearchParams => new URL(page.url()).searchParams;
 
-const COLUMNS = [/^New or Expo capture/, /^Talked/, /^Quoted/, /^Quiet or Revival/, /^Handed over or Won/];
+const COLUMNS = [/^New or Expo capture/, /^Talked/, /^Quoted/, /^Quiet or Revival/, /^Won/];
 
 test("the funnel shows six stages with counts, and the board its five columns with sums", async ({ page }) => {
   await persona(page, "Owner");
@@ -30,11 +30,11 @@ test("the funnel shows six stages with counts, and the board its five columns wi
   await expect(buttons).toHaveCount(6);
   for (const [label, count] of [
     ["All people", 5],
-    ["Captured", 1],
+    ["New or Expo capture", 1],
     ["Talked", 0],
     ["Quoted", 1],
     ["Quiet or Revival", 2],
-    ["Handed over or Won", 1],
+    ["Won", 1],
   ] as const) {
     await expect(funnel(page).getByRole("button", { name: `${label} ${count}`, exact: true })).toBeVisible();
   }
@@ -43,7 +43,7 @@ test("the funnel shows six stages with counts, and the board its five columns wi
   await expect(funnel(page).getByRole("link", { name: "Show all stages" })).toHaveAttribute("href", "/pipeline");
 
   const headings = board(page).getByRole("heading", { level: 2 });
-  await expect(headings).toHaveText([/^New or Expo capture \(1\)$/, /^Talked \(0\)$/, /^Quoted \(1\)$/, /^Quiet or Revival \(2\)$/, /^Handed over or Won \(1\)$/]);
+  await expect(headings).toHaveText([/^New or Expo capture \(1\)$/, /^Talked \(0\)$/, /^Quoted \(1\)$/, /^Quiet or Revival \(2\)$/, /^Won \(1\)$/]);
   for (const label of COLUMNS) await expect(column(page, label).locator(".pipeline-column-sum")).toHaveText(/^Quoted value ₹[\d,]+$/);
   await expect(column(page, /^Quoted/).locator(".pipeline-column-sum")).toHaveText("Quoted value ₹88,000");
   // Kabir's seeded price Fact backs his ₹2,00,000; Ananya's withdrawn ₹65,000 is not summed.
@@ -71,6 +71,11 @@ test("the funnel shows six stages with counts, and the board its five columns wi
   const rohan = card(board(page), "Rohan Mehta");
   await expect(rohan.locator(".deal-tag")).toHaveText("HOT");
   await expect(rohan.locator(".deal-context")).toHaveText("Apex Engineering · Mumbai Stationery Expo");
+  // CR2-R10.1: a card names its stored stage when the column does not. Kabir's stalled negotiating deal sits in Quiet or
+  // Revival with a Negotiating badge; Suresh in Quoted and Rohan in New or Expo capture carry none.
+  await expect(card(column(page, /^Quiet or Revival/), "Kabir Mehta").locator("[data-stage-badge]")).toHaveText("Stage: Negotiating");
+  await expect(suresh.locator("[data-stage-badge]")).toHaveCount(0);
+  await expect(rohan.locator("[data-stage-badge]")).toHaveCount(0);
 });
 
 test("clicking Quoted filters the board; chip and search combine with it, and the URL keeps all three", async ({ page }) => {
@@ -134,20 +139,20 @@ test("search narrows the board by organisation and by price; a search with no ma
   await expect(page.getByRole("link", { name: "Clear the filters" })).toHaveAttribute("href", "/pipeline");
 });
 
-test("Move to moves Suresh from Quoted to Handed over or Won, with the notice and the card in its new column", async ({ page }) => {
+test("Move to moves Suresh from Quoted to Won, with the notice and the card in its new column", async ({ page }) => {
   await persona(page, "Owner");
   await open(page, "/pipeline?chip=consent_valid");
   const suresh = card(column(page, /^Quoted/), "Suresh Kulkarni");
   await suresh.locator("summary").click();
-  await suresh.getByRole("button", { name: "Handed over or Won" }).click();
+  await suresh.getByRole("button", { name: "Won", exact: true }).click();
   await page.waitForURL((u) => u.searchParams.get("moved") === "won" && /^[0-9a-f-]{36}$/.test(u.searchParams.get("deal") ?? ""));
   await settled(page);
   expect(query(page).get("chip")).toBe("consent_valid");
-  await expect(page.getByRole("status").filter({ hasText: "Moved Suresh Kulkarni to Handed over or Won" })).toBeVisible();
-  await expect(card(column(page, /^Handed over or Won/), "Suresh Kulkarni")).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "Moved Suresh Kulkarni to Won" })).toBeVisible();
+  await expect(card(column(page, /^Won/), "Suresh Kulkarni")).toBeVisible();
   await expect(card(column(page, /^Quoted/), "Suresh Kulkarni")).toHaveCount(0);
   await expect(card(board(page), "Suresh Kulkarni")).toHaveClass(/deal-card-moved/);
-  await expect(funnel(page).getByRole("button", { name: /^Handed over or Won/ })).toHaveAccessibleName("Handed over or Won 2");
+  await expect(funnel(page).getByRole("button", { name: /^Won/ })).toHaveAccessibleName("Won 2");
 
   // A closed deal's menu only reopens it; it never offers the other closed stage.
   const moved = card(board(page), "Suresh Kulkarni");

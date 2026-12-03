@@ -5,6 +5,7 @@
 // and facts are not built yet, so nothing calls this module outside tests.
 import { now, type WorkspaceContext } from "../../platform/clock/index.ts";
 import { GatewayError, runWithOrigin, type Gateway, type SourceItem } from "../../platform/ai-gateway/index.ts";
+import { isBudgetRefusal, type BudgetRefusal } from "../../platform/ai-gateway/budget-contracts.ts";
 import type { ConsentGate } from "../consent/gate/index.ts";
 import type { Channel } from "../consent/types.ts";
 import type { Draft, DraftWriter, PersonDirectory } from "../drafts/index.ts";
@@ -190,7 +191,11 @@ export interface RevivalRequest {
   lastRevivedAt: string | null;
 }
 
-export type RevivalResult = { ok: true; draft: Draft } | { ok: false; reason: string };
+/**
+ * A refused revival. `budget` is set when the AI budget refused the draft (GatewayError.refusal, CR2-R10.3): which limit ran
+ * out and when its count resets, so the Revival page can say so.
+ */
+export type RevivalResult = { ok: true; draft: Draft } | { ok: false; reason: string; budget?: BudgetRefusal };
 
 export interface RevivalDeps {
   gateway: Gateway;
@@ -239,7 +244,10 @@ export function createRevivalEngine(deps: RevivalDeps): RevivalEngine {
       try {
         ({ output: out, simulated } = await runWithOrigin<{ body: string; evidence_refs: string[] }>(deps.gateway, "revival_draft", { sources }, ctx));
       } catch (e) {
-        if (e instanceof GatewayError) return refuse(`The revival could not be written: ${e.message}`);
+        if (e instanceof GatewayError) {
+          const refused = refuse(`The revival could not be written: ${e.message}`);
+          return e.code === "budget" && isBudgetRefusal(e.refusal) ? { ...refused, budget: e.refusal } : refused;
+        }
         throw e;
       }
       const body = typeof out?.body === "string" ? out.body.trim() : "";
