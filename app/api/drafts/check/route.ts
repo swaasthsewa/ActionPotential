@@ -2,6 +2,8 @@
 // JSON out ({ ok, missing, matched, message }). Same-site and session checked, limited per session, and read-only: it loads one
 // draft of the session's workspace and runs the draft guard's number rule on the text. UNVERIFIED under Next.js; the logic is in
 // src/views/draft-number-check.ts.
+// CR-02 W2-B4 (CR2-R19.1): JSON with a personId ({ personId, body, subject? }) is the manual composer's check of a text not
+// saved yet, against that person's own sources and the Own_Identifiers (composeCheckAction in src/modules/drafts/compose-form.ts).
 import { logFailure } from "../../../../src/web-log.ts";
 import { crossSite, requireSession } from "../../../../src/auth-server.ts";
 import { workspaceClient } from "../../../../src/web-data.ts";
@@ -11,6 +13,8 @@ import { checkContentLength } from "../../../../src/modules/upload/content-lengt
 import { createRateLimiter } from "../../../../src/platform/security/rate-limit.ts";
 import { systemNow } from "../../../../src/platform/clock/index.ts";
 import { CHECK_ERRORS, CHECK_LIMIT_PER_MINUTE, MAX_CHECK_BYTES, draftCheckAction } from "../../../../src/views/draft-number-check.ts";
+import { composeCheckAction, isComposeCheck } from "../../../../src/modules/drafts/compose-form.ts";
+import { loadComposeProfile } from "../../../../src/modules/drafts/compose-options.ts";
 
 export const dynamic = "force-dynamic";
 
@@ -37,8 +41,15 @@ export async function POST(req: Request): Promise<Response> {
     return json(400, { ok: false, error: "bad_request", message: CHECK_ERRORS.bad_request });
   }
   try {
-    const store = createPgDraftStore(await workspaceClient());
-    const answer = await draftCheckAction({ workspaceId: gate.session.workspaceId, loadDraft: (ws, id) => store.get(ws, id), ownIdentifiers }, parsed);
+    const client = await workspaceClient();
+    const workspaceId = gate.session.workspaceId;
+    // CR2-R19.1 (W2-B4): the manual composer checks a text not saved yet, against the person's own sources.
+    if (isComposeCheck(parsed)) {
+      const answer = await composeCheckAction({ workspaceId, sources: async (ws, personId) => (await loadComposeProfile(client, ws, personId))?.sources ?? null, ownIdentifiers }, parsed);
+      return json(answer.status, answer.body);
+    }
+    const store = createPgDraftStore(client);
+    const answer = await draftCheckAction({ workspaceId, loadDraft: (ws, id) => store.get(ws, id), ownIdentifiers }, parsed);
     return json(answer.status, answer.body);
   } catch (e) {
     logFailure("/api/drafts/check", e);

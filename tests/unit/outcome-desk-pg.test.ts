@@ -8,6 +8,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { createPgTx, type PgPool } from "../../src/platform/tenancy/pg-tx.ts";
+import { configureReminders, createReminderService } from "../../src/modules/next-action/reminders.ts";
+import { createPgReminderStore } from "../../src/modules/next-action/reminders-pg-store.ts";
 import type { TxClient } from "../../src/platform/tenancy/index.ts";
 import { createPgTodayStore, loadTodayDashboard, REMINDERS_LIMIT } from "../../src/views/today-store.ts";
 import { todayDashboardView } from "../../src/views/today.ts";
@@ -19,7 +21,12 @@ import { statusBadgeText } from "../../components/shell-model.ts";
 import { asRole, newWorkspace, openPool, skip, type Pool } from "./pg-helpers.ts";
 
 type Q = (sql: string, p?: unknown[]) => Promise<{ rows: Record<string, unknown>[] }>;
-const poolClient = (pool: Pool): TxClient => createPgTx(pool as unknown as PgPool).client;
+/** A createPgTx client; the reminder contract a "sent" Outcome calls (CR2-R19.2) runs on it too, so it joins the same transaction. */
+const poolClient = (pool: Pool): TxClient => {
+  const client = createPgTx(pool as unknown as PgPool).client;
+  configureReminders(() => createReminderService({ store: createPgReminderStore(client) }));
+  return client;
+};
 const IST = 330;
 const ctxOf = (ws: string) => ({ workspaceId: ws, clockOffsetDays: 0 });
 

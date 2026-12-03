@@ -10,6 +10,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { createPgTx, type PgPool, type PgTx } from "../../src/platform/tenancy/pg-tx.ts";
+import { configureReminders, createReminderService } from "../../src/modules/next-action/reminders.ts";
+import { createPgReminderStore } from "../../src/modules/next-action/reminders-pg-store.ts";
 import { withWorkspace } from "../../src/platform/tenancy/index.ts";
 import { columnOf, stalledIds } from "../../src/modules/pipeline/board.ts";
 import { listDeals, moveStage, stageHistory } from "../../src/modules/pipeline/pg-store.ts";
@@ -36,7 +38,10 @@ interface Fx {
 async function fixture(pool: Pool, ws?: string): Promise<Fx> {
   const id = ws ?? (await newWorkspace(pool, "stages-outcomes"));
   const member = String((await asRole(pool, "ap_app", id, (q) => q("INSERT INTO members (workspace_id, user_id, role) VALUES ($1::uuid, gen_random_uuid(), 'owner') RETURNING id", [id]))).rows[0]?.id);
-  return { pool, ws: id, tx: createPgTx(pool as unknown as PgPool), ctx: { workspaceId: id, clockOffsetDays: 0 }, member };
+  const tx = createPgTx(pool as unknown as PgPool);
+  // CR2-R19.2: a "sent" Outcome creates its Reminder through the contract, on this transaction client.
+  configureReminders(() => createReminderService({ store: createPgReminderStore(tx.client) }));
+  return { pool, ws: id, tx, ctx: { workspaceId: id, clockOffsetDays: 0 }, member };
 }
 
 let seq = 0;
@@ -358,7 +363,7 @@ test("won stores the confirmed value and lost the reason, each with a history ro
     const f = await fixture(pool);
     const w = await seed(f);
     const states = await loadOutcomeStates(f.tx.client, f.ws, [w.draftId]);
-    assert.deepEqual(states.get(w.draftId), { draftId: w.draftId, outcome: null, outcomeAt: null, sentConfirmedAt: null, deal: { opportunityId: w.opportunityId, stage: "quoted", valueMinor: 4_500_000 } });
+    assert.deepEqual(states.get(w.draftId), { draftId: w.draftId, outcome: null, outcomeAt: null, sentConfirmedAt: null, deal: { opportunityId: w.opportunityId, stage: "quoted", valueMinor: 4_500_000 }, reminderDueOn: null });
     // sent, then won replaces it.
     assert.equal((await outcome(f, w.draftId, "sent")).ok, true);
     const won = await outcome(f, w.draftId, "won", { value: "₹42,500.50" });

@@ -10,13 +10,13 @@
 //   8. createIfAllowed, which asks the gate again and stores a waiting draft only when it still allows.
 // A refusal stores nothing (CR2-P2), so a blocked draft never exists. Nothing is ever sent: a draft waits for a person.
 import type { WorkspaceContext } from "../../platform/clock/index.ts";
-import type { ConsentGate } from "../consent/gate/index.ts";
+import type { ConsentCheck, ConsentGate } from "../consent/gate/index.ts";
 import { MINOR_GATE_REASONS } from "../consent/gate/index.ts";
 import type { Channel } from "../consent/types.ts";
 import { injectionCheck } from "../../platform/injection-check/index.ts";
 import type { OwnNumbers } from "../../platform/ai-gateway/draft-guard.ts";
 import { GatewayError, type SourceItem } from "../../platform/ai-gateway/index.ts";
-import { CHANNELS, PURPOSES, UNGROUNDED_REASON, checkNumbers, type DraftWriter, type PersonDirectory } from "./index.ts";
+import { CHANNELS, PURPOSES, UNGROUNDED_REASON, checkNumbers, type DraftWriter, type PersonContact, type PersonDirectory } from "./index.ts";
 import { DRAFT_ORIGINS, type BlockReason, type Blocked, type ComposeDraftInput, type ComposeResult, type DraftOrigin } from "./contracts.ts";
 
 /**
@@ -87,6 +87,31 @@ export function reasonOfGate(gateReason: string): BlockReason {
   return "no_basis";
 }
 
+// ---- The checks before any text exists (steps 1 to 4) ----
+// composeDraft runs them on every draft; the composer's purpose list (compose-options.ts, CR2-R19.1) runs the same functions
+// for each purpose and channel, so a purpose it offers is one composeDraft accepts up to the text checks.
+
+/** Step 1: an erased person is no_basis, a withdrawn one withdrawn; null for an active person. */
+export function personBlock(person: Pick<PersonContact, "status">): BlockReason | null {
+  if (person.status === "erased") return "no_basis";
+  if (person.status === "withdrawn") return "withdrawn";
+  return null;
+}
+
+/** Step 3: true when there is no WhatsApp number or email on file for the channel (a guardian draft goes to the guardian). */
+export function channelMissing(person: Pick<PersonContact, "phoneE164" | "email">, channel: Channel, origin: DraftOrigin): boolean {
+  return origin !== "guardian" && (channel === "whatsapp" ? !person.phoneE164 : !person.email);
+}
+
+/** Step 4: the Consent_Gate's answer; an error is a refusal, like any doubt. */
+export async function gateAnswer(gate: ConsentGate, check: ConsentCheck, ctx: WorkspaceContext): Promise<{ allowed: boolean; reason?: string }> {
+  try {
+    return await gate.allow(check, ctx);
+  } catch {
+    return { allowed: false, reason: "consent could not be checked" };
+  }
+}
+
 export function createComposer(deps: ComposeDeps): ComposeFn {
   return async (input, ctx) => {
     if (!input?.personId) throw new Error("a draft is addressed to one person");
@@ -99,18 +124,13 @@ export function createComposer(deps: ComposeDeps): ComposeFn {
 
     const person = await deps.people.get(ws, personId);
     if (!person) throw new Error("person not found");
-    if (person.status === "erased") return blocked("no_basis");
-    if (person.status === "withdrawn") return blocked("withdrawn");
+    const gone = personBlock(person);
+    if (gone) return blocked(gone);
     if (await deps.saidNo(ws, personId)) return blocked("clear_no");
-    if (origin !== "guardian" && (channel === "whatsapp" ? !person.phoneE164 : !person.email)) return blocked("no_channel", channel);
+    if (channelMissing(person, channel, origin)) return blocked("no_channel", channel);
 
     // The gate first, so a refusal costs no AI call. createIfAllowed asks it again at the moment of the insert.
-    let gate: { allowed: boolean; reason?: string };
-    try {
-      gate = await deps.gate.allow({ personId, purpose, channel, ...(use ? { use } : {}) }, ctx);
-    } catch {
-      gate = { allowed: false, reason: "consent could not be checked" };
-    }
+    const gate = await gateAnswer(deps.gate, { personId, purpose, channel, ...(use ? { use } : {}) }, ctx);
     if (!gate.allowed) return blocked(reasonOfGate(gate.reason ?? ""));
 
     const sources = input.sources ?? [];

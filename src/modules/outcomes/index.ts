@@ -3,17 +3,36 @@
 // (pg-store.ts) writes it; this module holds the rule for a second Outcome, the input limits, and every fixed text.
 // CR2-R9.1, CR2-R9.2, CR2-P7 (W1-B1, D6 = A): "sent" is the user's "I sent it". It alone sets drafts.sent_confirmed_at, and a
 // draft counts as sent only from that column; a hand-over only opened the user's own WhatsApp or mail app.
+// CR2-R19.2 (W2-B5): "I sent it" asks when to remind: 1, 3 or 7 days or a date. The day rules are the reminders module's.
+import { addDays, isCalendarDay, MAX_DAYS_AHEAD } from "../next-action/reminders.ts";
+
 export const OUTCOMES = ["sent", "replied", "clear_no", "won", "lost"] as const;
 export type Outcome = (typeof OUTCOMES)[number];
 export const isOutcome = (v: unknown): v is Outcome => typeof v === "string" && (OUTCOMES as readonly string[]).includes(v);
 
 export const MAX_NOTE_CHARS = 2000;
 export const MAX_LOST_REASON_CHARS = 500;
-/** "I sent it" asks to be reminded after this many days (D4: "I sent it · remind me in 3 days"; W2-B5 offers a choice). */
-export const SENT_REMINDER_DAYS = 3;
-/** CR2-R9.1: the button that confirms the user sent the message from their own app. */
-export const I_SENT_IT_LABEL = `I sent it · remind me in ${SENT_REMINDER_DAYS} days`;
-/** The reason on the next action a "sent" Outcome creates. A later replied, won or lost closes that action. */
+/**
+ * CR2-R19.2 (W2-B5): "I sent it · remind me on …" offers these day counts or a chosen date (the fixed 3 days of D4 is gone).
+ * The middle one is chosen to start with, and is what a "sent" without a choice gets (the outcome route's "sent").
+ */
+export const REMIND_DAY_CHOICES = [1, 3, 7] as const;
+export type RemindDays = (typeof REMIND_DAY_CHOICES)[number];
+export const DEFAULT_REMIND_DAYS: RemindDays = 3;
+/** CR2-R9.1: the button that confirms the user sent the message from their own app; the reminder choice sits above it. */
+export const I_SENT_IT_LABEL = "I sent it";
+/** The legend of the reminder choice on the "I sent it" form. */
+export const REMIND_LEGEND = "Remind me to check for their reply";
+/**
+ * The note of the Reminder "I sent it" creates through scheduleReminder (src/modules/next-action/contracts.ts). It is also the
+ * key the desk reads that reminder back by, and a later replied, won or lost marks it done.
+ */
+export const SENT_REMINDER_NOTE = "Check whether they replied to the message you sent.";
+/**
+ * The reason on the engine's next action a "sent" Outcome still writes (due on the chosen day). A later replied, won or lost
+ * closes that action. Kept word for word as before W2-B5: it is the key Today's reminders query and stored rows match on, and
+ * it is not shown on any page.
+ */
 export const SENT_REMINDER_REASON = "You sent the message 3 days ago. Check whether they replied.";
 /** Largest value accepted, in rupees (₹1,00,000 crore), so a typing slip cannot store an absurd number. */
 export const MAX_VALUE_RUPEES = 1_000_000_000_000;
@@ -30,12 +49,18 @@ export const OUTCOME_REFUSALS = {
   value_needed: "Enter the deal value in rupees, for example 45000.",
   reason_needed: "Say why the deal was lost.",
   reason_too_long: `Keep the reason under ${MAX_LOST_REASON_CHARS} characters.`,
+  // CR2-R19.2: the reminder of "I sent it" (the reminders module's rule: today or later, at most MAX_DAYS_AHEAD days ahead).
+  remind_choice: "Choose when to be reminded: in 1, 3 or 7 days, or on a date.",
+  remind_date_bad: "Choose a date for the reminder, or pick 1, 3 or 7 days.",
+  remind_date_past: "Choose today or a later date for the reminder.",
+  remind_date_too_far: "Choose a reminder date within the next two years.",
+  remind_refused: "The reminder could not be set for this person, so nothing was recorded.",
 } as const;
 export type OutcomeRefusal = keyof typeof OUTCOME_REFUSALS;
 
 /** What changed, in plain words, for the confirmation after an Outcome is recorded. */
 export const OUTCOME_NOTICES: Record<Outcome, string> = {
-  sent: `Recorded that you sent it. A reminder to check for their reply is due in ${SENT_REMINDER_DAYS} days.`,
+  sent: "Recorded that you sent it, with a reminder on Today to check for their reply.",
   replied: "Their reply was added to their timeline.",
   clear_no: "Recorded their clear no. This deal will not be offered for revival.",
   won: "Marked the deal as won. It left the revival queue.",
@@ -67,7 +92,49 @@ export interface OutcomeFields {
   note?: unknown;
   value?: unknown;
   reason?: unknown;
+  /** sent: "1", "3" or "7" (days), or "date" with `remindOn`. */
+  remind?: unknown;
+  /** sent: the chosen reminder day, YYYY-MM-DD (the date input). */
+  remindOn?: unknown;
 }
+
+// ---- "I sent it · remind me on …" (CR2-R19.2, W2-B5) ----
+
+export type RemindChoice = { days: RemindDays } | { date: string };
+
+/**
+ * The reminder choice of the "I sent it" form. A filled date wins, so a user who typed a date without ticking "On a date" gets
+ * that date (the form needs no script); "date" with no date is refused. No choice at all is DEFAULT_REMIND_DAYS.
+ */
+export function parseRemindChoice(f: Pick<OutcomeFields, "remind" | "remindOn">): { ok: true; choice: RemindChoice } | { ok: false; code: "remind_choice" | "remind_date_bad" } {
+  const remind = text(f.remind);
+  const on = text(f.remindOn);
+  if (on !== "") return { ok: true, choice: { date: on } };
+  if (remind === "date") return { ok: false, code: "remind_date_bad" };
+  if (remind === "") return { ok: true, choice: { days: DEFAULT_REMIND_DAYS } };
+  const days = (REMIND_DAY_CHOICES as readonly number[]).find((d) => String(d) === remind);
+  return days === undefined ? { ok: false, code: "remind_choice" } : { ok: true, choice: { days: days as RemindDays } };
+}
+
+/** The reminder's day for a choice, by the reminders module's rule: a real day, today or later, at most MAX_DAYS_AHEAD ahead. */
+export function remindDueOn(choice: RemindChoice, today: string): { ok: true; dueOn: string } | { ok: false; code: "remind_date_bad" | "remind_date_past" | "remind_date_too_far" } {
+  if ("days" in choice) return { ok: true, dueOn: addDays(today, choice.days) };
+  if (!isCalendarDay(choice.date)) return { ok: false, code: "remind_date_bad" };
+  if (choice.date < today) return { ok: false, code: "remind_date_past" };
+  if (choice.date > addDays(today, MAX_DAYS_AHEAD)) return { ok: false, code: "remind_date_too_far" };
+  return { ok: true, dueOn: choice.date };
+}
+
+/** The outcome refusal for a ReminderRefused code from scheduleReminder. */
+export function remindRefusal(code: string): OutcomeRefusal {
+  if (code === "bad_date") return "remind_date_bad";
+  if (code === "date_past") return "remind_date_past";
+  if (code === "date_too_far") return "remind_date_too_far";
+  return "remind_refused";
+}
+
+/** "In 1 day", "In 3 days", "In 7 days". */
+export const remindDaysLabel = (days: number): string => (days === 1 ? "In 1 day" : `In ${days} days`);
 
 const text = (v: unknown): string => (typeof v === "string" ? v.trim() : "");
 

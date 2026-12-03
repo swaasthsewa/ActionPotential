@@ -141,3 +141,168 @@
   background: var(--bg-2);
   color: var(--ink-2);
 }
+
+/* ─── "I sent it · remind me on …" (CR-02 W2-B5, CR2-R19.2) ───
+   A radio group (1, 3 or 7 days, On a date) and a date input above the I sent it button; the form takes the strip's full row.
+   Each choice is a 44 px target. */
+.outcome-actions > .sent-form {
+  flex: 1 1 100%;
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+.sent-form > .btn {
+  justify-self: start;
+}
+.sent-remind {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+  margin: 0;
+  padding: 12px 14px;
+  border: 1.5px solid var(--line);
+  border-radius: var(--r);
+}
+.sent-remind > legend {
+  padding-inline: 4px;
+  font-weight: 800;
+}
+.sent-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+}
+.sent-choice {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--layout-target);
+  cursor: pointer;
+}
+.sent-date {
+  display: grid;
+  gap: 6px;
+  max-width: 22rem;
+}
+.sent-date > p {
+  margin: 0;
+}
+.sent-date input {
+  min-height: var(--layout-target);
+  max-width: 100%;
+}
+
+/* ─── Keyboard shortcuts on the open drafts (CR-02 W2-B6, CR2-R19.3) ───
+   The hint, the "Keyboard shortcuts" disclosure, and the focus ring of a card J or K moved to (the ring is base.css's). */
+.desk-keys {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+.desk-keys-help > * {
+  margin-block: 0;
+}
+.desk-keys-help > * + * {
+  margin-block-start: var(--space-2);
+}
+.desk-keys-list > summary {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--layout-target);
+  font-weight: 800;
+  cursor: pointer;
+}
+.desk-keys-list dl {
+  display: grid;
+  gap: 6px;
+  margin: var(--space-2) 0;
+}
+.desk-keys-list dl > div {
+  display: grid;
+  grid-template-columns: 3rem minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-2);
+}
+.desk-keys-list dt,
+.desk-keys-list dd {
+  margin: 0;
+}
+.desk-keys-list kbd {
+  display: inline-block;
+  min-width: 2rem;
+  padding: 3px 8px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-weight: 800;
+  text-align: center;
+}
+.desk-card:focus-visible {
+  outline-offset: 3px;
+}
+
+/* ─── The manual composer (CR-02 W2-B4, CR2-R19.1) ─── */
+.composer > * {
+  margin-block: 0;
+}
+.composer > * + * {
+  margin-block-start: var(--space-3);
+}
+.composer-form {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+}
+.composer-choices {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+  margin: 0;
+  padding: 12px 14px;
+  border: 1.5px solid var(--line);
+  border-radius: var(--r);
+}
+.composer-choices > legend {
+  padding-inline: 4px;
+  font-weight: 800;
+}
+.composer-choice {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  column-gap: 10px;
+  min-height: var(--layout-target);
+}
+.composer-choice > label {
+  font-weight: 700;
+  overflow-wrap: break-word;
+}
+.composer-choice.is-closed > label {
+  color: var(--ink-2);
+}
+.composer-reason {
+  grid-column: 2;
+  margin: 0;
+  overflow-wrap: break-word;
+}
+.composer-form .field > p {
+  margin: 0;
+}
+.composer-form textarea,
+.composer-form input[type="text"] {
+  max-width: 100%;
+}
+.composer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+}
+.composer-actions > p {
+  margin: 0;
+}
+.composer-skeleton {
+  min-height: 24rem;
+}

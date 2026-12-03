@@ -6,17 +6,23 @@
 // CR2-R9.1, CR2-R9.2, CR2-P7 (W1-B1, D6 = A): a hand-over only opened the user's own app, so its pill says it is not marked as
 // sent yet; the strip's first button is "I sent it", which posts to POST /api/drafts/[id]/sent and sets sent_confirmed_at. The
 // pill and the log say "sent" only from sent_confirmed_at.
+// CR2-R19.2 (W2-B5): "I sent it · remind me on …": the form offers 1, 3 or 7 days (3 chosen to start with) or a date, as a radio
+// group and a date input that need no script; the pill and the log name the day of the Reminder it created.
 import {
+  DEFAULT_REMIND_DAYS,
   I_SENT_IT_LABEL,
   MAX_LOST_REASON_CHARS,
   MAX_NOTE_CHARS,
-  SENT_REMINDER_DAYS,
+  REMIND_DAY_CHOICES,
+  REMIND_LEGEND,
   countsAsSent,
   dueOnAfter,
   outcomeRefusal,
+  remindDaysLabel,
   rupeesField,
   type Outcome,
 } from "../modules/outcomes/index.ts";
+import { addDays, MAX_DAYS_AHEAD } from "../modules/next-action/reminders.ts";
 import type { DraftOutcomeState } from "../modules/outcomes/pg-store.ts";
 import type { DraftStatus } from "../modules/drafts/index.ts";
 import { DEFAULT_UTC_OFFSET_MINUTES } from "../modules/next-action/step.ts";
@@ -49,12 +55,21 @@ const amount = (minor: number | null): string | null => (minor !== null && Numbe
 /** CR2-R9.1: the pill's detail while a hand-over waits for "I sent it". */
 export const NOT_SENT_YET = "not marked as sent";
 
+/** The pill's detail after "I sent it": the Reminder's day when it is known (CR2-R19.2). */
+export const sentDetail = (reminderDueOn: string | null): string => (reminderDueOn ? `reminder on ${dayLabel(reminderDueOn)}` : "reminder set");
+
 /**
  * The pill of a Draft at each step: waiting, approved and blocked keep the open desk's badges (src/views/approvals.ts); then
- * Handed over · not marked as sent, Skipped · recorded, and the Outcome: Sent · reminder in 3 days (only with
+ * Handed over · not marked as sent, Skipped · recorded, and the Outcome: Sent · reminder on 15 Dec 2026 (only with
  * `sentConfirmedAt`, CR2-P7), Reply recorded, Clear no · revival blocked, Won · ₹…, Lost.
  */
-export function deskStatus(status: DraftStatus, outcome: Outcome | null, wonValueMinor: number | null = null, sentConfirmedAt: string | null = null): DeskStatus {
+export function deskStatus(
+  status: DraftStatus,
+  outcome: Outcome | null,
+  wonValueMinor: number | null = null,
+  sentConfirmedAt: string | null = null,
+  reminderDueOn: string | null = null,
+): DeskStatus {
   switch (status) {
     case "waiting":
       return { badge: "approval_waiting", detail: null };
@@ -71,7 +86,7 @@ export function deskStatus(status: DraftStatus, outcome: Outcome | null, wonValu
     case null:
       return { badge: "handed_over", detail: NOT_SENT_YET };
     case "sent":
-      return countsAsSent({ sentConfirmedAt }) ? { badge: "outcome_sent", detail: `reminder in ${SENT_REMINDER_DAYS} days` } : { badge: "handed_over", detail: NOT_SENT_YET };
+      return countsAsSent({ sentConfirmedAt }) ? { badge: "outcome_sent", detail: sentDetail(reminderDueOn) } : { badge: "handed_over", detail: NOT_SENT_YET };
     case "replied":
       return { badge: "outcome_replied", detail: null };
     case "clear_no":
@@ -104,8 +119,8 @@ export interface OutcomeStripView {
   action: string;
   title: string;
   explainer: string;
-  /** "I sent it · remind me in 3 days": a plain form button posting to `action` (POST /api/drafts/[id]/sent, CR2-R9.1). */
-  sent: { label: string; action: string } | null;
+  /** "I sent it" with "remind me on …" (CR2-R19.2): a form posting to `action` (POST /api/drafts/[id]/sent, CR2-R9.1). */
+  sent: SentFormView | null;
   /** "They replied · add a note": the pasted reply, required, at most MAX_NOTE_CHARS. */
   replied: (OutcomeDialogView & { field: string; max: number; hint: string }) | null;
   /** "Won deal (₹…)": the value to confirm, prefilled from the quoted value. */
@@ -118,6 +133,47 @@ export interface OutcomeStripView {
   noDealNote: string | null;
 }
 
+export interface RemindChoiceView {
+  /** The radio's value: "1", "3", "7" or "date". */
+  value: string;
+  label: string;
+  checked: boolean;
+}
+
+/** The "I sent it" form: a radio group of 1, 3 or 7 days or "On a date", a date input and the button. No script needed. */
+export interface SentFormView {
+  label: string;
+  action: string;
+  legend: string;
+  choices: RemindChoiceView[];
+  date: {
+    label: string;
+    hint: string;
+    /** Today and today + MAX_DAYS_AHEAD (YYYY-MM-DD) when the workspace's today is known; the server checks either way. */
+    min: string | null;
+    max: string | null;
+  };
+}
+
+/** The "I sent it" form for a draft. `today` is the workspace's day (workspaceToday), for the date input's bounds. */
+export function sentForm(draftId: string, today: string | null = null): SentFormView {
+  return {
+    label: I_SENT_IT_LABEL,
+    action: `/api/drafts/${encodeURIComponent(draftId)}/sent`,
+    legend: REMIND_LEGEND,
+    choices: [
+      ...REMIND_DAY_CHOICES.map((d) => ({ value: String(d), label: remindDaysLabel(d), checked: d === DEFAULT_REMIND_DAYS })),
+      { value: "date", label: "On a date", checked: false },
+    ],
+    date: {
+      label: "Reminder date",
+      hint: "Pick a day from today up to two years ahead. A date you fill in is used even if another choice is ticked.",
+      min: today,
+      max: today ? addDays(today, MAX_DAYS_AHEAD) : null,
+    },
+  };
+}
+
 export interface StripInput {
   draftId: string;
   status: DraftStatus;
@@ -126,6 +182,8 @@ export interface StripInput {
   deal: DraftOutcomeState["deal"];
   /** Only an active person's Draft takes an Outcome on the desk: after a withdrawal nothing more is recorded for them. */
   personActive: boolean;
+  /** The workspace's today, for the reminder date's bounds; null when not known. */
+  today?: string | null;
 }
 
 /**
@@ -143,7 +201,7 @@ export function outcomeStrip(s: StripInput): OutcomeStripView | null {
     action: `/api/drafts/${encodeURIComponent(s.draftId)}/outcome`,
     title: STRIP_TITLE,
     explainer: STRIP_EXPLAINER,
-    sent: may("sent") ? { label: I_SENT_IT_LABEL, action: `/api/drafts/${encodeURIComponent(s.draftId)}/sent` } : null,
+    sent: may("sent") ? sentForm(s.draftId, s.today ?? null) : null,
     replied: may("replied")
       ? {
           label: "They replied · add a note",
@@ -182,18 +240,21 @@ export interface LogInput {
   offsetMinutes?: number;
   /** CR2-P7: when the user chose "I sent it"; the "sent" reminder counts from it. Falls back to outcomeAt. */
   sentConfirmedAt?: string | null;
+  /** CR2-R19.2: the day of the Reminder "I sent it" created, when known. */
+  reminderDueOn?: string | null;
 }
 
 /** What the recorded Outcome changed, in one or two plain sentences. */
 export function outcomeLogSentence(l: LogInput): string {
   switch (l.outcome) {
     case "sent": {
+      // The Reminder's own day; for a "sent" recorded before W2-B5 (no Reminder), the 3 days it was then given.
       const from = l.sentConfirmedAt ?? l.outcomeAt;
       const at = from == null ? Number.NaN : new Date(from).getTime();
-      const due = Number.isNaN(at) ? null : dueOnAfter(new Date(at), SENT_REMINDER_DAYS, l.offsetMinutes ?? DEFAULT_UTC_OFFSET_MINUTES);
+      const due = l.reminderDueOn ?? (Number.isNaN(at) ? null : dueOnAfter(new Date(at), DEFAULT_REMIND_DAYS, l.offsetMinutes ?? DEFAULT_UTC_OFFSET_MINUTES));
       return due
         ? `You marked it as sent. Today will remind you on ${dayLabel(due)} to check whether they replied.`
-        : `You marked it as sent. Today will remind you in ${SENT_REMINDER_DAYS} days to check whether they replied.`;
+        : "You marked it as sent. Today will remind you to check whether they replied.";
     }
     case "replied":
       return l.deal ? `Added their reply to their timeline. The deal stays at ${STAGE_LABELS[l.deal.stage]}.` : "Added their reply to their timeline.";
@@ -255,7 +316,13 @@ export function closedDeskSentence(awaiting: number): string {
     : `${awaiting} handed-over drafts are waiting for you to record what happened.`;
 }
 
-export function closedDraftRow(r: ClosedDraftRecord, state: DraftOutcomeState | undefined, query: DeskQuery = {}, offsetMinutes = DEFAULT_UTC_OFFSET_MINUTES): ClosedDraftView {
+export function closedDraftRow(
+  r: ClosedDraftRecord,
+  state: DraftOutcomeState | undefined,
+  query: DeskQuery = {},
+  offsetMinutes = DEFAULT_UTC_OFFSET_MINUTES,
+  today: string | null = null,
+): ClosedDraftView {
   const d = r.draft;
   const base = approvalRow(r);
   const active = r.personStatus === "active";
@@ -266,29 +333,41 @@ export function closedDraftRow(r: ClosedDraftRecord, state: DraftOutcomeState | 
   // CR2-P7: the desk store's state (loadOutcomeStates) carries sent_confirmed_at; a draft read with it carries it too.
   const sentConfirmedAt = handedOver ? (state?.sentConfirmedAt ?? d.sentConfirmedAt ?? null) : null;
   const recordedDay = localDay(r.outcomeAt, offsetMinutes);
+  const reminderDueOn = state?.reminderDueOn ?? null;
   return {
     id: d.id,
     heading: `${base.person}: ${base.purposeLabel} by ${base.channelLabel}`,
-    status: deskStatus(d.status, outcome, r.wonValueMinor, sentConfirmedAt),
+    status: deskStatus(d.status, outcome, r.wonValueMinor, sentConfirmedAt, reminderDueOn),
     when: handedDay ? `Handed over on ${dayLabel(handedDay)}` : null,
     text: handedOver ? base.text : null,
     personHref: active ? `/people/${encodeURIComponent(d.personId)}` : null,
     notice: query.draft === d.id ? outcomeNoticeMessage(query.outcome) : null,
-    strip: outcomeStrip({ draftId: d.id, status: d.status, outcome, deal, personActive: active }),
+    strip: outcomeStrip({ draftId: d.id, status: d.status, outcome, deal, personActive: active, today }),
     log:
       outcome === null
         ? null
         : {
             title: "What changed",
-            sentence: outcomeLogSentence({ outcome, outcomeAt: r.outcomeAt, deal, wonValueMinor: r.wonValueMinor, offsetMinutes, sentConfirmedAt }),
+            sentence: outcomeLogSentence({ outcome, outcomeAt: r.outcomeAt, deal, wonValueMinor: r.wonValueMinor, offsetMinutes, sentConfirmedAt, reminderDueOn }),
             recordedOn: recordedDay ? `Recorded on ${dayLabel(recordedDay)}` : null,
           },
   };
 }
 
-/** The drafts that left the desk, newest first as loaded; the strip uses the open deal of each from loadOutcomeStates. */
-export function closedDeskView(records: readonly ClosedDraftRecord[], states: ReadonlyMap<string, DraftOutcomeState>, query: DeskQuery = {}, offsetMinutes?: number): ClosedDeskView {
-  const rows = records.filter((r) => r.draft.status === "handed_over" || r.draft.status === "skipped").map((r) => closedDraftRow(r, states.get(r.draft.id), query, offsetMinutes));
+/**
+ * The drafts that left the desk, newest first as loaded; the strip uses the open deal of each from loadOutcomeStates. `today` is
+ * the workspace's day (workspaceToday in src/modules/outcomes/pg-store.ts), for the "I sent it" date's bounds.
+ */
+export function closedDeskView(
+  records: readonly ClosedDraftRecord[],
+  states: ReadonlyMap<string, DraftOutcomeState>,
+  query: DeskQuery = {},
+  offsetMinutes?: number,
+  today: string | null = null,
+): ClosedDeskView {
+  const rows = records
+    .filter((r) => r.draft.status === "handed_over" || r.draft.status === "skipped")
+    .map((r) => closedDraftRow(r, states.get(r.draft.id), query, offsetMinutes, today));
   const awaiting = rows.filter((r) => r.strip !== null && r.log === null).length;
   const notice = outcomeNoticeMessage(query.outcome);
   return {
