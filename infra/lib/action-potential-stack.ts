@@ -25,6 +25,11 @@ export interface ActionPotentialStackProps extends cdk.StackProps {
   alertEmail: string;
   /** Monthly budget in USD; the alert fires at 80 percent of actual spend and 100 percent of forecast. */
   budgetLimitUsd: number;
+  /**
+   * The public host name (the DOMAIN parameter, OWNER DECISION 8), for example `app.example.com`. The upload bucket's CORS
+   * rule allows browser PUTs from `https://<domain>` only (CR2-R37.1).
+   */
+  domain: string;
   /** Optional IAM principal (for example your SSO administrator role) allowed to assume the deploy role. Defaults to this account. */
   deployerPrincipalArn?: string;
   /** RDS automated backup retention in days, integer 0 to 35. Default 7. Free plan accounts need 1. */
@@ -39,6 +44,12 @@ export interface ActionPotentialStackProps extends cdk.StackProps {
 }
 
 export const DEFAULT_INSTANCE_TYPE = "t4g.medium";
+// Docker Compose for the host (CR2-R41.1, CR-O02): pinned to one release, and the download is checked against the SHA-256 that
+// the release publishes (docker-compose-linux-aarch64.sha256, checked 2026-12-03) before it is installed. To upgrade, change
+// both values together.
+export const COMPOSE_VERSION = "v2.29.7";
+export const COMPOSE_SHA256 = "6e9fbd5daa20dca5d7d89145081ae8155d68ef2928b497d9f85b54fe0f9dbb2c";
+export const COMPOSE_URL = `https://github.com/docker/compose/releases/download/${COMPOSE_VERSION}/docker-compose-linux-aarch64`;
 export const DEFAULT_DB_BACKUP_DAYS = 7;
 // GitHub Actions deploy (task 12.3): only workflow runs of this repository on the main branch may assume the role.
 export const GITHUB_OIDC_HOST = "token.actions.githubusercontent.com";
@@ -47,6 +58,20 @@ export const GITHUB_DEPLOY_REF = "refs/heads/main";
 export const GITHUB_DEPLOY_SUBJECT = `repo:${GITHUB_REPOSITORY}:ref:${GITHUB_DEPLOY_REF}`;
 export const GITHUB_DEPLOY_ROLE_NAME = "actionpotential-github-deployer";
 export const DEPLOY_DOCUMENT = "AWS-RunShellScript";
+// A public DNS name: labels of letters, digits and hyphens, at least one dot, no scheme, port, path or wildcard.
+const DOMAIN = /^(?=.{4,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
+
+export function validateDomain(domain: string): void {
+  if (!DOMAIN.test(domain)) throw new Error(`domain "${domain}" must be a host name such as app.example.com (lower case, no https:// and no path)`);
+}
+
+/** Browser uploads land under this prefix (src/platform/storage/raw-keys.ts); the lifecycle rule and the host role use it. */
+export const RAW_PREFIX = "raw/";
+/** Days after which anything under raw/ is deleted, whether or not the app deleted it (tech.md: raw uploads 7 days). */
+export const RAW_EXPIRY_DAYS = 7;
+/** Seconds a browser may cache the CORS preflight answer; matches the 300-second presigned URL. */
+export const CORS_MAX_AGE_SECONDS = 300;
+
 const GITHUB_OIDC_ARN = /^arn:aws[a-z-]*:iam::\d{12}:oidc-provider\/token\.actions\.githubusercontent\.com$/;
 
 export function validateGithubOidcProviderArn(arn: string): void {
@@ -72,6 +97,7 @@ export class ActionPotentialStack extends cdk.Stack {
     const instanceType = props.instanceType ?? DEFAULT_INSTANCE_TYPE;
     const dbBackupDays = props.dbBackupDays ?? DEFAULT_DB_BACKUP_DAYS;
     validateInfraOptions(instanceType, dbBackupDays);
+    validateDomain(props.domain);
     if (props.githubOidcProviderArn !== undefined) validateGithubOidcProviderArn(props.githubOidcProviderArn);
     const region = this.region;
 
@@ -88,18 +114,27 @@ export class ActionPotentialStack extends cdk.Stack {
     const alerts = new sns.Topic(this, "Alerts");
     alerts.addSubscription(new subs.EmailSubscription(props.alertEmail));
 
-    // Storage: private, SSE-S3, TLS only. Objects are keyed `<workspaceId>/<id>`; the app deletes after processing and
-    // this rule is the backstop that removes anything left after 7 days.
+    // Storage: private, SSE-S3, TLS only (CR2-R37.1). Browsers PUT uploads straight here with a presigned URL, under
+    // `raw/<workspaceId>/<purpose>/<id>`; the app deletes each object after processing and the raw/ rule deletes anything left
+    // after 7 days. CORS allows only a PUT from the public site with the two headers the presigned URL signs.
     const bucket = new s3.Bucket(this, "Uploads", {
       blockPublicAccess: s3.BlockPublicAccess.BLOCK_ALL,
       encryption: s3.BucketEncryption.S3_MANAGED,
       enforceSSL: true,
       versioned: false,
-      lifecycleRules: [{ id: "expire-raw-uploads", enabled: true, expiration: cdk.Duration.days(7), abortIncompleteMultipartUploadAfter: cdk.Duration.days(1) }],
+      lifecycleRules: [
+        { id: "expire-raw-uploads", enabled: true, prefix: RAW_PREFIX, expiration: cdk.Duration.days(RAW_EXPIRY_DAYS) },
+        { id: "abort-incomplete-multipart", enabled: true, abortIncompleteMultipartUploadAfter: cdk.Duration.days(1) },
+      ],
       removalPolicy: cdk.RemovalPolicy.RETAIN,
       cors: [
-        // Browser PUT with a presigned URL. Tighten allowedOrigins to the public URL after the domain is known.
-        { allowedMethods: [s3.HttpMethods.PUT], allowedOrigins: ["*"], allowedHeaders: ["content-type"], maxAge: 300 },
+        {
+          allowedMethods: [s3.HttpMethods.PUT],
+          allowedOrigins: [`https://${props.domain}`],
+          allowedHeaders: ["content-type", "if-none-match"],
+          exposedHeaders: [],
+          maxAge: CORS_MAX_AGE_SECONDS,
+        },
       ],
     });
 
@@ -151,7 +186,8 @@ export class ActionPotentialStack extends cdk.Stack {
         resources: [`arn:${this.partition}:bedrock:*::foundation-model/*`, `arn:${this.partition}:bedrock:*:${this.account}:inference-profile/*`],
       }),
     );
-    bucket.grantReadWrite(role);
+    // Objects under raw/ only (read, write, delete); the bucket-level read lets a missing object read as 404, not 403.
+    bucket.grantReadWrite(role, `${RAW_PREFIX}*`);
     logGroup.grantWrite(role);
     for (const r of Object.values(repos)) r.grantPull(role);
     role.addToPolicy(
@@ -168,8 +204,11 @@ export class ActionPotentialStack extends cdk.Stack {
       "dnf install -y docker jq cronie",
       "systemctl enable --now docker crond",
       "mkdir -p /usr/local/lib/docker/cli-plugins",
-      "curl -fsSL https://github.com/docker/compose/releases/download/v2.29.7/docker-compose-linux-aarch64 -o /usr/local/lib/docker/cli-plugins/docker-compose",
-      "chmod +x /usr/local/lib/docker/cli-plugins/docker-compose",
+      // Downloaded to a temporary file and installed only when the checksum matches; with set -e a mismatch stops the script.
+      `curl -fsSL ${COMPOSE_URL} -o /tmp/docker-compose`,
+      `echo '${COMPOSE_SHA256}  /tmp/docker-compose' | sha256sum -c -`,
+      "install -m 755 /tmp/docker-compose /usr/local/lib/docker/cli-plugins/docker-compose",
+      "rm -f /tmp/docker-compose",
       "mkdir -p /opt/actionpotential",
       // 2 GiB swap file for small hosts (t4g.small has 2 GiB RAM). Runs once: skipped if the file exists.
       "if [ ! -f /swapfile ]; then fallocate -l 2G /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile && echo '/swapfile none swap sw 0 0' >> /etc/fstab; fi",

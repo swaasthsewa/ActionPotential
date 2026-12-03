@@ -176,6 +176,8 @@ function mcpServer(limits: PlanLimits | null) {
     ctx: { workspaceId: WS, clockOffsetDays: 0 },
     limits: async () => limits,
     today: { reviewsWaiting: async () => (ran++, 0), draftsWaiting: async () => 0, people: async () => [] },
+    // `today` also lists the recent Events (CR2-R39.1).
+    events: { recent: async () => [] },
   } as unknown as McpScope;
   const server = createMcpServer({ keys, scope: async (_ws, fn) => fn(scope), callLimit: { limiter: createMinuteLimiter(() => 0), now: () => DEC } });
   return { server, ran: () => ran };

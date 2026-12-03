@@ -19,13 +19,14 @@ const optional = (key: string): string | undefined => {
 if (optional("budgetEmail") === undefined && optional("budgetLimitUsd") === undefined) {
   console.warn(
     "No budgetEmail/budgetLimitUsd context: skipping ActionPotential stack (fine for `cdk bootstrap`). " +
-      "For synth/deploy pass -c account=... -c budgetEmail=... -c budgetLimitUsd=... (see docs/aws-setup.md)",
+      "For synth/deploy pass -c account=... -c budgetEmail=... -c budgetLimitUsd=... -c domain=... (see docs/aws-setup.md)",
   );
 } else {
   new ActionPotentialStack(app, "ActionPotential", {
     env: { account: optional("account") ?? process.env.CDK_DEFAULT_ACCOUNT ?? need("account"), region: optional("region") ?? "ap-south-1" },
     alertEmail: need("budgetEmail"),
     budgetLimitUsd: Number(need("budgetLimitUsd")),
+    domain: need("domain"),
     deployerPrincipalArn: optional("deployerPrincipalArn"),
     dbBackupDays: optional("dbBackupDays") === undefined ? undefined : Number(optional("dbBackupDays")),
     instanceType: optional("instanceType"),

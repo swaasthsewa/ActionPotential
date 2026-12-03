@@ -89,23 +89,21 @@ const bytesOf = (v: string): number => {
   return Number(m[1]) * unit;
 };
 
-test("Caddyfile limits the request body per path, above the App's own limits, with a small default", async () => {
-  const { UPLOAD_BODY_LIMITS } = await import("../../src/modules/upload/content-length.ts");
+test("Caddyfile limits the request body per path: uploads go to S3, so only the ledger check is large (CR1-R8.2, CR2-R37.1)", async () => {
   const { MAX_EXPORT_BYTES } = await import("../../src/views/consent.ts");
   const caddy = read("Caddyfile");
   const site = caddy.slice(caddy.indexOf("{$DOMAIN} {"), caddy.indexOf("http://{$DOMAIN}"));
   const matchers = new Map([...site.matchAll(/^\s*@(\w+) (.+)$/gm)].map((m): [string, string] => [m[1] as string, (m[2] as string).trim()]));
   const limits = new Map([...site.matchAll(/request_body @(\w+) \{[^}]*?max_size (\S+)/g)].map((m): [string | undefined, number] => [matchers.get(m[1] as string), bytesOf(m[2] as string)]));
-  const imports = limits.get("path /api/imports");
-  const captures = limits.get("path /api/captures");
   const consent = limits.get("path /api/consent/verify");
-  const other = limits.get("not path /api/imports /api/captures /api/consent/verify");
-  assert.ok(imports && captures && consent && other, `limits found: ${[...limits.keys()].join("; ")}`);
-  assert.ok(imports > UPLOAD_BODY_LIMITS.imports && imports <= UPLOAD_BODY_LIMITS.imports * 1.1, `imports ${imports}`);
-  assert.ok(captures > UPLOAD_BODY_LIMITS.captures && captures <= UPLOAD_BODY_LIMITS.captures * 1.2, `captures ${captures}`);
-  assert.ok(consent > MAX_EXPORT_BYTES + 64 * 1024, `consent verify ${consent}`);
+  const other = limits.get("not path /api/consent/verify");
+  assert.ok(consent && other, `limits found: ${[...limits.keys()].join("; ")}`);
+  assert.ok(consent > MAX_EXPORT_BYTES + 64 * 1024 && consent <= (MAX_EXPORT_BYTES + 64 * 1024) * 1.2, `consent verify ${consent}`);
   assert.ok(other <= 2 * 1024 ** 2, `default ${other}`);
-  assert.equal(limits.size, 4, "one limit per path and one default, no overlap");
+  assert.equal(limits.size, 2, "one limit for the ledger check and one default, no overlap");
+  // The upload routes have no large limit of their own: a browser uploads to the bucket, never through the Web process.
+  const directives = site.split("\n").filter((l) => !l.trim().startsWith("#")).join("\n");
+  assert.doesNotMatch(directives, /\/api\/imports|\/api\/captures/);
   assert.ok(site.indexOf("request_body") < site.indexOf("reverse_proxy"), "limits sit before the proxy");
 });
 
