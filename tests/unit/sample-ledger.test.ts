@@ -76,20 +76,19 @@ function importGraph(file: string, seen = new Set<string>()): Set<string> {
   return seen;
 }
 
-test("/trust, /api/trust/verify and /verify reach no database, store or session code (CR1-P5)", () => {
+test("/trust and /api/trust/verify reach no database, store or session code (CR1-P5)", () => {
   const banned = [/web-data\.ts$/, /auth-server\.ts$/, /-store\.ts$/, /pg-store\.ts$/, /pg-client\.ts$/, /^pg$/, /tenancy\/pg-tx\.ts$/];
-  for (const entry of ["app/trust/page.tsx", "app/api/trust/verify/route.ts", "app/verify/route.ts"]) {
+  for (const entry of ["app/trust/page.tsx", "app/api/trust/verify/route.ts"]) {
     const graph = [...importGraph(join(ROOT, entry))];
     const hit = graph.filter((g) => banned.some((b) => b.test(g)));
     assert.deepEqual(hit, [], entry);
   }
 });
 
-test("/verify redirects to /trust#verify", async () => {
-  const { GET } = await import("../../app/verify/route.ts");
-  const r = GET();
-  assert.equal(r.status, 308);
-  assert.equal(r.headers.get("location"), "/trust#verify");
+test("/verify is no longer the public redirect: it is the signed-in page of CR-02 W2-I2 (decision D2; CR2-R29.3)", () => {
+  // The public verifier stays on /trust#verify; /verify is a page that reads the session first (tests/unit/verify-routes.test.ts).
+  assert.throws(() => readFileSync(join(ROOT, "app/verify/route.ts"), "utf8"), /ENOENT/);
+  assert.match(readFileSync(join(ROOT, "app/verify/page.tsx"), "utf8"), /sessionOrRedirect\(\)/);
 });
 
 test("the public verifier passes only sample-signed copies, explains other keys, and refuses bad input with a reason", async () => {

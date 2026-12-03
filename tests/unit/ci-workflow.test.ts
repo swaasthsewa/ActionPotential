@@ -161,7 +161,7 @@ test("e2e keeps its environment, its login users and the Playwright run that sta
   assert.equal(Buffer.from(String(ops.get("OPS_TOTP_KEY")), "base64").toString("utf8"), "ci_only_ops_totp_key_not_secret!");
   assert.deepEqual(ops.get("OPS_ALLOWED_CIDRS"), ["10.0.0.0/8"]);
   for (const project of ["desktop-1440", "mobile-360", "narrow-320"]) {
-    for (const name of ["signin", "code", "idle", "zone", "tabs", "purge", "people", "plans", "requests"]) assert.ok(ops.get("OPS_ALLOWED_EMAILS").includes(`ops-e2e-${name}-${project}@example.com`), `${name} ${project}`);
+    for (const name of ["signin", "code", "idle", "zone", "tabs", "purge", "people", "plans", "requests", "golive", "reset"]) assert.ok(ops.get("OPS_ALLOWED_EMAILS").includes(`ops-e2e-${name}-${project}@example.com`), `${name} ${project}`);
   }
   assert.ok(hasRun(e2e, "npm run build"));
   assert.ok(hasRun(e2e, "npx playwright test --project=${{ matrix.project }}"));

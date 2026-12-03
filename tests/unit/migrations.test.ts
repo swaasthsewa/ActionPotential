@@ -8,9 +8,19 @@ const dir = "db/migrations";
 const files = readdirSync(dir).filter((f) => f.endsWith(".sql")).sort();
 const all = files.map((f) => readFileSync(`${dir}/${f}`, "utf8")).join("\n").replace(/--[^\n]*/g, "");
 
-test("migrations are numbered from 0001 in order with no gaps, up to at least 0021", () => {
+// CR-02 reserves 0037 to 0049 by zone (design "Migration slots"), and the zones' files land in merge order, so a slot may be
+// empty for a while (0042 was released; 0045 and 0046 are Wave 3; 0047 came first for the morning brief, W2-D4). Below the
+// CR-02 range there are no gaps; inside it each number appears once.
+const CR2_SLOTS = { first: 37, last: 49 };
+
+test("migrations are numbered from 0001 in order with no gaps below the CR-02 slots, up to at least 0021", () => {
   assert.ok(files.length >= 21);
-  assert.deepEqual(files.map((f) => f.slice(0, 4)), Array.from({ length: files.length }, (_, i) => String(i + 1).padStart(4, "0")));
+  const nums = files.map((f) => Number(f.slice(0, 4)));
+  assert.equal(new Set(nums).size, nums.length, "each number once");
+  const below = nums.filter((n) => n < CR2_SLOTS.first);
+  assert.deepEqual(below, Array.from({ length: below.length }, (_, i) => i + 1));
+  assert.equal(below.length, CR2_SLOTS.first - 1);
+  for (const n of nums.filter((x) => x >= CR2_SLOTS.first)) assert.ok(n <= CR2_SLOTS.last, `migration ${n} is outside the CR-02 slots`);
 });
 
 test("every tenant table has workspace_id, forced RLS and a policy; append-only triggers exist", () => {
@@ -49,7 +59,18 @@ test("the app role has no BYPASSRLS and the definer functions are narrow", () =>
   // assign_demo_plan (owned by ap_definer, run by ap_app for a demo copy only).
   // 0037 (CR-02 W1-D1, CR2-R11.1) replaces erase_person, ops_storage_bytes and purge_demo_workspace with the reminders table in
   // them: no new definer (reminders_guard runs as the caller).
-  assert.equal((all.match(/SECURITY DEFINER/g) ?? []).length, 53);
+  // Plus, in 0040 (CR-02 W2-J5 and W2-J6, CR2-R30.1): ops_set_live and ops_go_live_facts (owned by ap_ops_definer, run by ap_ops
+  // only), and the ops_storage_bytes and purge_demo_workspace replacements with go_live_events and workspace_own_identifiers
+  // (workspaces_live_guard runs as the caller).
+  // Plus, in 0043 (CR-02 W2-A6, CR2-R18), seven password reset functions: auth_request_password_reset,
+  // auth_password_reset_mailed, auth_password_reset_status, auth_use_password_reset, auth_issue_member_reset and
+  // account_mail_outbox_add (owned by ap_definer, ap_web_login only), and ops_issue_owner_reset (ap_ops_definer, ap_ops only).
+  // 0044 (CR-02 W2-E6, CR2-R22.1) replaces ops_storage_bytes and purge_demo_workspace with card_batches in them: no new
+  // definer (card_batches_guard and captures_batch_guard run as the caller).
+  // Plus, in 0041 (CR-02 W2-F3 and W2-F4, CR2-R23.2, CR2-R25.1): resolve_capture_handshake (owned by ap_definer, run by ap_app,
+  // token hash in, workspace, capture and event out) and the erase_person replacement that also clears the guardian's
+  // hand-over contact (capture_handshake_tokens_guard runs as the caller).
+  assert.equal((all.match(/SECURITY DEFINER/g) ?? []).length, 68);
   assert.match(all, /CREATE OR REPLACE FUNCTION claim_job[\s\S]*?locked_until/);
   // The only UPDATE any role holds on an append-only table is the erasure exception of AC-R26.3: two columns, to ap_eraser.
   const erasureGrant = "GRANT SELECT, UPDATE (guardian, field_salts) ON consent_receipts TO ap_eraser;";

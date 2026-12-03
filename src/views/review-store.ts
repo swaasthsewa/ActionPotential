@@ -3,7 +3,7 @@
 // identity proposals, minus those a reviewer already merged or rejected (review_items rows of reason possible_duplicate).
 import { withWorkspace, type TxClient } from "../platform/tenancy/index.ts";
 import { createPgIdentityStore } from "../modules/identity/pg-store.ts";
-import { duplicateRecords, type AcceptAllRecord, type DuplicateRecord, type ReviewRecord } from "./review.ts";
+import { duplicateRecords, type AcceptAllRecord, type DuplicateRecord, type PendingMatchKind, type PendingMatchPerson, type PendingMatchRecord, type ReviewRecord } from "./review.ts";
 
 type Row = Record<string, unknown>;
 const rowsOf = (r: unknown): Row[] => ((r as { rows?: Row[] })?.rows ?? []) as Row[];
@@ -64,14 +64,73 @@ export async function loadDuplicateRecords(client: TxClient, workspaceId: string
   return (await openDuplicateRecords(client, workspaceId)).slice(0, DUPLICATE_LIMIT);
 }
 
+// ---- Possible matches of a person added by hand (CR-02 W2-C4; CR2-R20.2) ----
+
 /**
- * CR1-R5.1, AC-R9.4c: what /review lists, counted without its page limits: open review items (OPEN_REVIEW_ITEM_SQL) plus open
- * duplicate proposals. Resolving an item or deciding a proposal lowers it at once.
+ * The open possible matches of quick leads (alias `ri`, workspace in $1): undecided review items of reason possible_duplicate
+ * whose import_ref is "manual" (src/modules/people/manual-pg.ts), with the pending_match fact on the new person. A side that was
+ * erased, or a new person already merged away, drops the item from the list.
+ */
+export const OPEN_PENDING_MATCH_SQL =
+  "ri.workspace_id = $1::uuid AND ri.resolution IS NULL AND ri.reason = 'possible_duplicate' AND ri.import_ref = 'manual' " +
+  "AND f.kind = 'pending_match' AND np.status <> 'erased' AND xp.status <> 'erased' " +
+  "AND NOT EXISTS (SELECT 1 FROM merges m WHERE m.workspace_id = ri.workspace_id AND m.merged_person_id = np.id AND m.status = 'applied')";
+const PENDING_MATCH_FROM =
+  "FROM review_items ri JOIN facts f ON f.id = ri.fact_id AND f.workspace_id = ri.workspace_id " +
+  "JOIN people np ON np.id = f.person_id AND np.workspace_id = ri.workspace_id " +
+  "JOIN people xp ON xp.id::text = (f.value ->> 'matchedPersonId') AND xp.workspace_id = ri.workspace_id ";
+export const PENDING_MATCH_LIMIT = 100;
+
+const PERSON_COLS = (a: string): string =>
+  `${a}.id AS ${a}_id, ${a}.display_name AS ${a}_name, ${a}.status AS ${a}_status, ` +
+  `(SELECT o.name FROM organisations o WHERE o.id = ${a}.organisation_id AND o.workspace_id = ${a}.workspace_id) AS ${a}_org, ` +
+  `coalesce((SELECT array_agg(i.value_normalised ORDER BY i.value_normalised) FROM identities i WHERE i.workspace_id = ${a}.workspace_id AND i.person_id = ${a}.id AND i.kind = 'email'), '{}') AS ${a}_emails, ` +
+  `coalesce((SELECT array_agg(i.value_normalised ORDER BY i.value_normalised) FROM identities i WHERE i.workspace_id = ${a}.workspace_id AND i.person_id = ${a}.id AND i.kind = 'phone'), '{}') AS ${a}_phones`;
+
+const KINDS: readonly PendingMatchKind[] = ["email", "phone", "name_organisation"];
+const personOf = (r: Row, a: string): PendingMatchPerson => ({
+  id: String(r[`${a}_id`]),
+  name: String(r[`${a}_name`] ?? ""),
+  organisation: str(r[`${a}_org`]),
+  status: r[`${a}_status`] === "withdrawn" ? "withdrawn" : "active",
+  emails: Array.isArray(r[`${a}_emails`]) ? (r[`${a}_emails`] as unknown[]).map(String) : [],
+  phones: Array.isArray(r[`${a}_phones`]) ? (r[`${a}_phones`] as unknown[]).map(String) : [],
+});
+
+export function toPendingMatchRecord(r: Row): PendingMatchRecord {
+  const value = (typeof r.value === "string" ? JSON.parse(r.value) : r.value) as { kinds?: unknown } | null;
+  const kinds = Array.isArray(value?.kinds) ? value.kinds.filter((k): k is PendingMatchKind => (KINDS as readonly unknown[]).includes(k)) : [];
+  return {
+    itemId: String(r.id),
+    at: r.created_at instanceof Date ? r.created_at.toISOString() : String(r.created_at),
+    kinds,
+    added: personOf(r, "np"),
+    existing: personOf(r, "xp"),
+  };
+}
+
+/** The open possible matches, newest first. */
+export async function loadPendingMatches(client: TxClient, workspaceId: string): Promise<PendingMatchRecord[]> {
+  return withWorkspace(client, workspaceId, async (tx) =>
+    rowsOf(
+      await tx.query(
+        `SELECT ri.id, ri.created_at, f.value, ${PERSON_COLS("np")}, ${PERSON_COLS("xp")} ${PENDING_MATCH_FROM}WHERE ${OPEN_PENDING_MATCH_SQL} ORDER BY ri.created_at DESC, ri.id DESC LIMIT $2`,
+        [workspaceId, PENDING_MATCH_LIMIT],
+      ),
+    ).map(toPendingMatchRecord),
+  );
+}
+
+/**
+ * CR1-R5.1, AC-R9.4c: what /review lists, counted without its page limits: open review items (OPEN_REVIEW_ITEM_SQL), open
+ * duplicate proposals and open possible matches of people added by hand (CR2-R20.2). Deciding one lowers it at once.
  */
 export async function countReviewWaiting(client: TxClient, workspaceId: string): Promise<number> {
-  const items = await withWorkspace(client, workspaceId, async (tx) =>
-    Number(rowsOf(await tx.query(`SELECT count(*) AS n FROM review_items ri WHERE ${OPEN_REVIEW_ITEM_SQL}`, [workspaceId]))[0]?.n ?? 0),
-  );
+  const items = await withWorkspace(client, workspaceId, async (tx) => {
+    const open = Number(rowsOf(await tx.query(`SELECT count(*) AS n FROM review_items ri WHERE ${OPEN_REVIEW_ITEM_SQL}`, [workspaceId]))[0]?.n ?? 0);
+    const matches = Number(rowsOf(await tx.query(`SELECT count(*) AS n ${PENDING_MATCH_FROM}WHERE ${OPEN_PENDING_MATCH_SQL}`, [workspaceId]))[0]?.n ?? 0);
+    return open + matches;
+  });
   return items + (await openDuplicateRecords(client, workspaceId)).length;
 }
 

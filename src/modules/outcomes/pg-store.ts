@@ -1,7 +1,8 @@
 // Postgres writer for Outcomes (CR1-R32.3, CR1-R32.5, CR1-P2, CR1-P3, AC-R10.5). Column names follow migrations 0003, 0018,
 // 0020, 0022, 0023 and 0038. recordOutcome is one workspace transaction with exactly one masked audit row (`draft.outcome`):
-//   sent      "I sent it" (CR2-R9.1, CR2-P7): drafts.sent_confirmed_at, the only mark of a sent draft, and a follow_up next
-//             action due in 3 days (the one open next action per person, migration 0020);
+//   sent      "I sent it" (CR2-R9.1, CR2-P7): drafts.sent_confirmed_at, the only mark of a sent draft; a Reminder on the day
+//             the user chose (1, 3 or 7 days or a date; CR2-R19.2, W2-B5) through scheduleReminder with the member as actor;
+//             and, as before, a follow_up next action due that same day (the one open next action per person, migration 0020);
 //   replied   the pasted reply as an inbound interaction quoting a Source_Item, clear_no set by isClearNo (the importers' rule);
 //   clear_no  an inbound interaction with clear_no = true, so revival refuses the deal (reviveChecks, CR1-P2);
 //   won       the deal's stage `won` with the value the user confirmed, closed_at and a stage history row;
@@ -14,15 +15,18 @@ import { now, type WorkspaceContext } from "../../platform/clock/index.ts";
 import { isClearNo, STAGES } from "../revival/index.ts";
 import { SUMMARY_MAX } from "../imports/conversation.ts";
 import { createPgNextActionStore } from "../next-action/pg-store.ts";
-import { DEFAULT_UTC_OFFSET_MINUTES } from "../next-action/step.ts";
+import { actingAs, done as doneReminder, listReminders, ReminderRefused, scheduleReminder, type Reminder, type ScheduleReminderInput } from "../next-action/contracts.ts";
+import { DEFAULT_TIME_ZONE, localDay } from "../next-action/reminders.ts";
 import type { DealStage } from "../pipeline/board.ts";
 import { applyStageChange, lockDeal, UUID, type DealRecord } from "../pipeline/pg-store.ts";
 import {
-  dueOnAfter,
   isOutcome,
   outcomeRefusal,
   parseOutcomeInput,
-  SENT_REMINDER_DAYS,
+  parseRemindChoice,
+  remindDueOn,
+  remindRefusal,
+  SENT_REMINDER_NOTE,
   SENT_REMINDER_REASON,
   type Outcome,
   type OutcomeFields,
@@ -55,18 +59,38 @@ export type OutcomeResult =
       opportunityId: string | null;
       /** The deal's stage after the Outcome, or null without a deal. */
       stage: DealStage | null;
-      /** sent: the local date the reminder is due. */
+      /** sent: the local date the reminder is due (the Reminder's due_on, and the engine's next action's). */
       nextActionDueOn: string | null;
+      /** sent: the Reminder scheduleReminder created (CR2-R19.2). */
+      reminderId: string | null;
       /** replied and clear_no: the new interaction. */
       interactionId: string | null;
     }
   | { ok: false; code: OutcomeRefusal };
 
+/** The reminder contract calls a "sent" Outcome makes (src/modules/next-action/contracts.ts). Tests pass their own. */
+export interface SentReminders {
+  schedule(input: ScheduleReminderInput, ctx: WorkspaceContext): Promise<Reminder>;
+  list(filter: { personId?: string }, ctx: WorkspaceContext): Promise<Reminder[]>;
+  done(id: string, ctx: WorkspaceContext): Promise<Reminder>;
+}
+
+/** The contract itself: the reminder service this process configured (src/web-data.ts, on the same transaction client). */
+export const CONTRACT_REMINDERS: SentReminders = { schedule: scheduleReminder, list: listReminders, done: doneReminder };
+
 export interface OutcomeOptions {
   /** System time, injectable for tests; the Clock adds the workspace offset. */
   system?: () => Date;
-  /** Workspace offset from UTC in minutes, for the reminder's local date. India (+05:30) by default. */
-  offsetMinutes?: number;
+  /** The reminder calls; CONTRACT_REMINDERS by default. */
+  reminders?: SentReminders;
+}
+
+/** Today in the workspace, as the reminders module counts it: the Clock (with clock_offset_days) in workspaces.timezone. */
+export async function workspaceToday(client: TxClient, ctx: WorkspaceContext, system?: () => Date): Promise<string> {
+  return withWorkspace(client, ctx.workspaceId, async (tx) => {
+    const row = rowsOf(await tx.query("SELECT timezone FROM workspaces WHERE id = $1::uuid", [ctx.workspaceId]))[0];
+    return localDay(now(ctx, system), row?.timezone == null ? DEFAULT_TIME_ZONE : String(row.timezone));
+  });
 }
 
 /** The person's open deal with the latest activity, locked. Call inside withWorkspace. */
@@ -134,6 +158,15 @@ export async function recordOutcome(
     const parsed = parseOutcomeInput(outcome, input);
     if (!parsed.ok) return refuse(parsed.code);
     const { note, valueMinor, lostReason } = parsed.input;
+    // CR2-R19.2: "I sent it" carries when to remind; checked before anything is written.
+    let remindOn: string | null = null;
+    if (outcome === "sent") {
+      const choice = parseRemindChoice(input);
+      if (!choice.ok) return refuse(choice.code);
+      const due = remindDueOn(choice.choice, await workspaceToday(tx, ctx, opts.system));
+      if (!due.ok) return refuse(due.code);
+      remindOn = due.dueOn;
+    }
 
     const personId = String(draft.person_id);
     const target = { personId, channel: String(draft.channel) };
@@ -144,19 +177,39 @@ export async function recordOutcome(
 
     let stage: DealStage | null = deal?.stage ?? null;
     let nextActionDueOn: string | null = null;
+    let reminderId: string | null = null;
     let interactionId: string | null = null;
     let clearNo: boolean | null = null;
+    const reminders = opts.reminders ?? CONTRACT_REMINDERS;
+    const by = actingAs(ctx, actor);
 
-    // A later replied, won or lost answers the "sent" reminder, so that open next action is closed.
+    if (outcome === "sent" && remindOn !== null) {
+      // The user's Reminder first (CR2-R19.2), through the contract with the member as the actor. Its store joins this
+      // transaction (the Web process builds both on one createPgTx client), so a later throw takes it back too. A refusal
+      // (the person withdrew meanwhile) comes before any write here, so nothing is recorded.
+      try {
+        reminderId = (await reminders.schedule({ personId, dueOn: remindOn, kind: "follow_up", note: SENT_REMINDER_NOTE }, by)).id;
+      } catch (e) {
+        if (e instanceof ReminderRefused) return refuse(remindRefusal(e.code));
+        throw e;
+      }
+    }
+
+    // A later replied, won or lost answers the "sent" reminder, so that open next action is closed, and so is the Reminder
+    // "I sent it" created (a snoozed one stays: it is hidden until its day, and the user may still want it).
     if (current === "sent") {
       await tx.query("UPDATE next_actions SET status = 'done' WHERE workspace_id = $1::uuid AND person_id = $2::uuid AND status = 'open' AND reason = $3", [
         ws,
         personId,
         SENT_REMINDER_REASON,
       ]);
+      for (const r of await reminders.list({ personId }, ctx)) {
+        if (r.kind === "follow_up" && r.note === SENT_REMINDER_NOTE) await reminders.done(r.id, by);
+      }
     }
-    if (outcome === "sent") {
-      nextActionDueOn = dueOnAfter(at, SENT_REMINDER_DAYS, opts.offsetMinutes ?? DEFAULT_UTC_OFFSET_MINUTES);
+    if (outcome === "sent" && remindOn !== null) {
+      // The engine's next action stays as before (Today's suggestion), due on the same chosen day (docs/decisions.md, W2-B5).
+      nextActionDueOn = remindOn;
       await createPgNextActionStore(tx).saveOpen(ws, { personId, kind: "follow_up", reason: SENT_REMINDER_REASON, dueOn: nextActionDueOn });
     } else if (outcome === "replied" && note !== null) {
       clearNo = isClearNo(note);
@@ -196,6 +249,7 @@ export async function recordOutcome(
           stage,
           closedValueMinor: outcome === "won" ? valueMinor : null,
           nextActionDueOn,
+          reminder: reminderId,
           interaction: interactionId,
           clearNo,
           hasNote: note !== null,
@@ -204,16 +258,25 @@ export async function recordOutcome(
       },
       opts.system,
     );
-    return { ok: true, draftId, outcome, replaced: current, personId, opportunityId: deal?.id ?? null, stage, nextActionDueOn, interactionId };
+    return { ok: true, draftId, outcome, replaced: current, personId, opportunityId: deal?.id ?? null, stage, nextActionDueOn, reminderId, interactionId };
   });
 }
 
 /**
- * CR2-R9.1: "I sent it" on a handed-over draft. The same write as the "sent" Outcome: sent_confirmed_at, the reminder and one
- * audit row in one transaction. Refused (writing nothing) for a draft that is not handed over or already has an Outcome.
+ * CR2-R9.1, CR2-R19.2: "I sent it" on a handed-over draft, with when to remind (`remind`: "1", "3" or "7", or "date" with
+ * `remindOn`). The same write as the "sent" Outcome: sent_confirmed_at, the Reminder (scheduleReminder), the engine's next
+ * action and one audit row in one transaction. Refused (writing nothing) for a draft that is not handed over or already has an
+ * Outcome, and for a reminder day the reminders module refuses.
  */
-export function confirmSent(client: TxClient, ctx: WorkspaceContext, draftId: string, actor: string, opts: OutcomeOptions = {}): Promise<OutcomeResult> {
-  return recordOutcome(client, ctx, draftId, "sent", {}, actor, opts);
+export function confirmSent(
+  client: TxClient,
+  ctx: WorkspaceContext,
+  draftId: string,
+  actor: string,
+  when: Pick<OutcomeFields, "remind" | "remindOn"> = {},
+  opts: OutcomeOptions = {},
+): Promise<OutcomeResult> {
+  return recordOutcome(client, ctx, draftId, "sent", { remind: when.remind, remindOn: when.remindOn }, actor, opts);
 }
 
 export interface DraftOutcomeState {
@@ -224,6 +287,11 @@ export interface DraftOutcomeState {
   sentConfirmedAt?: string | null;
   /** The person's open deal with the latest activity, for the "Won deal (₹…)" prefill, or null. */
   deal: { opportunityId: string; stage: DealStage; valueMinor: number | null } | null;
+  /**
+   * CR2-R19.2: the day of the Reminder "I sent it" created for this draft (YYYY-MM-DD), or null: the person's reminder with
+   * SENT_REMINDER_NOTE made nearest the draft's sent_confirmed_at. Null before W2-B5 and when none is found.
+   */
+  reminderDueOn?: string | null;
 }
 
 /** For the Approval Desk's outcome strip: each Draft's recorded Outcome and the deal an Outcome would touch. */
@@ -234,11 +302,13 @@ export async function loadOutcomeStates(client: TxClient, workspaceId: string, d
   await withWorkspace(client, workspaceId, async (tx) => {
     const rows = rowsOf(
       await tx.query(
-        "SELECT d.id, d.outcome, d.outcome_at, d.sent_confirmed_at, o.id AS opportunity_id, o.stage, o.value_minor FROM drafts d " +
+        "SELECT d.id, d.outcome, d.outcome_at, d.sent_confirmed_at, o.id AS opportunity_id, o.stage, o.value_minor, rm.due_on AS reminder_due_on FROM drafts d " +
           "LEFT JOIN LATERAL (SELECT id, stage, value_minor FROM opportunities WHERE workspace_id = d.workspace_id AND person_id = d.person_id AND stage = ANY($3::text[]) " +
           "ORDER BY last_activity_at DESC NULLS LAST, created_at DESC, id DESC LIMIT 1) o ON true " +
+          "LEFT JOIN LATERAL (SELECT to_char(r.due_on, 'YYYY-MM-DD') AS due_on FROM reminders r WHERE r.workspace_id = d.workspace_id AND r.person_id = d.person_id " +
+          "AND r.note = $4 AND d.sent_confirmed_at IS NOT NULL ORDER BY abs(extract(epoch FROM r.created_at - d.sent_confirmed_at)), r.id LIMIT 1) rm ON true " +
           "WHERE d.workspace_id = $1::uuid AND d.id = ANY($2::uuid[])",
-        [workspaceId, ids, [...STAGES]],
+        [workspaceId, ids, [...STAGES], SENT_REMINDER_NOTE],
       ),
     );
     for (const r of rows) {
@@ -248,6 +318,7 @@ export async function loadOutcomeStates(client: TxClient, workspaceId: string, d
         outcomeAt: r.outcome_at == null ? null : r.outcome_at instanceof Date ? r.outcome_at.toISOString() : String(r.outcome_at),
         sentConfirmedAt: r.sent_confirmed_at == null ? null : r.sent_confirmed_at instanceof Date ? r.sent_confirmed_at.toISOString() : String(r.sent_confirmed_at),
         deal: r.opportunity_id == null ? null : { opportunityId: String(r.opportunity_id), stage: r.stage as DealStage, valueMinor: r.value_minor == null ? null : Number(r.value_minor) },
+        reminderDueOn: r.reminder_due_on == null ? null : String(r.reminder_due_on),
       });
     }
   });

@@ -9,7 +9,12 @@ import { clientIp, devFallbackIp } from "./platform/security/edge-guard.ts";
 import { systemNow } from "./platform/clock/index.ts";
 import { createPgAuthStore } from "./platform/auth/pg-store.ts";
 import { isSameOriginRequest, sessionGate, type AuthForm, type AuthHandlerDeps, type AuthResponse } from "./platform/auth/handlers.ts";
-import type { SessionInfo } from "./platform/auth/session.ts";
+import { hashSessionToken, tokenFromCookieHeader, type SessionInfo } from "./platform/auth/session.ts";
+import { createPgResetStore } from "./platform/auth/reset-pg.ts";
+import type { IssueMemberDeps, ResetMailer, ResetRequestDeps, ResetStore, ResetUseDeps } from "./platform/auth/reset.ts";
+import { PLACEHOLDER_ACCOUNT_MAIL, sendAccountMail } from "./platform/account-mail/contracts.ts";
+import { accountMailPort, chooseAccountMailKind, configureAccountMail } from "./platform/account-mail/sender.ts";
+import { createSimulatorAccountMail } from "./platform/account-mail/simulator.ts";
 import { apiLimit, type ApiLimitRefusal } from "./api-limit.ts";
 import { publicContact, signupOpen } from "./web-data.ts";
 import { logFailure } from "./web-log.ts";
@@ -55,6 +60,70 @@ export async function demoAuthDeps(): Promise<{ auth: PgClient["client"]; limite
 /** The ap_web_login client for the invite definers (invite_create_account, accept_invite; CR-01 task 52.2). */
 export async function authLoginClient(): Promise<PgClient["client"]> {
   return (await getPg()).client;
+}
+
+// ─── Password reset (CR-02 W2-A6; CR2-R18) ───
+// "Forgot password": 10 requests per client address per minute and 3 per email address per 15 minutes; using a link: 10 tries
+// per client address per minute (provisional, like the sign-in limits; see docs/decisions.md).
+const resetRequestLimiter = createRateLimiter(10, 60_000, nowMs);
+// The email limiter keeps up to 200,000 addresses: a full map refuses every new address, so it must not fill from a few clients.
+const resetEmailLimiter = createRateLimiter(3, 15 * 60_000, nowMs, 200_000);
+const resetUseLimiter = createRateLimiter(10, 60_000, nowMs);
+
+let accountMailWired = false;
+/**
+ * The process's account mail sender, chosen once from NODE_ENV and SANDBOX_MODE (chooseAccountMailKind): the Simulator outbox
+ * on the auth pool, or the placeholder that refuses (D1). sendAccountMail then sends through it.
+ */
+async function accountMailer(): Promise<ResetMailer> {
+  if (!accountMailWired) {
+    const config = loadConfig();
+    const kind = chooseAccountMailKind({ nodeEnv: config.get("NODE_ENV"), sandboxMode: config.get("SANDBOX_MODE") });
+    configureAccountMail(kind === "simulator" ? createSimulatorAccountMail((await getPg()).client) : PLACEHOLDER_ACCOUNT_MAIL);
+    accountMailWired = true;
+  }
+  return { kind: accountMailPort().kind, send: sendAccountMail };
+}
+
+const resetLog = (): ((message: string, fields: Record<string, string>) => void) => {
+  const log = createLogger((line) => console.log(line));
+  return (message, fields) => log.log("warn", message, fields);
+};
+
+/** The reset store on the ap_web_login auth pool (migration 0043). */
+export async function resetStore(): Promise<ResetStore> {
+  return createPgResetStore((await getPg()).client);
+}
+
+/** POST /api/auth/reset/request. The mail runs after the answer; its own failures are logged and audited (reset.ts). */
+export async function resetRequestDeps(): Promise<ResetRequestDeps> {
+  return {
+    store: await resetStore(),
+    mail: await accountMailer(),
+    limiter: resetRequestLimiter,
+    emailLimiter: resetEmailLimiter,
+    baseUrl: loadConfig().get("APP_BASE_URL"),
+    defer: (task) => {
+      task.catch((e: unknown) => logFailure("reset mail", e));
+    },
+    log: resetLog(),
+  };
+}
+
+/** POST /api/auth/reset/use. */
+export async function resetUseDeps(): Promise<ResetUseDeps> {
+  return { store: await resetStore(), limiter: resetUseLimiter, log: resetLog() };
+}
+
+/** POST /api/auth/reset/issue: the owner's issued link for a member. */
+export async function issueMemberResetDeps(): Promise<IssueMemberDeps> {
+  return { store: await resetStore(), log: resetLog() };
+}
+
+/** The SHA-256 of this request's session token, which auth_issue_member_reset reads the issuer from; null without one. */
+export async function sessionTokenHash(): Promise<string | null> {
+  const token = tokenFromCookieHeader((await headers()).get("cookie"));
+  return token ? hashSessionToken(token) : null;
 }
 
 /** Reads the posted form into plain fields; only the three known keys are taken. */

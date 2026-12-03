@@ -14,6 +14,12 @@ export const DEMO_PERSONAS = ["owner", "booth_staff", "admissions_officer"] as c
 export type DemoPersona = (typeof DEMO_PERSONAS)[number];
 
 export const DEMO_COPY_HOURS = 24;
+/**
+ * A demo copy's stall window (CR-02 W2-K4, CR2-R31.2): 30 days, not the standard 45, so the judge bar's "+30 days" pill turns
+ * the seed's open quoted deal (Suresh Kulkarni, last message 2 days before the copy was made) into a revival candidate. At the
+ * copy's start nothing changes: no seeded open deal was last active between 30 and 45 days ago (tests/unit/demo-clock-pg.test.ts).
+ */
+export const DEMO_STALL_WINDOW_DAYS = 30;
 const HOUR_MS = 3_600_000;
 
 export const PERSONA_LABELS: Record<DemoPersona, string> = {
@@ -51,6 +57,8 @@ export interface DemoCopyPlan {
     signingKeyId: string;
     timezone: "Asia/Kolkata";
     clockOffsetDays: 0;
+    /** DEMO_STALL_WINDOW_DAYS: days without contact before an open deal counts as stalled. */
+    stallWindowDays: number;
     /** ISO time, 24 hours after creation. */
     demoExpiresAt: string;
   };
@@ -119,6 +127,7 @@ export function planDemoCopy(persona: DemoPersona, ctx: Pick<WorkspaceContext, "
       signingKeyId: (deps.newSigningKeyId ?? randomSigningKeyId)(),
       timezone: "Asia/Kolkata",
       clockOffsetDays: 0,
+      stallWindowDays: DEMO_STALL_WINDOW_DAYS,
       demoExpiresAt: new Date(at.getTime() + DEMO_COPY_HOURS * HOUR_MS).toISOString(),
     },
     // A reserved .test address that never receives mail; there is no password, sign-in is by the persona button only.

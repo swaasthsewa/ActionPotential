@@ -71,7 +71,8 @@ test("low-confidence facts show their quote and can be confirmed, edited or reje
     { kind: "title", value: "Principal", quote: "Our Principal will sign the order." },
   ]);
   await open(page, "/review");
-  await expect(page.locator(".app-lede")).toContainText(/\d+ (item|items)/);
+  // CR-02 W2-C6: /review is on AppPage, so the sentence is the h1 after the kicker.
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(/^Review:\s?\d+ (item is|items are) waiting for your review$/);
 
   const title = item(page, "Head of Purchase");
   await expect(title.getByRole("heading", { level: 3 })).toHaveText("Not sure about this detail");

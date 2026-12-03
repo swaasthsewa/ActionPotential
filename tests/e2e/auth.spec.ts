@@ -3,6 +3,7 @@
 // the server's. Open: /signup shows the form, the API makes the account and /signin offers "Create an account". Closed (unset,
 // the default): /signup shows the invite notice, the API refuses with ?error=signup_closed and /signin offers no sign-up.
 // Against E2E_BASE_URL set SIGNUP_OPEN to the deployed site's value. The other half is covered by tests/unit/auth-cr2.test.ts.
+// CR2-R18.1 (W2-A6): /signin offers "Forgot password", the only email path; the full reset flow is tests/e2e/password-reset.spec.ts.
 import { expect, expectNoAxeViolationsInAllThemes, expectNoHorizontalScroll, newEmail, signIn, signUp, test, TEST_PASSWORD } from "./fixtures.ts";
 
 const SIGNUP_OPEN = process.env.SIGNUP_OPEN === "true";
@@ -21,8 +22,19 @@ test("the sign-in and sign-up pages have no email-link option", async ({ page })
   }
 });
 
+test("CR2-R18.1: /signin offers Forgot password, which opens the reset request page", async ({ page }) => {
+  await page.goto("/signin");
+  const link = page.getByRole("link", { name: "Forgot password" });
+  await expect(link).toHaveAttribute("href", "/reset/request");
+  await link.click();
+  await page.waitForURL((u) => u.pathname === "/reset/request");
+  await expect(page.getByRole("heading", { level: 1, name: "Reset your password" })).toBeVisible();
+  await expect(page.locator("input[type=password]")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Send the reset link" })).toBeVisible();
+});
+
 test("sign-in and sign-up fit the viewport and pass axe in every theme", async ({ page }) => {
-  for (const path of ["/signin", "/signup", "/signup?error=signup_closed"]) {
+  for (const path of ["/signin", "/signup", "/signup?error=signup_closed", "/reset/request", "/signin?notice=password_reset"]) {
     await page.goto(path);
     await expectNoHorizontalScroll(page);
     await expectNoAxeViolationsInAllThemes(page);

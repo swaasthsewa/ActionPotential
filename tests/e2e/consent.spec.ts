@@ -1,6 +1,27 @@
-// /consent (task 24): AC-R12.6a, AC-R12.6b, AC-R12.6c, AC-R35.1, AC-R39.5, AC-R41.4; the Passport wallet (CR-02 W1-I1): CR2-R15.1
+// /consent (task 24): AC-R12.6a, AC-R12.6b, AC-R12.6c, AC-R35.1, AC-R39.5, AC-R41.4; the Passport wallet (CR-02 W1-I1): CR2-R15.1;
+// the Trust panel and /verify inside the workspace (CR-02 W2-I2): CR2-R29.1, CR2-R29.2, CR2-R29.3, decision D2; on the V1 shell
+// (W2-I3): CR2-R32.4, CR2-R32.6. AppPage puts the status sentence in the h1 ("Consent ledger: <sentence>"), read from
+// .ap-page-sentence. W2-I2 AND W2-I3 PARTS WRITTEN, NOT RUN (Z0 runs e2e at the end of the wave).
 import { readFile } from "node:fs/promises";
+import type { Page } from "@playwright/test";
 import { createBoothEventAsOwner, expect, expectNoAxeViolationsInAllThemes, expectNoHorizontalScroll, newOwner, signIn, submitVisitorForm, test } from "./fixtures.ts";
+import { settled } from "./demo-helpers.ts";
+
+const sentence = (page: Page) => page.locator("main h1 .ap-page-sentence");
+const trustPanel = (page: Page) => page.getByRole("region", { name: "Trust", exact: true });
+
+/** Downloads the ledger export from the link on the current page and returns its text. */
+async function downloadExport(page: Page): Promise<string> {
+  const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("link", { name: "Download the ledger export" }).click()]);
+  return readFile(await download.path(), "utf8");
+}
+
+/** Chooses a file on /verify and submits it; waits for the result. */
+async function verifyFile(page: Page, text: string, check: RegExp): Promise<void> {
+  await page.locator("#verify-export-file").setInputFiles({ name: "ledger.json", mimeType: "application/json", buffer: Buffer.from(text) });
+  await page.getByRole("button", { name: "Verify the export" }).click();
+  await page.waitForURL(check);
+}
 
 test("the owner sees the ledger, downloads the export, and a changed event in the file is found", async ({ page, browser, clientIp }) => {
   const owner = await createBoothEventAsOwner(page);
@@ -11,8 +32,9 @@ test("the owner sees the ledger, downloads the export, and a changed event in th
   await visitor.close();
 
   await page.goto("/consent");
-  await expect(page.getByRole("heading", { level: 1, name: "Consent ledger" })).toBeVisible();
-  await expect(page.locator(".app-lede")).toHaveText("Your ledger holds 1 consent event for 1 receipt. The check on this page found no break.");
+  await settled(page);
+  await expect(page.getByRole("heading", { level: 1, name: /^Consent ledger: / })).toBeVisible();
+  await expect(sentence(page)).toHaveText("Your ledger holds 1 consent event for 1 receipt. The check on this page found no break.");
   await expect(page.getByRole("status", { name: "Check of the stored ledger" })).toContainText("Passed: No break found");
   await expect(page.getByRole("heading", { level: 3, name: "Event 1: Agreed" })).toBeVisible();
   await expect(page.getByLabel("Public signing key in PEM format")).toContainText("BEGIN PUBLIC KEY");
@@ -31,6 +53,15 @@ test("the owner sees the ledger, downloads the export, and a changed event in th
   await expect(wallet.getByText("Ticked the box on the sign-up form")).toBeVisible();
   await expect(wallet.locator("form")).toHaveCount(0);
   await expect(wallet.getByRole("link", { name: "See what a receipt link shows" })).toHaveAttribute("href", "/trust#sample-passport");
+
+  // CR2-R29.2: the Trust panel names the chain head and links /verify; a real workspace has no Judge Mode highlight.
+  const trust = trustPanel(page);
+  await expect(trust).toHaveAttribute("id", "trust-panel");
+  await expect(trust).toContainText("The chain head is event 1");
+  await expect(trust).toContainText(/Event 1, hash [0-9a-f]{16}/);
+  await expect(trust.getByRole("link", { name: "Verify an export" })).toHaveAttribute("href", "/verify");
+  await expect(trust).not.toHaveClass(/\bjudge-spot\b/);
+  await expect(trust).not.toContainText("Judge Mode");
 
   const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("link", { name: "Download the ledger export" }).click()]);
   expect(download.suggestedFilename()).toMatch(/^ledger-export-\d{4}-\d{2}-\d{2}\.json$/);
@@ -68,12 +99,14 @@ test("the owner sees the ledger, downloads the export, and a changed event in th
   await signIn(page, owner.email, owner.password);
   await page.waitForURL((u) => u.pathname === "/");
   await page.goto("/consent");
+  await settled(page);
   await expect(page.getByRole("heading", { level: 3, name: "Event 1: Agreed" })).toBeVisible();
 });
 
 test("a new workspace shows the empty state with one next step and its public key", async ({ page }) => {
   await newOwner(page);
   await page.goto("/consent");
+  await settled(page);
   await expect(page.getByRole("heading", { name: "No consent events yet" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Add an event" })).toHaveAttribute("href", "/events/new");
   await expect(page.getByLabel("Public signing key in PEM format")).toContainText("BEGIN PUBLIC KEY");
@@ -83,11 +116,83 @@ test("a new workspace shows the empty state with one next step and its public ke
   await expect(wallet).toContainText("No receipts yet. Each person who agrees at your booth gets a receipt link, and their receipt appears here.");
 });
 
-test("/consent needs a session", async ({ page }) => {
+test("/consent and /verify need a session; the verify route reads nothing without one (CR2-R29.3)", async ({ page }) => {
   await page.goto("/consent");
+  await settled(page);
   await expect(page).toHaveURL(/\/signin/);
   const r = await page.request.get("/api/consent/export", { maxRedirects: 0 });
   expect(r.status()).toBe(303);
+  await page.goto("/verify");
+  await settled(page);
+  await expect(page).toHaveURL(/\/signin/);
+  await expect(page.getByText("signing key", { exact: false })).toHaveCount(0);
+  const posted = await page.request.post("/api/consent/verify?to=verify", { multipart: { pasted: "{}" }, maxRedirects: 0 });
+  expect(posted.status()).toBe(303);
+  expect(posted.headers()["location"]).toMatch(/\/signin/);
+  expect(posted.headers()["location"]).not.toContain("check=");
+});
+
+test("a member verifies an export of their own workspace on /verify, and a changed line is named (CR2-R29.1)", async ({ page, browser, clientIp }) => {
+  const owner = await createBoothEventAsOwner(page);
+  const visitor = await browser.newContext({ extraHTTPHeaders: { "x-forwarded-for": `${clientIp.split(".").slice(0, 3).join(".")}.9` } });
+  await submitVisitorForm(await visitor.newPage(), owner.formPath);
+  await visitor.close();
+
+  await page.goto("/consent");
+  await settled(page);
+  const head = await trustPanel(page).locator("dd").first().innerText();
+  await trustPanel(page).getByRole("link", { name: "Verify an export" }).click();
+  await page.waitForURL((u) => u.pathname === "/verify");
+  await expect(page.getByRole("heading", { level: 1, name: /^Verify an export: / })).toBeVisible();
+  await expect(page.getByText("The export is read once to check it and is not kept. Nothing in the ledger changes.")).toBeVisible();
+  const key = page.getByRole("region", { name: "This workspace's signing key and checkpoints" });
+  await expect(key.getByLabel("Ed25519 public key in base64url")).toHaveText(/^[A-Za-z0-9_-]{43}$/);
+  await expect(key).toContainText("shown only to members of this workspace");
+
+  const text = await downloadExport(page);
+  await verifyFile(page, text, /check=ok/);
+  const passed = page.getByRole("status", { name: "Result of the export check" });
+  await expect(passed).toContainText("Passed: No break found in the export");
+  await expect(passed).toContainText("Every hash link and signature in the export's 1 event checks out against this workspace's signing key");
+
+  // Change one line of the file: the check names that event.
+  const data = JSON.parse(text);
+  data.events[0].at = "2020-01-01T00:00:00.000Z";
+  await verifyFile(page, JSON.stringify(data), /check=break/);
+  const failed = page.getByRole("alert", { name: "Result of the export check" });
+  await expect(failed).toContainText("Failed: Break found at event 1");
+  await expect(failed).toContainText("The first line of the ledger that breaks the chain is event 1. An event was changed after it was recorded.");
+  // Only fixed words and numbers: nothing from the file is echoed.
+  await expect(failed).not.toContainText("2020-01-01");
+
+  // Pasted text works the same way when no file is chosen.
+  await page.locator("#verify-export-text").fill(JSON.stringify(data));
+  await page.getByRole("button", { name: "Verify the export" }).click();
+  await page.waitForURL(/check=break&seq=1/);
+
+  // Another workspace's export is refused with fixed words.
+  data.workspaceId = "00000000-0000-4000-8000-000000000000";
+  await verifyFile(page, JSON.stringify(data), /check=other_workspace/);
+  await expect(page.getByRole("alert", { name: "Result of the export check" })).toContainText("That export is from another workspace, so it was not checked.");
+  await verifyFile(page, "not json", /check=not_json/);
+  await expect(page.getByRole("alert", { name: "Result of the export check" })).toContainText("That text is not valid JSON");
+
+  // CR2-P6: the checks wrote nothing; the stored ledger and its head are the same.
+  await page.goto("/consent");
+  await settled(page);
+  await expect(page.getByRole("status", { name: "Check of the stored ledger" })).toContainText("Passed: No break found");
+  await expect(sentence(page)).toHaveText("Your ledger holds 1 consent event for 1 receipt. The check on this page found no break.");
+  await expect(trustPanel(page).locator("dd").first()).toHaveText(head);
+});
+
+test("/verify fits the viewport and passes axe in every theme, with a result shown", async ({ page }) => {
+  await newOwner(page);
+  await page.goto("/verify?check=break&seq=2&reason=bundle_mismatch&to=4");
+  await expect(page.getByRole("alert", { name: "Result of the export check" })).toContainText("the change is in events 2 to 4");
+  await expectNoHorizontalScroll(page);
+  await expectNoAxeViolationsInAllThemes(page);
+  await page.setViewportSize({ width: 320, height: 640 });
+  await expectNoHorizontalScroll(page);
 });
 
 test("/consent fits the viewport and passes axe in every theme", async ({ page, browser, clientIp }) => {

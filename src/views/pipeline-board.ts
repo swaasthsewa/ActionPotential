@@ -25,7 +25,7 @@ import type { BadgeKind, PillTint } from "../../components/shell-model.ts";
 import { formatInr, rupeeAmountsIn } from "./money.ts";
 import { quoteBacksValue, type PriceEvidence } from "./today.ts";
 import { moveErrorMessage, movedNotice } from "./stage-move.ts";
-import { ACTION_LABELS } from "./people.ts";
+import { ACTION_LABELS, ADD_PERSON } from "./people.ts";
 import { GUARDIAN_STATUS_WORDS, type GuardianStatus } from "../modules/guardian/index.ts";
 
 // ---- Filters (CR1-R30.2, CR1-R30.3) ----
@@ -429,6 +429,8 @@ export interface PipelineBoardView {
   /** The one plain sentence that opens the page (AC-R34.9). */
   sentence: string;
   action: { label: string; href: string } | null;
+  /** The empty board's second way in (CR2-R20.5): add a person by hand with the quick lead. */
+  addPerson: { label: string; href: string } | null;
   filters: BoardFilters;
   /** The page's own path with the filters: the `back` of every move form. */
   back: string;
@@ -479,6 +481,7 @@ export function pipelineBoardView(load: BoardLoad, filters: BoardFilters, viewer
   const back = boardHref(filters);
   const shell = {
     kicker: "Pipeline",
+    addPerson: null,
     filters,
     back,
     funnel: { title: FUNNEL_TITLE, hint: FUNNEL_HINT, items: [], showAll: { label: "Show all stages", href: boardHref({ ...filters, stage: "all" }) }, hidden: hiddenFields(filters, "stage") },
@@ -499,7 +502,8 @@ export function pipelineBoardView(load: BoardLoad, filters: BoardFilters, viewer
   const named = new Map(all.map((c) => [c.id, c.title]));
   const movedName = notice.deal !== undefined ? (named.get(notice.deal) ?? "the deal") : "the deal";
   const movedText = movedNotice(notice.moved, movedName);
-  if (all.length === 0) return { ...shell, state: "empty", sentence: boardSentence(all), action: { label: "Add your first import", href: "/imports/new" }, notice: movedText };
+  if (all.length === 0)
+    return { ...shell, state: "empty", sentence: boardSentence(all), action: { label: "Add your first import", href: "/imports/new" }, addPerson: { ...ADD_PERSON }, notice: movedText };
 
   const showLost = filters.chip === "show_lost";
   const matching = filterCards(all, filters).filter((c) => showLost || c.column !== "lost");

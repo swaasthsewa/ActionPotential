@@ -4,11 +4,15 @@
 // Pipeline's "Minor protected" chip and the admissions persona show the minor. Every page passes axe in all themes and has no
 // horizontal scroll (the narrow-320 project runs each test at 320 px). CR-02 W1-F2 (CR2-R13.2): the student's link page also
 // offers "Share on WhatsApp" (wa.me/?text=, no number) and a QR of the link; WRITTEN, NOT RUN (local e2e runs only at the end
-// of the wave, by Z0).
+// of the wave, by Z0). CR-02 W2-F3 (CR2-R25.1, CR2-R25.2, CR2-P5): the guardian's confirmation leaves an admissions update on
+// the desk, addressed to the guardian; hand-over opens the guardian's own mail; the person page's "Draft admissions update"
+// makes one more only when none waits; revival stays blocked. W2-F5 (CR2-R32.2): the pages use the V1 public style. WRITTEN,
+// NOT RUN.
 import type { Page } from "@playwright/test";
 import { readOnly, expireGuardianRequest } from "./db.ts";
-import { expect, expectNoAxeViolationsInAllThemes, expectNoHorizontalScroll, newOwner, test } from "./fixtures.ts";
-import { cardPhoto, open, persona, settled } from "./demo-helpers.ts";
+import { expect, expectNoAxeViolationsInAllThemes, expectNoHorizontalScroll, newOwner, signIn, test } from "./fixtures.ts";
+import { cardPhoto, handOverLink, open, persona, settled } from "./demo-helpers.ts";
+import { GUARDIAN_UPDATE_DRAFT } from "../../src/views/guardian.ts";
 
 test.describe.configure({ timeout: 240_000 });
 
@@ -19,7 +23,12 @@ const checkPage = async (page: Page) => {
 
 /** A new owner with the grievance contact set adds a college fair (the template's kind) and returns its public form path. */
 async function collegeFairForm(page: Page): Promise<string> {
-  await newOwner(page);
+  return (await collegeFairAsOwner(page)).formPath;
+}
+
+/** As collegeFairForm, and also returns the owner's sign-in, for specs that come back as the owner (CR2-R25.1). */
+async function collegeFairAsOwner(page: Page): Promise<{ formPath: string; email: string; password: string }> {
+  const owner = await newOwner(page);
   await page.goto("/admin?tab=workspace");
   await page.locator("input[name=grievanceContact]").fill("grievance@example.com");
   await page.getByRole("button", { name: "Save settings" }).click();
@@ -32,7 +41,7 @@ async function collegeFairForm(page: Page): Promise<string> {
   await page.waitForURL(/\/events\/[0-9a-f-]{36}$/);
   const url = (await page.locator(".poster-url").innerText()).trim();
   await page.context().clearCookies();
-  return new URL(url).pathname;
+  return { formPath: new URL(url).pathname, ...owner };
 }
 
 /** Answers "no" on the college fair form and returns the guardian link path the student lands on. */
@@ -219,4 +228,55 @@ test("the admissions persona lands on Aarav Patel's guardian request, with the l
   await expect(card.getByRole("button", { name: "Copy guardian link" })).toBeVisible();
   await expect(card).toContainText("kavita.patel@patel-family.example.com");
   await checkPage(page);
+});
+
+test("after the guardian confirms, an admissions update to the guardian waits on the desk and hands over to the guardian's own mail (CR2-R25.1, CR2-R25.2)", async ({ page }) => {
+  const fair = await collegeFairAsOwner(page);
+  const link = await minorSignUp(page, fair.formPath);
+  await page.goto(link);
+  await page.locator("input[name=guardian_name]").fill("Kavita Patel");
+  await page.locator("select[name=relation]").selectOption("parent");
+  await page.locator("input[name=agree]").check();
+  await page.getByRole("button", { name: "I agree" }).click();
+  await page.waitForURL(/\?receipt=[A-Za-z0-9_-]{22}$/);
+  await expect(page.getByRole("region", { name: "Your consent receipt" })).toContainText("A member of staff may now write to you about admissions");
+  await checkPage(page);
+
+  const token = link.split("/").at(-1) ?? "";
+  const [row] = await readOnly(
+    "SELECT g.person_id::text AS person, g.handover_channel, g.handover_value_enc LIKE 'v1.%' AS sealed, strpos(g.handover_value_enc, 'kavita') = 0 AS not_clear, " +
+      "(SELECT count(*)::int FROM identities i WHERE i.person_id = g.person_id) AS minor_identities FROM public_tokens t JOIN guardian_requests g ON g.id = t.target_id " +
+      "WHERE t.kind = 'guardian' AND t.token_hash = sha256(convert_to($1, 'UTF8'))",
+    [token],
+  );
+  expect([row?.handover_channel, row?.sealed, row?.not_clear, row?.minor_identities]).toEqual(["email", true, true, 0]);
+  const drafts = await readOnly("SELECT purpose, channel, origin, status FROM drafts WHERE person_id = $1::uuid", [row?.person]);
+  expect(drafts).toEqual([{ purpose: "admissions_updates", channel: "email", origin: "guardian", status: "waiting" }]);
+
+  // The owner approves it on the desk; the hand-over opens a mail to the guardian, never to the student. Nothing is sent.
+  await signIn(page, fair.email, fair.password);
+  await page.waitForURL((u) => u.pathname === "/");
+  await page.goto("/approvals");
+  const draft = page.locator("main li.app-card").filter({ has: page.locator("pre.app-draft", { hasText: GUARDIAN_UPDATE_DRAFT.body }) });
+  await expect(draft).toHaveCount(1);
+  await checkPage(page);
+  await draft.getByRole("button", { name: "Approve" }).click();
+  const approved = page.locator("main li.app-card").filter({ has: page.locator("pre.app-draft", { hasText: GUARDIAN_UPDATE_DRAFT.body }) });
+  const location = await handOverLink(page, approved.getByRole("button", { name: "Open in email" }));
+  expect(location).toMatch(/^mailto:kavita\.patel@patel-family\.example\.com\?subject=Admissions%20updates&body=/);
+  expect(await readOnly("SELECT status, sent_confirmed_at FROM drafts WHERE person_id = $1::uuid", [row?.person])).toEqual([{ status: "handed_over", sent_confirmed_at: null }]);
+
+  // The person page offers one more admissions update once none waits; revival never offers the minor.
+  await page.goto(`/people/${row?.person}#guardian`);
+  const card = page.getByRole("region", { name: "Guardian consent" });
+  await expect(card).toContainText("Minor · guardian request · confirmed");
+  await expect(card).toContainText("never to the student");
+  await card.getByRole("button", { name: "Draft admissions update" }).click();
+  await page.waitForURL(/guardian_update=made#guardian$/);
+  await expect(page.getByRole("region", { name: "Guardian consent" }).locator("[role=status]")).toHaveText("An admissions update to the guardian is waiting on the Approval desk. Nothing was sent.");
+  await page.getByRole("region", { name: "Guardian consent" }).getByRole("button", { name: "Draft admissions update" }).click();
+  await page.waitForURL(/guardian_update=kept#guardian$/);
+  await checkPage(page);
+  // Revival stays blocked for the minor (revival/checks.ts): no revival draft exists for them.
+  expect(await readOnly("SELECT count(*)::int AS n FROM drafts WHERE person_id = $1::uuid AND origin = 'revival'", [row?.person])).toEqual([{ n: 0 }]);
 });

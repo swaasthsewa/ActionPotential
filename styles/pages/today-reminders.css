@@ -1,0 +1,149 @@
+/* today-reminders.css: the user's reminders on Today, the reminder form (person page) and the morning brief settings (/admin)
+   (CR-02 W2-D2, W2-D4). Imported by app/page.tsx, components/today/reminder-form.tsx and components/today/morning-brief-settings.tsx.
+   Layout only on top of the design system (.card, .btn, .pill, .field, inputs in styles/components.css). Tokens only, no raw
+   colours, no transitions. Every control keeps the 44 px target, and everything wraps at 320 px. */
+
+/* ─── Today: due reminders with their actions ─── */
+.today-ureminders {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+.today-ureminders > * {
+  margin: 0;
+}
+.today-ureminder-list {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.today-ureminder {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+  padding-block-end: var(--space-3);
+  border-block-end: 1px solid var(--line);
+}
+.today-ureminder > * {
+  margin: 0;
+}
+.today-ureminder-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  min-width: 0;
+}
+.today-ureminder-head > a,
+.today-ureminders .today-reminder-list a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--layout-target);
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+.today-ureminder-note {
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+.today-ureminder-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.today-ureminder-actions form {
+  margin: 0;
+}
+.today-ureminder-actions .btn,
+.today-ureminder-pick > summary {
+  min-height: var(--layout-target);
+}
+.today-ureminder-pick {
+  min-width: 0;
+  max-width: 100%;
+}
+.today-ureminder-pick > summary {
+  display: inline-flex;
+  align-items: center;
+  cursor: pointer;
+  list-style: none;
+}
+.today-ureminder-pick > summary::-webkit-details-marker {
+  display: none;
+}
+.today-ureminder-date {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+  margin-block-start: var(--space-2);
+  min-width: 0;
+}
+.today-ureminder-date .field {
+  flex: 1 1 12rem;
+}
+.today-ureminder-ics {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--layout-target);
+  font-weight: 800;
+}
+.today-ureminder-sub {
+  font-size: var(--type-size-base);
+}
+
+/* ─── The reminder form (person page) ─── */
+.reminder-form > * {
+  margin-block: 0;
+}
+.reminder-form > * + * {
+  margin-block-start: var(--space-3);
+}
+.reminder-form-fields {
+  display: grid;
+  gap: var(--space-3);
+  max-width: 32rem;
+  min-width: 0;
+}
+.reminder-form-fields > .btn {
+  justify-self: start;
+}
+
+/* ─── Morning brief settings (/admin) ─── */
+.brief-form {
+  display: grid;
+  gap: var(--space-4);
+  max-width: 36rem;
+  min-width: 0;
+}
+.brief-form > .btn {
+  justify-self: start;
+}
+.brief-toggle,
+.brief-format {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: var(--layout-target);
+}
+.brief-formats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.brief-formats > legend {
+  width: 100%;
+  padding: 0;
+  margin-block-end: 4px;
+}
+.brief-settings .small {
+  overflow-wrap: anywhere;
+}

@@ -26,7 +26,7 @@ const iso = (v: unknown): string => (v instanceof Date ? v.toISOString() : Strin
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export const GUARDIAN_COLS =
-  "id, workspace_id, person_id, event_id, created_at, expires_at, status, confirmed_at, receipt_id, guardian_contact, guardian_contact_kind, guardian_name, guardian_relation";
+  "id, workspace_id, person_id, event_id, created_at, expires_at, status, confirmed_at, receipt_id, guardian_contact, guardian_contact_kind, guardian_name, guardian_relation, handover_channel";
 
 const statusOf = (v: unknown): GuardianStatus => (v === "confirmed" || v === "expired" ? v : "pending");
 
@@ -44,6 +44,7 @@ export function toGuardianRequest(r: Row): GuardianRequest {
     receiptId: r.receipt_id == null ? null : String(r.receipt_id),
     contact: typeof r.guardian_contact === "string" ? { kind, value: r.guardian_contact } : null,
     guardian: isRelation(r.guardian_relation) ? { name: typeof r.guardian_name === "string" ? r.guardian_name : null, relation: r.guardian_relation } : null,
+    handoverChannel: r.handover_channel === "email" || r.handover_channel === "whatsapp" ? r.handover_channel : null,
   };
 }
 
@@ -189,10 +190,12 @@ export function createPgGuardianStore(client: TxClient, opts: { masterKey: strin
     markConfirmed: (ws, id, c, actor, ctx) =>
       withWorkspace(client, ws, async (tx) => {
         const at = now(ctx).toISOString();
+        // The guardian's sealed contact goes with the confirmation (0041); the minor's own contact is never asked for (CR2-P5).
         const r = await tx.query(
-          "UPDATE guardian_requests SET status = 'confirmed', confirmed_at = $3::timestamptz, receipt_id = $4::uuid, guardian_name = $5, guardian_relation = $6 " +
+          "UPDATE guardian_requests SET status = 'confirmed', confirmed_at = $3::timestamptz, receipt_id = $4::uuid, guardian_name = $5, guardian_relation = $6, " +
+            "handover_channel = $7, handover_value_enc = $8 " +
             "WHERE workspace_id = $1::uuid AND id = $2::uuid AND status = 'pending' AND expires_at > $3::timestamptz",
-          [ws, id, at, c.receiptId, c.guardianName, c.relation],
+          [ws, id, at, c.receiptId, c.guardianName, c.relation, c.handover.channel, c.handover.valueEnc],
         );
         if (countOf(r) !== 1) return false;
         await recordAudit(tx, ctx, {
@@ -201,7 +204,8 @@ export function createPgGuardianStore(client: TxClient, opts: { masterKey: strin
           entity: "guardian_request",
           entityId: id,
           before: { status: "pending" },
-          after: { status: "confirmed", receipt_id: c.receiptId, confirmed_at: at, relation: c.relation },
+          // The hand-over channel only: the contact stays out of the audit row (CR1-R3.3).
+          after: { status: "confirmed", receipt_id: c.receiptId, confirmed_at: at, relation: c.relation, handover_channel: c.handover.channel },
         });
         return true;
       }),

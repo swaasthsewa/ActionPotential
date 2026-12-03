@@ -1,0 +1,209 @@
+/* campaigns.css: /campaigns, /campaigns/new, /campaigns/[id] and the print pages /exports/receipt/[id] and /exports/event/[id]
+   (CR-02 W2-H1 to W2-H4; CR2-R27, CR2-R28). Imported by those pages only. Layout on top of the design system (.card, .pad, .btn
+   in styles/components.css; AppPage's head in styles/shell.css). Tokens only, no raw colours, no transitions. Nothing scrolls
+   sideways at 320 px: rows wrap, long hashes break anywhere, and each table scrolls inside its own focusable region. */
+
+.campaigns-page > * + *,
+.campaign-page > * + *,
+.export-page > * + * {
+  margin-block-start: var(--space-5);
+}
+.campaign-actions,
+.campaign-form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+.campaign-actions form {
+  margin: 0;
+}
+.campaign-actions .btn,
+.campaign-actions button,
+.campaign-form-actions button {
+  min-height: var(--layout-target);
+}
+.campaign-filter {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: var(--space-3);
+  min-width: 0;
+}
+.campaign-filter .field,
+.campaign-template .field {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+}
+.campaign-filter select,
+.campaign-template input,
+.campaign-template textarea {
+  width: 100%;
+  min-height: var(--layout-target);
+}
+.campaign-template textarea {
+  min-height: 10rem;
+}
+.campaign-template {
+  display: grid;
+  gap: var(--space-3);
+  max-width: 44rem;
+}
+.campaign-counts {
+  font-family: var(--font-display);
+  font-size: var(--type-size-lg);
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+.campaign-legend {
+  margin: 0;
+  padding-left: var(--space-5);
+}
+.campaign-legend li + li {
+  margin-block-start: var(--space-1);
+}
+.campaign-message {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-family: var(--font-body);
+  margin: 0;
+}
+.campaign-table-wrap {
+  max-width: 100%;
+  overflow-x: auto;
+}
+.campaign-table-wrap:focus-visible {
+  outline: 2px solid var(--accent-deep);
+  outline-offset: 2px;
+}
+.campaign-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--type-size-sm);
+}
+.campaign-table caption {
+  margin-bottom: var(--space-2);
+  font-weight: 800;
+  text-align: left;
+}
+.campaign-table th,
+.campaign-table td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--line-2);
+  text-align: left;
+  vertical-align: top;
+}
+.campaign-table thead th {
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+.campaign-table tbody th {
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.campaign-table a {
+  display: inline-block;
+  min-height: var(--layout-target);
+  padding-block: 10px;
+}
+
+/* ─── Print pages ─── */
+.export-sheet {
+  min-width: 0;
+}
+.export-sheet h2,
+.export-sheet h3 {
+  margin: 0;
+}
+.export-sheet > * + * {
+  margin-block-start: var(--space-4);
+}
+.export-facts {
+  display: grid;
+  grid-template-columns: minmax(0, 12rem) minmax(0, 1fr);
+  gap: var(--space-2) var(--space-4);
+  margin: 0;
+}
+.export-facts > .contents {
+  display: contents;
+}
+.export-facts dt {
+  color: var(--ink-2);
+  font-weight: 700;
+}
+.export-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.export-hash {
+  font-family: var(--font-mono);
+  font-size: var(--type-size-xs);
+  overflow-wrap: anywhere;
+  word-break: break-all;
+}
+.export-signature {
+  font-weight: 800;
+}
+.export-verify {
+  display: grid;
+  grid-template-columns: minmax(0, 9rem) minmax(0, 1fr);
+  gap: var(--space-4);
+  align-items: center;
+}
+/* The verify QR: dark on light in every theme (the poster's fills, --qr-dark and --qr-light). */
+.export-qr-img {
+  display: block;
+  width: 100%;
+  max-width: 9rem;
+  height: auto;
+  border-radius: var(--r-sm);
+}
+@media (max-width: 30rem) {
+  .export-facts,
+  .export-verify {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 14mm;
+  }
+  /* components/public.css hides everything but the booth poster when printing; this page prints its sheet instead. */
+  .export-sheet,
+  .export-sheet * {
+    visibility: visible;
+  }
+  .export-sheet {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    border: 0;
+    box-shadow: none;
+    /* Paper is white: dark text on a light page whatever the screen theme is. */
+    background: var(--qr-light);
+    color: var(--qr-dark);
+  }
+  .export-sheet * {
+    color: inherit;
+  }
+  .export-sheet .campaign-table-wrap {
+    overflow: visible;
+  }
+  .export-sheet .campaign-table th,
+  .export-sheet .campaign-table td {
+    border-bottom-color: var(--qr-dark);
+  }
+  .export-qr-img {
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+  .export-sheet section {
+    break-inside: avoid;
+  }
+  .export-no-print {
+    display: none;
+  }
+}

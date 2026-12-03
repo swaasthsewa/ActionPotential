@@ -1,4 +1,5 @@
-// The Kiro Lab facts and page wiring (CR-01 task 42.1): CR1-R45.1, CR1-R45.4, CR1-R25.1, CR1-R56.9, AC-R22.
+// The Kiro Lab facts and page wiring (CR-01 task 42.1): CR1-R45.1, CR1-R45.4, CR1-R25.1, CR1-R56.9, AC-R22; CR-02 W2-Z1
+// (CR2-R33.1): /lab lists the CR-02 spec too.
 // src/views/lab.ts reads the repository files; these tests count the same files another way and expect the same numbers, so
 // /lab never shows a count the files do not hold. They also check that every link is a GitHub URL of a file that exists, that
 // docs/kiro-usage.md states the same counts, that the page's module graph reaches no store or database code (it renders with
@@ -15,6 +16,7 @@ import {
   countBuildLogEntries,
   countTasks,
   expoPreviewData,
+  specsHeading,
   frontMatter,
   labExpoPreview,
   labFacts,
@@ -58,10 +60,11 @@ function taskLines(p: string): { top: number; topDone: number; sub: number; subD
     const rest = t.slice(6);
     const head = rest.split(" ")[0] ?? "";
     const done = t.startsWith("- [x]");
-    if (l === t && /^\d+\.$/.test(head)) {
+    // CR-02 names its tasks by wave and zone (W0-01, W2-K4), with no trailing dot.
+    if (l === t && (/^\d+\.$/.test(head) || /^W\d-[A-Z]?\d+$/.test(head))) {
       top++;
       if (done) topDone++;
-    } else if (l !== t && /^\d+\.\d+$/.test(head)) {
+    } else if (l !== t && (/^\d+\.\d+$/.test(head) || /^W\d-[A-Z]?\d+\.\d+$/.test(head))) {
       sub++;
       if (done) subDone++;
     }
@@ -70,11 +73,13 @@ function taskLines(p: string): { top: number; topDone: number; sub: number; subD
 }
 
 test("the spec counts match the spec files (CR1-R45.1)", () => {
-  const [original, cr] = facts.specs;
-  assert.ok(original && cr);
+  const [original, cr, cr2] = facts.specs;
+  assert.ok(original && cr && cr2);
+  assert.deepEqual(facts.specs.map((s) => s.key), ["original", "cr-01", "cr-02"]);
   for (const [s, dir, reqPrefix, propPrefix] of [
     [original, ".kiro/specs/action-potential", "AC-R", "AC-P"],
     [cr, ".kiro/specs/action-potential-cr-01", "CR1-R", "CR1-P"],
+    [cr2, ".kiro/specs/action-potential-cr-02", "CR2-R", "CR2-P"],
   ] as const) {
     assert.deepEqual(s.missing, [], s.key);
     assert.equal(s.requirements, lineCounts(`${dir}/requirements.md`).headings, `${s.key} requirements`);
@@ -83,11 +88,14 @@ test("the spec counts match the spec files (CR1-R45.1)", () => {
     assert.equal(s.properties, propPrefix === "AC-P" ? read(`${dir}/design.md`).split("\n").filter((l) => /^### Property \d/.test(l)).length : read(`${dir}/requirements.md`).split("\n").filter((l) => l.startsWith(`| ${propPrefix}`)).length, `${s.key} properties`);
     const t = taskLines(`${dir}/tasks.md`);
     assert.deepEqual([s.tasks, s.tasksDone, s.subTasks, s.subTasksDone], [t.top, t.topDone, t.sub, t.subDone], `${s.key} tasks`);
-    assert.ok(s.requirements > 0 && s.criteria > s.requirements && s.tasks > 0 && s.subTasks > 0, s.key);
+    // CR-02's tasks have no sub-tasks.
+    assert.ok(s.requirements > 0 && s.criteria > s.requirements && s.tasks > 0 && (s.key === "cr-02" || s.subTasks > 0), s.key);
     assert.ok(s.tasksDone <= s.tasks && s.subTasksDone <= s.subTasks, s.key);
   }
   assert.equal(original.properties, 15, "AC-P1 to AC-P14, with AC-P8 split into AC-P8a and AC-P8b");
   assert.equal(cr.properties, 12, "CR1-P1 to CR1-P12");
+  assert.equal(cr2.properties, 13, "CR2-P1 to CR2-P13");
+  assert.equal(cr2.subTasks, 0);
   assert.equal(original.workflow, "requirements-first", "from .config.kiro");
 });
 
@@ -166,6 +174,7 @@ test("a file that is not there is reported as missing and counted as 0, never gu
   assert.deepEqual(f.specs.map((s) => [s.requirements, s.criteria, s.tasks, s.missing.length]), [
     [0, 0, 0, 3],
     [0, 0, 0, 3],
+    [0, 0, 0, 3],
   ]);
   assert.deepEqual([f.steering, f.hooks, f.buildServers, f.agents, f.power.skills, f.power.files], [[], [], [], [], [], []]);
   assert.equal(f.buildLog.entries, 0);
@@ -177,6 +186,11 @@ test("front matter, task lines and build-log entries are read as Kiro writes the
   assert.deepEqual(frontMatter("---\nname: x\ntools: [\"read\"]\nresources:\n  - file://.kiro/steering/a.md\n  - file://b.md\n---\n"), { name: "x", tools: ["read"], resources: ["file://.kiro/steering/a.md", "file://b.md"] });
   assert.deepEqual(frontMatter("# no front matter"), {});
   assert.deepEqual(countTasks("- [x] 1. A\n  - [x] 1.1 B\n  - [ ] 1.2 C\n- [ ] 2. D\n    - [x] 2.1 E\n- [ ] not a task\n"), { tasks: 2, tasksDone: 1, subTasks: 3, subTasksDone: 2 });
+  const waves = "- [x] W0-01 Baseline\n- [ ] W2-K4 Time travel\n- [x] W2-Z1 Wire\n  - [x] W2-K4.1 Part\n- [ ] 3. numbered\n- [ ] W2 no id\n";
+  assert.deepEqual(countTasks(waves, "wave"), { tasks: 3, tasksDone: 2, subTasks: 1, subTasksDone: 1 });
+  assert.deepEqual(countTasks(waves), { tasks: 1, tasksDone: 0, subTasks: 0, subTasksDone: 0 }, "numbered ids only by default");
+  assert.equal(specsHeading(3), "Three specs, each written as requirements, then design, then tasks");
+  assert.equal(specsHeading(1), "One spec, each written as requirements, then design, then tasks");
   const log = "# Build log\n## Entry template\n```\n### <date> | Task\n```\n## Entries\n### one\n## two\n```\n## not an entry\n```\n### three\n";
   assert.equal(countBuildLogEntries(log), 3);
 });

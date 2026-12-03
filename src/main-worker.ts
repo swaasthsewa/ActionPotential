@@ -20,6 +20,8 @@ import { createPgDemoCopyStore, createPgWorkspaceLister } from "./modules/schedu
 import { runProcesses } from "./processes.ts";
 import { captureHandlers } from "./modules/capture/pg-store.ts";
 import { bindComposeDraft } from "./modules/drafts/compose.ts";
+import { configureOwnWorkspace } from "./ops/workspace-reads.ts";
+import { createPgOwnWorkspaceStore } from "./ops/own-workspace-pg.ts";
 import { createPgComposer } from "./modules/drafts/compose-pg.ts";
 import { voiceHandlers } from "./modules/capture/voice-pg-store.ts";
 import { createCardReader, CARD_READ } from "./modules/cards/reader.ts";
@@ -54,6 +56,8 @@ export async function main(config: Config = loadConfig()): Promise<void> {
     });
     // CR2-R9.4: composeDraft in the Worker runs on the job client (one transaction per workspace scope) and its Gateway.
     bindComposeDraft(createPgComposer({ client, appBaseUrl: config.get("APP_BASE_URL"), gateway }));
+    // CR-02 W2-J5/W2-J6: the number check reads Own_Identifiers through the job client.
+    configureOwnWorkspace(async () => createPgOwnWorkspaceStore(client));
     const composition = compose({
       config,
       ecsCredentialsUri: ecsCredentialsUriFromEnv(),

@@ -204,7 +204,7 @@ test("Judge Mode: a step link signed out starts one demo copy and opens the step
   await settled(page);
   await openTour(page);
   await expect(tour(page).getByRole("link", { name: /^4\. / })).toHaveAttribute("aria-current", "step");
-  await tour(page).getByRole("link", { name: /^6\. Deal autopsy/ }).click();
+  await tour(page).getByRole("link", { name: /^6\. Move the clock 30 days/ }).click();
   await page.waitForURL((u) => u.pathname === "/revival");
   await settled(page);
   await openTour(page);

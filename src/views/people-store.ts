@@ -71,7 +71,7 @@ export async function loadPersonDetail(client: TxClient, ws: string, id: string)
         "WITH RECURSIVE joined(id) AS (SELECT $2::uuid UNION SELECT m.merged_person_id FROM merges m JOIN joined j ON m.survivor_person_id = j.id " +
           "WHERE m.workspace_id = $1::uuid AND m.status = 'applied') " +
           "SELECT i.id, i.occurred_at, i.channel, i.direction, i.summary, s.kind AS source_kind, s.author_label, " +
-          "CASE WHEN i.direction = 'mention' THEN i.summary ELSE left(s.text, 400) END AS quote " +
+          "CASE WHEN i.direction = 'mention' OR s.kind = 'chat_window' THEN i.summary ELSE left(s.text, 400) END AS quote " +
           "FROM interactions i LEFT JOIN source_items s ON s.id = i.source_item_id AND s.workspace_id = i.workspace_id " +
           "WHERE i.workspace_id = $1::uuid AND i.person_id IN (SELECT id FROM joined) ORDER BY i.occurred_at DESC, i.id DESC LIMIT $3",
         [ws, id, TIMELINE_LIMIT],
@@ -90,4 +90,16 @@ export async function loadPersonDetail(client: TxClient, ws: string, id: string)
     ),
   );
   return { ok: true, person, timeline, ctx };
+}
+
+/**
+ * The name of one person for the quick lead's result (CR-02 W2-C4), or null when the id is not an active person of this
+ * workspace (a person who withdrew is not named again, AC-R12.4a).
+ */
+export async function activePersonName(client: TxClient, ws: string, id: string): Promise<string | null> {
+  if (!UUID.test(id)) return null;
+  return withWorkspace(client, ws, async (tx) => {
+    const r = rowsOf(await tx.query("SELECT display_name FROM people WHERE workspace_id = $1::uuid AND id = $2::uuid AND status = 'active'", [ws, id]))[0];
+    return r ? String(r.display_name) : null;
+  });
 }

@@ -8,7 +8,8 @@ import { recordAudit } from "../platform/audit/index.ts";
 import { enqueue } from "../platform/jobs/index.ts";
 import { withWorkspace, type TxClient } from "../platform/tenancy/index.ts";
 import { QUEUES } from "../modules/extract/pipeline/index.ts";
-import { applyReviewedMerge } from "../modules/identity/index.ts";
+import { applyReviewedMerge, type IdentityPerson } from "../modules/identity/index.ts";
+import { manualMatchMerge, snapshotPerson } from "../modules/identity/manual-match.ts";
 import { createPgIdentityStore, identityUuid } from "../modules/identity/pg-store.ts";
 import type { ReviewActionStore, ReviewOutcome } from "./review.ts";
 
@@ -59,7 +60,98 @@ const decisionId = (ws: string, proposalId: string): string => identityUuid(ws, 
 
 const DUPLICATE_DETAIL = { merged: "A reviewer merged these two people.", rejected: "A reviewer kept these two people apart." } as const;
 
+/** A quick lead's open possible match, locked (CR2-R20.2). Null when it is not one. */
+interface MatchItem {
+  resolution: string | null;
+  factId: string;
+  addedId: string;
+  existingId: string;
+}
+
+async function lockMatch(tx: TxClient, ws: string, itemId: string): Promise<MatchItem | null> {
+  const r = rowsOf(
+    await tx.query(
+      "SELECT ri.resolution, f.id AS fact_id, f.person_id, f.value ->> 'matchedPersonId' AS matched FROM review_items ri " +
+        "JOIN facts f ON f.id = ri.fact_id AND f.workspace_id = ri.workspace_id AND f.kind = 'pending_match' " +
+        "WHERE ri.workspace_id = $1::uuid AND ri.id = $2::uuid AND ri.reason = 'possible_duplicate' AND ri.import_ref = 'manual' FOR UPDATE OF ri",
+      [ws, itemId],
+    ),
+  )[0];
+  if (!r || r.person_id == null || typeof r.matched !== "string") return null;
+  return { resolution: r.resolution == null ? null : String(r.resolution), factId: String(r.fact_id), addedId: String(r.person_id), existingId: r.matched };
+}
+
+/** One person row as a Merge snapshot: a resolved person's stored IdentityPerson, or the anchor read from its rows. */
+async function snapshotOf(tx: TxClient, ws: string, personId: string): Promise<IdentityPerson | null> {
+  const row = rowsOf(
+    await tx.query(
+      "SELECT p.id, p.display_name, p.status, o.name AS org, " +
+        "coalesce((SELECT array_agg(i.value_normalised) FROM identities i WHERE i.workspace_id = p.workspace_id AND i.person_id = p.id AND i.kind = 'email'), '{}') AS emails, " +
+        "coalesce((SELECT array_agg(i.value_normalised) FROM identities i WHERE i.workspace_id = p.workspace_id AND i.person_id = p.id AND i.kind = 'phone'), '{}') AS phones, " +
+        "(SELECT f.value FROM facts f WHERE f.workspace_id = p.workspace_id AND f.person_id = p.id AND f.kind = 'identity_person' ORDER BY f.id LIMIT 1) AS resolved " +
+        "FROM people p LEFT JOIN organisations o ON o.id = p.organisation_id AND o.workspace_id = p.workspace_id WHERE p.workspace_id = $1::uuid AND p.id = $2::uuid",
+      [ws, personId],
+    ),
+  )[0];
+  if (!row || row.status === "erased") return null;
+  const resolved = typeof row.resolved === "string" ? JSON.parse(row.resolved) : row.resolved;
+  if (resolved && typeof resolved === "object" && typeof (resolved as IdentityPerson).id === "string") return structuredClone(resolved as IdentityPerson);
+  const list = (v: unknown): string[] => (Array.isArray(v) ? v.map(String) : []);
+  return snapshotPerson({ id: String(row.id), name: row.display_name == null ? null : String(row.display_name), organisation: row.org == null ? null : String(row.org), emails: list(row.emails), phones: list(row.phones) });
+}
+
 export function createPgReviewActionStore(client: TxClient): ReviewActionStore {
+  /**
+   * A reviewer's decision on a quick lead's possible match (CR2-R20.2, CR2-P8). "same": a Merge of the two anchors (the existing
+   * person survives, with both snapshots, so Undo stitch restores them), the new person's details and deals move to the
+   * existing person, and the item closes as merged. "keep": the item closes as rejected and nothing else changes. Neither
+   * records consent or changes anyone's status: a person who withdrew stays withdrawn.
+   */
+  const decideMatch = (itemId: string, memberId: string, ctx: WorkspaceContext, decision: "same" | "keep"): Promise<ReviewOutcome> =>
+    withWorkspace(client, ctx.workspaceId, async (tx) => {
+      const ws = ctx.workspaceId;
+      const at = now(ctx).toISOString();
+      // The lock of every identity change (the merges above and Undo stitch), so two saves cannot overwrite each other.
+      await tx.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [`review-identity:${ws}`]);
+      const item = await lockMatch(tx, ws, itemId);
+      if (!item) return "gone";
+      if (item.resolution !== null) return "decided";
+      if (decision === "keep") {
+        await tx.query("UPDATE facts SET status = 'rejected' WHERE workspace_id = $1::uuid AND id = $2::uuid", [ws, item.factId]);
+        await close(tx, ws, itemId, "rejected", memberId, at);
+        await recordAudit(tx, ctx, { actor: memberId, action: "review.keep_apart", entity: "person", entityId: item.addedId, before: { review_item: itemId }, after: { decision: "kept", existing: item.existingId } });
+        return "done";
+      }
+      const merged = rowsOf(await tx.query("SELECT 1 FROM merges WHERE workspace_id = $1::uuid AND merged_person_id = $2::uuid AND status = 'applied'", [ws, item.addedId]))[0];
+      if (merged) return "gone";
+      const survivor = await snapshotOf(tx, ws, item.existingId);
+      const added = await snapshotOf(tx, ws, item.addedId);
+      if (!survivor || !added) return "gone";
+      const seq = Number(rowsOf(await tx.query("SELECT coalesce(max((snapshot ->> 'seq')::int), 0) AS n FROM merges WHERE workspace_id = $1::uuid", [ws]))[0]?.n ?? 0) + 1;
+      const merge = manualMatchMerge({ reviewItemId: itemId, seq, at, survivor, merged: added });
+      const mergeId = identityUuid(ws, merge.id);
+      await tx.query(
+        "INSERT INTO merges (id, workspace_id, survivor_person_id, merged_person_id, rule, status, snapshot, decided_by) VALUES ($1::uuid, $2::uuid, $3::uuid, $4::uuid, 'reviewed', 'applied', $5::jsonb, $6::uuid) " +
+          "ON CONFLICT (id) DO UPDATE SET status = 'applied', snapshot = EXCLUDED.snapshot, decided_by = EXCLUDED.decided_by",
+        [mergeId, ws, item.existingId, item.addedId, JSON.stringify(merge), memberId],
+      );
+      // The details no one else held move to the person who survives, as a merge joins them (the snapshot keeps them for Undo).
+      await tx.query("UPDATE identities SET person_id = $3::uuid WHERE workspace_id = $1::uuid AND person_id = $2::uuid", [ws, item.addedId, item.existingId]);
+      const deals = rowsOf(await tx.query("UPDATE opportunities SET person_id = $3::uuid WHERE workspace_id = $1::uuid AND person_id = $2::uuid RETURNING id", [ws, item.addedId, item.existingId]));
+      await tx.query("UPDATE facts SET status = 'confirmed' WHERE workspace_id = $1::uuid AND id = $2::uuid", [ws, item.factId]);
+      await close(tx, ws, itemId, "merged", memberId, at);
+      await recordAudit(tx, ctx, {
+        actor: memberId,
+        action: "review.merge",
+        entity: "merge",
+        entityId: mergeId,
+        before: { rule: "manual_match", review_item: itemId },
+        after: { decision: "merged", rule: "reviewed", survivor: item.existingId, merged: item.addedId, moved_deals: deals.map((d) => String(d.id)) },
+      });
+      return "done";
+    });
+
+
   const onItem = (
     itemId: string,
     memberId: string,
@@ -150,6 +242,8 @@ export function createPgReviewActionStore(client: TxClient): ReviewActionStore {
       }),
 
     merge: (proposalId, memberId, ctx) => decideProposal(proposalId, memberId, ctx, "merged"),
+    sameMatch: (itemId, memberId, ctx) => decideMatch(itemId, memberId, ctx, "same"),
+    keepMatch: (itemId, memberId, ctx) => decideMatch(itemId, memberId, ctx, "keep"),
     rejectDuplicate: (proposalId, memberId, ctx) => decideProposal(proposalId, memberId, ctx, "rejected"),
 
     acceptAll: (importId, memberId, ctx) =>

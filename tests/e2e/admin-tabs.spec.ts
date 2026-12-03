@@ -4,7 +4,10 @@
 //   status; the audit log shows rows and the action filter narrows them; the privacy tab lists the retention table; axe in every
 //   theme; no horizontal scroll at 320 px.
 //   As the owner of a real workspace: find a visitor in "Export a person", and complete their erasure request from the tab.
-// WRITTEN, NOT YET RUN: the lead runs Playwright at the phase gate.
+//   CR-02 W2-J6 (CR2-R30.3, CR2-R30.4): the Business details tab adds and removes the business's own phones, emails, GSTIN and
+//   product codes, with fixed words for a bad value and audit rows; the MCP key is shown only inside the Integrations tab: a
+//   post without the island makes no key and lands on the tab with fixed words, never on a bare page.
+// WRITTEN, NOT YET RUN: the lead runs Playwright at the phase gate (the CR-02 additions: Z0, at the end of Wave 2).
 import type { Page } from "@playwright/test";
 import { createBoothEventAsOwner, expect, expectNoAxeViolationsInAllThemes, expectNoHorizontalScroll, submitVisitorForm, test } from "./fixtures.ts";
 import { open, persona, settled } from "./demo-helpers.ts";
@@ -13,6 +16,7 @@ import { open, persona, settled } from "./demo-helpers.ts";
 test.describe.configure({ timeout: 150_000 });
 
 const TABS = [
+  { id: "business", heading: "Business details" },
   { id: "integrations", heading: "MCP keys" },
   { id: "ai", heading: "Tokens per day" },
   { id: "privacy", heading: "How long data is kept" },
@@ -75,6 +79,72 @@ test.describe("/admin tabs as the owner of a demo copy", () => {
     const revoked = panel(page).locator('li[data-key-status="revoked"]').first();
     await expect(revoked).toContainText("Revoked");
     await expect(revoked.getByRole("button", { name: /Revoke/ })).toHaveCount(0);
+  });
+
+  test("CR2-R30.4: a post without the island makes no key and answers on the Integrations tab, never with a page of its own", async ({ page, baseURL }) => {
+    await persona(page, "Owner");
+    await openTab(page, "integrations");
+    const before = await panel(page).locator("li[data-key-status]").count();
+    const origin = new URL(baseURL ?? "http://localhost:3000").origin;
+    const r = await page.request.post("/api/settings/mcp-key", { headers: { Origin: origin }, maxRedirects: 0 });
+    expect(r.status()).toBe(303);
+    expect(r.headers()["location"]).toBe("/admin?tab=integrations&error=key-needs-script");
+    expect(r.headers()["content-type"] ?? "").not.toContain("text/html");
+    await open(page, "/admin?tab=integrations&error=key-needs-script");
+    await expect(panel(page).locator("[role=alert]").first()).toContainText("No key was made.");
+    await expect(panel(page).locator("li[data-key-status]")).toHaveCount(before);
+  });
+
+  test("CR2-R30.3: Business details adds a phone, email, GSTIN and product code, refuses a bad GSTIN, and removes one, each audited", async ({ page }) => {
+    await persona(page, "Owner");
+    await openTab(page, "business");
+    const section = (kind: string) => panel(page).locator(`section[data-own-kind="${kind}"]`);
+    const add = async (kind: string, label: string, value: string, saved: RegExp): Promise<void> => {
+      await section(kind).getByLabel(label).fill(value);
+      await section(kind).getByRole("button", { name: /^Add/ }).click();
+      await page.waitForURL(saved);
+      await settled(page);
+    };
+    await add("phone", "Add a phone number", "99999 01007", /tab=business&saved=added$/);
+    await expect(section("phone").getByRole("list")).toContainText("+91 99999 01007");
+    await add("email", "Add an email address", "Sales.Desk@Example.com", /tab=business&saved=added$/);
+    await expect(section("email").getByRole("list")).toContainText("sales.desk@example.com");
+    await add("gstin", "Add a GSTIN", "27aaaaa0000a1z5", /tab=business&saved=added$/);
+    await expect(section("gstin").getByRole("list")).toContainText("27AAAAA0000A1Z5");
+    await add("sku", "Add a product code", "KIT-500", /tab=business&saved=added$/);
+    await expect(section("sku").getByRole("list")).toContainText("KIT-500");
+    await expect(panel(page).locator("[role=status]").first()).toContainText("Added.");
+
+    // A bad GSTIN and a repeat are refused with fixed words; nothing is added.
+    await add("gstin", "Add a GSTIN", "27AAAAA0000", /tab=business&error=bad_gstin$/);
+    await expect(panel(page).locator("[role=alert]").first()).toContainText("A GSTIN has 15 characters");
+    await add("sku", "Add a product code", "KIT-500", /tab=business&error=duplicate$/);
+    await expect(section("sku").getByRole("listitem")).toHaveCount(1);
+
+    await section("phone").getByRole("button", { name: "Remove +91 99999 01007" }).click();
+    await page.waitForURL(/tab=business&saved=removed$/);
+    await settled(page);
+    await expect(section("phone").getByText("No phone number yet.")).toBeVisible();
+    await expectNoHorizontalScroll(page);
+    await expectNoAxeViolationsInAllThemes(page);
+
+    // Each change is in the audit log, without the value.
+    await openTab(page, "audit", "&action=own_identifier.");
+    const rows = panel(page).locator('table.audit-table tbody tr[data-action^="own_identifier."]');
+    await expect(rows).toHaveCount(5);
+    await expect(rows.first()).toContainText("Business detail removed");
+    await expect(panel(page).locator("table.audit-table")).not.toContainText("01007");
+  });
+
+  test("CR2-R30.2: the Workspace tab shows the Go live status of a demo copy, read-only", async ({ page }) => {
+    await persona(page, "Owner");
+    await openTab(page, "workspace");
+    const status = panel(page).locator("section.admin-go-live");
+    await expect(status.getByRole("heading", { name: "Go live status" })).toBeVisible();
+    await expect(status).toHaveAttribute("data-go-live", "sandbox");
+    await expect(status).toContainText("This is a demo copy. It stays in Sandbox mode");
+    await expect(status.locator('[data-check="owner_mfa"]')).toContainText("Not available yet");
+    await expect(status.locator("form, button, input, textarea, select")).toHaveCount(0);
   });
 
   test("Audit log: rows are shown, and the action filter narrows them", async ({ page }) => {

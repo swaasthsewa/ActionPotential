@@ -4,14 +4,18 @@
 // CR-02 W1-B1 (CR2-R9.1, CR2-R9.2, CR2-P7; D6 = A): opening in WhatsApp or mail only hands the draft over ("Handed over · not
 // marked as sent", no reminder on Today); "I sent it" is its own step (POST /api/drafts/[id]/sent) and is what sets the
 // reminder. WRITTEN FOR W1-B1, NOT RUN (owner rule: local e2e only at the end of the wave, by Z0).
+// CR-02 W2-B5 (CR2-R19.2): "I sent it · remind me on …" offers 1, 3 or 7 days (3 chosen to start with) or a date; the pill and
+// the log name the Reminder's day; a day before today is refused with fixed words. W2-B6: the desk's h1 is AppPage's
+// ("Approvals: <sentence>"), so the sentence is read from .ap-page-sentence. WRITTEN FOR W2-B5 AND W2-B6, NOT RUN.
 // Each test signs in as the Owner Demo_Persona, so it has its own Demo_Copy with the seed's stalled deal (Kabir Mehta,
 // negotiating, a valid basis on WhatsApp and email). The forms are clicked as a user would; the dialogs are the Modal.
 // WRITTEN, NOT RUN YET (the lead runs Playwright at the phase gate).
 import type { Page } from "@playwright/test";
 import { expect, expectNoAxeViolationsInAllThemes, expectNoHorizontalScroll, test } from "./fixtures.ts";
 import { handOverLink, open, persona, settled } from "./demo-helpers.ts";
-import { I_SENT_IT_LABEL, OUTCOME_NOTICES } from "../../src/modules/outcomes/index.ts";
+import { I_SENT_IT_LABEL, OUTCOME_NOTICES, OUTCOME_REFUSALS, REMIND_LEGEND } from "../../src/modules/outcomes/index.ts";
 import { STRIP_EXPLAINER, STRIP_TITLE } from "../../src/views/approval-outcomes.ts";
+import { dayLabel } from "../../src/views/day-label.ts";
 
 test.describe.configure({ timeout: 180_000 });
 
@@ -41,6 +45,12 @@ async function handedOver(page: Page, channel: "whatsapp" | "email"): Promise<st
   return draftId;
 }
 
+/** The desk's status sentence: the title inside AppPage's h1 (CR-02 W2-B6). */
+const sentence = (page: Page) => page.locator("main h1 .ap-page-sentence");
+
+/** YYYY-MM-DD plus whole days (the date input's value format). */
+const plusDays = (ymd: string, n: number): string => new Date(Date.parse(`${ymd}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+
 /** The desk's card for the draft, in the "After hand-over" section. */
 const closedCard = (page: Page, draftId: string) => page.locator(`main li.desk-closed-card[data-draft="${draftId}"]`);
 
@@ -50,7 +60,7 @@ test("after hand-over: not sent yet, I sent it sets a reminder on Today, then Th
   const draftId = await handedOver(page, "whatsapp");
 
   // The draft left the open desk (AC-R11.5) and waits in "After hand-over" with the leaf pill and the strip.
-  await expect(page.locator(".app-lede")).toHaveText("No drafts are waiting for you");
+  await expect(sentence(page)).toHaveText("No drafts are waiting for you");
   const card = closedCard(page, draftId);
   await expect(card.getByRole("heading", { level: 3 })).toHaveText(`${KABIR}: Follow-up by WhatsApp`);
   // CR2-P7: opening WhatsApp is not sending, so the pill says so and Today has no reminder yet.
@@ -68,26 +78,39 @@ test("after hand-over: not sent yet, I sent it sets a reminder on Today, then Th
   await expect(page.getByRole("region", { name: "Reminders due" })).toHaveCount(0);
   await open(page, "/approvals");
 
-  // I sent it: its own route, the notice at the top of the log card, the pill, and the reminder on Today (CR1-R32.5, CR2-R9.1).
-  const sentForm = strip.locator("form").filter({ has: page.getByRole("button", { name: I_SENT_IT_LABEL }) });
+  // I sent it · remind me on …: its own route, with a radio group (3 days chosen to start with) and a date input (CR2-R19.2).
+  const sentForm = strip.locator("form").filter({ has: page.getByRole("button", { name: I_SENT_IT_LABEL, exact: true }) });
   await expect(sentForm).toHaveAttribute("action", `/api/drafts/${draftId}/sent`);
-  await strip.getByRole("button", { name: I_SENT_IT_LABEL }).click();
+  const remind = sentForm.getByRole("group", { name: REMIND_LEGEND });
+  for (const name of ["In 1 day", "In 3 days", "In 7 days", "On a date"]) await expect(remind.getByRole("radio", { name, exact: true })).toBeVisible();
+  await expect(remind.getByRole("radio", { name: "In 3 days" })).toBeChecked();
+  const date = remind.getByLabel("Reminder date");
+  await expect(date).toHaveAttribute("type", "date");
+  const today = (await date.getAttribute("min")) ?? "";
+  expect(today).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+  await expect(date).toHaveAttribute("max", plusDays(today, 731));
+  // In 1 day: the notice at the top of the log card, the pill and the log name the day, and the reminder is on Today.
+  await remind.getByRole("radio", { name: "In 1 day" }).check();
+  await sentForm.getByRole("button", { name: I_SENT_IT_LABEL, exact: true }).click();
   await page.waitForURL((u) => u.pathname === "/approvals" && u.searchParams.get("outcome") === "sent" && u.searchParams.get("draft") === draftId);
   await settled(page);
   const sentLog = card.getByRole("region", { name: "What changed" });
   await expect(sentLog.getByRole("status")).toHaveText(OUTCOME_NOTICES.sent);
-  await expect(sentLog).toContainText(/You marked it as sent\. Today will remind you on \d{1,2} [A-Z][a-z]{2} \d{4} to check whether they replied\./);
-  await expect(card.locator(".app-status .status-badge")).toHaveText("Sent · reminder in 3 days");
+  const due = dayLabel(plusDays(today, 1));
+  await expect(sentLog).toContainText(`You marked it as sent. Today will remind you on ${due} to check whether they replied.`);
+  await expect(card.locator(".app-status .status-badge")).toHaveText(`Sent · reminder on ${due}`);
   await open(page, "/");
   await expect(page.getByRole("heading", { level: 1 })).toContainText("1 reminder is due this week");
   const reminders = page.getByRole("region", { name: "Reminders due" });
-  await expect(reminders.getByRole("link", { name: KABIR })).toHaveAttribute("href", /^\/people\/[0-9a-f-]{36}$/);
-  await expect(reminders).toContainText(/Due on \d{1,2} [A-Z][a-z]{2} \d{4}/);
+  await expect(reminders.getByRole("link", { name: KABIR, exact: true })).toHaveAttribute("href", /^\/people\/[0-9a-f-]{36}$/);
+  // The one reminder shows once (the user reminder I sent it made), so its words are the reminder list's.
+  await expect(reminders).toContainText(/Due (today|tomorrow|on \d{1,2} [A-Z][a-z]{2} \d{4})/);
 
   // After I sent it the strip offers only what may replace it.
   await open(page, "/approvals");
   const next = card.getByRole("region", { name: STRIP_TITLE });
-  await expect(next.getByRole("button", { name: I_SENT_IT_LABEL })).toHaveCount(0);
+  await expect(next.getByRole("button", { name: I_SENT_IT_LABEL, exact: true })).toHaveCount(0);
+  await expect(next.getByRole("group", { name: REMIND_LEGEND })).toHaveCount(0);
   await expect(next.getByRole("button", { name: "Said a clear no" })).toHaveCount(0);
 
   // They replied: the dialog asks for the reply (required, counted), and axe passes with it open.
@@ -154,4 +177,39 @@ test("Said a clear no: the log card and pill say so, and /revival no longer offe
   await open(page, "/revival");
   // Kabir's card, and with it his Revive button, is gone from the revival list.
   await expect(page.locator("main li.autopsy-card").filter({ hasText: KABIR })).toHaveCount(0);
+});
+
+test("I sent it on a chosen date: the pill names it and Today has no reminder this week; a day before today is refused (CR2-R19.2)", async ({ page }) => {
+  await page.route("https://wa.me/**", (r) => r.fulfill({ status: 200, contentType: "text/html", body: "<title>stub</title>" }));
+  await persona(page, "Owner");
+  const draftId = await handedOver(page, "whatsapp");
+  const card = closedCard(page, draftId);
+  const sentForm = card.locator(`form[action="/api/drafts/${draftId}/sent"]`);
+  const date = sentForm.getByLabel("Reminder date");
+  const today = (await date.getAttribute("min")) ?? "";
+  expect(today).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+
+  // Without script the server checks the day: a day before today is refused with fixed words and nothing is recorded.
+  const origin = new URL(page.url()).origin;
+  const res = await page.request.post(`/api/drafts/${draftId}/sent`, { form: { remind: "date", remindOn: plusDays(today, -1) }, headers: { origin }, maxRedirects: 0 });
+  expect(res.status()).toBe(303);
+  expect(res.headers()["location"]).toBe("/approvals?error=remind_date_past");
+  await open(page, "/approvals?error=remind_date_past");
+  await expect(page.getByRole("alert").filter({ hasText: OUTCOME_REFUSALS.remind_date_past })).toBeVisible();
+  await expect(card.locator(".app-status .status-badge")).toHaveText("Handed over · not marked as sent");
+
+  // On a date, 30 days ahead: the date input is all it takes (a filled date wins over the ticked 3 days).
+  const later = plusDays(today, 30);
+  await sentForm.getByRole("radio", { name: "On a date" }).check();
+  await date.fill(later);
+  await expectNoHorizontalScroll(page);
+  await sentForm.getByRole("button", { name: I_SENT_IT_LABEL, exact: true }).click();
+  await page.waitForURL((u) => u.pathname === "/approvals" && u.searchParams.get("outcome") === "sent");
+  await settled(page);
+  await expect(card.locator(".app-status .status-badge")).toHaveText(`Sent · reminder on ${dayLabel(later)}`);
+  await expect(card.getByRole("region", { name: "What changed" })).toContainText(`Today will remind you on ${dayLabel(later)}`);
+  await expectNoAxeViolationsInAllThemes(page);
+  // A month away is past this week, so Today lists no reminder for it yet.
+  await open(page, "/");
+  await expect(page.getByRole("region", { name: "Reminders due" })).toHaveCount(0);
 });

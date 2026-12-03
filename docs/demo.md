@@ -70,3 +70,10 @@ Today shows a "Demo actions" box in a demo copy.
 | "The ledger is empty…" | Run the booth simulation first, then tamper. |
 | "The demo action could not finish…" | Nothing else was changed. Try again. |
 | An import stays "In progress" | The Worker must be running (`npm run start:worker`). |
+
+## Since CR-02
+
+- **Time travel.** In a demo copy the Judge Mode panel offers "+14 days", "+30 days" and "Reset". They move the copy's clock
+  (at most 120 days ahead), so Today, reminders and the revival list move with it. They do nothing outside a demo copy.
+- **Paste and stitch.** `/demo` has a paste box with a sample Hinglish chat. Paste it to see the messages join the person
+  their card already made, then "Draft a reply" to see a draft appear. With motion off, the end state shows at once.

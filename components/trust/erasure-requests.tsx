@@ -28,7 +28,9 @@ export function ErasureRequests({ requests, headingLevel, className = "card pad"
                 </div>
                 <div className="erasure-actions">
                   <a className="btn line sm" href={`/api/people/${encodeURIComponent(r.personId)}/export`} download>
-                    Export this person<span className="visually-hidden">: {r.who}</span>
+                    <span>
+                      Export this person<span className="sr-suffix">: {r.who}</span>
+                    </span>
                   </a>
                   <form method="post" action={r.completeAction}>
                     <button type="submit" className="btn primary sm">

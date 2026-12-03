@@ -3,6 +3,8 @@
 // src/views/pipeline-board.ts; the reads are in src/views/pipeline-board-store.ts.
 // Every filter is a GET form, so the page filters without script and the URL keeps `?stage=&chip=&q=`. Moves post to
 // /api/opportunities/[id]/move, which answers 303 back here with `?moved=&deal=` or `?error=`.
+// CR-02 W2-C6 (CR2-R20.5, CR2-R32.6): on AppPage (h1 "Pipeline: <sentence>", the quoted total and "Add a person" beside it);
+// W2-C4 (CR2-R20.1): "Add a person" opens the quick lead drawer, and the empty board offers it beside "Add your first import".
 import "../../styles/pages/pipeline.css";
 import { logFailure } from "../../src/web-log.ts";
 import { isDemoCopy, sessionOrRedirect, workspaceClient } from "../../src/web-data.ts";
@@ -11,6 +13,8 @@ import { parseBoardFilters, pipelineBoardView, type BoardLoad } from "../../src/
 import { DealCard } from "../../components/pipeline/deal-card.tsx";
 import { BoardDnd } from "../../components/pipeline/board-dnd.tsx";
 import { StatusBadge } from "../../components/shell.tsx";
+import { AppPage } from "../../components/shell/app-page.tsx";
+import { QuickLead, QuickLeadOpener } from "../../components/quick-lead/quick-lead.tsx";
 
 export const dynamic = "force-dynamic";
 
@@ -38,23 +42,30 @@ export default async function PipelinePage({ searchParams }: { searchParams?: Pr
   const view = pipelineBoardView(load, filters, { role: session.role, demo }, { moved: one(sp.moved), deal: movedDeal, error: one(sp.error) });
 
   return (
-    <main className="ap-wrap pipeline-page">
-      <header className="pipeline-head">
-        {/* The kicker sits inside the h1, so the page heading names the page ("Pipeline") before the status sentence
-            (AC-R34.9); the hidden colon keeps the two apart for screen readers. */}
-        <h1 className="pipeline-title">
-          <span className="kicker">{view.kicker}</span>
-          <span className="visually-hidden">: </span>
-          <span className="pipeline-sentence">{view.sentence}</span>
-        </h1>
-        {view.state === "ready" ? (
-          <p className="pipeline-total">
-            <span className="pipeline-total-value">{view.total.label}</span>
-            <span className="small muted">Deals with a valid basis and a quote on record, in the columns shown.</span>
-          </p>
-        ) : null}
-      </header>
-
+    <AppPage
+      kicker={view.kicker}
+      title={view.sentence}
+      className="pipeline-page"
+      actions={
+        <>
+          {view.state === "ready" ? (
+            <p className="pipeline-total">
+              <span className="pipeline-total-value">{view.total.label}</span>
+              <span className="small muted">Deals with a valid basis and a quote on record, in the columns shown.</span>
+            </p>
+          ) : null}
+          <QuickLead />
+          {/* CR2-R28.1 (W2-H3): the owner's CSV export. */}
+          {session.role === "owner" ? (
+            <form method="post" action="/api/exports/pipeline">
+              <button type="submit" className="btn line">
+                Download pipeline (CSV)
+              </button>
+            </form>
+          ) : null}
+        </>
+      }
+    >
       {view.notice ? (
         <p className="card pad tint-leaf pipeline-notice" role="status">
           {view.notice}
@@ -70,10 +81,15 @@ export default async function PipelinePage({ searchParams }: { searchParams?: Pr
           Something went wrong on our side, and nothing was changed.
         </p>
       ) : null}
-      {view.action ? (
-        <a className="btn primary" href={view.action.href}>
-          {view.action.label}
-        </a>
+      {view.action || view.addPerson ? (
+        <div className="pipeline-empty-actions">
+          {view.action ? (
+            <a className="btn primary" href={view.action.href}>
+              {view.action.label}
+            </a>
+          ) : null}
+          {view.addPerson ? <QuickLeadOpener label={view.addPerson.label} /> : null}
+        </div>
       ) : null}
 
       {view.state === "ready" ? (
@@ -198,6 +214,6 @@ export default async function PipelinePage({ searchParams }: { searchParams?: Pr
           <BoardDnd />
         </>
       ) : null}
-    </main>
+    </AppPage>
   );
 }

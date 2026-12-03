@@ -37,7 +37,7 @@ export function demoActionsFor(role: Role): { action: DemoAction; label: string 
 
 export type DemoRunResult =
   | { ok: true; location: string; receiptToken?: string }
-  | { ok: false; code: "unknown" | "owner_only" | "not_demo" | "no_receipt" | "empty_ledger" | "failed" };
+  | { ok: false; code: "unknown" | "owner_only" | "not_demo" | "no_receipt" | "empty_ledger" | "no_event" | "failed" };
 
 /** Runs one Demo_Action. `receiptToken` is the visitor's receipt from the last booth simulation in this browser, if any. */
 export async function runDemoAction(action: unknown, role: Role, ctx: WorkspaceContext, deps: DemoActionDeps, receiptToken: string | null): Promise<DemoRunResult> {
@@ -62,6 +62,12 @@ export async function runDemoAction(action: unknown, role: Role, ctx: WorkspaceC
       const r = await withdrawAsVisitor(deps, receiptToken);
       return r.ok ? { ok: true, location: r.location } : { ok: false, code: "failed" };
     }
+    case "upload_sample_cards": {
+      if (!deps.sampleCards) return { ok: false, code: "failed" };
+      const r = await deps.sampleCards(ctx);
+      if (r.ok) return { ok: true, location: r.location };
+      return { ok: false, code: r.code === "not_demo" ? "not_demo" : "no_event" };
+    }
     case "tamper_ledger": {
       const r = await tamperWithLedger(deps, ctx);
       if (!r.ok) return { ok: false, code: "empty_ledger" };
@@ -77,6 +83,7 @@ export const DEMO_ERRORS: Record<string, string> = {
   not_demo: "Demo actions run only in a demo copy. Open the demo and pick a role.",
   no_receipt: "Run \"Simulate a visitor consenting at the booth\" first, then withdraw as that visitor.",
   empty_ledger: "The ledger is empty. Run \"Simulate a visitor consenting at the booth\" first, then tamper.",
+  no_event: "This demo copy has no event to add sample cards to. Open the demo again and pick the owner or booth staff role.",
   failed: "The demo action could not finish. Nothing else was changed. Try again.",
   disabled: "The demo is switched off on this site.",
   busy: "Too many demo sign-ins from your network. Wait a minute and try again.",

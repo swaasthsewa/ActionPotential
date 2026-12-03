@@ -35,6 +35,7 @@ import {
   type PaletteEntry,
   type PalettePeopleError,
   type PalettePerson,
+  QUICK_LEAD_BUTTON_ID,
 } from "../../src/views/palette.ts";
 
 /** The top bar button asks the palette to open with this window event, so the two islands share no state. */
@@ -184,6 +185,17 @@ export function CommandPalette({ entries }: { entries: PaletteEntry[] }) {
 
   const choose = (entry: PaletteEntry): void => {
     const d = dialog.current;
+    if (entry.special === "quick_lead") {
+      // On People, Pipeline and Today the drawer's button is on the page: press it once the palette has closed, so the drawer
+      // opens and later hands focus back to it. Anywhere else the link opens /people/new.
+      const button = document.getElementById(QUICK_LEAD_BUTTON_ID);
+      if (button instanceof HTMLButtonElement) {
+        opener.current = button;
+        after.current = () => button.click();
+        d?.close();
+        return;
+      }
+    }
     if (entry.special === "brief") {
       // On Today the button is on the page: press it (the key or click that chose this still counts as the user's gesture,
       // so the clipboard allows the copy). Anywhere else the link opens Today at the button.

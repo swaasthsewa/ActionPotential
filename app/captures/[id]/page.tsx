@@ -9,6 +9,10 @@
 // CR-02 W1-E5 (CR2-R12.5, CR2-P5): a capture kept because no name could be read shows its photo and a form for the name (an
 // adult's also for the phone and email that were read; a minor's the name only), and "Remove this card". Both post to
 // /api/captures/[id]/review, which deletes the photo.
+// CR-02 W2-E9 (CR2-R32.1): on the V1 shell. The h1 reads "Card review: Review this card" (with the Simulated label when a
+// Simulator read the card), and the card's status sentence is the lede (.ap-page-lede).
+// CR-02 W2-E7 (CR2-R23.1, CR2-P6): after the visitor answered through the QR linked to this card, "The visitor's own answer"
+// says when, the receipts recorded with this card and the drafts their answer made (src/views/capture-visitor-answer.ts).
 import "../../../components/review-screens.css";
 import "../../../styles/pages/capture-review.css";
 import { Fragment } from "react";
@@ -19,10 +23,13 @@ import { loadCaptureForReview } from "../../../src/modules/capture/pg-store.ts";
 import { captureReviewPage, cardReviewErrorMessage, type CaptureReviewPage } from "../../../src/views/card-review.ts";
 import { logFailure } from "../../../src/web-log.ts";
 import { Simulated } from "../../../components/shell.tsx";
+import { AppPage } from "../../../components/shell/app-page.tsx";
 import { CardXray } from "../../../components/cards/card-xray.tsx";
 import { PHOTO_PURGE_NOTE } from "../../../src/views/card-xray.ts";
 import { captureNoteFlash, MAX_NOTE_CHARS } from "../../../src/views/capture-note.ts";
 import { VOICE_WORDS } from "../../../src/modules/capture/voice-note.ts";
+import { captureVisitorAnswer } from "../../../src/modules/capture/handshake-pg.ts";
+import { visitorAnswerView, type VisitorAnswerView } from "../../../src/views/capture-visitor-answer.ts";
 
 export const dynamic = "force-dynamic";
 
@@ -42,8 +49,19 @@ export default async function CaptureReviewPage({
   const flash = cardReviewErrorMessage(Array.isArray(q?.error) ? q?.error[0] : q?.error);
   const noteFlash = captureNoteFlash(Array.isArray(q?.note) ? q?.note[0] : q?.note);
   let loaded: Awaited<ReturnType<typeof loadCaptureForReview>> | undefined;
+  let answer: VisitorAnswerView | null = null;
   try {
-    loaded = await loadCaptureForReview(createPgTx(await dataPool()).client, session.workspaceId, id);
+    const client = createPgTx(await dataPool()).client;
+    loaded = await loadCaptureForReview(client, session.workspaceId, id);
+    // The visitor's own answer never stops the card from showing.
+    if (loaded) {
+      answer = visitorAnswerView(
+        await captureVisitorAnswer(client, session.workspaceId, id).catch((e: unknown) => {
+          logFailure("/captures/[id] visitor answer", e);
+          return null;
+        }),
+      );
+    }
   } catch (e) {
     logFailure("/captures/[id]", e);
   }
@@ -51,14 +69,23 @@ export default async function CaptureReviewPage({
   if (loaded === null) notFound();
   const view: CaptureReviewPage = loaded === undefined ? captureReviewPage({ ok: false }) : captureReviewPage({ ok: true, capture: loaded });
   return (
-    <main className="app-page">
-      <h1>Review this card {view.state === "ready" && view.simulated ? <Simulated /> : null}</h1>
-      <p className="app-lede">{view.sentence}</p>
-      {flash ? (
-        <p className="app-error" role="alert">
-          {flash}
-        </p>
-      ) : null}
+    <AppPage
+      kicker="Card review"
+      title={
+        <>
+          Review this card {view.state === "ready" && view.simulated ? <Simulated /> : null}
+        </>
+      }
+      lede={view.sentence}
+      className="capture-review-page"
+      notice={
+        flash ? (
+          <p className="app-error" role="alert">
+            {flash}
+          </p>
+        ) : null
+      }
+    >
       {view.state === "error" ? (
         <a className="app-button" href={`/captures/${id}`}>
           Try again
@@ -125,6 +152,31 @@ export default async function CaptureReviewPage({
           <p>No details were kept for this card.</p>
         )
       ) : null}
+      {answer ? (
+        <section id="visitor-answer" className="card pad stack capture-visitor-answer" aria-labelledby="visitor-answer-h">
+          <h2 id="visitor-answer-h">{answer.heading}</h2>
+          <p>{answer.line}</p>
+          {answer.receipts.length > 0 ? (
+            <ul>
+              {answer.receipts.map((r) => (
+                <li key={r.key}>{r.text}</li>
+              ))}
+            </ul>
+          ) : null}
+          {answer.drafts.length > 0 ? (
+            <ul aria-label="Drafts from their answer">
+              {answer.drafts.map((d) => (
+                <li key={d.key}>{d.text}</li>
+              ))}
+            </ul>
+          ) : null}
+          {answer.deskHref ? (
+            <p>
+              <a href={answer.deskHref}>Open the Approval desk</a>
+            </p>
+          ) : null}
+        </section>
+      ) : null}
       {loaded ? (
         <section id="capture-note" className="card pad stack capture-note" aria-labelledby="capture-note-h">
           <h2 id="capture-note-h">Booth note {loaded.note !== null && loaded.noteSimulated ? <Simulated /> : null}</h2>
@@ -156,6 +208,6 @@ export default async function CaptureReviewPage({
           <a href={view.backHref}>Back to the event</a>
         </p>
       ) : null}
-    </main>
+    </AppPage>
   );
 }

@@ -174,6 +174,12 @@ function combine(survivor: IdentityPerson, merged: IdentityPerson): IdentityPers
   return p;
 }
 
+/** The `value` prefix of a Merge a reviewer made from a quick lead's possible match (CR2-R20.2): `manual:<review item id>`. */
+export const MANUAL_MATCH_PREFIX = "manual:";
+
+/** True for a Merge a reviewer made from a quick lead's possible match: carried over by resolve as it is (two anchors). */
+export const isManualMatchMerge = (m: Pick<Merge, "rule" | "value">): boolean => m.rule === "reviewed" && m.value.startsWith(MANUAL_MATCH_PREFIX);
+
 /** True for an anchor: a person whose id is its own people row, not one derived from a Source_Item (p_<item>). */
 export const isAnchor = (p: Pick<IdentityPerson, "id">): boolean => !p.id.startsWith("p_");
 
@@ -205,7 +211,12 @@ export function createIdentityResolver(deps: { store: IdentityStore }): Identity
   return {
     async resolve(items, ctx) {
       const at = now(ctx).toISOString();
-      const sorted = [...items].sort((x, y) => cmp(x.id, y.id));
+      // Merges a reviewer made from a quick lead's possible match (CR2-R20.2) join two anchors, which resolution itself never
+      // does, so they are carried over as they are and the person merged away takes no part.
+      const stored = (await deps.store.load(ctx.workspaceId)).merges;
+      const handMade = stored.filter((m) => m.status === "applied" && isManualMatchMerge(m));
+      const mergedAway = new Set(handMade.map((m) => m.mergedId));
+      const sorted = [...items].filter((it) => !(it.personId && mergedAway.has(it.personId))).sort((x, y) => cmp(x.id, y.id));
       const people = new Map<string, IdentityPerson>(sorted.map((it) => [it.id, personFromItem(it)]));
       const parent = new Map<string, string>(sorted.map((it) => [it.id, it.id]));
       const root = (id: string): string => {
@@ -246,16 +257,15 @@ export function createIdentityResolver(deps: { store: IdentityStore }): Identity
       candidates.sort((x, y) => cmp(x.rule, y.rule) || cmp(x.value, y.value) || cmp(x.a, y.a) || cmp(x.b, y.b));
 
       // Merges the user undid stay undone: they are carried over and their pair is not merged again.
-      const stored = (await deps.store.load(ctx.workspaceId)).merges;
       const undone = stored.filter((m) => m.status === "undone");
-      const reviewedMerges = stored.filter((m) => m.status === "applied" && m.rule === "reviewed").sort((x, y) => x.seq - y.seq);
+      const reviewedMerges = stored.filter((m) => m.status === "applied" && m.rule === "reviewed" && !isManualMatchMerge(m)).sort((x, y) => x.seq - y.seq);
       // Each undone pair is kept as the source items on both sides, so it holds for whole clusters and not only for two roots.
       const undoneSides = undone.map((m) => [new Set(m.snapshot.survivor.sourceItemIds), new Set(m.snapshot.merged.sourceItemIds)] as const);
       const splitsUndone = (x: IdentityPerson, y: IdentityPerson): boolean => {
         const has = (side: ReadonlySet<string>, p: IdentityPerson) => p.sourceItemIds.some((id) => side.has(id));
         return undoneSides.some(([s, m]) => (has(s, x) && has(m, y)) || (has(s, y) && has(m, x)));
       };
-      const merges: Merge[] = undone.map((m) => structuredClone(m));
+      const merges: Merge[] = [...undone, ...handMade].sort((x, y) => x.seq - y.seq).map((m) => structuredClone(m));
       const usedIds = new Set(merges.map((m) => m.id));
       const join = (a: string, b: string, rule: MergeRule, value: string): void => {
         const ra = root(a);

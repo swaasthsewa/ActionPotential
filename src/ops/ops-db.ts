@@ -8,6 +8,8 @@ import { loadConfig } from "../platform/config/index.ts";
 import { logFailure } from "../web-log.ts";
 import { createOpsAuthStore, type OpsAuthStore } from "./auth-store.ts";
 import { createOpsPgStore, type OpsStore } from "./pg-store.ts";
+import { createPgOpsResetStore } from "../platform/auth/reset-pg.ts";
+import type { OpsResetStore } from "../platform/auth/reset.ts";
 
 let pg: Promise<PgClient> | undefined;
 
@@ -35,4 +37,10 @@ export async function opsAuthStore(): Promise<OpsAuthStore> {
 export async function opsReadStore(): Promise<OpsStore> {
   const c = await opsPg();
   return createOpsPgStore({ query: c.client.query, connect: () => c.pool.connect() });
+}
+
+/** An Operator's reset link for a workspace owner (CR2-R18.2): ops_issue_owner_reset only, on the ap_ops pool. */
+export async function opsResetStore(): Promise<OpsResetStore> {
+  const c = await opsPg();
+  return createPgOpsResetStore({ query: c.client.query });
 }

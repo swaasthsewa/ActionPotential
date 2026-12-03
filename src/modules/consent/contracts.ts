@@ -2,7 +2,7 @@
 // ZH (campaigns) and ZC. It reads the Consent_Gate for every matching person and records nothing: no receipt, no audit row,
 // no draft. Eligible and excluded are disjoint, and every excluded person carries one reason.
 import type { WorkspaceContext } from "../../platform/clock/index.ts";
-import { NotBuilt } from "../../platform/contracts.ts";
+import { audienceReader } from "./audience.ts";
 import type { Tag } from "../capture/index.ts";
 import type { DealStage } from "../pipeline/board.ts";
 import type { Channel, ConsentPurpose } from "./types.ts";
@@ -29,6 +29,10 @@ export interface Audience {
   excluded: { personId: string; reason: ExclusionReason }[];
 }
 
-export async function eligibleAudience(_filter: AudienceFilter, _ctx: WorkspaceContext): Promise<Audience> {
-  throw new NotBuilt("eligibleAudience", "ZF");
+/**
+ * Built by ZF in Wave 2 (src/modules/consent/audience.ts): the reader this process wired with configureAudience (the Web
+ * on its workspace client, src/modules/consent/audience-pg.ts). Unwired, a call is refused with AudienceNotConfigured.
+ */
+export async function eligibleAudience(filter: AudienceFilter, ctx: WorkspaceContext): Promise<Audience> {
+  return (await audienceReader())(filter, ctx);
 }

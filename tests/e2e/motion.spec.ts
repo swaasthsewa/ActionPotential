@@ -1,9 +1,11 @@
 // Motion level before first paint and CR1-P4 (tasks 13.2, 14.1): CR1-R21.1, CR1-R21.2, CR1-R23.3, CR1-R23.4, AC-R34.7, AC-R34.8.
 // The level is read from localStorage `ap-motion` by the nonced init script and set on <html data-motion>. At off, and under
 // emulated reduced motion with nothing stored, no CSS animation or transition may run, even after hovering a button.
+// CR-02 W2-K5 (CR2-R26.3): the paste-and-stitch board on /demo draws in at full and shows its end state at once at off.
+// The CR-02 test was written in Wave 2 and not run by the zone (owner rule: local e2e runs only at the end of a wave, by Z0).
 import type { Page } from "@playwright/test";
 import { expect, newOwner, test } from "./fixtures.ts";
-import { open, settled } from "./demo-helpers.ts";
+import { open, persona, settled } from "./demo-helpers.ts";
 
 const LEVELS = ["full", "calm", "off"] as const;
 type Level = (typeof LEVELS)[number];
@@ -98,4 +100,32 @@ test("a stored full level wins over reduced motion, because the user chose it", 
   await open(page, "/signin");
   await storeMotion(page, "full");
   expect(await motionState(page)).toEqual({ motion: "full", chosen: true, sweep: "140ms", scroll: "smooth" });
+});
+
+test("CR2-R26.3: the paste board draws in at full, and at off shows the joined end state with nothing running", async ({ page }) => {
+  test.setTimeout(120_000);
+  await persona(page, "Owner");
+  await open(page, "/demo");
+  const paste = page.getByRole("region", { name: "Paste a chat and watch it stitch" });
+  await paste.getByRole("button", { name: "Paste and stitch" }).click();
+  await page.waitForURL((u) => u.pathname === "/demo" && u.searchParams.has("pasted"));
+  await expect(async () => {
+    await page.reload();
+    await expect(page.locator(".demo-stitch[data-stage=joined]")).toHaveCount(1, { timeout: 1_000 });
+  }).toPass({ timeout: 90_000, intervals: [1_000, 2_000] });
+
+  await storeMotion(page, "full");
+  const running = await page.evaluate(() => document.getAnimations().filter((a) => (a.effect as KeyframeEffect | null)?.target?.closest?.(".demo-stitch")).length);
+  expect(running, "the veins and the hub animate at full").toBeGreaterThan(0);
+
+  await storeMotion(page, "off");
+  expect(await page.evaluate(() => document.getAnimations().length), "nothing runs at off").toBe(0);
+  const end = await page.evaluate(() => ({
+    veins: [...document.querySelectorAll(".demo-stitch-vein")].map((v) => getComputedStyle(v).strokeDashoffset),
+    hub: getComputedStyle(document.querySelector(".demo-stitch-hub-group") as Element).opacity,
+  }));
+  expect(end.veins.length).toBe(2);
+  for (const o of end.veins) expect(["0", "0px"]).toContain(o);
+  expect(end.hub).toBe("1");
+  await expect(page.locator(".demo-stitch-sentence")).toHaveText(/^The pasted chat joined Priya Nair: 2 sources, one person\./);
 });

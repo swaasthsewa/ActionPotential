@@ -5,6 +5,7 @@
 import type { ParseResult, DateOrder } from "../modules/import-whatsapp/index.ts";
 import type { MailboxResult, SkipReason, MailThread, ParsedMail } from "../modules/import-mailbox/index.ts";
 import { counterpartPhonePending, needsCounterpartPhone } from "../modules/imports/conversation.ts";
+import { isChatSource } from "../modules/imports/sources.ts";
 
 export const EXPORT_HELP = {
   android: "On Android: open the chat, tap the three dots, choose More, then Export chat, then Without media.",
@@ -108,7 +109,7 @@ export interface ContactAskView {
  * so a number (not an email address) is what lets the follow-up go ahead.
  */
 export function contactAskView(source: string, status: string, counts: Record<string, unknown>, counterpart: string | null): ContactAskView | null {
-  if (source !== "whatsapp" || status !== "done") return null;
+  if (!isChatSource(source) || status !== "done") return null;
   const who = counterpart?.trim() ? counterpart.trim().slice(0, 80) : "the other person";
   const base = {
     heading: `Add ${who}'s WhatsApp number`,

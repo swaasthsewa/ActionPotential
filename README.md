@@ -26,15 +26,20 @@ under DPDP.
   nothing itself.
 - **Consent records:** every basis becomes a signed, hash-chained receipt. The person can see it and withdraw at any time,
   and the owner can check the whole ledger.
+- **Reminders:** any number of reminders per person, on Today with Done and Snooze, as calendar files, and an opt-in
+  morning brief to your own Slack, Discord or Zapier.
+- **Campaigns:** one waiting draft per person who agreed to that kind of message, each approved and opened by a person,
+  plus CSV exports and printable receipts and event packets.
 - **MCP server and Kiro Power:** ask Kiro who to follow up first and get drafts for approval.
 
-It does not do bulk marketing, read WhatsApp or mailboxes live (export files only), scrape, or use bought data.
+It does not send in bulk, read WhatsApp or mailboxes live (export files only), scrape, or use bought data.
 
 Feature docs, one page per feature (what it does, its limits, troubleshooting), are in [`docs/`](docs) and are served by
 the App at `/docs`:
 [Imports](docs/imports.md), [Events and Expo Mode](docs/expo-mode.md), [Consent](docs/consent.md),
 [Review queue](docs/review-queue.md), [Approval desk](docs/approvals.md), [Revival](docs/revival.md),
-[Demo](docs/demo.md), [MCP server and Kiro Power](docs/mcp-and-power.md),
+[Adding people](docs/people.md), [Reminders](docs/reminders.md), [Campaigns and exports](docs/campaigns.md),
+[Your account](docs/account.md), [Demo](docs/demo.md), [MCP server and Kiro Power](docs/mcp-and-power.md),
 [Security and privacy](docs/security-and-privacy.md), [Build log](docs/build-log.md).
 
 ## Demo access and judge guide

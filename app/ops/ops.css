@@ -342,6 +342,15 @@
   white-space: normal;
   max-width: 14rem;
 }
+/* The Go live checks of a row (CR2-R30.1): one line each, the status word first. */
+.ops-go-live-checks {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  white-space: normal;
+}
 /* The Limits tab's draft form: one fieldset per key, as many per row as fit. */
 .ops-limit-form {
   display: grid;

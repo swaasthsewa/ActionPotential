@@ -25,6 +25,7 @@ import {
   type TourProgress,
 } from "../../src/platform/judge-tour.ts";
 import "../../styles/judge-tour.css";
+import { TimeTravelPills } from "../showcase/time-travel.tsx";
 
 function readProgress(): TourProgress {
   try {
@@ -147,6 +148,8 @@ export function JudgeTour({ mode }: { mode: TourMode }) {
           })}
         </ol>
         {mode === "visitor" ? <p className="ap-hud-note">{visitorNote()}</p> : null}
+        {/* CR-02 W2-K4 (CR2-R31.1): time travel pills, in a demo copy only. */}
+        {mode === "copy" ? <TimeTravelPills /> : null}
       </div>
       {mode === "visitor" ? (
         <form ref={form} className="ap-hud-form" method="post" action="/api/auth/demo" hidden>

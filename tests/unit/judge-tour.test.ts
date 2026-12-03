@@ -26,10 +26,12 @@ test("nine steps in the order and words of Addendum 15.6, numbered 1 to 9", () =
   assert.equal(JUDGE_TOUR_STEPS[0].text, "Try the Hinglish playground and the X-ray curtain");
   assert.equal(JUDGE_TOUR_STEPS[1].text, "Inspect the parallax Venn (Memory, Evidence, Consent)");
   assert.equal(JUDGE_TOUR_STEPS[2].text, "Cross-filter the pipeline funnel into the Kanban board");
-  assert.equal(JUDGE_TOUR_STEPS[8].text, "Offline Expo capture in two taps (three at a college fair) and the MCP privacy redaction");
+  assert.equal(JUDGE_TOUR_STEPS[8].text, "Offline Expo capture in two taps (three at a college fair), the visitor handshake QR and the MCP privacy redaction");
+  // CR2-R33.1 (W2-Z1): time travel joins step 6 and the handshake QR step 9, so the tour keeps its nine steps.
+  assert.match(JUDGE_TOUR_STEPS[5].text, /^Move the clock 30 days/);
   assert.deepEqual(
     JUDGE_TOUR_STEPS.map((s) => s.next),
-    ["/?view=showcase", "/?view=showcase#venn-stage", "/pipeline", "stitch", "card-xray", "/revival", "/consent", "/consent#passport-wallet", "/lab"],
+    ["/?view=showcase", "/?view=showcase#venn-stage", "/pipeline", "stitch", "card-xray", "/revival", "/consent#trust-panel", "/consent#passport-wallet", "/lab"],
   );
 });
 
@@ -74,6 +76,7 @@ test("the current step: the showcase is step 1 (2 at the Venn), a person's page 
   assert.equal(currentStep({ pathname: "/revival" }, "copy"), 6);
   assert.equal(currentStep({ pathname: "/approvals" }, "copy"), 6);
   assert.equal(currentStep({ pathname: "/consent" }, "copy"), 7);
+  assert.equal(currentStep({ pathname: "/consent", hash: "#trust-panel" }, "copy"), 7);
   assert.equal(currentStep({ pathname: "/consent", hash: "#passport-wallet" }, "copy"), 8);
   assert.equal(currentStep({ pathname: "/lab" }, "visitor"), 9);
   assert.equal(currentStep({ pathname: "/capture/ev1" }, "copy"), 9);

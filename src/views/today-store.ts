@@ -9,7 +9,7 @@ import { loadWorkspaceContext } from "../modules/scheduler-jobs/pg-store.ts";
 import { createPgRevivalStore } from "../job-deps.ts";
 import { FOLLOW_UP_WEEK_DAYS, todaySummary, type TodayPersonFacts, type TodayStore } from "../modules/today/index.ts";
 import { STAGES, type Opportunity } from "../modules/revival/index.ts";
-import { dueOnAfter, SENT_REMINDER_REASON } from "../modules/outcomes/index.ts";
+import { dueOnAfter, SENT_REMINDER_NOTE, SENT_REMINDER_REASON } from "../modules/outcomes/index.ts";
 import { DEFAULT_UTC_OFFSET_MINUTES } from "../modules/next-action/step.ts";
 import { personFacts, quoteBacksValue, type PersonRaw, type PriceEvidence, type TodayDashboard, type TodayReminder } from "./today.ts";
 import { LISTED_PERSON_SQL } from "../modules/identity/pg-store.ts";
@@ -17,6 +17,12 @@ import { now } from "../platform/clock/index.ts";
 import { HOT_WINDOW_DAYS } from "../modules/next-action/index.ts";
 import { countReviewWaiting } from "./review-store.ts";
 import { lastDraftTimes } from "./revival-store.ts";
+import type { WorkspaceContext } from "../platform/clock/index.ts";
+import type { Reminder } from "../modules/next-action/contracts.ts";
+import { addDays, createReminderService, reminderToday, type ReminderFilter } from "../modules/next-action/reminders.ts";
+import { createPgReminderStore } from "../modules/next-action/reminders-pg-store.ts";
+import { WEEK_DAYS } from "../modules/next-action/calendar.ts";
+import type { TodayUserReminders } from "./today-reminders.ts";
 
 type Row = Record<string, unknown>;
 const rowsOf = (r: unknown): Row[] => ((r as { rows?: Row[] })?.rows ?? []) as Row[];
@@ -222,8 +228,11 @@ export function createPgTodayStore(client: TxClient): PgTodayStore {
             "SELECT n.person_id, to_char(n.due_on, 'YYYY-MM-DD') AS due_on, p.display_name FROM next_actions n " +
               "JOIN people p ON p.id = n.person_id AND p.workspace_id = n.workspace_id " +
               `WHERE n.workspace_id = $1::uuid AND n.status = 'open' AND n.reason = $2 AND n.due_on IS NOT NULL AND n.due_on <= $3::date AND p.status = 'active' AND ${LISTED_PERSON_SQL} ` +
+              // Since W2-B5 "I sent it" also writes a reminder (SENT_REMINDER_NOTE), listed with Done and Snooze among the user's
+              // reminders; this legacy line then stays off Today so the same reminder is not shown twice (Wave 2 integration).
+              "AND NOT EXISTS (SELECT 1 FROM reminders r WHERE r.workspace_id = n.workspace_id AND r.person_id = n.person_id AND r.done_at IS NULL AND r.note = $5) " +
               "ORDER BY n.due_on, p.display_name, n.id LIMIT $4",
-            [ws, SENT_REMINDER_REASON, until, REMINDERS_LIMIT],
+            [ws, SENT_REMINDER_REASON, until, REMINDERS_LIMIT, SENT_REMINDER_NOTE],
           ),
         ).map((r) => ({ personId: String(r.person_id), name: String(r.display_name), dueOn: String(r.due_on) })),
       ),
@@ -234,7 +243,7 @@ export function createPgTodayStore(client: TxClient): PgTodayStore {
  * Everything the Today page shows (CR1-R29): the summary counts and the four KPI values. The per-Person facts (and the
  * Consent_Gate calls) are read once and shared by the summary and the quoted value.
  */
-export async function loadTodayDashboard(client: TxClient, ws: string): Promise<TodayDashboard> {
+export async function loadTodayDashboard(client: TxClient, ws: string, opts: UserReminderReads = {}): Promise<TodayDashboard> {
   const ctx = await loadWorkspaceContext(client, ws);
   const store = createPgTodayStore(client);
   const loaded = await loadPersonFacts(client, ws);
@@ -243,16 +252,58 @@ export async function loadTodayDashboard(client: TxClient, ws: string): Promise<
   // CR1-R32.5: reminders due by the end of the follow-up week, in the Workspace's local calendar.
   const at = now(ctx);
   const today = dueOnAfter(at, 0, DEFAULT_UTC_OFFSET_MINUTES);
-  const [quoted, hotCaptures72h, blockedCount, workspaceName, reminders] = await Promise.all([
+  const [quoted, hotCaptures72h, blockedCount, workspaceName, reminders, userReminders] = await Promise.all([
     store.quotedValue(ws, basis),
     store.hotCaptures72h(ws, at),
     store.blockedCount(ws),
     store.workspaceName(ws),
     store.remindersDue(ws, dueOnAfter(at, FOLLOW_UP_WEEK_DAYS, DEFAULT_UTC_OFFSET_MINUTES)),
+    loadUserReminders(client, ctx, opts),
   ]);
   return {
     summary,
     kpis: { workspaceName, quotedValueMinor: quoted.minor, quotedDeals: quoted.deals, hotCaptures72h, blockedCount },
     reminders: { today, items: reminders },
+    userReminders,
   };
+}
+
+/** Today in the workspace for the reminder rules (the Clock with clock_offset_days, in workspaces.timezone): the form's dates. */
+export async function reminderTodayFor(client: TxClient, ws: string): Promise<string> {
+  const ctx = await loadWorkspaceContext(client, ws);
+  return reminderToday(ctx, await createPgReminderStore(client).timeZone(ws));
+}
+
+/** How Today reads the user's reminders: the reminder service's list (listReminders) and its "today". Injected in tests. */
+export interface UserReminderReads {
+  list?: (filter: ReminderFilter, ctx: WorkspaceContext) => Promise<Reminder[]>;
+  today?: (ctx: WorkspaceContext) => Promise<string>;
+}
+
+/**
+ * CR2-R21.1: the user's open reminders due by the end of the week (today + 6), overdue first, through the reminder service
+ * (the same rules as listReminders, on this client), with each person's display name and whether they withdrew. A reminder
+ * whose person is erased has no row left (erase_person deletes it); one whose person cannot be read is left out.
+ */
+export async function loadUserReminders(client: TxClient, ctx: WorkspaceContext, opts: UserReminderReads = {}): Promise<TodayUserReminders> {
+  const pgStore = createPgReminderStore(client);
+  const service = createReminderService({ store: pgStore });
+  const today = opts.today ? await opts.today(ctx) : reminderToday(ctx, await pgStore.timeZone(ctx.workspaceId));
+  const list = opts.list ?? ((f: ReminderFilter, c: WorkspaceContext) => service.list(f, c));
+  const rows = await list({ dueBefore: addDays(today, WEEK_DAYS - 1) }, ctx);
+  if (rows.length === 0) return { today, items: [] };
+  const people = await withWorkspace(client, ctx.workspaceId, async (tx) =>
+    rowsOf(
+      await tx.query("SELECT id::text AS id, display_name, status FROM people WHERE workspace_id = $1::uuid AND id = ANY($2::uuid[]) AND status <> 'erased'", [
+        ctx.workspaceId,
+        [...new Set(rows.map((r) => r.personId))],
+      ]),
+    ),
+  );
+  const byId = new Map(people.map((p) => [String(p.id).toLowerCase(), p]));
+  const items = rows.flatMap((reminder) => {
+    const p = byId.get(reminder.personId.toLowerCase());
+    return p ? [{ reminder, name: String(p.display_name ?? ""), withdrawn: String(p.status) === "withdrawn" }] : [];
+  });
+  return { today, items };
 }

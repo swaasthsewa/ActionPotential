@@ -1,7 +1,12 @@
 // The demo (tasks 25.2, 25.3): AC-R13.1, AC-R13.2a, AC-R13.2c, AC-R13.3a, AC-R13.3d, AC-R13.5, AC-R46.1, AC-R46.2, AC-R46.3,
 // AC-R46.9, AC-R46.10, AC-R35.2. Needs DEMO_ENABLED=true and the Worker (playwright.config.ts) for the imports.
+// CR-02 W2-K5 and W2-K6 (CR2-R26.3, CR2-R32.5): /demo on AppPage ("Demo: Try ActionPotential") with the persona buttons as
+// they were, and the paste box: the sample chat joins the copy's Priya Nair and "Draft a reply" leaves a waiting draft.
+// CR-02 W2-E6: "Upload 12 sample cards" is a demo action for every role. Time travel is tests/e2e/time-travel.spec.ts.
+// The CR-02 parts were written in Wave 2 and not run by the zone (owner rule: local e2e runs only at the end of a wave, by Z0).
 import type { Browser, Page } from "@playwright/test";
 import { expect, expectNoAxeViolationsInAllThemes, expectNoHorizontalScroll, test } from "./fixtures.ts";
+import { open } from "./demo-helpers.ts";
 
 test.describe.configure({ timeout: 120_000 });
 
@@ -27,10 +32,16 @@ const otherBrowser = async (browser: Browser, ip: string) => browser.newContext(
 
 test("the demo page offers three roles and the owner lands on Today with the demo actions", async ({ page }) => {
   await page.goto("/demo");
+  await expect(page.getByRole("heading", { level: 1, name: "Demo: Try ActionPotential" })).toBeVisible();
+  await expect(page.locator("main .ap-page-lede")).toHaveText(/^Pick a role\. Each click makes your own private copy/);
   for (const r of ["owner", "booth staff", "admissions officer"]) await expect(page.getByRole("button", { name: `Sign in as ${r}` })).toBeVisible();
+  // A visitor sees the sample chat and starts an owner copy to paste it.
+  const paste = page.getByRole("region", { name: "Paste a chat and watch it stitch" });
+  await expect(paste.getByLabel("Sample chat")).toHaveValue(/ - Priya Nair: Namaste Anil ji/);
+  await expect(paste.getByRole("button", { name: "Start a demo copy to paste" })).toBeVisible();
   await persona(page, "Owner");
   const actions = page.getByRole("region", { name: "Demo actions" });
-  for (const a of ["Import the sample WhatsApp chat", "Import the sample mailbox", "Simulate a visitor consenting at the booth", "Withdraw as a visitor", "Tamper with the ledger"]) {
+  for (const a of ["Import the sample WhatsApp chat", "Import the sample mailbox", "Simulate a visitor consenting at the booth", "Withdraw as a visitor", "Tamper with the ledger", "Upload 12 sample cards"]) {
     await expect(actions.getByRole("button", { name: a })).toBeVisible();
   }
   await expect(page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Consent" })).toBeVisible();
@@ -78,14 +89,14 @@ test("a simulated visitor consents, withdraws, and the tampered export breaks wh
   await expect(page.getByRole("alert", { name: "Check of the uploaded file" })).toContainText("Failed: Break found in the file at event");
   await expect(page.getByRole("status", { name: "Check of the stored ledger" })).toContainText("Passed: No break found");
   // Granted events for the visitor's receipts plus the withdrawal; the check of the stored ledger finds no break.
-  await expect(page.locator(".app-lede")).toHaveText(/^Your ledger holds \d+ consent events for \d+ receipts\. The check on this page found no break\.$/);
+  await expect(page.locator("main h1 .ap-page-sentence")).toHaveText(/^Your ledger holds \d+ consent events for \d+ receipts\. The check on this page found no break\.$/);
 });
 
 test("two demo sign-ins get two private copies with different signing keys", async ({ page, browser }) => {
   await persona(page, "Owner");
   await act(page, "Simulate a visitor consenting at the booth");
   await page.waitForURL(/\/c\/r\//);
-  await page.goto("/consent");
+  await open(page, "/consent");
   const keyA = await page.getByLabel("Public signing key in PEM format").innerText();
 
   const other = await otherBrowser(browser, "10.77.0.2");
@@ -94,8 +105,8 @@ test("two demo sign-ins get two private copies with different signing keys", asy
   // The second copy has only its own seed receipts, not the first copy's visitor: the stalled deal's earlier conversation (by
   // mail and on WhatsApp), and the dashboard cases' (CR1-R49.1; tests/unit/demo-seed-cases-pg.test.ts counts them): one
   // withdrawn, so 8 events for 7 receipts.
-  await p2.goto("/consent");
-  await expect(p2.locator(".app-lede")).toHaveText("Your ledger holds 8 consent events for 7 receipts. The check on this page found no break.");
+  await open(p2, "/consent");
+  await expect(p2.locator("main h1 .ap-page-sentence")).toHaveText("Your ledger holds 8 consent events for 7 receipts. The check on this page found no break.");
   expect(await p2.getByLabel("Public signing key in PEM format").innerText()).not.toEqual(keyA);
   await other.close();
 });
@@ -109,6 +120,7 @@ test("booth staff and the admissions officer are staff: no owner pages, visitor 
   const actions = page.getByRole("region", { name: "Demo actions" });
   await expect(actions.getByRole("button", { name: "Simulate a visitor consenting at the booth" })).toBeVisible();
   await expect(actions.getByRole("button", { name: "Tamper with the ledger" })).toHaveCount(0);
+  await expect(actions.getByRole("button", { name: "Upload 12 sample cards" })).toBeVisible();
   await page.goto("/consent");
   // CR1-R13.1: the refusal is on the page itself (tests/e2e/owner-only.spec.ts covers every owner page).
   await expect(page.locator("main [role=alert]")).toHaveText("Only the owner can open this page. Ask the owner if you need it.");
@@ -118,6 +130,50 @@ test("booth staff and the admissions officer are staff: no owner pages, visitor 
   await persona(p2, "Admissions officer");
   await expect(p2.getByText("Greenfield School Open House", { exact: false }).first()).toBeVisible();
   await other.close();
+});
+
+test("paste and stitch: the sample chat joins Priya Nair's card, and Draft a reply leaves a waiting draft (CR2-R26.3)", async ({ page }) => {
+  await persona(page, "Owner");
+  await page.goto("/demo");
+  const paste = page.getByRole("region", { name: "Paste a chat and watch it stitch" });
+  const box = paste.getByLabel("Chat text");
+  await expect(box).toHaveValue(/ - Priya Nair: Mera WhatsApp number \+91 99999 01010 hai\./);
+  await paste.getByRole("button", { name: "Paste and stitch" }).click();
+  await page.waitForURL((u) => u.pathname === "/demo" && /^[0-9a-f-]{36}$/.test(u.searchParams.get("pasted") ?? ""));
+  const status = paste.locator(".demo-stitch-sentence");
+  await expect(async () => {
+    await page.reload();
+    await expect(status).toHaveText(/^The pasted chat joined Priya Nair: 2 sources, one person\./, { timeout: 1_000 });
+  }).toPass({ timeout: 90_000, intervals: [1_000, 2_000] });
+  await expect(paste.getByRole("heading", { level: 3, name: "Sources joined" })).toBeVisible();
+  await expect(paste.locator(".demo-stitch-sources li")).toHaveText(["Card read at Pune Book Fair", /^WhatsApp export/]);
+  await expect(paste.getByRole("link", { name: "Open Priya Nair" })).toHaveAttribute("href", /^\/people\/[0-9a-f-]{36}$/);
+  await expectNoHorizontalScroll(page);
+  await expectNoAxeViolationsInAllThemes(page);
+
+  await paste.getByRole("button", { name: "Draft a reply" }).click();
+  await page.waitForURL((u) => u.pathname === "/demo" && u.searchParams.has("pasted") && !u.searchParams.has("paste_error"));
+  await expect(status).toHaveText(/A draft reply is waiting for your approval on the Approval desk\. Nothing is sent until you hand it over\.$/);
+  await expect(paste.getByRole("button", { name: "Draft a reply" })).toHaveCount(0);
+  await paste.getByRole("link", { name: "WhatsApp draft, waiting for your approval" }).click();
+  await page.waitForURL((u) => u.pathname === "/approvals");
+  await expect(page.locator("li.app-card").filter({ hasText: "Namaste Priya ji, thank you for your message." }).locator(".app-status")).toHaveText("Waiting for you");
+
+  // The same text again is the earlier import, already joined and drafted.
+  await page.goto("/demo");
+  await page.getByRole("region", { name: "Paste a chat and watch it stitch" }).getByRole("button", { name: "Paste and stitch" }).click();
+  await page.waitForURL((u) => u.pathname === "/demo" && u.searchParams.has("pasted"));
+  await expect(page.locator(".demo-stitch-sentence")).toHaveText(/A draft reply is waiting/);
+});
+
+test("a paste with no sender is refused on /demo with the importer's words, and nothing is imported", async ({ page }) => {
+  await persona(page, "Owner");
+  await page.goto("/demo");
+  const paste = page.getByRole("region", { name: "Paste a chat and watch it stitch" });
+  await paste.getByLabel("Chat text").fill("Please send the price list.");
+  await paste.getByRole("button", { name: "Paste and stitch" }).click();
+  await page.waitForURL((u) => u.pathname === "/demo" && u.searchParams.get("paste_error") === "paste_no_sender");
+  await expect(page.getByRole("region", { name: "Paste a chat and watch it stitch" }).getByRole("alert")).toHaveText(/^Start the text with the name of the person who wrote it/);
 });
 
 test("the demo page and Today in a demo copy pass axe and fit the viewport", async ({ page }) => {

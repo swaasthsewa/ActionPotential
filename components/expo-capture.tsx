@@ -1,7 +1,8 @@
 "use client";
 // Expo_Mode capture (task 21.2; AC-R3.1 to AC-R3.4b, AC-R3.7a, AC-R3.7b, AC-R3.10, AC-R33.6, AC-R34.10), restyled to the D6
 // layout in CR-01 task 40.1 (CR1-R43.1, CR1-R43.2, CR1-R15.1, OD-T = A). Client component, one hand at 360 px:
-//   * top row: "Expo Mode · {event}" and the network pill, which follows navigator.onLine and the online and offline events.
+//   * top row: the network pill, which follows navigator.onLine and the online and offline events. Since CR-02 W2-E9 the
+//     heading "Expo Mode: {event}" is the page's AppPage h1 (app/capture/[eventId]/page.tsx), drawn compact above this row.
 //     In a demo copy a tap on the pill toggles a simulated offline, which keeps every save in the IndexedDB queue;
 //   * Step 1 mode chips: Card photo, Badge QR and Voice note (CR-01 tasks 50.2 and 50.3, src/views/expo-modes.ts). A mode that
 //     cannot run on this phone or site is disabled with its reason;
@@ -34,16 +35,23 @@
 // CR-02 W1-E3 (CR2-R12.3): a sync that answers 401 (or is sent to /signin) shows "Sign in again to sync N cards" with a
 // sign-in link back to this page; a 503 or any other busy answer shows "Will retry". The queue keeps every capture with its
 // photo and recording in both cases (src/views/expo-sync.ts).
+// CR-02 W2-E7 (CR2-R23.1): "Ask now" also offers "Show a QR linked to this card": a full-screen dialog
+// (components/expo/handshake-qr.tsx) with a single-use, 30-minute QR for /c/e/<event>?capture=<token>, made once the capture
+// has synced (offline it shows the booth QR and says the answer is not linked). The visitor answers on their own phone and the
+// card gains their receipt and draft. The booth QR stays one tap away, inline and in the dialog.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { systemNow } from "../src/platform/clock/index.ts";
 import { toast } from "../src/platform/ui/toast-bus.ts";
 import { captureButtonLabel, captureSeconds, parseDeviceTimings, pushDeviceTiming } from "../src/views/capture-timing.ts";
-import { HEIC_REFUSED, MAX_PHOTO_BYTES, NOT_A_PHOTO, PHOTO_TOO_LARGE, SCALED_JPEG_QUALITY, canvasSize, classifyPhoto, heicExports, heicOutcome } from "../src/views/heic.ts";
+import { NOT_A_PHOTO, PHOTO_TOO_LARGE, classifyPhoto } from "../src/views/heic.ts";
+import { draw, fitPhoto, heicToJpeg } from "./expo/photo-prep.ts";
 import { BADGE_FALLBACK_WORDS, parseBadgeQr, type BadgeContact } from "../src/modules/cards/badge-qr.ts";
 import { MAX_VOICE_SECONDS } from "../src/modules/capture/voice-note.ts";
 import { AGREEMENT_CHOICES, ASK_NOW, HIDE_VISITOR_QR, NO_VISITOR_QR, SHOW_VISITOR_QR, VISITOR_QR_LABEL, VISITOR_QR_NOTE, agreementHint, asksNow, rememberedAgreement, storedAgreement, type Agreement } from "../src/views/expo-consent.ts";
 import { SYNC_RETRY_SECONDS, syncAnswerKind, syncBanner } from "../src/views/expo-sync.ts";
 import { BoothQrImage } from "./booth-qr-image.tsx";
+import { HandshakeQr } from "./expo/handshake-qr.tsx";
+import { SHOW_HANDSHAKE_QR } from "../src/views/expo-handshake.ts";
 import {
   MIC_FAILED,
   MODE_LABELS,
@@ -156,63 +164,6 @@ const newId = (): string => {
 
 const waitingToSync = (q: Queued): boolean => !q.error && !q.syncedAt && (q.image instanceof Blob || typeof q.badge === "string");
 
-function toJpeg(c: HTMLCanvasElement, quality: number): Promise<Blob | null> {
-  return new Promise((resolve) => c.toBlob((b) => resolve(b), "image/jpeg", quality));
-}
-
-function draw(bmp: ImageBitmap, size: { width: number; height: number }): HTMLCanvasElement | null {
-  const c = document.createElement("canvas");
-  c.width = size.width;
-  c.height = size.height;
-  const ctx = c.getContext("2d");
-  if (!ctx) return null;
-  ctx.drawImage(bmp, 0, 0, c.width, c.height);
-  return c;
-}
-
-/** CR1-R15.1: decode the HEIC photo on the phone and export a JPEG (0.9), scaled down when it would pass 10 MB. */
-async function heicToJpeg(f: File): Promise<{ ok: true; blob: Blob } | { ok: false; message: string }> {
-  let bmp: ImageBitmap | null = null;
-  try {
-    bmp = await createImageBitmap(f);
-  } catch {
-    // This browser cannot decode HEIC: ask for a JPEG photo (the only case that does).
-  }
-  if (!bmp) {
-    const r = heicOutcome(false, []);
-    return r.ok ? { ok: false, message: HEIC_REFUSED } : r;
-  }
-  const blobs: (Blob | null)[] = [];
-  try {
-    for (const plan of heicExports(bmp.width, bmp.height)) {
-      const c = draw(bmp, plan);
-      const b = c ? await toJpeg(c, plan.quality) : null;
-      blobs.push(b);
-      if (b && b.size > 0 && b.size <= MAX_PHOTO_BYTES) break;
-    }
-  } finally {
-    bmp.close();
-  }
-  const r = heicOutcome(true, blobs.map((b) => (b ? b.size : null)));
-  if (!r.ok) return r;
-  const blob = blobs[r.exportIndex];
-  return blob ? { ok: true, blob } : { ok: false, message: PHOTO_TOO_LARGE };
-}
-
-/** Scales a JPEG or PNG over 10 MB down to a JPEG in the browser. */
-async function fitPhoto(f: File): Promise<Blob> {
-  if (f.size <= MAX_PHOTO_BYTES) return f;
-  const bmp = await createImageBitmap(f);
-  try {
-    const c = draw(bmp, canvasSize(bmp.width, bmp.height, true));
-    const b = c ? await toJpeg(c, SCALED_JPEG_QUALITY) : null;
-    if (!b || b.size > MAX_PHOTO_BYTES) throw new Error("scale failed");
-    return b;
-  } finally {
-    bmp.close();
-  }
-}
-
 // ---------- QR reading on the phone ----------
 
 interface NativeBarcodeDetector {
@@ -272,7 +223,8 @@ function readSupport(): DeviceSupport {
 
 export interface ExpoCaptureProps {
   eventId: string;
-  eventName: string;
+  /** The event's name. The page's AppPage heading shows it since CR-02 W2-E9; kept so callers need not change. */
+  eventName?: string;
   /** A demo copy: the network pill can simulate offline (CR1-R43.1). */
   demo: boolean;
   /** The workspace's median over its last 20 timed captures, for a phone with no timing of its own yet (CR1-R43.2). */
@@ -285,7 +237,7 @@ export interface ExpoCaptureProps {
   visitorQr?: { url: string; size: number; path: string } | null;
 }
 
-export function ExpoCapture({ eventId, eventName, demo, workspaceMedianSeconds, askAge = false, voiceNotes = false, visitorQr = null }: ExpoCaptureProps) {
+export function ExpoCapture({ eventId, demo, workspaceMedianSeconds, askAge = false, voiceNotes = false, visitorQr = null }: ExpoCaptureProps) {
   const agreeKey = `ap-expo-agree:${eventId}`;
   const [online, setOnline] = useState(true);
   const [simOffline, setSimOffline] = useState(false);
@@ -297,6 +249,9 @@ export function ExpoCapture({ eventId, eventName, demo, workspaceMedianSeconds, 
   // After a not-asked save: "No follow-up will be drafted. Ask now", and whether the visitor QR is open.
   const [askNow, setAskNow] = useState(false);
   const [qrOpen, setQrOpen] = useState(false);
+  // CR2-R23.1: the client id of the capture "Ask now" is for, and whether its handshake QR dialog is open.
+  const [askFor, setAskFor] = useState<string | null>(null);
+  const [handshakeOpen, setHandshakeOpen] = useState(false);
   // Why the last sync stopped with captures still waiting (CR2-R12.3), and how many wait.
   const [stopped, setStopped] = useState<"signed_out" | "busy" | null>(null);
   const [tag, setTag] = useState<Tag | null>(null);
@@ -529,6 +484,8 @@ export function ExpoCapture({ eventId, eventName, demo, workspaceMedianSeconds, 
     // CR2-R12.1: a not-asked save is never silent; the visitor QR is one tap away.
     setAskNow(asksNow(agreement, minor));
     setQrOpen(false);
+    setHandshakeOpen(false);
+    setAskFor(asksNow(agreement, minor) ? q.id : null);
     const nextTimings = pushDeviceTiming(timings, captureSeconds(q.startedAt, q.savedAt));
     localStorage.setItem(TIMINGS_KEY, JSON.stringify(nextTimings));
     setTimings(nextTimings);
@@ -708,11 +665,12 @@ export function ExpoCapture({ eventId, eventName, demo, workspaceMedianSeconds, 
   const hint = captureHint({ mode, askAge, tag, tagLabel: tag ? TAG_LABELS[tag] : null, shot: shot?.kind ?? null, adult, recording, ageQuestion: AGE_QUESTION, ageLabels: AGE_LABELS });
   const reasons = chips.filter((c) => c.reason !== null);
   const badgeShot = shot?.kind === "badge" ? shot.contact : null;
+  const asked = askFor ? (queue.find((q) => q.id === askFor) ?? null) : null;
 
   return (
     <div className="expo" data-ready={ready ? "true" : undefined}>
+      {/* The page's AppPage h1 names the mode and the event (CR2-R32.1); this row keeps the network pill under it. */}
       <div className="expo-top">
-        <h1 className="expo-title">Expo Mode · {eventName}</h1>
         {demo ? (
           <button type="button" className={pillClass} onClick={toggleSimulatedOffline} aria-describedby="expo-net-hint">
             {pillText}
@@ -908,7 +866,12 @@ export function ExpoCapture({ eventId, eventName, demo, workspaceMedianSeconds, 
           <p id="expo-ask-h" className="expo-ask-line">
             {ASK_NOW}
           </p>
-          <button type="button" className="btn primary expo-ask-toggle" aria-expanded={qrOpen} aria-controls="expo-ask-qr" onClick={() => setQrOpen((o) => !o)}>
+          {askFor ? (
+            <button type="button" className="btn primary expo-ask-handshake" aria-haspopup="dialog" onClick={() => setHandshakeOpen(true)}>
+              {SHOW_HANDSHAKE_QR}
+            </button>
+          ) : null}
+          <button type="button" className="btn line expo-ask-toggle" aria-expanded={qrOpen} aria-controls="expo-ask-qr" onClick={() => setQrOpen((o) => !o)}>
             {qrOpen ? HIDE_VISITOR_QR : SHOW_VISITOR_QR}
           </button>
           <div id="expo-ask-qr" className="expo-ask-qr" hidden={!qrOpen}>
@@ -923,6 +886,20 @@ export function ExpoCapture({ eventId, eventName, demo, workspaceMedianSeconds, 
             )}
           </div>
         </section>
+      ) : null}
+
+      {askFor ? (
+        <HandshakeQr
+          key={askFor}
+          open={handshakeOpen}
+          onClose={() => setHandshakeOpen(false)}
+          clientCaptureId={askFor}
+          synced={Boolean(asked?.syncedAt)}
+          refusedOnSync={Boolean(asked?.error)}
+          online={isOnline}
+          serverId={asked?.serverId ?? null}
+          boothQr={visitorQr}
+        />
       ) : null}
 
       <section className="card pad tint-bg2 expo-queue" aria-labelledby="expo-queue-h">

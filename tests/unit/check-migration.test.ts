@@ -27,7 +27,7 @@ test("missing workspace_id, RLS and policy fail", () => {
 
 // CR1-R55.1, CR1-R58.1, Addendum 16.9: the platform tables of 0029 are a named exception list; every other table stays strict.
 test("platform tables are skipped by name only; a look-alike or a new table still needs RLS", () => {
-  assert.deepEqual([...PLATFORM_TABLES].sort(), ["operators", "ops_audit", "ops_sessions", "plan_limits", "plans", "process_heartbeats", "service_charges", "unit_costs"]);
+  assert.deepEqual([...PLATFORM_TABLES].sort(), ["account_mail_outbox", "operators", "ops_audit", "ops_sessions", "password_reset_tokens", "plan_limits", "plans", "process_heartbeats", "service_charges", "unit_costs"]);
   for (const t of PLATFORM_TABLES) assert.deepEqual(rls(`CREATE TABLE ${t} (id uuid primary key, code text);`), [], t);
   for (const t of ["plans_archive", "my_plans", "workspace_plans", "usage_counters"]) {
     assert.deepEqual(rls(`CREATE TABLE ${t} (id uuid primary key);`).map((p) => p.missing), ["workspace_id", "enable_rls", "force_rls", "policy"], t);

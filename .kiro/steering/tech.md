@@ -18,7 +18,7 @@ Requirements: AC-R16.1, AC-R16.2, CR2-R4.5.
 | Jobs | Postgres-backed queue in a separate worker process | Every job is idempotent |
 | Tests | `node:test` run by Node 22 with `--experimental-strip-types`; a seeded PRNG property helper (no fast-check); Playwright with axe | Property tests for every invariant; Postgres tests run when `AP_TEST_DATABASE_URL` is set |
 | Offline | Service worker and IndexedDB for Expo Mode | Captures survive no network and a browser restart |
-| Auth | Own email and password auth: scrypt (`src/platform/auth/password.ts`), hashed session tokens, an HttpOnly cookie; a separate `/ops` zone with TOTP | No magic link: the App sends no email (CR-02 D1: password reset by issued link) |
+| Auth | Own email and password auth: scrypt (`src/platform/auth/password.ts`), hashed session tokens, an HttpOnly cookie; a separate `/ops` zone with TOTP | No magic link. The only mail is a password reset link to the account's own address, through the account mail port (CR-02 D1); owner-issued and operator-issued links stay |
 | Time | One clock port | Direct reads of system time outside the clock module are blocked by lint |
 
 Packages: npm with `package-lock.json`; CI and the Docker image install with `npm ci`. Runtime dependencies are

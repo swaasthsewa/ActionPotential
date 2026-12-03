@@ -6,6 +6,7 @@ import { crossSite } from "../../../../../src/auth-server.ts";
 import { publicDeps } from "../../../../../src/web-data.ts";
 import { submitVisitor } from "../../../../../src/views/public-consent.ts";
 import { guardianPath } from "../../../../../src/modules/guardian/index.ts";
+import { handshakeTokenOf } from "../../../../../src/modules/consent/handshake.ts";
 
 export const dynamic = "force-dynamic";
 
@@ -16,6 +17,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ eventToken: st
   const { eventToken } = await ctx.params;
   const here = `/c/e/${encodeURIComponent(eventToken)}`;
   let age: "adult" | "minor" | null = null;
+  let capture: string | null = null;
   try {
     const data = await req.formData();
     const field = (k: string): string | undefined => {
@@ -24,6 +26,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ eventToken: st
     };
     const answer = field("age");
     age = answer === "adult" || answer === "minor" ? answer : null;
+    capture = handshakeTokenOf(field("capture"));
     const result = await submitVisitor((await publicDeps()).visitor, eventToken, {
       name: field("name"),
       phone: field("phone"),
@@ -35,12 +38,13 @@ export async function POST(req: Request, ctx: { params: Promise<{ eventToken: st
       ticked: data.getAll("ticked").filter((v): v is string => typeof v === "string"),
       age: answer,
       guardianContact: field("guardian_contact"),
+      capture: capture ?? undefined,
     });
     if (result.ok && result.kind === "guardian") return see(`${guardianPath(result.guardianToken)}?new=1`);
     if (result.ok) return see(`/c/r/${encodeURIComponent(result.receiptToken)}?new=1`);
-    return see(`${here}?${age ? `age=${age}&` : ""}error=${result.code}`);
+    return see(`${here}?${capture ? `capture=${capture}&` : ""}${age ? `age=${age}&` : ""}error=${result.code}`);
   } catch (e) {
     logFailure("/api/c/e", e);
-    return see(`${here}?${age ? `age=${age}&` : ""}error=unavailable`);
+    return see(`${here}?${capture ? `capture=${capture}&` : ""}${age ? `age=${age}&` : ""}error=unavailable`);
   }
 }

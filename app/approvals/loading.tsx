@@ -1,15 +1,14 @@
-// Loading state for /approvals (ui.md rule 8). UNVERIFIED under Next.js.
+// Loading state for /approvals (ui.md rule 8): the AppPage head of the desk (CR-02 W2-B6) and skeleton cards shaped like the
+// drafts. UNVERIFIED under Next.js.
+import { AppPage } from "../../components/shell/app-page.tsx";
+
 export default function Loading() {
   return (
-    <main className="app-page" aria-busy="true">
-      <h1>Approvals</h1>
-      <p className="app-lede" role="status">
-        Loading your drafts
-      </p>
-      <ul className="app-list">
+    <AppPage kicker="Approvals" title={<span role="status">Loading your drafts</span>} className="approvals-page">
+      <ul className="app-list" aria-hidden="true" aria-busy="true">
         <li className="app-card app-skeleton" />
         <li className="app-card app-skeleton" />
       </ul>
-    </main>
+    </AppPage>
   );
 }

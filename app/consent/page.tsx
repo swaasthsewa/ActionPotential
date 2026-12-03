@@ -3,10 +3,18 @@
 // and "Export this person" (CR1-R42.4), the uploaded-export check, the Ledger_Export download and the Workspace public signing
 // key. Not legal advice (AC-R39.5, in the legal strip). Logic in src/views/consent.ts, src/views/tamper-lab.ts and
 // src/views/erasure.ts. CR-02 W1-I1 (CR2-R15.1): the Passport wallet at #passport-wallet (Judge_Tour step 8), from
-// src/views/consent-wallet.ts, with names read for the owner only.
+// src/views/consent-wallet.ts, with names read for the owner only. CR-02 W2-I2 (CR2-R29.2): the Trust panel at #trust-panel (chain
+// head, latest checkpoints, "Verify an export" to /verify), with the Judge Mode highlight in a demo copy; the bundle is read for
+// the session's own workspace only (CR2-R29.3). W2-I3 (CR2-R32.4): on the V1 shell (AppPage: the h1 is "Consent ledger:
+// <sentence>"), keeping the wallet.
 import "../../styles/pages/trust.css";
 import { logFailure } from "../../src/web-log.ts";
-import { consentDeps, openErasureRequests, sessionOrRedirect, workspaceClient } from "../../src/web-data.ts";
+import { consentDeps, isDemoCopy, openErasureRequests, sessionOrRedirect, workspaceClient } from "../../src/web-data.ts";
+import { verificationKeyBundle, type VerificationKeyBundle } from "../../src/modules/consent/ledger/contracts.ts";
+import { sessionContext } from "../../src/views/verify.ts";
+import { trustPanelView } from "../../src/views/trust-panel.ts";
+import { AppPage } from "../../components/shell/app-page.tsx";
+import { TrustPanel } from "../../components/trust/trust-panel.tsx";
 import { createPgWalletNames } from "../../src/views/consent-wallet-store.ts";
 import { consentPageView, formatUtc, uploadResultView, WHAT_A_CHECK_FINDS, WHAT_IT_DOES, type CheckView, type ConsentPageView } from "../../src/views/consent.ts";
 import { erasureRequestViews, type ErasureRequestView } from "../../src/views/erasure.ts";
@@ -47,6 +55,18 @@ export default async function ConsentPage({ searchParams }: { searchParams?: Pro
     logFailure("/consent", e);
     view = { state: "error", sentence: "The consent ledger could not be loaded. Nothing was changed. Try again in a moment.", stored: null, events: [], total: 0, receipts: 0, key: null };
   }
+  // The Trust panel's checkpoints and key id, from the session's own workspace's bundle; a failed read still offers /verify.
+  let bundle: VerificationKeyBundle | null | "error" = null;
+  let demo = false;
+  if (view.state !== "error") {
+    const [b, d] = await Promise.allSettled([verificationKeyBundle(sessionContext(session)), isDemoCopy(session.workspaceId)]);
+    if (b.status === "fulfilled") bundle = b.value;
+    else {
+      bundle = "error";
+      logFailure("/consent trust panel", b.reason);
+    }
+    demo = d.status === "fulfilled" && d.value;
+  }
   let requests: ErasureRequestView[] | null = null;
   try {
     requests = erasureRequestViews(await openErasureRequests(session.workspaceId), systemNow());
@@ -55,19 +75,17 @@ export default async function ConsentPage({ searchParams }: { searchParams?: Pro
   }
   if (view.state === "owner_only") {
     return (
-      <main className="app-page">
-        <h1>Consent ledger</h1>
-        <p role="alert" className="app-error">{view.sentence}</p>
+      <AppPage kicker="Consent ledger" title="For the owner only" className="consent-page">
+        <p role="alert" className="app-error">
+          {view.sentence}
+        </p>
         <a className="app-button" href="/">Go to Today</a>
-      </main>
+      </AppPage>
     );
   }
   const upload = uploadResultView(q);
   return (
-    <main className="app-page">
-      <h1>Consent ledger</h1>
-      <p className="app-lede">{view.sentence}</p>
-      <p>{WHAT_IT_DOES}</p>
+    <AppPage kicker="Consent ledger" title={view.sentence} lede={WHAT_IT_DOES} className="consent-page">
       {view.state === "error" ? (
         <section className="app-card" role="alert">
           <h2>Something went wrong</h2>
@@ -78,6 +96,8 @@ export default async function ConsentPage({ searchParams }: { searchParams?: Pro
         </section>
       ) : null}
       {view.stored ? <Check check={view.stored} label="Check of the stored ledger" /> : null}
+
+      {view.state !== "error" ? <TrustPanel view={trustPanelView({ head: view.head ?? null, bundle, demo })} /> : null}
 
       {view.lab ? (
         <TamperLab copy={view.lab.copy} initial={view.lab.initial} labels={PURPOSE_LABELS} endpoint="/api/consent/verify" headingLevel={2} intro={LAB_INTRO} note={LAB_NOTE} idPrefix="consent-lab" />
@@ -179,7 +199,8 @@ export default async function ConsentPage({ searchParams }: { searchParams?: Pro
                 <dd>{e.at}</dd>
                 <dt>Receipt</dt>
                 <dd>
-                  <code>{e.receipt}</code>
+                  <code>{e.receipt}</code>{" "}
+                  <a href={`/exports/receipt/${e.receiptId}`}>Print this receipt</a>
                 </dd>
                 <dt>Hash</dt>
                 <dd>
@@ -190,6 +211,6 @@ export default async function ConsentPage({ searchParams }: { searchParams?: Pro
           ))}
         </ol>
       </section>
-    </main>
+    </AppPage>
   );
 }

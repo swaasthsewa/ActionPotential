@@ -50,13 +50,16 @@ const labels = (entries: readonly PaletteEntry[]): string[] => entries.map((e) =
 
 test("pages are the member nav in nav order, plus the /admin tabs for an owner only", () => {
   const o = owner().filter((e) => e.kind === "page");
+  // The owner nav has Campaigns since Wave 2 (CR2-R33.1), so its length is read rather than fixed.
+  const nav = navLinks("owner", "/");
+  assert.ok(nav.some((l) => l.href === "/campaigns"));
   assert.deepEqual(
-    o.slice(0, 10).map((e) => [e.label, e.href]),
-    navLinks("owner", "/").map((l) => [l.label, l.href]),
+    o.slice(0, nav.length).map((e) => [e.label, e.href]),
+    nav.map((l) => [l.label, l.href]),
   );
   assert.deepEqual(
-    o.slice(10).map((e) => e.href),
-    ["workspace", "members", "integrations", "ai", "privacy", "audit", "plan"].map((t) => `/admin?tab=${t}`),
+    o.slice(nav.length).map((e) => e.href),
+    ["workspace", "business", "members", "integrations", "ai", "privacy", "audit", "plan"].map((t) => `/admin?tab=${t}`),
   );
   assert.equal(o.find((e) => e.href === "/admin?tab=members")?.label, "Admin: Members and roles");
   const s = staff().filter((e) => e.kind === "page");
@@ -64,8 +67,8 @@ test("pages are the member nav in nav order, plus the /admin tabs for an owner o
   assert.ok(!s.some((e) => e.href.startsWith("/admin") || e.href === "/consent"), "staff get no owner pages");
 });
 
-test("actions: Add an event for owners only, then the same five for everyone", () => {
-  const five = ["Start an import", "Open Expo Mode for the latest event", "Open the revival queue", "Open the Approval desk", "Copy weekly team brief"];
+test("actions: Add an event for owners only, then the same six for everyone", () => {
+  const five = ["Start an import", "Add a person", "Open Expo Mode for the latest event", "Open the revival queue", "Open the Approval desk", "Copy weekly team brief"];
   assert.deepEqual(labels(owner().filter((e) => e.kind === "action")), ["Add an event", ...five]);
   assert.deepEqual(labels(staff().filter((e) => e.kind === "action")), five);
   const byLabel = new Map(owner().map((e) => [e.label, e]));
@@ -75,6 +78,9 @@ test("actions: Add an event for owners only, then the same five for everyone", (
   assert.equal(byLabel.get("Open the Approval desk")?.href, "/approvals");
   assert.equal(byLabel.get("Copy weekly team brief")?.href, `/#${BRIEF_BUTTON_ID}`);
   assert.equal(byLabel.get("Copy weekly team brief")?.special, "brief");
+  // CR2-R20.1 (W2-C4): the quick lead drawer from the palette, with /people/new as the page without the drawer.
+  assert.equal(byLabel.get("Add a person")?.href, "/people/new");
+  assert.equal(byLabel.get("Add a person")?.special, "quick_lead");
 });
 
 test("Expo Mode for the latest event goes to /capture/<id>, or to Events when there is no event yet", () => {

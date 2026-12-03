@@ -121,6 +121,7 @@ const okOutcome = (outcome: Outcome): OutcomeResult => ({
   opportunityId: null,
   stage: null,
   nextActionDueOn: null,
+  reminderId: null,
   interactionId: null,
 });
 
@@ -148,7 +149,7 @@ test("outcomeAction maps every refusal to its fixed code and text", async () => 
 test("the Approval Desk reads only fixed text for ?error and ?outcome", () => {
   assert.equal(outcomeErrorMessage("already_recorded"), "An outcome is already recorded.");
   for (const code of [undefined, "", "constructor", "<b>"]) assert.equal(outcomeErrorMessage(code), null, String(code));
-  assert.equal(outcomeNoticeMessage("sent"), "Recorded that you sent it. A reminder to check for their reply is due in 3 days.");
+  assert.equal(outcomeNoticeMessage("sent"), "Recorded that you sent it, with a reminder on Today to check for their reply.");
   assert.equal(outcomeNoticeMessage("clear_no"), "Recorded their clear no. This deal will not be offered for revival.");
   assert.equal(outcomeNoticeMessage("maybe"), null);
   assert.equal(outcomeNoticeMessage(undefined), null);

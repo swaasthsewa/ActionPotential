@@ -6,14 +6,14 @@ import { readFileSync } from "node:fs";
 import { ADMIN_TABS, adminHeadline, adminTab, adminTabLinks, flatQuery, settingsRedirect } from "../../src/views/admin.ts";
 import { OWNER_ONLY_TEXT, ownerOnlyView } from "../../src/views/error-pages.ts";
 
-test("the seven tabs in order, each a ?tab= link (CR1-R51.2)", () => {
+test("the eight tabs in order, each a ?tab= link (CR1-R51.2; Business details, CR2-R30.3)", () => {
   assert.deepEqual(
     ADMIN_TABS.map((t) => t.id),
-    ["workspace", "members", "integrations", "ai", "privacy", "audit", "plan"],
+    ["workspace", "business", "members", "integrations", "ai", "privacy", "audit", "plan"],
   );
   assert.deepEqual(
     ADMIN_TABS.map((t) => t.label),
-    ["Workspace", "Members and roles", "Integrations", "AI usage", "Data and privacy", "Audit log", "Plan and usage"],
+    ["Workspace", "Business details", "Members and roles", "Integrations", "AI usage", "Data and privacy", "Audit log", "Plan and usage"],
   );
   const links = adminTabLinks("members");
   assert.deepEqual(links.map((l) => l.href), ADMIN_TABS.map((t) => `/admin?tab=${t.id}`));

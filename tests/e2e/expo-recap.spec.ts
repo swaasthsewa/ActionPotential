@@ -1,9 +1,12 @@
 // Expo Mode recap, standee QR, visitor link, note after sync and the demo network pill (CR-01 tasks 40.1 and 40.2).
 // CR1-R43.1 to CR1-R43.5, CR1-R15.2, AC-R3.7b, OD-Q = A, OD-S = A, OD-T = A. Each test signs in as the booth staff Demo_Persona,
 // whose private demo copy holds the "Delhi Stationery Expo" event with five seed cards (no capture timing in the seed).
+// CR-02 W2-E8 (CR2-R24.1): the owner also sees, per staff member, captures, consent rate and drafts approved, and the
+// event's quoted pipeline ("Quoted value" in ₹ with Indian grouping); booth staff do not. W2-E9: Expo Mode's h1 is AppPage's
+// "Expo Mode: {event}". Written for the end-of-wave run, not run here.
 import type { Page } from "@playwright/test";
 import { expect, expectNoAxeViolationsInAllThemes, expectNoHorizontalScroll, submitVisitorForm, test } from "./fixtures.ts";
-import { captureCard, open, openExpoEvent, persona, settled, waitCardsRead } from "./demo-helpers.ts";
+import { captureAndRead, captureCard, open, openExpoEvent, persona, settled, waitCardsRead } from "./demo-helpers.ts";
 
 test.describe.configure({ timeout: 180_000 });
 
@@ -146,6 +149,68 @@ test("at 360 px Expo Mode and the recap fit the screen, pass axe in every theme,
   // The simulated offline state passes too.
   await page.getByRole("button", { name: "Online", exact: true }).click();
   await expect(page.getByRole("button", { name: "Offline: saving on this phone" })).toBeVisible();
+  await expectNoHorizontalScroll(page);
+  await expectNoAxeViolationsInAllThemes(page);
+});
+
+const staffRegion = (page: Page) => page.getByRole("region", { name: "Staff and quoted pipeline" });
+const memberRow = (page: Page) => staffRegion(page).getByRole("table", { name: "Per staff member at this event" }).locator("tbody tr").filter({ has: page.getByRole("rowheader", { name: /@demo\.test$/ }) });
+const cell = (page: Page, i: number) => memberRow(page).getByRole("cell").nth(i);
+
+test("the owner sees per member captures, consent rate and drafts approved, and the event's quoted pipeline", async ({ page }) => {
+  await persona(page, "Owner");
+  const eventPath = await openExpoEvent(page);
+  const region = staffRegion(page);
+  await expect(region.getByText("Owner only")).toBeVisible();
+  await expect(region.locator(".staff-quoted .kpi-value")).toHaveText(/^Quoted value ₹[\d,]+(\.\d{2})?$/);
+  const headers = region.getByRole("table", { name: "Per staff member at this event" }).getByRole("columnheader");
+  await expect(headers).toHaveText(["Member", "Captures", "Consent rate", "Under 18", "Drafts approved"]);
+  // The owner persona captured the seed's cards; every one was handed over for a follow-up.
+  await expect(memberRow(page)).toHaveCount(1);
+  const captures = Number(await cell(page, 0).innerText());
+  expect(captures).toBeGreaterThan(0);
+  await expect(cell(page, 1)).toHaveText(`100% (${captures} of ${captures})`);
+  await expect(cell(page, 2)).toHaveText("None");
+  const drafts = Number(await cell(page, 3).innerText());
+
+  // One more card with a follow-up agreement, then its draft approved: the captures and the drafts approved go up by one.
+  await captureAndRead(page, eventPath, { card: 0, agreement: AGREED });
+  await open(page, "/approvals");
+  const draft = page.locator("main li.app-card").filter({ hasText: "Kavya Reddy" }).first();
+  await draft.getByRole("button", { name: "Approve" }).click();
+  await page.waitForURL((u) => u.pathname === "/approvals");
+  await settled(page);
+  await open(page, eventPath);
+  await expect(cell(page, 0)).toHaveText(String(captures + 1));
+  await expect(cell(page, 1)).toHaveText(`100% (${captures + 1} of ${captures + 1})`);
+  await expect(cell(page, 3)).toHaveText(String(drafts + 1));
+
+  // A card saved with no agreement lowers the consent rate. Expo Mode remembers the last answer for this event, so the
+  // visitor here is marked Not asked.
+  await page.getByRole("link", { name: "Open Expo Mode" }).click();
+  await page.waitForURL(/\/capture\/[0-9a-f-]{36}$/);
+  await captureCard(page, { tag: "Cold", card: 5, agreement: "Not asked" });
+  await expect(page.locator(".expo-status")).toHaveText(/Nothing waiting to sync/, { timeout: 20_000 });
+  await open(page, eventPath);
+  await expect(cell(page, 0)).toHaveText(String(captures + 2));
+  await expect(cell(page, 1)).toHaveText(new RegExp(`^\\d{1,2}% \\(${captures + 1} of ${captures + 2}\\)$`));
+  await expect(region.locator(".staff-definitions")).toContainText("Drafts approved: drafts for the people that member captured here, made after the capture and approved by anyone.");
+});
+
+test("booth staff see the booth recap but not the staff attribution", async ({ page }) => {
+  await persona(page, "Booth staff");
+  await openExpoEvent(page);
+  await expect(page.getByRole("region", { name: "Booth numbers and the printable or lock-screen QR" })).toBeVisible();
+  await expect(staffRegion(page)).toHaveCount(0);
+  await expect(page.getByText("Quoted value")).toHaveCount(0);
+});
+
+test("at 360 px the owner's staff table scrolls inside its own region, with no page scroll, and passes axe in every theme", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await persona(page, "Owner");
+  await openExpoEvent(page);
+  await expect(staffRegion(page)).toBeVisible();
+  await expect(page.getByRole("region", { name: "Per staff member at this event" })).toBeVisible();
   await expectNoHorizontalScroll(page);
   await expectNoAxeViolationsInAllThemes(page);
 });

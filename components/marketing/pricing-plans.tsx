@@ -43,8 +43,10 @@ export function PlanCards({ plans }: { plans: PricingView["plans"] }) {
             </ul>
           ) : null}
           <a className="btn primary mk-plan-cta" href={p.cta.href}>
-            {p.cta.text}
-            <span className="visually-hidden">: {p.name}</span>
+            <span>
+              {p.cta.text}
+              <span className="sr-suffix">: {p.name}</span>
+            </span>
           </a>
         </li>
       ))}

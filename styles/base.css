@@ -291,6 +291,14 @@ hr {
   white-space: nowrap !important;
   border: 0 !important;
 }
+/* Hidden text that continues the words before it (": Kabir Mehta", "'s rows", the colon after a kicker). .visually-hidden is
+   absolutely positioned, and an out-of-flow box puts a space into the accessible name ("Snooze : Meeting"); this stays in
+   the line at zero size, so the name reads "Snooze: Meeting" (found at the CR-02 Wave 2 e2e gate). */
+.sr-suffix {
+  font-size: 0 !important;
+  line-height: 0 !important;
+  letter-spacing: 0 !important;
+}
 
 /* ─── Grids ─── */
 /* minmax(0, 1fr) rather than 1fr, so a long word or a wide child can never push a column past the page at 320 px. */

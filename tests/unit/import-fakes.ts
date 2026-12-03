@@ -3,7 +3,7 @@
 import { createGateway } from "../../src/platform/ai-gateway/index.ts";
 import { SimulatorText } from "../../src/platform/simulators/index.ts";
 import { loadAllPurposes } from "../../src/live-gateway.ts";
-import type { ImportRow, ImportWriteStore, NewSourceItem } from "../../src/modules/imports/index.ts";
+import { isChatSource, type ImportRow, type ImportWriteStore, type NewSourceItem } from "../../src/modules/imports/index.ts";
 import { createInMemoryFactStore, createInMemoryReviewQueue, createPipeline, type Pipeline } from "../../src/modules/extract/pipeline/index.ts";
 import { createIdentityResolver, createInMemoryIdentityStore, type IdentityStore } from "../../src/modules/identity/index.ts";
 import type { PersonDirectory } from "../../src/modules/drafts/index.ts";
@@ -16,15 +16,26 @@ import { build } from "./consent-fakes.ts";
 export const MEMBER = "44444444-4444-4444-8444-444444444444";
 
 export function memoryImports() {
-  const rows = new Map<string, ImportRow & { hash: string; errors: string[]; startedBy: string }>();
+  const rows = new Map<string, ImportRow & { hash: string; errors: string[]; startedBy: string | null }>();
   const items = new Map<string, ConversationItem[]>();
+  /** Imports whose pipeline was started (a paste with no question starts it in create, W2-G5). */
+  const started: string[] = [];
   let n = 0;
   let m = 0;
+  const toItems = (list: NewSourceItem[]): ConversationItem[] =>
+    list.map((it) => {
+      const uuid = `10000000-0000-4000-8000-${String(++m).padStart(12, "0")}`;
+      return { id: uuid.replace(/-/g, ""), uuid, kind: it.kind, occurredAt: it.occurredAt, authorLabel: it.authorLabel, text: it.text };
+    });
   const store: ImportWriteStore = {
     async create(_ws, i) {
       for (const r of rows.values()) if (r.source === i.source && r.hash === i.fileHash) return { id: r.id, created: false };
       const id = `00000000-0000-4000-8000-${String(++n).padStart(12, "0")}`;
       rows.set(id, { id, source: i.source, status: i.status, counts: i.counts, pendingText: i.pendingText, hash: i.fileHash, errors: i.errors, startedBy: i.startedBy });
+      if (i.items && i.items.length > 0) {
+        items.set(id, toItems(i.items));
+        started.push(id);
+      }
       return { id, created: true };
     },
     async get(_ws, id) {
@@ -35,17 +46,12 @@ export function memoryImports() {
       const row = rows.get(id);
       if (!row || row.status !== "needs_answer") return false;
       Object.assign(row, { status: r.status, counts: r.counts, errors: r.errors, pendingText: null });
-      items.set(
-        id,
-        r.items.map((it: NewSourceItem) => {
-          const uuid = `10000000-0000-4000-8000-${String(++m).padStart(12, "0")}`;
-          return { id: uuid.replace(/-/g, ""), uuid, kind: it.kind, occurredAt: it.occurredAt, authorLabel: it.authorLabel, text: it.text };
-        }),
-      );
+      items.set(id, toItems(r.items));
+      if (r.items.length > 0) started.push(id);
       return true;
     },
   };
-  return { store, rows, items };
+  return { store, rows, items, started };
 }
 
 /** People read straight from the stored identity state: active, reachable on their first email or phone. */
@@ -100,7 +106,7 @@ export async function buildHarness(opts: { at?: string; nextActionFacts?: (perso
     gateway,
     sources: {
       load: async (_ws, importId) => ({
-        purpose: imports.rows.get(importId)?.source === "whatsapp" ? "chat_extract" : "email_extract",
+        purpose: isChatSource(imports.rows.get(importId)?.source ?? "") ? "chat_extract" : "email_extract",
         sources: (imports.items.get(importId) ?? []).map((i) => ({ id: i.id, text: i.text })),
       }),
     },

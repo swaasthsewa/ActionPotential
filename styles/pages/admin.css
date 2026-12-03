@@ -268,3 +268,53 @@
 .invite-role {
   max-width: 62ch;
 }
+
+/* ─── Go live status on the Workspace tab (CR-02 W2-J5, CR2-R30.2) ─── */
+.admin-go-live > * {
+  margin: 0;
+}
+.admin-go-live-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+.admin-go-live-head > h3 {
+  margin: 0;
+}
+.admin-go-live-checks,
+.admin-own-list {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* ─── Business details tab (CR-02 W2-J6, CR2-R30.3) ─── */
+.admin-own-grid {
+  display: grid;
+  gap: var(--space-5);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+}
+.admin-own-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+}
+.admin-own-item > form {
+  margin: 0;
+}
+.admin-own-value {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.admin-own-add {
+  display: grid;
+  gap: var(--space-3);
+}
+.admin-own-add .field > p {
+  margin: 0;
+}

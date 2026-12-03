@@ -57,6 +57,7 @@ const MAX_ERROR_CHARS = 300;
 
 const SOURCE_LABELS: Record<string, string> = {
   whatsapp: "WhatsApp chat",
+  paste: "Pasted chat",
   mbox: "Mailbox file",
   mailbox: "Mailbox file",
   email: "Email",
@@ -85,6 +86,8 @@ export function importRowView(r: ImportRecord): ImportRowView {
   const allErrors = errorTexts(r.errors);
   const errors = allErrors.slice(0, MAX_ERRORS_SHOWN);
   const problems = failed > 0 || allErrors.length > 0;
+  // A pasted chat (source "paste", W2-G5) is "the text"; an upload is "the file".
+  const thing = r.source === "paste" ? "text" : "file";
   let statusWord: string;
   let badge: BadgeKind;
   let reason: string;
@@ -93,26 +96,26 @@ export function importRowView(r: ImportRecord): ImportRowView {
     case "needs_answer":
       statusWord = "Needs your answer";
       badge = "import_needs_answer";
-      reason = "Answer the question on this page so the file can be read.";
+      reason = `Answer the question on this page so the ${thing} can be read.`;
       tone = "waiting";
       break;
     case "refused":
       statusWord = "Not imported";
       badge = "import_not_imported";
-      reason = allErrors[0] ?? "Nothing was imported from this file.";
+      reason = allErrors[0] ?? `Nothing was imported from this ${thing}.`;
       tone = "bad";
       break;
     case "pending":
       statusWord = "Waiting to start";
       badge = "import_pending";
-      reason = "The file is saved and waits for its turn.";
+      reason = `The ${thing} is saved and waits for its turn.`;
       tone = "waiting";
       break;
     case "processing":
     case "running":
       statusWord = "In progress";
       badge = "import_in_progress";
-      reason = "The file is being read. This page updates as items finish.";
+      reason = `The ${thing} is being read. This page updates as items finish.`;
       tone = "working";
       break;
     case "done":
@@ -120,7 +123,7 @@ export function importRowView(r: ImportRecord): ImportRowView {
     case "completed":
       statusWord = problems ? "Finished with problems" : "Finished";
       badge = problems ? "import_finished_problems" : "import_finished";
-      reason = problems ? "Most of the file was read, but some items failed. The details are below." : "Every item in the file was read.";
+      reason = problems ? `Most of the ${thing} was read, but some items failed. The details are below.` : `Every item in the ${thing} was read.`;
       tone = problems ? "warn" : "good";
       break;
     case "failed":

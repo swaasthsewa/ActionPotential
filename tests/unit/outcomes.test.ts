@@ -107,7 +107,8 @@ test("CR2-P7: only sent_confirmed_at counts as sent; the button says I sent it",
   assert.equal(countsAsSent({ sentConfirmedAt: "2026-12-09T06:00:00.000Z" }), true);
   for (const v of [null, undefined, ""]) assert.equal(countsAsSent({ sentConfirmedAt: v }), false, String(v));
   assert.equal(countsAsSent({}), false, "a handed-over draft read without the column is not sent");
-  assert.equal(I_SENT_IT_LABEL, "I sent it · remind me in 3 days");
-  assert.equal(OUTCOME_NOTICES.sent, "Recorded that you sent it. A reminder to check for their reply is due in 3 days.");
+  // CR2-R19.2 (W2-B5): the reminder's day is chosen above the button, so neither the button nor the notice names 3 days.
+  assert.equal(I_SENT_IT_LABEL, "I sent it");
+  assert.equal(OUTCOME_NOTICES.sent, "Recorded that you sent it, with a reminder on Today to check for their reply.");
   assert.deepEqual(checkText("outcomes.ts", `${OUTCOME_NOTICES.sent} ${I_SENT_IT_LABEL}`), []);
 });

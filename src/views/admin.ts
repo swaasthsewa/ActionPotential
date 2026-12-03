@@ -7,6 +7,8 @@ export const ADMIN_PATH = "/admin";
 
 export const ADMIN_TABS = [
   { id: "workspace", label: "Workspace" },
+  // CR-02 W2-J6 (CR2-R30.3): the business's own phones, emails, GSTIN and SKU codes.
+  { id: "business", label: "Business details" },
   { id: "members", label: "Members and roles" },
   { id: "integrations", label: "Integrations" },
   { id: "ai", label: "AI usage" },

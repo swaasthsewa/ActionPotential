@@ -277,3 +277,11 @@
   border-color: var(--accent-deep);
   background: var(--accent-bg);
 }
+
+/* CR-02 W2-C6 (CR2-R20.5): the empty Review page's two ways in, the imports and "Add a person" (the quick lead). */
+.review-empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}

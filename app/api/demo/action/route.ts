@@ -2,9 +2,12 @@
 // The booth simulation's receipt token is kept in an HttpOnly cookie scoped to this route, so "Withdraw as a visitor" can use it.
 import { logFailure } from "../../../../src/web-log.ts";
 import { crossSite, requireSession } from "../../../../src/auth-server.ts";
-import { workspaceClient, demoActionDeps, isDemoCopy } from "../../../../src/web-data.ts";
+import { workspaceClient, workspaceTx, demoActionDeps, isDemoCopy } from "../../../../src/web-data.ts";
 import { runDemoAction } from "../../../../src/views/demo.ts";
 import { loadWorkspaceContext } from "../../../../src/modules/scheduler-jobs/pg-store.ts";
+import { startSampleCardBatch } from "../../../../src/modules/cards/batch-pg.ts";
+import { siteEstimateBasis } from "../../../../src/modules/cards/batch-site.ts";
+import { now, type WorkspaceContext } from "../../../../src/platform/clock/index.ts";
 
 export const dynamic = "force-dynamic";
 
@@ -31,7 +34,12 @@ export async function POST(req: Request): Promise<Response> {
     if (!(await isDemoCopy(s.workspaceId))) return see("/?demo_error=not_demo#demo-actions");
     const action = (await req.formData()).get("action");
     const ctx = await loadWorkspaceContext(await workspaceClient(), s.workspaceId);
-    const r = await runDemoAction(action, s.role, ctx, await demoActionDeps(s), readCookie(req, RECEIPT_COOKIE));
+    // CR-02 W2-E6: "Upload 12 sample cards" starts ZE's sample batch on the copy's own transaction client.
+    const deps = {
+      ...(await demoActionDeps(s)),
+      sampleCards: async (c: WorkspaceContext) => startSampleCardBatch((await workspaceTx()).client, c, s.memberId, siteEstimateBasis(now(c).toISOString().slice(0, 10))),
+    };
+    const r = await runDemoAction(action, s.role, ctx, deps, readCookie(req, RECEIPT_COOKIE));
     if (!r.ok) return see(`/?demo_error=${r.code}#demo-actions`);
     const cookie = r.receiptToken ? `${RECEIPT_COOKIE}=${r.receiptToken}; Path=/api/demo; HttpOnly; Secure; SameSite=Lax; Max-Age=86400` : undefined;
     return see(r.location, cookie);

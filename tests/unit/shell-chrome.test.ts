@@ -130,10 +130,10 @@ test("the bar height is written as whole pixels, rounded up; nonsense is dropped
   assert.match(BAR_HEIGHT_VAR, /^--/);
 });
 
-test("/campaigns sits in the owner nav model, hidden until its pages ship (CR2-R5.1)", async () => {
+test("/campaigns is in the owner nav since ZH's pages shipped (CR2-R5.1, CR2-R33.1), and never in staff's", async () => {
   const nav = await import("../../components/nav-model.ts");
-  assert.equal(nav.CAMPAIGNS_IN_NAV, false);
-  assert.ok(!nav.navLinks("owner", "/").some((l) => l.href === "/campaigns"));
+  assert.equal(nav.CAMPAIGNS_IN_NAV, true);
+  assert.ok(nav.navLinks("owner", "/").some((l) => l.href === "/campaigns"));
   assert.ok(!nav.navLinks("staff", "/").some((l) => l.href === "/campaigns"));
   assert.deepEqual(Object.keys(nav.navLinks("owner", "/")[0] ?? {}).sort(), ["current", "href", "label"]);
 });

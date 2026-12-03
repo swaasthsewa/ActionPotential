@@ -7,6 +7,7 @@ import {
   type DemoActionDeps,
 } from "../../src/modules/demo/actions.ts";
 import { buildSeed } from "../../seed/index.ts";
+import { demoErrorText, runDemoAction } from "../../src/views/demo.ts";
 import { createKeyService } from "../../src/platform/keys/index.ts";
 import { eventToken, STANDARD_NOTICE, type EventRow } from "../../src/views/events.ts";
 import type { EventContext, ReceiptDeps, TokenKind, VisitorDeps } from "../../src/views/public-consent.ts";
@@ -187,14 +188,27 @@ function actionSetup() {
   return { b, deps, imports };
 }
 
-test("the five Demo_Actions are named as the spec words them (AC-R13.3a)", () => {
+test("the six Demo_Actions are named as the spec words them (AC-R13.3a, CR2-R22.2)", () => {
   assert.deepEqual(DEMO_ACTIONS.map((a) => DEMO_ACTION_LABELS[a]), [
     "Import the sample WhatsApp chat",
     "Import the sample mailbox",
     "Simulate a visitor consenting at the booth",
     "Withdraw as a visitor",
     "Tamper with the ledger",
+    "Upload 12 sample cards",
   ]);
+});
+
+test("Upload 12 sample cards opens the batch the cards port starts, for any role, and maps its refusals (CR-02 W2-E6)", async () => {
+  const { deps } = actionSetup();
+  const calls: string[] = [];
+  const withCards = (r: { ok: true; location: string } | { ok: false; code: "not_demo" | "no_event" }): DemoActionDeps => ({ ...deps, sampleCards: async (c) => (calls.push(c.workspaceId), r) });
+  assert.deepEqual(await runDemoAction("upload_sample_cards", "staff", CTX, withCards({ ok: true, location: "/events/e1/cards/b1" }), null), { ok: true, location: "/events/e1/cards/b1" });
+  assert.deepEqual(await runDemoAction("upload_sample_cards", "owner", CTX, withCards({ ok: false, code: "no_event" }), null), { ok: false, code: "no_event" });
+  assert.deepEqual(await runDemoAction("upload_sample_cards", "owner", CTX, withCards({ ok: false, code: "not_demo" }), null), { ok: false, code: "not_demo" });
+  assert.deepEqual(calls, [WS, WS, WS]);
+  assert.deepEqual(await runDemoAction("upload_sample_cards", "owner", CTX, deps, null), { ok: false, code: "failed" }, "a process that wires no cards port");
+  assert.ok(demoErrorText("no_event")?.startsWith("This demo copy has no event"));
 });
 
 test("importing the sample chat and mailbox sends the seed files through the importer (AC-R46.2, AC-R46.3)", async () => {

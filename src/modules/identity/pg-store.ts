@@ -94,7 +94,9 @@ export async function loadAnchors(client: TxClient, ws: string): Promise<SourceI
           "coalesce((SELECT array_agg(i.value_normalised ORDER BY i.value_normalised) FROM identities i WHERE i.workspace_id = p.workspace_id AND i.person_id = p.id AND i.kind = 'email'), '{}') AS emails, " +
           "coalesce((SELECT array_agg(i.value_normalised ORDER BY i.value_normalised) FROM identities i WHERE i.workspace_id = p.workspace_id AND i.person_id = p.id AND i.kind = 'phone'), '{}') AS phones " +
           "FROM people p LEFT JOIN organisations o ON o.id = p.organisation_id AND o.workspace_id = p.workspace_id " +
-          "WHERE p.workspace_id = $1::uuid AND substr(p.id::text, 15, 1) <> '5' AND p.status <> 'erased' ORDER BY p.id",
+          "WHERE p.workspace_id = $1::uuid AND substr(p.id::text, 15, 1) <> '5' AND p.status <> 'erased' " +
+          // A quick lead's person a reviewer merged into an existing one (CR2-R20.2) is not an anchor any more.
+          "AND NOT EXISTS (SELECT 1 FROM merges m WHERE m.workspace_id = p.workspace_id AND m.merged_person_id = p.id AND m.status = 'applied') ORDER BY p.id",
         [ws],
       ),
     );

@@ -82,8 +82,8 @@ test("Badge QR: a vCard badge is read on the phone, sent without a photo, and re
   await card.getByRole("link", { name: "Review this card" }).click();
   await page.waitForURL(/\/captures\/[0-9a-f-]{36}$/);
   await settled(page);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Review this card");
-  await expect(page.locator(".app-lede")).toContainText("read from the badge QR code, not from a photo");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Card review: Review this card");
+  await expect(page.locator(".ap-page-lede")).toContainText("read from the badge QR code, not from a photo");
   await expect(page.locator("img.cr-img")).toHaveCount(0);
   await expect(page.locator("input[name='name:0']")).toHaveValue("Meera Badgeholder");
   await expect(page.locator("input[name='organisation:0']")).toHaveValue("Iyer Learning Labs");
@@ -96,7 +96,7 @@ test("Badge QR: a vCard badge is read on the phone, sent without a photo, and re
   await checkPage(page);
   await page.getByRole("button", { name: "Confirm card", exact: true }).click();
   await settled(page);
-  await expect(page.locator(".app-lede")).toHaveText("This card is confirmed. Its details came from the badge QR, so no photo was kept.");
+  await expect(page.locator(".ap-page-lede")).toHaveText("This card is confirmed. Its details came from the badge QR, so no photo was kept.");
 });
 
 test("CR2-R12.5: a badge with a phone and an email, given for a follow-up, records a receipt per channel; no 'Ask now'", async ({ page }) => {

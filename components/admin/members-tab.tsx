@@ -10,6 +10,7 @@ import { logFailure } from "../../src/web-log.ts";
 import { isDemoCopy, membersStore } from "../../src/web-data.ts";
 import { ROLE_OPTIONS, membersTabView, type MembersTabView } from "../../src/views/admin-members.ts";
 import { InviteLink } from "./invite-link.tsx";
+import { ResetLink } from "./reset-link.tsx";
 import { LimitRefusalNotice } from "../limit-notices.tsx";
 import type { AdminTabProps } from "./tab-props.ts";
 
@@ -17,8 +18,10 @@ function Confirm({ label, hidden, who, sentence, yes, action }: { label: string;
   return (
     <details className="admin-confirm">
       <summary className="btn line sm">
-        {label}
-        <span className="visually-hidden">: {who}</span>
+        <span>
+          {label}
+          <span className="sr-suffix">: {who}</span>
+        </span>
       </summary>
       <form method="post" action={action} className="card pad tint-bg2 admin-confirm-body">
         {Object.entries(hidden).map(([k, v]) => (
@@ -26,8 +29,10 @@ function Confirm({ label, hidden, who, sentence, yes, action }: { label: string;
         ))}
         <p className="small">{sentence}</p>
         <button type="submit" className="btn primary sm">
-          {yes}
-          <span className="visually-hidden">: {who}</span>
+          <span>
+            {yes}
+            <span className="sr-suffix">: {who}</span>
+          </span>
         </button>
       </form>
     </details>
@@ -72,6 +77,7 @@ export async function MembersTab({ session, query }: AdminTabProps) {
       <LimitRefusalNotice session={session} error={query.error} />
       {view.demoNote ? <p className="card pad tint-sun small admin-demo-note">{view.demoNote}</p> : null}
       <InviteLink />
+      <ResetLink />
 
       <section className="card pad admin-card" aria-labelledby="admin-member-list-h">
         <h3 id="admin-member-list-h">Members</h3>
@@ -96,6 +102,9 @@ export async function MembersTab({ session, query }: AdminTabProps) {
                   hidden={{ action: "role", memberId: m.id, role: m.roleAction.role }}
                 />
                 <Confirm label="Remove" who={m.who} sentence={m.removeConfirm} yes="Yes, remove" action="/api/admin/members" hidden={{ action: "remove", memberId: m.id }} />
+                {m.resetConfirm ? (
+                  <Confirm label="Make a reset link" who={m.who} sentence={m.resetConfirm} yes="Yes, make a reset link" action="/api/auth/reset/issue" hidden={{ memberId: m.id }} />
+                ) : null}
               </div>
             </li>
           ))}

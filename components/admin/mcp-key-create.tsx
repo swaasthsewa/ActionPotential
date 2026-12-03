@@ -3,7 +3,8 @@
 // /api/settings/mcp-key; with script, the island asks for JSON and shows the new key once, in a read-only box with a Copy
 // button that confirms with a toast. The key lives only in this island's state: it is never put in a URL, never stored in the
 // browser, and a reload shows it no more. After a create the server list is refreshed, so the new key's row appears.
-// Without script the form post gets the route's small HTML page with the key. Styles: styles/pages/admin-tabs.css (.mcp-*).
+// Without script the form post makes no key: the route sends it back to this tab with a notice (CR2-R30.4: the key is shown
+// only here, never on a bare page). Styles: styles/pages/admin-tabs.css (.mcp-*).
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "../../src/platform/ui/toast-bus.ts";

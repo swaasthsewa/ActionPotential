@@ -6,9 +6,14 @@
 // the visitor QR one tap away, the event page's "Ask via QR"; still two taps), W1-E2 CR2-R12.2 (an offline launch at /events
 // shows the list and opens a cached capture screen), W1-E3 CR2-R12.3 ("Sign in again to sync N cards" on 401, "Will retry" on
 // 503, nothing lost). Written in Wave 1 and not run in it (owner rule): Z0 runs it at the end of the wave.
+// CR-02 Wave 2 (ZE): W2-E7 CR2-R23.1 (after a not-asked capture, "Show a QR linked to this card" opens a full-screen dialog
+// with a single-use QR for /c/e/<event>?capture=<token> and its expiry in words, the booth QR one tap away; the visitor's own
+// browser opens it, answers, and the card then shows their receipt and draft; offline the dialog shows the booth QR and makes
+// the linked QR once the card syncs). Two browser contexts: the rep's phone and the visitor's. Written in Wave 2, not run in it.
 import { randomBytes } from "node:crypto";
 import type { Page } from "@playwright/test";
 import { expect, expectNoAxeViolationsInAllThemes, expectNoHorizontalScroll, test } from "./fixtures.ts";
+import { HANDSHAKE_LINE } from "../../src/views/public-consent.ts";
 
 test.describe.configure({ timeout: 120_000 });
 
@@ -258,7 +263,7 @@ test("a HEIC photo is converted to JPEG on the phone, or refused with a request 
 
 test("the D6 layout at phone width: pill, mode chips, 48 px tags, note, capture button and queue card; tag first works too", async ({ page }) => {
   await openExpo(page);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Expo Mode · Delhi Stationery Expo");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Expo Mode: Delhi Stationery Expo");
   await expect(page.locator(".expo-net")).toHaveText("Online");
   // CR1-R44.2 (CR-01 phase J): Badge QR and Voice note work, so all three chips are offered; Card photo is chosen first.
   const modes = page.getByRole("group", { name: "Step 1: choose capture mode" });
@@ -322,4 +327,118 @@ test("a card given for a follow-up gets a follow-up draft on the Approval desk (
   }).toPass({ timeout: 60_000, intervals: [1_000, 2_000] });
   await page.goto("/approvals");
   await expect(page.locator("li.app-card").filter({ hasText: "thank you for stopping by our stall at Delhi Stationery Expo" }).locator(".app-status")).toHaveText("Waiting for you");
+});
+
+// ---------- CR-02 W2-E7: the booth handshake QR ----------
+
+const handshakeDialog = (page: Page) => page.getByRole("dialog", { name: "Ask the visitor to scan this" });
+
+test("CR2-R23.1: after a not-asked capture the rep shows a QR linked to the card; the visitor answers on their own phone and the card gains their receipt and draft", async ({ page, browser, clientIp }, info) => {
+  await openExpo(page);
+  await capture(page, "Warm");
+  await expect(status(page)).toHaveText(/Nothing waiting to sync/, { timeout: 15_000 });
+  const ask = page.locator(".expo-ask");
+  const open = ask.getByRole("button", { name: "Show a QR linked to this card" });
+  await expect(open).toHaveAttribute("aria-haspopup", "dialog");
+  // The booth QR stays one tap away beside it (CR2-R12.1).
+  await expect(ask.getByRole("button", { name: "Show the visitor QR" })).toBeVisible();
+  await open.click();
+
+  // Full screen, with the QR as large as the phone allows, its expiry in words and a Close button.
+  const dialog = handshakeDialog(page);
+  await expect(dialog).toBeVisible();
+  const qr = dialog.getByRole("img", { name: "QR code that opens the booth form for this visitor" });
+  await expect(qr).toBeVisible({ timeout: 15_000 });
+  await expect(dialog.locator(".expo-hs-expiry")).toHaveText(/^Works once, until .+ \((29|30) minutes left\)\.$/);
+  const address = String(await dialog.locator(".expo-hs-path").textContent());
+  expect(address).toMatch(/\/c\/e\/[A-Za-z0-9_-]+\?capture=[A-Za-z0-9_-]{43}$/);
+  const viewport = page.viewportSize() ?? { width: 360, height: 740 };
+  const dialogBox = await dialog.boundingBox();
+  expect(dialogBox?.width ?? 0, "the dialog fills the screen").toBeGreaterThanOrEqual(viewport.width - 1);
+  const box = await qr.boundingBox();
+  expect(box?.width ?? 0, "large enough to scan from a phone at arm's length").toBeGreaterThanOrEqual(Math.min(viewport.width, 576) * 0.75);
+  await expect(dialog.getByRole("button", { name: "Close" })).toBeVisible();
+  await expectNoHorizontalScroll(page);
+  await expectNoAxeViolationsInAllThemes(page);
+
+  // For a visitor whose phone cannot read it: the booth QR, and back.
+  await dialog.getByRole("button", { name: "Show the booth QR instead" }).click();
+  await expect(dialog.getByRole("img", { name: "Visitor QR code that opens the booth form for this event" })).toBeVisible();
+  await expect(dialog).toContainText("their answer is not linked to this card");
+  await dialog.getByRole("button", { name: "Show this visitor's QR again" }).click();
+  await expect(qr).toBeVisible();
+
+  // Esc closes it and gives focus back; opening it again shows the same QR (one token per card).
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(open).toBeFocused();
+  await open.click();
+  await expect(dialog.locator(".expo-hs-path")).toHaveText(address);
+
+  // The visitor's own phone: a second browser context with no session.
+  const visitor = await browser.newContext({
+    viewport: { width: 360, height: 740 },
+    hasTouch: true,
+    extraHTTPHeaders: { "x-forwarded-for": `${clientIp.split(".").slice(0, 3).join(".")}.9` },
+  });
+  try {
+    const vp = await visitor.newPage();
+    const link = new URL(address);
+    await vp.goto(`${link.pathname}${link.search}`);
+    await expect(vp.getByText(HANDSHAKE_LINE)).toBeVisible();
+    await expect(vp.locator("input[type=hidden][name=capture]")).toHaveValue(link.searchParams.get("capture") ?? "");
+    await vp.locator("input[name=name]").fill("Meera Visitor");
+    await vp.locator("input[name=email]").fill(`e2e-hs-${randomBytes(4).toString("hex")}@example.com`);
+    await vp.locator("input[value=follow_up]").check();
+    const send = vp.getByRole("button", { name: "Send" });
+    await expect(send).toBeEnabled({ timeout: 30_000 });
+    await send.click();
+    await vp.waitForURL(/\/c\/r\/[A-Za-z0-9_-]+/);
+    await expect(vp.getByRole("heading", { level: 1, name: "Your receipt" })).toBeVisible();
+    // The same QR again on the visitor's phone: the plain booth form (single use).
+    await vp.goto(`${link.pathname}${link.search}`);
+    await expect(vp.getByText(HANDSHAKE_LINE)).toHaveCount(0);
+  } finally {
+    await visitor.close();
+  }
+
+  // The rep's phone hears that the visitor answered, and the card shows the receipt and the draft.
+  await expect(dialog.locator(".expo-hs-line")).toHaveText(/^The visitor answered on their phone\./, { timeout: 30_000 });
+  await expect(qr).toBeHidden();
+  await dialog.getByRole("link", { name: "Open this card" }).click();
+  await page.waitForURL(/\/captures\/[0-9a-f-]{36}#visitor-answer$/);
+  const answer = page.getByRole("region", { name: "The visitor's own answer" });
+  await expect(answer).toContainText("Answered on their own phone on");
+  await expect(answer).toContainText("Receipt: Follow-up by email. Consent valid, signed and recorded with this card.");
+  await expect(async () => {
+    await page.reload();
+    await expect(answer.getByRole("list", { name: "Drafts from their answer" })).toContainText(/Follow-up: (Draft waiting|Blocked by the consent check)/, { timeout: 1_000 });
+  }).toPass({ timeout: 30_000, intervals: [1_000, 2_000] });
+  await expect(answer).not.toContainText("Meera");
+  await expect(answer.getByRole("link", { name: "Open the Approval desk" })).toHaveAttribute("href", "/approvals");
+  await expectNoHorizontalScroll(page);
+  await expectNoAxeViolationsInAllThemes(page);
+  info.annotations.push({ type: "CR2", description: "W2-E7 two browser contexts" });
+});
+
+test("CR2-R23.1 offline: the dialog says the linked QR needs the card on the server and shows the booth QR; back online it makes the QR", async ({ page, context }) => {
+  await openExpo(page);
+  await page.evaluate(async () => {
+    await navigator.serviceWorker.ready;
+  });
+  await context.setOffline(true);
+  await expect(status(page)).toHaveText(/^Offline\./);
+  await capture(page, "Cold");
+  await page.locator(".expo-ask").getByRole("button", { name: "Show a QR linked to this card" }).click();
+  const dialog = handshakeDialog(page);
+  await expect(dialog.locator(".expo-hs-line")).toHaveText(/^Offline: this visitor's QR needs the card on the server first/);
+  await expect(dialog.getByRole("img", { name: "Visitor QR code that opens the booth form for this event" })).toBeVisible();
+  await expect(dialog.getByRole("img", { name: "QR code that opens the booth form for this visitor" })).toHaveCount(0);
+  await expectNoHorizontalScroll(page);
+  await context.setOffline(false);
+  // The queue syncs on its own once the network is back, and then the linked QR is made.
+  await expect(dialog.getByRole("img", { name: "QR code that opens the booth form for this visitor" })).toBeVisible({ timeout: 30_000 });
+  await expect(dialog.locator(".expo-hs-expiry")).toHaveText(/^Works once, until /);
+  await dialog.getByRole("button", { name: "Close" }).click();
+  await expect(dialog).toBeHidden();
 });

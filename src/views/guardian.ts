@@ -35,6 +35,11 @@ import {
 } from "../modules/guardian/index.ts";
 import { CHANNEL_WORDS, INVALID_LINK, type BusinessInfo, type EventContext, type PublicResolver } from "./public-consent.ts";
 import { guardianShare, type GuardianShare } from "./guardian-share.ts";
+import { sealedHandover } from "../modules/guardian/handover.ts";
+import type { Channel } from "../modules/consent/types.ts";
+import type { Draft, DraftStatus } from "../modules/drafts/index.ts";
+import type { BlockReason, ComposeDraftInput, ComposeResult } from "../modules/drafts/contracts.ts";
+import { GUARDIAN_DRAFT_PURPOSE } from "../modules/consent/gate/index.ts";
 
 export interface GuardianPerson {
   name: string;
@@ -59,6 +64,66 @@ export interface GuardianPageDeps {
   masterKey: string;
   /** The system clock, injectable for tests; the workspace's clock offset applies on top (now). */
   system?: () => Date;
+  /**
+   * CR2-R25.1 (W2-F3): the admissions_updates draft to the guardian, made through composeDraft (origin guardian) after the
+   * confirmation commits. Without it a confirmation makes no draft.
+   */
+  compose?: GuardianCompose;
+}
+
+/** What the guardian confirmation and the person page's button need to make the guardian draft (CR2-R25.1). */
+export interface GuardianCompose {
+  /** composeDraft (src/modules/drafts/contracts.ts): the Consent_Gate, the injection and number checks; it never sends. */
+  draft(input: ComposeDraftInput, ctx: WorkspaceContext): Promise<ComposeResult>;
+  /** Told about a draft step that threw. The confirmation still succeeds: the guardian's receipt is already stored. */
+  failed?(err: unknown): void;
+}
+
+/**
+ * The fixed text of the guardian's admissions update (CR2-R25.1). The Web process has no AI writer, so composeDraft gets this
+ * body. It holds no number, so the number check passes with no sources, and no name, so nothing typed on a form ends up in it.
+ * Staff edit it on the Approval desk before handing it over; composeDraft adds the sender, the stop line and the receipt link.
+ */
+export const GUARDIAN_UPDATE_DRAFT = {
+  subject: "Admissions updates",
+  body:
+    "Thank you for agreeing on your guardian link that we may write to you about admissions. We will share the next steps and dates as they are announced. " +
+    "Reply here if you have any questions.",
+} as const;
+
+/** What happened to the guardian draft: made, one still waits, the gate refused, or the step failed. */
+export interface GuardianDraftOutcome {
+  outcome: "made" | "kept" | "blocked" | "failed";
+  channel: Channel;
+  draftId?: string;
+  reason?: BlockReason;
+}
+
+/**
+ * One admissions_updates draft to the confirmed guardian of `personId`, on the guardian's own channel, origin guardian. The
+ * Consent_Gate (use "guardian") allows it only under the guardian's live guardian_link receipt on that channel, and hand-over
+ * builds its link from the guardian's sealed contact (src/modules/guardian/handover.ts). A refusal or a throw is reported,
+ * never thrown; nothing is sent.
+ */
+export async function composeGuardianDraft(c: GuardianCompose, personId: string, channel: Channel, ctx: WorkspaceContext, actor?: string): Promise<GuardianDraftOutcome> {
+  try {
+    const r = await c.draft(
+      {
+        personId,
+        purpose: GUARDIAN_DRAFT_PURPOSE,
+        channel,
+        origin: "guardian",
+        body: GUARDIAN_UPDATE_DRAFT.body,
+        ...(channel === "email" ? { subject: GUARDIAN_UPDATE_DRAFT.subject } : {}),
+        ...(actor ? { actor } : {}),
+      },
+      ctx,
+    );
+    return r.ok ? { outcome: "made", channel, draftId: r.draft.id } : { outcome: "blocked", channel, reason: r.blocked.reason };
+  } catch (e) {
+    c.failed?.(e);
+    return { outcome: "failed", channel };
+  }
 }
 
 export type GuardianPageState = "invalid" | "closed" | "expired" | "pending" | "confirmed";
@@ -306,6 +371,8 @@ export async function confirmGuardian(deps: GuardianPageDeps, token: string, inp
   if (!contact) return { location: here };
   const relation = input.relation;
   const receiptToken = newToken();
+  // CR2-R25.1 (W2-F3): the guardian's own contact, sealed for this request, is stored with the confirmation (0041).
+  const handover = sealedHandover(deps.masterKey, f.workspaceId, request.id, contact);
   try {
     await deps.tx.run(f.workspaceId, async () => {
       const receipt = await deps.recorderFor(business.signingKeyId).recordGuardianLink(
@@ -320,7 +387,7 @@ export async function confirmGuardian(deps: GuardianPageDeps, token: string, inp
         business.ctx,
       );
       // Pending and not expired at this moment, or nothing is kept: a second confirmation or an expiry in between rolls back.
-      const confirmation = { receiptId: receipt.id, guardianName: name, relation };
+      const confirmation = { receiptId: receipt.id, guardianName: name, relation, handover };
       if (!(await deps.store.markConfirmed(f.workspaceId, request.id, confirmation, actorOf(request), business.ctx))) throw new LostRace("not pending");
       await deps.issueReceiptToken(f.workspaceId, receipt.id, receiptToken.hash);
     });
@@ -328,6 +395,9 @@ export async function confirmGuardian(deps: GuardianPageDeps, token: string, inp
     if (e instanceof LostRace) return { location: here };
     throw e;
   }
+  // After the commit, so a refused or failing draft never undoes the guardian's receipt (CR2-R25.1). It waits on the desk,
+  // addressed to the guardian's contact; nothing is sent.
+  if (deps.compose) await composeGuardianDraft(deps.compose, request.personId, handover.channel, business.ctx, actorOf(request));
   return { location: `${here}?receipt=${encodeURIComponent(receiptToken.token)}` };
 }
 
@@ -355,7 +425,22 @@ export interface GuardianSectionView {
   contact: string | null;
   /** The form that makes a new request, when there is none or the last one expired. */
   form: { action: string; label: string; field: string } | null;
+  /**
+   * CR2-R25.1 (W2-F3): "Draft admissions update" for a guardian-confirmed minor whose guardian's contact is on the request,
+   * posting to /api/people/[id]/guardian/update; null otherwise. Rendered by components/guardian/guardian-update-draft.tsx.
+   */
+  update: GuardianUpdateView | null;
 }
+
+/** The person page's "Draft admissions update" button (CR2-R25.1). */
+export interface GuardianUpdateView {
+  action: string;
+  label: string;
+  /** Who the draft goes to, in plain words; never the contact itself in a URL. */
+  note: string;
+}
+
+export const GUARDIAN_UPDATE_LABEL = "Draft admissions update";
 
 /** "Kavita Patel (parent)", or "Their guardian" when the name was erased or is unknown. */
 function whoAgreed(r: GuardianRequest | null): string {
@@ -380,6 +465,14 @@ export function guardianSectionView(i: GuardianSectionInput): GuardianSectionVie
         : status === "confirmed"
           ? `Marked as under 18. ${whoAgreed(i.request)} agreed on ${formatWhen(new Date(i.request?.confirmedAt ?? i.at))} to admissions follow-ups only. No revival or marketing is ever drafted.`
           : "Marked as under 18. The guardian link expired after 14 days without an answer, so nothing was recorded.";
+  const channel = status === "confirmed" && i.personStatus === "active" ? (i.request?.handoverChannel ?? null) : null;
+  const update: GuardianUpdateView | null = channel
+    ? {
+        action: `/api/people/${encodeURIComponent(i.personId)}/guardian/update`,
+        label: GUARDIAN_UPDATE_LABEL,
+        note: `The draft goes to ${whoAgreed(i.request).replace(/^Their /, "their ")} on ${CHANNEL_WORDS[channel]}, never to the student. It waits on the Approval desk; nothing is sent.`,
+      }
+    : null;
   return {
     status,
     badgeDetail: status ? GUARDIAN_STATUS_WORDS[status] : null,
@@ -387,7 +480,47 @@ export function guardianSectionView(i: GuardianSectionInput): GuardianSectionVie
     link: status === "pending" && i.token ? guardianUrl(i.baseUrl, i.token) : null,
     contact,
     form,
+    update,
   };
+}
+
+/** Fixed words for the person page's `?guardian_update=` codes (CR2-R25.1); anything else shows nothing. */
+export const GUARDIAN_UPDATE_NOTICES = {
+  made: "An admissions update to the guardian is waiting on the Approval desk. Nothing was sent.",
+  kept: "An admissions update to the guardian is already waiting on the Approval desk, so no second one was made.",
+  not_confirmed: "No guardian has confirmed for this person, so there is nobody to write to.",
+  blocked: "No draft was made: the guardian's agreement does not allow this message now, for example because it was withdrawn.",
+  unavailable: "The draft could not be made right now. Try again.",
+} as const;
+export type GuardianUpdateCode = keyof typeof GUARDIAN_UPDATE_NOTICES;
+export const guardianUpdateNotice = (code: string | undefined): string | null =>
+  code !== undefined && Object.hasOwn(GUARDIAN_UPDATE_NOTICES, code) ? GUARDIAN_UPDATE_NOTICES[code as GuardianUpdateCode] : null;
+
+export interface GuardianUpdateDeps {
+  store: Pick<GuardianStore, "latestFor">;
+  ctx(workspaceId: string): Promise<WorkspaceContext>;
+  compose: GuardianCompose;
+  /** The person's drafts (DraftStore.forPerson), so a second click does not add a second waiting guardian draft. */
+  existing(workspaceId: string, personId: string): Promise<Pick<Draft, "purpose" | "status" | "origin">[]>;
+}
+
+const PENDING_DRAFT: ReadonlySet<DraftStatus> = new Set<DraftStatus>(["waiting", "approved"]);
+
+/**
+ * POST /api/people/[id]/guardian/update (CR2-R25.1): a member drafts an admissions update to the person's confirmed guardian.
+ * One waiting guardian draft at a time; the Consent_Gate decides through composeDraft; nothing is sent. Answers are 303
+ * redirects to the person page with a fixed `?guardian_update=` code.
+ */
+export async function guardianUpdateAction(deps: GuardianUpdateDeps, session: { workspaceId: string; memberId: string }, personId: string): Promise<{ location: string }> {
+  const page = `/people/${encodeURIComponent(personId)}`;
+  const back = (code: GuardianUpdateCode) => ({ location: `${page}?guardian_update=${code}#guardian` });
+  const request = await deps.store.latestFor(session.workspaceId, personId);
+  if (!request || request.status !== "confirmed" || !request.handoverChannel) return back("not_confirmed");
+  const drafts = await deps.existing(session.workspaceId, personId);
+  if (drafts.some((d) => d.origin === "guardian" && d.purpose === GUARDIAN_DRAFT_PURPOSE && PENDING_DRAFT.has(d.status))) return back("kept");
+  const r = await composeGuardianDraft(deps.compose, personId, request.handoverChannel, await deps.ctx(session.workspaceId), session.memberId);
+  if (r.outcome === "made") return back("made");
+  return back(r.outcome === "blocked" ? "blocked" : "unavailable");
 }
 
 export interface GuardianCreateDeps {
