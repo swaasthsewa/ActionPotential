@@ -41,7 +41,8 @@ It adds to the original and CR-01 plans and does not change them, except that CR
   - Zone check: push the baseline branch and read CI.
   - Done when full CI is green on the baseline branch except the known mobile-360 test, and the time of each job is
     recorded.
-- [ ] W0-02 Fix the mobile-360 card X-ray reticle (red CI job)
+- [x] W0-02 Fix the mobile-360 card X-ray reticle (red CI job)
+  - Verified 2026-12-03 on branch cr2/w0-build: both reticle specs (stitch-board, card-review) read the two boxes in one frame; card-xray.tsx sets its remembered box in an effect; 4 to 5 repeated runs pass at 320, 360 and 1440 px.
   - Zone: Z0 (borrows the file from ZK for Wave 0) · Size: M · Source: B1; LM-06 (card X-ray setState)
   - Files: `components/cards/card-xray.tsx`
   - _Requirements: CR2-R1.2_
@@ -49,12 +50,13 @@ It adds to the original and CR-01 plans and does not change them, except that CR
   - Zone check: `npx playwright test tests/e2e/stitch-board.spec.ts --project=mobile-360 --trace off`
   - Done when at 360 px the outline moves down to the focused field (the test expects more than 5 px; CI got −495 and
     −554), and `setLast` has moved out of render into an effect or derived state.
-- [ ] W0-03 Write every contract with `NotBuilt` stubs
+- [x] W0-03 Write every contract with `NotBuilt` stubs
+  - Verified 2026-12-03 on branch cr2/w0-build: ten contract files listed in `src/platform/contracts.ts`, `tests/unit/cr2-contracts.test.ts` (every stub throws NotBuilt with its zone); `SIGNUP_OPEN` read from config by /pricing.
   - Zone: Z0 · Size: M · Source: contracts before agents
-  - Files: the nine contract files of the design, `src/platform/contracts.ts` (`NotBuilt`), `SIGNUP_OPEN` in
+  - Files: the ten contract files of the design, `src/platform/contracts.ts` (`NotBuilt`), `SIGNUP_OPEN` in
     `src/platform/config`, `.env.example`, `infra/parameters.json`
   - _Requirements: CR2-R2.1, CR2-R2.2, CR2-R2.3, CR2-R2.4, CR2-R2.5, CR2-R2.6, CR2-R2.7, CR2-R2.8, CR2-R2.9,
-    CR2-R2.10_
+    CR2-R2.10, CR2-R2.11_
   - _Depends on: W0-01_
   - Zone check: `npm run typecheck`
   - Done when each contract compiles, exports its types, throws `NotBuilt`, and has a one-line comment naming its
@@ -78,7 +80,8 @@ It adds to the original and CR-01 plans and does not change them, except that CR
   - Zone check: `npm run spec:sync`; `node --experimental-strip-types scripts/task-status.ts --check`
   - Done when every task id has a requirement id; `spec:sync` scans AC, CR1 and CR2 ids; task 51's bullets are
     checkboxes; steering names the real stack.
-- [ ] W0-06 Navigation, deep links and the judge tour
+- [x] W0-06 Navigation, deep links and the judge tour
+  - Verified 2026-12-03 on branch cr2/w0-build: `CAMPAIGNS_IN_NAV` hides /campaigns; two deep links allowed; step 8 pinned; tests in shell-chrome, demo-next and judge-tour.
   - Zone: Z0 · Size: S · Source: UX-route items; LM-07; B8
   - Files: `components/nav-model.ts`, `src/views/demo-next.ts`, `src/platform/judge-tour.ts`
   - _Requirements: CR2-R5.1, CR2-R5.2, CR2-R5.3_
@@ -86,7 +89,8 @@ It adds to the original and CR-01 plans and does not change them, except that CR
   - Zone check: `node --experimental-strip-types --test tests/unit/demo-next*.test.ts tests/unit/judge-tour*.test.ts`
   - Done when `/campaigns` is in the nav (hidden until ZH ships); `/admin?tab=integrations` and
     `/trust#trust-passport-h` are allowed; tour step 8 keeps `/consent#passport-wallet`.
-- [ ] W0-07 V1 page wrapper for the shell migration
+- [x] W0-07 V1 page wrapper for the shell migration
+  - Verified 2026-12-03 on branch cr2/w0-build: `AppPage` and `styles/shell.css`; a scratch /review conversion (reverted) matched the /pipeline head and passed axe in four themes at three widths.
   - Zone: Z0 · Size: M · Source: UX-1 (visual split); WIN-05 (part)
   - Files: `components/shell/app-page.tsx`, `styles/shell.css`
   - _Requirements: CR2-R6.1, CR2-R6.2_
@@ -339,14 +343,15 @@ It adds to the original and CR-01 plans and does not change them, except that CR
 ### Wave 2. Priority 2 and 3: features, journeys, one shell (parallel)
 
 - [ ] W2-A6 Password reset
-  - Zone: ZA · Size: M · Source: persona 1 · Decision: D1
-  - Files: `app/signin/**`, NEW `app/reset/**`, `src/platform/auth/**`, `0043_password_reset.sql`; the `/admin` and
-    `/ops` buttons as requests to ZJ
-  - _Requirements: CR2-R18.1, CR2-R18.2_
+  - Zone: ZA · Size: M · Source: persona 1 · Decision: D1 (owner: email, with placeholders)
+  - Files: `app/signin/**`, NEW `app/reset/**`, `src/platform/auth/**`, `src/platform/account-mail/**`,
+    `0043_password_reset.sql`; the `/admin` and `/ops` buttons as requests to ZJ
+  - _Requirements: CR2-R18.1, CR2-R18.2, CR2-R18.3, CR2-R18.4_
   - _Depends on: W0-03_
-  - Zone check: unit auth; e2e `auth.spec.ts`
-  - Done when the owner issues a one-time reset link for a member from `/admin` and an operator one for an owner from
-    `/ops`, and links are single use, hashed, expire after 30 minutes and are audited.
+  - Zone check: unit auth and account mail; e2e `auth.spec.ts` and NEW `password-reset.spec.ts`
+  - Done when "Forgot password" mails a one-time link through the account mail port (the placeholder sender's refusal
+    shows the "not set up" words; the Simulator outbox carries it in tests and demo copies), owner-issued and
+    operator-issued links work, and links are single use, hashed, expire after 30 minutes and are audited.
 - [ ] W2-B4 Manual draft composer component ▶ video
   - Zone: ZB · Size: M · Source: PLUG-01; persona 1
   - Files: NEW `components/approvals/composer.tsx`, `src/modules/drafts/**`
@@ -524,15 +529,15 @@ It adds to the original and CR-01 plans and does not change them, except that CR
   - Zone check: e2e print media screenshot
   - Done when print-styled pages exist (the browser's Save as PDF; no PDF library), the receipt shows hashes and the
     verify QR, and the packet shows recap and pipeline.
-- [ ] W2-I2 Verify real workspace exports and a trust badge (WIN-03) ▶ video
-  - Zone: ZI · Size: L · Source: Loop E BREAK 3; WIN-03 · Decision: D2
-  - Files: `app/trust/**`, `app/verify/**`, `src/modules/consent/ledger/**`, `0042_published_keys.sql`
-  - _Requirements: CR2-R29.1, CR2-R29.2_
+- [ ] W2-I2 Verify real workspace exports inside the workspace (WIN-03) ▶ video
+  - Zone: ZI · Size: L · Source: Loop E BREAK 3; WIN-03 · Decision: D2 (owner: nothing public)
+  - Files: `app/verify/**`, `app/consent/**`, `components/trust/**`, `src/modules/consent/ledger/**`, NEW `src/views/verify*.ts`
+  - _Requirements: CR2-R29.1, CR2-R29.2, CR2-R29.3_
   - _Depends on: G1_
-  - Zone check: unit verifier; e2e `trust.spec.ts`
-  - Done when the owner publishes the workspace verification key, `/verify` accepts any export whose key id is
-    published, and a badge snippet and QR link to a public verification page (with D2 = B: `/verify` accepts an export
-    plus a key bundle the owner shares).
+  - Zone check: unit verifier; e2e `trust.spec.ts` and `consent.spec.ts`
+  - Done when a signed-in user verifies an export of their own workspace on `/verify` (a changed line is named), the
+    Trust panel on `/consent` carries the Judge Mode highlight in a demo copy, and no route serves a key or result to
+    anyone outside that workspace.
 - [ ] W2-I3 Consent page on the V1 shell
   - Zone: ZI · Size: S · Source: UX-1
   - Files: `app/consent/**`

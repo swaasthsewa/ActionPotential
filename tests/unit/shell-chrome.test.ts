@@ -129,3 +129,11 @@ test("the bar height is written as whole pixels, rounded up; nonsense is dropped
   assert.equal(TOP_BAR_ID, "ap-topbar");
   assert.match(BAR_HEIGHT_VAR, /^--/);
 });
+
+test("/campaigns sits in the owner nav model, hidden until its pages ship (CR2-R5.1)", async () => {
+  const nav = await import("../../components/nav-model.ts");
+  assert.equal(nav.CAMPAIGNS_IN_NAV, false);
+  assert.ok(!nav.navLinks("owner", "/").some((l) => l.href === "/campaigns"));
+  assert.ok(!nav.navLinks("staff", "/").some((l) => l.href === "/campaigns"));
+  assert.deepEqual(Object.keys(nav.navLinks("owner", "/")[0] ?? {}).sort(), ["current", "href", "label"]);
+});

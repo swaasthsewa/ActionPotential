@@ -173,10 +173,14 @@ test("the card X-ray's reticle moves to the focused field and to the active fact
   const photo = xray.locator("img.cr-img");
   await expect(photo).toBeVisible();
 
-  const top = async () => {
-    const [b, i] = [await xray.locator(".cr-highlight").boundingBox(), await photo.boundingBox()];
-    return (b?.y ?? 0) - (i?.y ?? 0);
-  };
+  // Both boxes are read in one frame: focusing a field scrolls the page (smooth at the full motion level), so two separate
+  // reads could straddle a scroll step (CR2-R1.2).
+  const top = () =>
+    xray.evaluate((el) => {
+      const b = el.querySelector(".cr-highlight")?.getBoundingClientRect();
+      const i = el.querySelector("img.cr-img")?.getBoundingClientRect();
+      return (b?.y ?? 0) - (i?.y ?? 0);
+    });
   await xray.locator("input[name='name:0']").focus();
   await expect(xray.locator(".cr-highlight")).toHaveCount(1);
   await expect(xray.locator("figcaption")).toHaveText('Outlined on the photo: where "Name" was read.');

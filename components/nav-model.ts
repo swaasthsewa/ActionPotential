@@ -17,7 +17,14 @@ const MEMBER_LINKS: { href: string; label: string }[] = [
   { href: "/revival", label: "Revival" },
   { href: "/approvals", label: "Approvals" },
 ];
-const OWNER_LINKS: { href: string; label: string }[] = [
+/**
+ * /campaigns (CR-02 W2-H1, CR2-R5.1): in the nav model from Wave 0 so no other zone edits this file, hidden until its pages ship.
+ * W2-Z1 sets this to true when ZH's pages are merged.
+ */
+export const CAMPAIGNS_IN_NAV = false;
+
+const OWNER_LINKS: { href: string; label: string; shipped?: boolean }[] = [
+  { href: "/campaigns", label: "Campaigns", shipped: CAMPAIGNS_IN_NAV },
   { href: "/consent", label: "Consent" },
   // CR1-R51.1: /admin replaces /settings (which now redirects to its Workspace tab).
   { href: "/admin", label: "Admin" },
@@ -39,6 +46,6 @@ export function isCurrentPath(href: string, path: string): boolean {
 }
 
 export function navLinks(role: Role, path: string): NavLink[] {
-  const links = role === "owner" ? [...MEMBER_LINKS, ...OWNER_LINKS] : MEMBER_LINKS;
-  return links.map((l) => ({ ...l, current: isCurrentPath(l.href, path) }));
+  const links = role === "owner" ? [...MEMBER_LINKS, ...OWNER_LINKS.filter((l) => l.shipped !== false)] : MEMBER_LINKS;
+  return links.map((l) => ({ href: l.href, label: l.label, current: isCurrentPath(l.href, path) }));
 }

@@ -159,6 +159,7 @@ aws ssm put-parameter --region ap-south-1 --name /actionpotential/APP_BASE_URL -
 | `AI_COST_PER_1K_OUTPUT_INR` | String, optional | rupees per 1,000 output tokens of the live model. Missing reads as 0 |
 | `DEMO_ENABLED` | String | `true` on the public demo stack (see below); `false` on any other stack |
 | `DEMO_SIGNIN_PER_MINUTE` | String, optional | `30`: demo sign-ins per client address per minute, so a judging team on one network is not blocked. Missing reads as 30 |
+| `SIGNUP_OPEN` | String, optional | `false` (sign-up by invitation); `true` opens `/signup` |
 | `PUBLIC_CONTACT_EMAIL` | String, optional | the sales and pricing contact shown on `/pricing`, for example `sales@<your domain>` |
 | `AUTH_SECRET` | SecureString | random, 32+ characters |
 | `CONSENT_MASTER_KEY` | SecureString | random, 32+ characters |

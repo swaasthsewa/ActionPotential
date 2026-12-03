@@ -6,9 +6,9 @@
 // an error page.
 import "../../styles/pages/marketing.css";
 import { logFailure } from "../../src/web-log.ts";
-import { dataPool, publicContact } from "../../src/web-data.ts";
+import { dataPool, publicContact, signupOpen } from "../../src/web-data.ts";
 import { readPublishedPricing } from "../../src/views/pricing-store.ts";
-import { SIGNUP_OPEN, parseBilling, pricingView, type PricingSource } from "../../src/views/pricing.ts";
+import { parseBilling, pricingView, type PricingSource } from "../../src/views/pricing.ts";
 import { MarketingHero, NextSteps } from "../../components/marketing/marketing-hero.tsx";
 import { BillingSwitch, PlanCards } from "../../components/marketing/pricing-plans.tsx";
 import { ChargesList, LimitsTable, PricingFaq } from "../../components/marketing/pricing-details.tsx";
@@ -25,6 +25,16 @@ async function loadSource(): Promise<PricingSource> {
   }
 }
 
+/** The sign-up rule; a config that cannot be read keeps sign-up closed, so the page still renders. */
+function signupOpenOrClosed(): boolean {
+  try {
+    return signupOpen();
+  } catch (e) {
+    logFailure("/pricing signup", e);
+    return false;
+  }
+}
+
 function contactOrNull(): string | null {
   try {
     return publicContact();
@@ -36,7 +46,7 @@ function contactOrNull(): string | null {
 
 export default async function PricingPage({ searchParams }: { searchParams?: Promise<{ billing?: string | string[] }> }) {
   const q = (await searchParams) ?? {};
-  const view = pricingView({ source: await loadSource(), billing: parseBilling(q.billing), contact: contactOrNull(), signupOpen: SIGNUP_OPEN });
+  const view = pricingView({ source: await loadSource(), billing: parseBilling(q.billing), contact: contactOrNull(), signupOpen: signupOpenOrClosed() });
   return (
     <main className="ap-wrap mk-page">
       <MarketingHero kicker="Pricing" title="Plans and prices" lede={view.lede} actions={[]}>

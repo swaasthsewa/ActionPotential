@@ -15,7 +15,7 @@ Four things are new:
 1. **one draft service** (`composeDraft`) that every draft goes through, and a two-step hand-over (opened, then "I
    sent it");
 2. **user reminders** next to the engine's next action, with calendar files and an opt-in morning brief;
-3. **new journeys**: quick lead, handshake QR, guardian draft, paste and stitch, campaigns, exports, verification keys,
+3. **new journeys**: quick lead, handshake QR, guardian draft, paste and stitch, campaigns, exports, in-workspace verification,
    Go live, password reset, time travel, card batches;
 4. **one V1 shell** (`AppPage`) for every signed-in page.
 
@@ -57,7 +57,7 @@ A path not listed belongs to Z0. `src/views/` is flat (116 files), so its owners
 | Zone | Purpose | Owns | Tasks |
 |---|---|---|---|
 | Z0 | Orchestrator: contracts, shared files, requests, gates | `.kiro/**`; `docs/**`, `README.md`, `CHANGELOG.md`, `PRD/**`; `components/nav-model.ts`, `components/shell*`, `components/shell/**`; `src/views/demo-next.ts`, `src/platform/judge-tour.ts`; `package.json`, `package-lock.json` (only Z0 installs packages); `styles/tokens.*`, `styles/*.css`; `generated/**`, `scripts/**`, `.github/**`, `.gitignore`, `public/**`; `middleware.ts`, `app/layout.tsx`, `next.config.mjs`; `src/platform/config/**`; every contract file; the migration registry; any `src/views/*.ts` not listed below | W0-01 to W0-08, W2-Z1, W3-Z2, W3-Z3, W4-01, W4-02 |
-| ZA | Auth, sign-up and platform routes | `app/signin/**`, `app/signup/**`, `app/invite/**`, NEW `app/reset/**`, `app/api/auth/**`; `src/platform/auth/**`, `src/auth-server.ts`; `app/api/palette/**`, `src/views/palette.ts`, `src/views/palette-store.ts`; `src/api-limit.ts`, `src/platform/limits/**`; `src/views/pricing.ts`; `app/loading.tsx` and NEW `loading.tsx` files in route folders that lack one; `0043_password_reset.sql` | W1-A1 to W1-A5, W2-A6, W3-A7 |
+| ZA | Auth, sign-up and platform routes | `app/signin/**`, `app/signup/**`, `app/invite/**`, NEW `app/reset/**`, `app/api/auth/**`; `src/platform/auth/**`, `src/platform/account-mail/**` (not `contracts.ts`), `src/auth-server.ts`; `app/api/palette/**`, `src/views/palette.ts`, `src/views/palette-store.ts`; `src/api-limit.ts`, `src/platform/limits/**`; `src/views/pricing.ts`; `app/loading.tsx` and NEW `loading.tsx` files in route folders that lack one; `0043_password_reset.sql` | W1-A1 to W1-A5, W2-A6, W3-A7 |
 | ZB | Drafts and the Approval desk | `src/modules/drafts/**` (not `contracts.ts`); `src/modules/outcomes/**`; `src/views/approvals.ts`, `src/views/approval-outcomes.ts`; `app/approvals/**`, `app/api/approvals/**`, `app/api/drafts/**`; `components/approvals/**`; `src/platform/ai-gateway/draft-guard.ts`; `styles/pages/approvals*.css`; `0038_draft_origin_sent.sql` | W1-B1 to W1-B3, W2-B4 to W2-B6 |
 | ZC | People, Pipeline, Revival and Review | `app/people/**` and `app/api/people/**` (not `app/api/people/[id]/guardian/**`); `app/pipeline/**`, `app/revival/**`, `app/review/**`, `app/api/review/**`, `app/api/revival/**`, `app/api/opportunities/**`; `src/modules/people/**` (not `contracts.ts`), `src/modules/pipeline/**`, `src/modules/revival/**`, `src/modules/identity/**`; `src/views/people*.ts`, `src/views/pipeline*.ts`, `src/views/revival*.ts`, `src/views/deal-autopsy.ts`, `src/views/review*.ts`; `components/pipeline/**`, `components/revival/**`, `components/review-screens.css`, NEW `components/quick-lead/**`; `styles/pages/{people,pipeline,revival,review}*.css` | W1-C1 to W1-C3, W2-C4 to W2-C6, W3-C8 |
 | ZD | Reminders and Today | `src/modules/next-action/**` (not `contracts.ts`); `src/modules/today/**`, `src/modules/scheduler-jobs/**`; `src/views/today*.ts`; `app/page.tsx` (Today only; the showcase stays ZK's components); `components/today/**`; NEW `app/api/reminders/**`; `styles/pages/today*.css`; `0037_reminders.sql` | W1-D1, W2-D2 to W2-D4 |
@@ -65,7 +65,7 @@ A path not listed belongs to Z0. `src/views/` is flat (116 files), so its owners
 | ZF | Public consent, receipts and guardians | `src/views/public-consent.ts`, `src/views/public-store.ts`, `src/views/receipt*.ts`, `src/views/guardian*.ts`; `app/c/e/**`, `app/c/g/**`, `app/c/r/**`; `src/modules/guardian/**`, `components/guardian/**`, `app/api/people/[id]/guardian/**`; `src/modules/consent/**` except `ledger/**`, `checkpoint/**`, `verifier/**` and `contracts.ts`; `components/public.css`; `0041_guardian_handover.sql` | W1-F1, W1-F2, W2-F3 to W2-F5 |
 | ZG | Imports and extraction | `src/modules/imports/**` (not `contracts.ts`), `src/modules/import-whatsapp/**`, `src/modules/import-mailbox/**`, `src/modules/upload/**`, `src/modules/extract/**`; `src/views/import*.ts`; `app/imports/**`, `app/api/imports/**`; `prompts/chat_extract/**`, `prompts/mail_extract/**`; `styles/pages/imports*.css` | W1-G1 to W1-G4, W2-G5, W2-G6, W3-G7 |
 | ZH | Campaigns and exports (new) | NEW `app/campaigns/**`, `app/api/campaigns/**`, `app/api/exports/**`, `app/exports/**`; NEW `src/modules/campaigns/**`, `src/views/campaign*.ts`, `src/views/export*.ts`; NEW `components/campaigns/**`; NEW `styles/pages/campaigns*.css`; `0039_campaigns.sql`. Reads other modules only through contracts | W2-H1 to W2-H4 |
-| ZI | Trust, ledger and the consent page | `app/trust/**`, `app/verify/**`, `app/consent/**`, `app/api/consent/**`, `app/api/trust/**`; `components/trust/**`; `src/modules/consent/ledger/**` (not `contracts.ts`), `src/modules/consent/checkpoint/**`, `src/modules/consent/verifier/**`; `src/views/passport.ts`, `src/views/trust*.ts`, `src/views/consent*.ts`, `src/views/ledger*.ts`; `styles/pages/{trust,consent}*.css`; `0042_published_keys.sql` | W1-I1, W2-I2, W2-I3 |
+| ZI | Trust, ledger and the consent page | `app/trust/**`, `app/verify/**`, `app/consent/**`, `app/api/consent/**`, `app/api/trust/**`; `components/trust/**`; `src/modules/consent/ledger/**` (not `contracts.ts`), `src/modules/consent/checkpoint/**`, `src/modules/consent/verifier/**`; `src/views/passport.ts`, `src/views/trust*.ts`, `src/views/consent*.ts`, `src/views/ledger*.ts`, NEW `src/views/verify*.ts`; `styles/pages/{trust,consent}*.css` | W1-I1, W2-I2, W2-I3 |
 | ZJ | Admin, Ops and the SaaS lifecycle | `app/admin/**`, `app/ops/**`, `app/settings/**`, `app/api/admin/**`, `app/api/ops/**`, `app/api/settings/**`; `src/ops/**` (not `contracts.ts`); `src/views/admin*.ts`, `src/views/ops*.ts`, `src/views/settings*.ts`; `components/admin/**`, `components/ops/**`; `src/platform/ai-gateway/budget-store.ts`; `styles/pages/admin*.css`; `0040_workspace_go_live.sql` | W1-J1 to W1-J3, W2-J5, W2-J6 |
 | ZK | Demo, showcase and the judge path | `src/modules/demo/**`, `app/demo/**`, `app/api/demo/**`; `components/showcase/**`, `components/stitch/**`, `components/cards/**` (after Wave 0), `components/marketing/**`, `components/lab/**`; `styles/pages/showcase-islands.css`, `styles/pages/{demo,marketing,lab}*.css`; `src/views/marketing.ts`, `src/views/showcase*.ts`, `src/views/demo*.ts` (not `demo-next.ts`), `src/views/lab*.ts`; `app/features/**`, `app/how-it-works/**`, `app/pricing/**` (page only), `app/lab/**`, `app/api/lab/**` | W1-K1, W1-K2, W2-K4 to W2-K6 |
 | ZL | Platform hardening (Wave 3 only) | `src/platform/jobs/**`, `src/platform/ai-gateway/**` (not `budget-store.ts`, `draft-guard.ts`, `budget-contracts.ts`), `src/platform/ai-live/**` (not `transcribe.ts`); `src/platform/storage/**`, `src/platform/keys/**`, `src/platform/security/**`; NEW `src/main-scheduler.ts`; `mcp/**`, `power/**`, `Dockerfile`, `docker-compose.yml`, `Caddyfile`, `infra/**`, `scripts/deploy/**` (exception to Z0's `scripts/**`); `prompts/*/budget.json`; `0045_workspace_locks.sql`, `0046_retention.sql` | W3-L1 to W3-L8 |
@@ -84,17 +84,18 @@ implementing zone replaces the stub body and keeps the signature. A signature ch
 | `src/modules/consent/contracts.ts` | ZF | ZH, ZC | `eligibleAudience({ purpose, channel, eventId?, tag?, stage? }, ctx) → Promise<{ eligible: PersonRef[]; excluded: { personId; reason: "no_basis" \| "withdrawn" \| "minor" \| "no_channel" \| "clear_no" }[] }>`. Reads the gate; records nothing. |
 | `src/modules/people/contracts.ts` | ZC | ZK, ZG | `createPersonManual({ name, phone?, email?, organisation?, quoteMinor?, note?, consentMethod: "staff_verbal" \| "card_given" \| "ask_via_qr" }, ctx) → Promise<{ personId; matched?: PersonRef }>`. Goes through identity resolution; a possible match goes to `/review`. |
 | `src/ops/contracts.ts` | ZJ | ZB, ZA | `ownIdentifiers(ws) → Promise<{ phones; emails; gstins; skus }>` (stub returns empty lists, so W1-B2 can ship first); `goLiveStatus(ws) → Promise<{ live: boolean; checks: { id; ok; words }[] }>`. |
-| `src/modules/consent/ledger/contracts.ts` | ZI | ZH | `publicKeyBundle(ws) → Promise<{ keyId; publicKey; checkpoints } \| null>` (null until published). |
+| `src/modules/consent/ledger/contracts.ts` | ZI | ZH | `verificationKeyBundle(ctx) → Promise<{ keyId; publicKey; checkpoints } \| null>` for the signed-in workspace only (D2: nothing public). |
+| `src/platform/account-mail/contracts.ts` | ZA | ZA, ZJ | `AccountMailPort { kind: "placeholder" \| "simulator" \| "live"; send(mail) }`; `PLACEHOLDER_ACCOUNT_MAIL` refuses with `AccountMailNotSetUp`; `sendAccountMail(mail)`. Account mail goes only to a user's own address (D1). |
 | `src/modules/imports/contracts.ts` | ZG | ZK, ZC | `importSnippet({ text, photo? }, ctx) → Promise<{ importId }>`: runs the normal pipeline on pasted text. |
 | `src/platform/ai-gateway/budget-contracts.ts` | ZJ | ZC, ZB | `BudgetRefusal = { limit: "daily" \| "plan_day" \| "plan_month"; resetsAt: Date }`; `reserve()` returns `true \| BudgetRefusal`. |
-| `components/shell/app-page.tsx` | Z0 | every page owner | `<AppPage title kicker? actions? wide?>`: renders the V1 `ap-wrap` chrome and maps legacy `.app-*` classes. |
+| `components/shell/app-page.tsx` | Z0 | every page owner | `<AppPage kicker title lede? actions? className? headingId?>`: renders the V1 `ap-wrap` chrome and maps legacy `.app-*` classes. |
 
 Wave 0 also adds `SIGNUP_OPEN` (boolean, default false) to `src/platform/config`, `.env.example` and
 `infra/parameters.json`, and turns `src/views/pricing.ts`'s constant into a read of it.
 
 ## Migration slots
 
-The repo is at 0036. Each zone writes only its reserved file. 0047 to 0049 are spares that Z0 assigns.
+The repo is at 0036. Each zone writes only its reserved file. 0042 and 0047 to 0049 are spares that Z0 assigns.
 
 | File | Zone | Contents | RLS |
 |---|---|---|---|
@@ -103,8 +104,8 @@ The repo is at 0036. Each zone writes only its reserved file. 0047 to 0049 are s
 | `0039_campaigns.sql` | ZH | `campaigns (id, workspace_id, name, filter jsonb, purpose, channel, template, created_by, created_at)`, `campaign_waves`, `campaign_members (campaign_id, person_id, wave, eligibility, reason)`; FK `drafts.campaign_id` | Forced |
 | `0040_workspace_go_live.sql` | ZJ | `workspaces.live_since`; `go_live_events (workspace, action live \| sandbox, reason, operator, at)` append-only; `workspace_own_identifiers (workspace_id, kind phone \| email \| gstin \| sku, value_normalised)`; a definer function `ops_set_live(ws, live, reason, operator)` that writes `ops_audit` | Forced; the definer function is the only writer of `sandbox` |
 | `0041_guardian_handover.sql` | ZF | `guardian_requests.handover_channel`, `guardian_requests.handover_value_enc` (encrypted guardian contact, set on confirmation) | Existing table |
-| `0042_published_keys.sql` | ZI | `published_verification_keys (workspace_id, key_id, public_key, published_at, revoked_at)`; a definer function for the public page that takes a key id and returns workspace name, key, dates and the latest checkpoint | Forced; public read only through the function |
-| `0043_password_reset.sql` | ZA | `password_reset_tokens (token_hash, user_id, issued_by_user, issued_by_operator, expires_at, used_at)` | Platform table (users are cross-workspace), listed in `PLATFORM_TABLES` |
+| `0042` | — | Released to the spares by D2 (nothing is published) | — |
+| `0043_password_reset.sql` | ZA | `password_reset_tokens (token_hash, user_id, delivery mail \| issued, issued_by_user, issued_by_operator, expires_at, used_at)`; `account_mail_outbox` for the Simulator (development, tests and demo copies only) | Platform tables (users are cross-workspace), listed in `PLATFORM_TABLES` |
 | `0044_card_batches.sql` | ZE | `card_batches (id, workspace_id, event_id, count, estimate_micros, confirmed_at)`, `captures.batch_id` | Forced |
 | `0045_workspace_locks.sql` | ZL | Trigger that refuses `ap_app` updates of `sandbox`, `signing_key_id`, and `clock_offset_days` outside the demo function; ledger and 0032 locks on `hashtextextended`; `jobs.priority` and `claim_job` ordering | Existing tables |
 | `0046_retention.sql` | ZL | `retention_runs` bookkeeping; the purge function | Forced |
@@ -200,12 +201,14 @@ flowchart LR
   prefixed with `'`. Each export writes an audit row with the kind and row count only.
 - Print pages use `@media print` styles and the existing QR component; no PDF library.
 
-### Verification keys and badge
+### Verification inside the workspace (D2)
 
-- The owner publishes the workspace's Ed25519 public key (derived as today from the master key and `signing_key_id`).
-  `/verify` reads `published_verification_keys` through the definer function. A revoked key verifies old exports with
-  "Key revoked on <date>".
-- The badge is a static HTML snippet and a QR to `/verify/w/<keyId>`.
+- Nothing is public (owner, D2). `verificationKeyBundle(ctx)` returns the signed-in workspace's Ed25519 public key
+  (derived as today from the master key and `signing_key_id`) and its checkpoints; no route serves it without that
+  workspace's session.
+- `/verify` (signed in) takes an export file, checks every signature and hash link against the bundle, and names the
+  first line that breaks the chain. `/consent` gets a Trust panel with the chain head, checkpoints and a verify button;
+  in a demo copy the Judge Mode highlight points at it. The public `/trust` page keeps its Sample_Data verifier.
 
 ### Go live
 
@@ -213,11 +216,16 @@ flowchart LR
   requires one. Go live and Return to sandbox are `/ops` actions with a reason; `ops_set_live` updates `sandbox` and
   `live_since` and writes `ops_audit` and `go_live_events`.
 
-### Password reset
+### Password reset (D1)
 
-- `/admin` Members has "Make a reset link" for a member; `/ops` Workspaces has it for the owner. The link
-  `/reset/<token>` is shown once. Using it sets a new password with the existing rules, marks the token used, and
-  revokes the user's sessions.
+- "Forgot password" on `/signin` takes an email and always answers the same words, so it does not reveal whether an
+  account exists. For an account, it stores a hashed token and calls `sendAccountMail` with the link `/reset/<token>`.
+- The live sender is `PLACEHOLDER_ACCOUNT_MAIL` until the owner arranges one (D1); its refusal is caught and the page
+  says "Email is not set up for this site yet. Ask your workspace owner for a reset link." Development, tests and demo
+  copies use the Simulator outbox (`account_mail_outbox`), which an e2e reads.
+- `/admin` Members has "Make a reset link" for a member; `/ops` Workspaces has it for the owner. The link is shown once.
+- Using a link sets a new password with the existing rules, marks the token used, and revokes the user's sessions.
+  When the owner sets up a sender, Z0 adds its config keys and ZA adds the live adapter behind the same port.
 
 ### Time travel
 
@@ -265,7 +273,8 @@ what failed. The full suite runs again only to close the gate. A failure that ca
 
 Principles (non-negotiable):
 
-1. The App never sends a message. Drafts wait for a person; hand-over opens the person's own WhatsApp or mail.
+1. The App never sends a message to a contact. Drafts wait for a person; hand-over opens the person's own WhatsApp or mail.
+   The only mail is account mail (a password reset link) to a user's own address (D1).
 2. Every draft goes through `composeDraft` and the Consent_Gate for its own purpose and channel.
 3. Numbers in drafts must be grounded in sources or in the workspace's own identifiers; otherwise fail closed.
 4. Consent records are append-only, signed and hash-chained. Never update or delete ledger rows.

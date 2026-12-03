@@ -6,7 +6,7 @@
 // transition in styles/motion.css, so the off level and reduced motion move it at once. SVG attributes and classes only, because
 // the CSP forbids style attributes. Without script the form still posts and every value and confidence is listed.
 // A Badge QR card (CR-01 task 50.2) has no photo: it is drawn, each detail says "From the badge QR", and Confirm deletes nothing.
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { ExtractedCard } from "../../src/modules/cards/index.ts";
 import type { CaptureSource } from "../../src/modules/capture/index.ts";
 import { MAX_FIELD_CHARS } from "../../src/views/card-review.ts";
@@ -57,7 +57,12 @@ export function CardXray({ captureId, card, fields, imageSrc, simulated, mode, a
   const drawn = drawnCard(cardValues(card, fields));
   const target = hoverId ?? focusId ?? activeField;
   const box = reticleFor(target, { photo, card, drawn });
-  if (box && (box.x !== last?.x || box.y !== last?.y || box.width !== last?.width || box.height !== last?.height)) setLast(box);
+  // Remembered after render, not during it (CR2-R1.2): setting state while rendering re-renders the island once more.
+  const boxKey = box ? `${box.x} ${box.y} ${box.width} ${box.height}` : null;
+  useEffect(() => {
+    if (box) setLast(box);
+    // boxKey stands for box: the effect runs when the box's numbers change, not on every new object.
+  }, [boxKey]);
   const shown = box ?? last;
   const label = rows.find((r) => r.id === target)?.label ?? (target?.startsWith("other:") ? "Other text" : null);
   const watch = (id: string) => ({

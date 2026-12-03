@@ -1437,3 +1437,22 @@ Source: the owner's unified build plan CR-02. Addendum: `PRD/ActionPotential-prd
 - **Merge order:** ZL added last, because it works in Wave 3 only.
 - **Wave 1 has 10 zones:** ZH and ZL have no Wave 1 tasks.
 - **Tooling:** `spec:sync` now reports all three specs and reads CR1, CR2 and wave ids, and it expands cited ranges ("CR1-R53.1 to CR1-R53.4"). After that change, the CR-01 report lists two criteria that no task cites: CR1-R23.5 and CR1-R23.6. They are recorded here and left in the closed CR-01 spec. `docs/task-status.md` gains a CR-02 section.
+
+## 2026-12-03 | CR-02 owner answers D1 and D2, and actions for D3 to D9
+
+| Id | Answer | Action |
+|---|---|---|
+| D1 password reset | **Owner: email, with placeholders; the owner arranges the sender** | Account mail contract added in W0 (`src/platform/account-mail/contracts.ts`) with a placeholder sender that refuses with "Email is not set up for this site yet.". W2-A6 builds "Forgot password" over it, a Simulator outbox for development, tests and demo copies, and keeps owner-issued and operator-issued links as the way in until a sender exists. Principle 1 and CR2-P1 now read "never sends a message to a contact"; account mail goes only to a user's own address. |
+| D2 verification | **Owner: nothing public; judges see workspace items and site features highlighted in their own sign-in** | No key is published, no public verification page or badge. Migration slot 0042 is released to the spares. The ledger contract is `verificationKeyBundle(ctx)`, signed-in workspace only. W2-I2 builds signed-in `/verify` for the workspace's own exports and a Trust panel on `/consent` with the Judge Mode highlight in demo copies. The public `/trust` keeps its Sample_Data verifier. |
+| D3 morning brief | Builder's judgement at W2-D4 | Build A (opt-in webhook, counts and first names, SSRF guard). If its zone check fails, ship the calendar files alone and park the webhook. |
+| D4 guardian target | Builder's judgement at W2-F3 | Build A (draft to the guardian's contact after confirmation). |
+| D5 sign-up | Builder's judgement | A, done in W0: `SIGNUP_OPEN` defaults to false; W1-A2 makes every sign-up entry follow it. |
+| D6 handed over | Builder's judgement at W1-B1 | A: Open records `handed_over`; only "I sent it" counts as sent. |
+| D7 group chats | Builder's judgement at W3-G7 | A; if its zone check fails, keep refusing groups and park. |
+| D8 live voice | Builder's judgement at W3-E10 | A, behind config, off until the owner grants the IAM role and S3 prefix. |
+| D9 after the tag | Builder's judgement at each gate | A: before the `submission` tag a passing gate merges to `main`; after it, to `develop`. |
+
+**Wave 0 build choices:**
+- **AppPage keeps the legacy `app-page` class** next to `ap-wrap`, so converted pages keep their content spacing with a wrapper swap only. The other option, rewriting every page's content classes, would put two zones' work in one file.
+- **`/campaigns` hidden by a constant in the nav model** rather than a config flag: it ships with code, not with a deploy setting.
+- **The red reticle e2e was a measuring race, not a product bug.** Fixing the test to read both boxes in one frame is the change; the component's set-state-in-render was also removed because it is a React anti-pattern.

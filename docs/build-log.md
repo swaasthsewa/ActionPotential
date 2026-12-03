@@ -612,3 +612,26 @@ Written on 2026-12-01 during the task status audit. The deploy itself happened o
 - **Bugs found and fixed on the way:** hand-overs blocked by the CSP `form-action`; Approvals 819 px wide at 320 px; imports deleting every identity in the workspace; merged-away people still listed; imported people never passing the consent gate (pipeline id not a uuid); card phones not normalised; mail senders named "From"; reflected `?error=` text on `/events/new`; the daily revival job rescoring the demo deal.
 - **Tests run (local, not CI):** every CI check script passes; `npm test` with `AP_TEST_DATABASE_URL`: 1029 of 1029; `next build` passes; Playwright on a fresh database: 189 of 189 across desktop-1440, mobile-360 and narrow-320; infra tests 18 of 18.
 - **Open:** see the table at the top of `docs/task-status.md` (CI, Kiro, AWS and owner items).
+
+### 2026-12-03 | CR-02 Wave 0 (branch cr2/w0-build)
+
+- **Baseline (W0-01):** CI on `main` at `ae58db8` (PR #50 merged), run 47060106620. Job times:
+
+  | Job | Time | Result |
+  |---|---|---|
+  | checks | 0 m 56 s | pass |
+  | infra | 0 m 34 s | pass |
+  | build | 1 m 10 s | pass |
+  | docker | 2 m 12 s | pass |
+  | unit-windows | 2 m 35 s | pass |
+  | unit (Postgres) | 4 m 7 s | pass |
+  | e2e desktop-1440 | 17 m 6 s | pass |
+  | e2e mobile-360 | 14 m 57 s | pass |
+  | e2e narrow-320 | 14 m 20 s | 1 failure: `card-review.spec.ts`, the reticle offset (−61 px) |
+
+  The previous run (476408c) failed the same way in `stitch-board.spec.ts` at mobile-360 (−495 and −554 px).
+- **Cause of the red e2e job (W0-02):** both specs read the outline's box and the photo's box in two separate calls. Focusing a field scrolls the page, smoothly at the full motion level, so a scroll step could fall between the reads. Both specs now read the two boxes in one frame. `card-xray.tsx` also stopped setting state during render (the remembered box moved into an effect). Both reticle tests passed 4 to 5 runs in a row at 320, 360 and 1440 px.
+- **Contracts (W0-03):** ten contract files with `NotBuilt` stubs, listed in `src/platform/contracts.ts` (`CONTRACTS`); `SIGNUP_OPEN` (default false) in config, `.env.example`, `infra/parameters.json` and `docs/aws-setup.md`, read by `/pricing`. `tests/unit/cr2-contracts.test.ts`.
+- **Nav and tour (W0-06):** `/campaigns` in the owner nav model, hidden (`CAMPAIGNS_IN_NAV = false`); `/admin?tab=integrations` and `/trust#trust-passport-h` allowed as demo deep links; tour step 8 pinned to `/consent#passport-wallet`.
+- **AppPage (W0-07):** `components/shell/app-page.tsx` and `styles/shell.css`. On a scratch conversion of `/review` (reverted), the page matched the `/pipeline` head and passed axe in four themes with no sideways scroll at 1440, 360 and 320 px. Converting a page changes the `.app-lede` and bare `h1` selectors its specs use; page owners update those specs when they convert (W2).
+- **Decisions D1 and D2 recorded** (owner), D3 to D9 actions recorded (`docs/decisions.md`, Addendum 02 section 9.0).

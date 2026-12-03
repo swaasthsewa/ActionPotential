@@ -85,3 +85,7 @@ test("Addendum 16.12: an owner sign-in with next reuses the visitor's live owner
   assert.equal(reusesCopy({ persona: "owner", next, member: { role: "owner", demoCopy: false } }), false, "a real workspace is never reused");
   assert.equal(reusesCopy({ persona: "owner", next, member: { role: "staff", demoCopy: true } }), false);
 });
+
+test("the /features and /how-it-works deep links are allowed (CR2-R5.2)", () => {
+  for (const p of ["/admin?tab=integrations", "/trust#trust-passport-h"]) assert.deepEqual(parseDemoNext(p), { kind: "path", path: p }, p);
+});

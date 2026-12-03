@@ -124,3 +124,8 @@ test("the island renders the header as a button with aria-expanded, and 44 px la
   assert.match(css, /\.ap-hud-step \{[^}]*min-height: var\(--layout-target\);/);
   assert.match(css, /\.ap-hud-head \{[^}]*background: var\(--plum-bar\);/);
 });
+
+test("tour step 8 opens the Passport wallet on /consent (CR2-R5.3)", async () => {
+  const { JUDGE_TOUR_STEPS } = await import("../../src/platform/judge-tour.ts");
+  assert.equal(JUDGE_TOUR_STEPS.find((s) => s.n === 8)?.next, "/consent#passport-wallet");
+});

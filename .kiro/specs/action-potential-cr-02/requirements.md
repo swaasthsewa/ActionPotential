@@ -25,15 +25,15 @@ except that CR-01 task 51 is split into checkboxes that the CR-02 tasks tick (Ad
 
 | Decision | Assumed | Status |
 |---|---|---|
-| D1 password reset | A: owner-issued and operator-issued one-time links | Recommended, open |
-| D2 verification keys | A: the owner opts in to publish | Recommended, open |
-| D3 morning brief | A: opt-in webhook, counts and first names only | Recommended, open |
-| D4 guardian follow-up target | A: the guardian's contact after confirmation | Recommended, open |
-| D5 sign-up | A: closed behind `SIGNUP_OPEN` until Go live ships | Recommended, open |
-| D6 handed over | A: opened in the App; "I sent it" is separate | Recommended, open |
-| D7 group chats | A: build in Wave 3 | Recommended, open |
-| D8 live voice | A: build in Wave 3 after presigned uploads | Recommended, open |
-| D9 after the tag | A: tag what is green; later work on `develop` | Recommended, open |
+| D1 password reset | B with placeholders: reset links mailed through the account mail port; a placeholder sender until the owner sets one up; issued links kept | **Decided by owner** (2026-12-03) |
+| D2 verification keys | Nothing public: verification inside the signed-in workspace; highlighted for judges in their demo copy | **Decided by owner** (2026-12-03) |
+| D3 morning brief | A: opt-in webhook, counts and first names only | Builder decides at W2-D4 (Addendum 02 section 9.0) |
+| D4 guardian follow-up target | A: the guardian's contact after confirmation | Builder decides at W2-F3 |
+| D5 sign-up | A: closed behind `SIGNUP_OPEN` until Go live ships | Builder decided: A (W0-03) |
+| D6 handed over | A: opened in the App; "I sent it" is separate | Builder decides at W1-B1 |
+| D7 group chats | A: build in Wave 3 | Builder decides at W3-G7 |
+| D8 live voice | A: build in Wave 3 after presigned uploads, off until configured | Builder decides at W3-E10 |
+| D9 after the tag | A: tag what is green; later work on `develop` | Builder decides at each gate |
 
 ## Glossary
 
@@ -55,7 +55,7 @@ except that CR-01 task 51 is split into checkboxes that the CR-02 tasks tick (Ad
 
 | Id | Property | Checked by |
 |---|---|---|
-| CR2-P1 | The App sends no message. The only outbound HTTP call to a user-given address is the opt-in morning brief | Static test: no route, job or module calls a messaging API or SMTP; the webhook module is the only one that posts to a user-given URL (CR2-R9, CR2-R21) |
+| CR2-P1 | The App sends no message to a contact. The only outbound calls are the opt-in morning brief to the owner's webhook and account mail to a user's own address | Static test: no route, job or module calls a messaging API; only `src/platform/account-mail/` sends mail and only to the account's own address; the webhook module is the only one that posts to a user-given URL (CR2-R9, CR2-R18, CR2-R21) |
 | CR2-P2 | Every draft exists only if the Consent_Gate allowed its own purpose and channel at creation | Property test over purposes, channels and bases, at least 100 runs; static test that no module but `src/modules/drafts` inserts into `drafts` (CR2-R9) |
 | CR2-P3 | A number in a draft passes the check if and only if it occurs as a whole number, after digit normalisation, in the draft's sources or in Own_Identifiers | Property test with generated numbers and Indian digit sets (CR2-R9, CR2-R30) |
 | CR2-P4 | For any audience filter, eligible and excluded are disjoint, every eligible person passes the gate for the purpose and channel, and no excluded person gets a campaign draft | Postgres property test (CR2-R27) |
@@ -102,8 +102,8 @@ except that CR-01 task 51 is split into checkboxes that the CR-02 tasks tick (Ad
    personId, matched? }`, with consent methods `staff_verbal`, `card_given` and `ask_via_qr` (implemented by ZC).
 5. **CR2-R2.5** (W0-03) `src/ops/contracts.ts` SHALL export `ownIdentifiers(ws)` and `goLiveStatus(ws)` (implemented
    by ZJ).
-6. **CR2-R2.6** (W0-03) `src/modules/consent/ledger/contracts.ts` SHALL export `publicKeyBundle(ws)` returning `{ keyId,
-   publicKey, checkpoints } | null` (implemented by ZI).
+6. **CR2-R2.6** (W0-03) `src/modules/consent/ledger/contracts.ts` SHALL export `verificationKeyBundle(ctx)` returning `{
+   keyId, publicKey, checkpoints } | null` for the signed-in workspace only (implemented by ZI; D2).
 7. **CR2-R2.7** (W0-03) `src/modules/imports/contracts.ts` SHALL export `importSnippet({ text, photo? }, ctx)` returning
    `{ importId }` (implemented by ZG).
 8. **CR2-R2.8** (W0-03) `components/shell/app-page.tsx` SHALL export `<AppPage title kicker actions>` (built by Z0 in
@@ -113,6 +113,8 @@ except that CR-01 task 51 is split into checkboxes that the CR-02 tasks tick (Ad
    zones in one wave build against them.
 10. **CR2-R2.10** (W0-03) EVERY contract SHALL compile, export its types, throw `NotBuilt` until implemented, and name
     its implementing zone in a one-line comment.
+11. **CR2-R2.11** (W0-03) `src/platform/account-mail/contracts.ts` SHALL export the account mail port, a placeholder
+    sender that refuses with "Email is not set up for this site yet.", and `sendAccountMail` (implemented by ZA; D1).
 
 ### Requirement CR2-R3: Migration slots
 
@@ -323,14 +325,19 @@ ZE. **Wave:** W1.
 
 ### Requirement CR2-R18: Password reset
 
-**Source:** persona 1. **Zone:** ZA. **Wave:** W2. **Decision:** D1.
+**Source:** persona 1. **Zone:** ZA. **Wave:** W2. **Decision:** D1 (owner: email, with placeholders).
 
 #### Acceptance Criteria
 
-1. **CR2-R18.1** (W2-A6) AN owner SHALL be able to issue a one-time reset link for a member from `/admin`, and an
+1. **CR2-R18.1** (W2-A6) WHEN a user asks for a reset on `/signin`, THE App SHALL mail a one-time link to the account's
+   own address through the account mail port; WHILE no sender is set up, the page SHALL say "Email is not set up for
+   this site yet. Ask your workspace owner for a reset link." and SHALL NOT reveal whether the address has an account.
+2. **CR2-R18.2** (W2-A6) AN owner SHALL be able to issue a one-time reset link for a member from `/admin`, and an
    Operator for an owner from `/ops`; the link SHALL be shown once to the issuer.
-2. **CR2-R18.2** (W2-A6) Reset tokens SHALL be stored as hashes only (migration 0043), expire after 30 minutes, work
-   once, and every issue and use SHALL be audited; using a link SHALL end the user's other sessions.
+3. **CR2-R18.3** (W2-A6) Reset tokens SHALL be stored as hashes only (migration 0043), expire after 30 minutes, work
+   once, and every issue, mail and use SHALL be audited; using a link SHALL end the user's other sessions.
+4. **CR2-R18.4** (W2-A6) Development, tests and demo copies SHALL use a Simulator outbox, so the mailed flow is tested
+   end to end without a sender.
 
 ### Requirement CR2-R19: Composer and Approval desk
 
@@ -460,16 +467,19 @@ ZE. **Wave:** W1.
 2. **CR2-R28.2** (W2-H4) A receipt and an event packet SHALL have print-styled pages; the receipt SHALL show its hashes
    and the verify QR, the packet the recap and pipeline; no PDF library SHALL be added.
 
-### Requirement CR2-R29: Verification keys and the trust badge
+### Requirement CR2-R29: Verification inside the workspace
 
-**Source:** Loop E BREAK 3; WIN-03. **Zone:** ZI. **Wave:** W2. **Decision:** D2.
+**Source:** Loop E BREAK 3; WIN-03. **Zone:** ZI. **Wave:** W2. **Decision:** D2 (owner: nothing public).
 
 #### Acceptance Criteria
 
-1. **CR2-R29.1** (W2-I2) THE owner SHALL be able to publish and revoke the workspace's verification public key
-   (migration 0042); `/verify` SHALL accept an export whose key id is published and SHALL say when it is revoked.
-2. **CR2-R29.2** (W2-I2) A badge snippet and QR SHALL link to a public verification page that shows the workspace name,
-   key id, published date and latest checkpoint, and no person data.
+1. **CR2-R29.1** (W2-I2) A signed-in user SHALL be able to verify an export of their own workspace on `/verify`
+   against its key bundle (`verificationKeyBundle`), and THE page SHALL name the first line that breaks the chain when
+   one was changed.
+2. **CR2-R29.2** (W2-I2) `/consent` SHALL show a Trust panel (chain head, checkpoints, a verify button); in a judge's
+   demo copy it SHALL carry the Judge Mode highlight.
+3. **CR2-R29.3** (W2-I2) No route SHALL serve a workspace's key, checkpoints or verification result to anyone who is not
+   signed in to that workspace; no key SHALL be published.
 
 ### Requirement CR2-R30: Go live and Own_Identifiers
 

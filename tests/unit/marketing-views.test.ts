@@ -174,7 +174,7 @@ test("the route loaders: /how-it-works and /features import no store; /pricing r
   const pricing = readFileSync("app/pricing/page.tsx", "utf8");
   const stores = valueImports("app/pricing/page.tsx").filter((i) => /-store\.ts$/.test(i));
   assert.deepEqual(stores, ["../../src/views/pricing-store.ts"]);
-  assert.match(pricing, /import \{ dataPool, publicContact \} from "\.\.\/\.\.\/src\/web-data\.ts";/, "only the pool and the contact from the Web wiring");
+  assert.match(pricing, /import \{ dataPool, publicContact, signupOpen \} from "\.\.\/\.\.\/src\/web-data\.ts";/, "only the pool, the contact and the sign-up rule (CR2-R8.2) from the Web wiring");
   const store = readFileSync("src/views/pricing-store.ts", "utf8");
   const tables = [...store.matchAll(/\bFROM\s+(\w+)/g)].map((m) => m[1]);
   assert.deepEqual(tables, ["published_plans", "published_service_charges"]);

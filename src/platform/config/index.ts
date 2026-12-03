@@ -28,6 +28,11 @@ export interface EnvShape {
   /** Rupees per 1,000 output tokens of the configured model (CR-A01). Optional, default 0. */
   AI_COST_PER_1K_OUTPUT_INR: number;
   DEMO_ENABLED: boolean;
+  /**
+   * Whether /signup, /api/auth/signup, the "Create an account" link, /pricing and /admin offer sign-up (CR2-R2.9, CR2-R8.2,
+   * D5). Optional, default false: sign-up stays by invitation until Go live ships.
+   */
+  SIGNUP_OPEN: boolean;
   /** Demo sign-ins per client address per minute (CR1-R56.9, Addendum 16.12). Optional, default 30, 1 to 10,000. */
   DEMO_SIGNIN_PER_MINUTE: number;
   MCP_KEY_PEPPER: string | undefined;
@@ -143,6 +148,7 @@ export function parseEnv(env: Env): Config {
     AI_COST_PER_1K_INPUT_INR: rate("AI_COST_PER_1K_INPUT_INR"),
     AI_COST_PER_1K_OUTPUT_INR: rate("AI_COST_PER_1K_OUTPUT_INR"),
     DEMO_ENABLED: bool("DEMO_ENABLED", false),
+    SIGNUP_OPEN: bool("SIGNUP_OPEN", false),
     DEMO_SIGNIN_PER_MINUTE: Number.isInteger(demoPerMinute) ? demoPerMinute : 30,
     MCP_KEY_PEPPER: val("MCP_KEY_PEPPER"),
     PUBLIC_CONTACT_EMAIL: email("PUBLIC_CONTACT_EMAIL"),

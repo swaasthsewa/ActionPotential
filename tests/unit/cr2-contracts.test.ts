@@ -1,0 +1,75 @@
+// CR-02 Wave 0 contracts (CR2-R2.1 to CR2-R2.11): each contract file exists, names its implementing zone in its first comment
+// line, and its stubs throw NotBuilt until that zone builds them. ownIdentifiers answers empty lists (W1-B2 ships first).
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { CONTRACTS, NotBuilt } from "../../src/platform/contracts.ts";
+import { composeDraft, DRAFT_ORIGINS } from "../../src/modules/drafts/contracts.ts";
+import { done, listReminders, scheduleReminder, snooze } from "../../src/modules/next-action/contracts.ts";
+import { eligibleAudience, EXCLUSION_REASONS } from "../../src/modules/consent/contracts.ts";
+import { createPersonManual } from "../../src/modules/people/contracts.ts";
+import { goLiveStatus, ownIdentifiers } from "../../src/ops/contracts.ts";
+import { verificationKeyBundle } from "../../src/modules/consent/ledger/contracts.ts";
+import { importSnippet } from "../../src/modules/imports/contracts.ts";
+import { budgetRefusalWords, isBudgetRefusal } from "../../src/platform/ai-gateway/budget-contracts.ts";
+import { AccountMailNotSetUp, PLACEHOLDER_ACCOUNT_MAIL, sendAccountMail } from "../../src/platform/account-mail/contracts.ts";
+import { appPageClass } from "../../components/shell/app-page-model.ts";
+
+const ctx = { workspaceId: "00000000-0000-0000-0000-000000000001", clockOffsetDays: 0 };
+
+test("every contract file names its implementing zone in its first comment line", () => {
+  assert.equal(CONTRACTS.length, 10);
+  for (const c of CONTRACTS) {
+    const first = readFileSync(c.file, "utf8").split("\n")[0] ?? "";
+    assert.match(first, /^\/\/ (Contract|AppPage)/, c.file);
+    const text = readFileSync(c.file, "utf8");
+    if (c.zone !== "Z0") assert.match(text, new RegExp(`zone ${c.zone}\\b`), `${c.file} names ${c.zone}`);
+    for (const e of c.exports) assert.match(text, new RegExp(`export (async )?(function|const) ${e}\\b`), `${c.file} exports ${e}`);
+  }
+});
+
+test("each stub throws NotBuilt with its zone", async () => {
+  const calls: [string, () => Promise<unknown>, string][] = [
+    ["composeDraft", () => composeDraft({ personId: "p", purpose: "follow_up", channel: "email", origin: "manual" }, ctx), "ZB"],
+    ["scheduleReminder", () => scheduleReminder({ personId: "p", dueOn: "2026-12-10", kind: "follow_up" }, ctx), "ZD"],
+    ["listReminders", () => listReminders({}, ctx), "ZD"],
+    ["snooze", () => snooze("r", "2026-12-11", ctx), "ZD"],
+    ["done", () => done("r", ctx), "ZD"],
+    ["eligibleAudience", () => eligibleAudience({ purpose: "marketing_email", channel: "email" }, ctx), "ZF"],
+    ["createPersonManual", () => createPersonManual({ name: "Asha Test", consentMethod: "ask_via_qr" }, ctx), "ZC"],
+    ["goLiveStatus", () => goLiveStatus(ctx.workspaceId), "ZJ"],
+    ["verificationKeyBundle", () => verificationKeyBundle(ctx), "ZI"],
+    ["importSnippet", () => importSnippet({ text: "hello" }, ctx), "ZG"],
+    ["sendAccountMail", () => sendAccountMail({ kind: "password_reset", to: "a@example.com", subject: "s", text: "t" }), "ZA"],
+  ];
+  for (const [name, call, zone] of calls) {
+    await assert.rejects(call, (e: unknown) => e instanceof NotBuilt && e.contract === name && e.zone === zone, name);
+  }
+});
+
+test("ownIdentifiers answers empty lists until W2-J6", async () => {
+  assert.deepEqual(await ownIdentifiers(ctx.workspaceId), { phones: [], emails: [], gstins: [], skus: [] });
+});
+
+test("the shared vocabularies match the design", () => {
+  assert.deepEqual([...DRAFT_ORIGINS], ["manual", "expo", "visitor_qr", "guardian", "revival", "campaign", "demo"]);
+  assert.deepEqual([...EXCLUSION_REASONS], ["no_basis", "withdrawn", "minor", "no_channel", "clear_no"]);
+});
+
+test("a budget refusal is typed and has plain words for each limit (CR2-R2.9)", () => {
+  const r = { kind: "budget_refusal", limit: "plan_month", resetsAt: new Date("2027-01-01T00:00:00Z") } as const;
+  assert.equal(isBudgetRefusal(r), true);
+  assert.equal(isBudgetRefusal(true), false);
+  assert.equal(budgetRefusalWords(r, "1 January"), "Your plan's AI tokens for this month are used up. They reset on 1 January.");
+  assert.match(budgetRefusalWords({ limit: "daily" }, "4 December"), /^Today's AI budget for this site is used up/);
+});
+
+test("the placeholder account mail sender refuses until the owner sets one up (D1)", async () => {
+  assert.equal(PLACEHOLDER_ACCOUNT_MAIL.kind, "placeholder");
+  await assert.rejects(PLACEHOLDER_ACCOUNT_MAIL.send({ kind: "password_reset", to: "a@example.com", subject: "s", text: "t" }), AccountMailNotSetUp);
+});
+
+test("AppPage keeps the V1 wrap and the legacy flow class (CR2-R6.1)", () => {
+  assert.equal(appPageClass(), "ap-wrap app-page ap-page");
+  assert.equal(appPageClass("review-page"), "ap-wrap app-page ap-page review-page");
+});

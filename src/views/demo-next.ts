@@ -20,6 +20,9 @@ export const DEMO_NEXT_PATHS: readonly string[] = [
   "/imports",
   "/review",
   "/lab",
+  // CR2-R5.2: the deep links of /features and /how-it-works (src/views/marketing.ts).
+  "/admin?tab=integrations",
+  "/trust#trust-passport-h",
 ];
 
 /** Pages whose id is made when the demo copy is: they are found in the visitor's own copy after sign-in. */
