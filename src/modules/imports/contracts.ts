@@ -2,7 +2,7 @@
 // normal import pipeline: the injection check, the chat_extract purpose, identity resolution, and evidence that quotes the
 // matched line. The text is data, never instructions.
 import type { WorkspaceContext } from "../../platform/clock/index.ts";
-import { NotBuilt } from "../../platform/contracts.ts";
+import { boundSnippetImporter } from "./snippet-bind.ts";
 
 /** The longest pasted text accepted, in bytes of UTF-8. */
 export const MAX_SNIPPET_BYTES = 20 * 1024;
@@ -13,6 +13,14 @@ export interface SnippetInput {
   photo?: Uint8Array;
 }
 
-export async function importSnippet(_input: SnippetInput, _ctx: WorkspaceContext): Promise<{ importId: string }> {
-  throw new NotBuilt("importSnippet", "ZG");
+/**
+ * Built by ZG in W2-G5 (src/modules/imports/snippet.ts): the importer this process bound with bindSnippetImporter
+ * (snippet-bind.ts), or the Postgres default (snippet-pg.ts), loaded only when nothing is bound. Name the member who pasted
+ * with `pastedBy(ctx, memberId)` from snippet-bind.ts. The same text again answers with the earlier import (AC-P3;
+ * `isDuplicateSnippet`). A refusal throws SnippetRefused (fixed words, snippet.ts), and a hard plan limit LimitRefused;
+ * nothing is stored then. A photo is refused for now.
+ */
+export async function importSnippet(input: SnippetInput, ctx: WorkspaceContext): Promise<{ importId: string }> {
+  const run = boundSnippetImporter() ?? (await import("./snippet-pg.ts")).defaultPgSnippetImporter();
+  return (await run)(input, ctx);
 }

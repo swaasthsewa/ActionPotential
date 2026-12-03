@@ -24,6 +24,7 @@ import type { Channel } from "../consent/types.ts";
 import type { WorkspaceContext } from "../../platform/clock/index.ts";
 import { promiseDue } from "./promises.ts";
 import { isUserLabel, USER_LABEL } from "./speaker.ts";
+import { isChatSource } from "./sources.ts";
 import { zonedToUtc } from "./time-zone.ts";
 
 export const SUMMARY_MAX = 280;
@@ -471,7 +472,8 @@ export function createImportFollowThrough(deps: FollowThroughDeps) {
     const summary: FollowThroughSummary = { recorded: 0, skipped: {}, interactions: interactions.length };
     const skip = (reason: string) => (summary.skipped[reason] = (summary.skipped[reason] ?? 0) + 1);
     const people = [...new Map([...ownerOf.values()].map((p) => [p.id, p] as const)).values()];
-    const isMail = conv.source !== "whatsapp";
+    // A pasted chat is a chat too (W2-G5): its basis is on WhatsApp, like an export's.
+    const isMail = !isChatSource(conv.source);
     const ref = `import:${importId}`;
     const recorder = deps.recorder(conv.signingKeyId);
     for (const person of people) {

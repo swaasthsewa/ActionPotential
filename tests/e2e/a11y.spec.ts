@@ -36,12 +36,13 @@ test("Today, Events (list, new, detail with the Booth_QR), Expo Mode and card re
 
 test("Imports (list, new, result), Review, People, a Person and the Pipeline", async ({ page }) => {
   await persona(page, "Owner");
-  await check(page, "/imports/new", "Add an import");
+  // CR2-R32.3 (W2-G6): the import pages are on AppPage, so each h1 reads "Imports: <title>".
+  await check(page, "/imports/new", /^Imports: Add an import$/);
   const chat = await demoImport(page, "chat");
-  await check(page, chat, /WhatsApp/);
+  await check(page, chat, /^Imports: WhatsApp chat$/);
   await demoImport(page, "mailbox");
-  await check(page, null, /Mail/);
-  await check(page, "/imports", "Imports");
+  await check(page, null, /^Imports: Mailbox file$/);
+  await check(page, "/imports", /^Imports: /);
   await check(page, "/review", "Review");
   await check(page, "/people", "People");
   await page.locator("main").getByRole("link", { name: "Kabir Mehta" }).first().click();
