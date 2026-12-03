@@ -1,16 +1,17 @@
 // Postgres createPersonManual (CR-02 W2-C4; CR2-R2.4, CR2-R20.2, CR2-P8). Build it on a createPgTx client (workspaceClient()
 // in the Web process): the whole add is one workspace transaction, and the consent store, ledger and recorder called inside
 // join it, so a failure stores nothing.
-// In order, under one advisory lock per workspace (two quick leads with the same phone cannot both miss each other):
+// In order, under the review-identity lock (CR-02 W3-C8: the lock of every identity change, so a quick lead, a booth form, a card
+// and a reviewer's merge take turns, and two quick leads with the same phone cannot both miss each other):
 //   1. identity resolution (src/modules/identity/manual-match-pg.ts): who may this already be;
 //   2. the person row (anchor: uuid_v7), its organisation, and only the email and phone no one else holds;
 //   3. a deal on the board: "quoted" with the quote in paise, or "new" without one; the note as a hand-written Timeline item;
 //   4. no match: the basis for staff_verbal and card_given, one receipt per channel given, exactly as a card capture records
 //      it (src/modules/capture/pg-store.ts recordBasis); ask_via_qr records nothing;
 //      a possible match: a pending_match fact on the new person and an open review item (reason possible_duplicate, import_ref
-//      "manual"), and no basis at all. Nothing is ever added to the existing person, and their status is never changed.
+//      "manual"; insertPendingMatch in src/modules/identity/pending-match-pg.ts, shared with the booth form, the handshake and
+//      cards), and no basis at all. Nothing is ever added to the existing person, and their status is never changed.
 //   5. one masked audit row (ids, kinds and flags; never a name, number or address).
-import { randomUUID } from "node:crypto";
 import type { WorkspaceContext } from "../../platform/clock/index.ts";
 import { now } from "../../platform/clock/index.ts";
 import { recordAudit } from "../../platform/audit/index.ts";
@@ -22,7 +23,9 @@ import { createReceiptSigner } from "../consent/receipt/index.ts";
 import { createBasisRecorder } from "../consent/gate/basis.ts";
 import { basisChannels } from "../capture/index.ts";
 import { findPossibleMatches } from "../identity/manual-match-pg.ts";
-import { heldBack, type PossibleMatch } from "../identity/manual-match.ts";
+import { heldBack } from "../identity/manual-match.ts";
+import { insertPendingMatch, lockReviewIdentity } from "../identity/pending-match-pg.ts";
+import { PENDING_DETAIL, PENDING_FACT_KIND, PENDING_REVIEW_REF } from "../identity/pending-match.ts";
 import { upsertOrganisation } from "./organisations.ts";
 import { entererOf, MANUAL_NOTICE_VERSION, ManualPersonRefused, parseManualPerson, type ManualPeopleService } from "./manual.ts";
 
@@ -30,20 +33,14 @@ type Row = Record<string, unknown>;
 const rowsOf = (r: unknown): Row[] => ((r as { rows?: Row[] })?.rows ?? []) as Row[];
 
 /** review_items.import_ref of a quick lead's possible match; review_items.source_ref is `manual:<new person id>`. */
-export const MANUAL_REVIEW_REF = "manual";
+export const MANUAL_REVIEW_REF = PENDING_REVIEW_REF;
 /** facts.kind of the record behind a possible match: which person, why, and the consent method that was not recorded. */
-export const PENDING_MATCH_KIND = "pending_match";
-export const PENDING_MATCH_DETAIL = "Added by hand with details that someone already in your people has.";
+export const PENDING_MATCH_KIND = PENDING_FACT_KIND;
+export const PENDING_MATCH_DETAIL = PENDING_DETAIL.quick_lead;
 /** interactions.channel and direction of the note typed with a quick lead. */
 export const MANUAL_NOTE = { channel: "manual", direction: "note" } as const;
 
-export interface PendingMatchValue {
-  matchedPersonId: string;
-  kinds: PossibleMatch["kinds"];
-  /** The method chosen in the drawer; nothing was recorded for it. */
-  consentMethod: string;
-  enteredBy: string;
-}
+export type { PendingMatchValue } from "../identity/pending-match.ts";
 
 export interface PgManualPeopleOptions {
   client: TxClient;
@@ -66,7 +63,7 @@ export function createPgManualPeople(o: PgManualPeopleOptions): ManualPeopleServ
     const at = now(ctx, o.system).toISOString();
 
     return withWorkspace(o.client, ws, async (tx) => {
-      await tx.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [`people-manual:${ws}`]);
+      await lockReviewIdentity(tx, ws);
       let matches = await findPossibleMatches(tx, ws, v.identity);
       const orgId = await upsertOrganisation(tx, ws, v.identity.organisation);
       const made = rowsOf(
@@ -123,20 +120,7 @@ export function createPgManualPeople(o: PgManualPeopleOptions): ManualPeopleServ
       let reviewItem: string | null = null;
       let receipts = 0;
       if (first) {
-        const value: PendingMatchValue = { matchedPersonId: first.personId, kinds: first.kinds, consentMethod: v.consentMethod, enteredBy: actor };
-        const fact = rowsOf(
-          await tx.query("INSERT INTO facts (workspace_id, person_id, kind, value, status) VALUES ($1::uuid, $2::uuid, $3, $4::jsonb, 'proposed') RETURNING id", [
-            ws,
-            personId,
-            PENDING_MATCH_KIND,
-            JSON.stringify(value),
-          ]),
-        )[0];
-        reviewItem = randomUUID();
-        await tx.query(
-          "INSERT INTO review_items (id, workspace_id, import_ref, reason, detail, source_ref, fact_id, created_at) VALUES ($1::uuid, $2::uuid, $3, 'possible_duplicate', $4, $5, $6::uuid, $7::timestamptz)",
-          [reviewItem, ws, MANUAL_REVIEW_REF, PENDING_MATCH_DETAIL, `${MANUAL_REVIEW_REF}:${personId}`, fact?.id ?? null, at],
-        );
+        reviewItem = await insertPendingMatch(tx, ws, { personId, match: first, via: "quick_lead", consentMethod: v.consentMethod, enteredBy: actor, at });
       } else if (v.consentMethod !== "ask_via_qr" && member) {
         const keyId = String(rowsOf(await tx.query("SELECT signing_key_id FROM workspaces WHERE id = $1::uuid", [ws]))[0]?.signing_key_id ?? "");
         if (!keyId) throw new Error("the workspace has no signing key");
