@@ -3,6 +3,19 @@
 // render with the database stopped. The copy follows .kiro/steering/copy-voice.md and is covered by `npm run check:copy`.
 
 import { copyHref, demoStartHref, parseDemoNext } from "./demo-next.ts";
+import { tapsToSaved } from "./expo-consent.ts";
+
+// ─── The tap count (CR-02 W1-K1; CR2-R17.1) ───
+
+const NUMBER_WORDS: readonly string[] = ["no", "one", "two", "three", "four", "five", "six"];
+const numberWord = (n: number): string => NUMBER_WORDS[n] ?? String(n);
+
+/** Taps from the camera to "Saved" as counted on the capture screen (src/views/expo-consent.ts): the shutter and the tag. */
+export const TAPS_TO_SAVED = tapsToSaved(false);
+/** At a college fair the age answer is one more tap. The agreement answer is optional and outside the count (AC-R3.7b). */
+export const TAPS_TO_SAVED_AT_FAIR = tapsToSaved(true);
+/** The one way every page states the tap count, built from tapsToSaved so the copy cannot drift from the capture screen. */
+export const TAP_COUNT_WORDS = `${numberWord(TAPS_TO_SAVED)} taps, ${numberWord(TAPS_TO_SAVED_AT_FAIR)} at a college fair`;
 
 // ─── Demo links ───
 
@@ -83,7 +96,7 @@ export const WORKFLOWS: readonly Workflow[] = [
     steps: [
       {
         title: "Poster QR or Expo capture",
-        body: "A visitor scans the QR on your booth poster and fills a short form that asks what they agree to. Or your staff photograph a business card in Expo Mode with two taps.",
+        body: `A visitor scans the QR on your booth poster and fills a short form that asks what they agree to. Or your staff photograph a business card in Expo Mode in ${TAP_COUNT_WORDS}.`,
         short: "Scan or snap",
         target: { next: "expo", label: "Expo Mode" },
       },
@@ -356,7 +369,7 @@ export const FEATURE_AREAS: readonly FeatureArea[] = [
     id: "expo",
     title: "Expo capture",
     does: [
-      "Staff capture a business card or a visitor in two taps in Expo Mode on a phone.",
+      `Staff capture a business card or a visitor in Expo Mode on a phone in ${TAP_COUNT_WORDS}; the agreement answer is optional and not counted.`,
       "Captures wait in an offline queue and sync when the network returns, each one stored once.",
       "Visitors can also scan your booth poster and record what they agree to themselves.",
     ],
