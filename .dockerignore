@@ -26,3 +26,5 @@ coverage
 !.kiro/hooks
 !.kiro/agents
 !.kiro/settings/mcp.json
+# The /ops Flags tab names the SSM parameter of each flag (CR1-R54.5). The file lists names and descriptions only, no values.
+!infra/parameters.json

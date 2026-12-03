@@ -88,7 +88,9 @@ test("a failing job retries with backoff, then fails at the attempt ceiling, and
     const client = workerClient(pool);
     const ws = await newWorkspace(pool);
     const errors: unknown[] = [];
-    const now = new Date();
+    // The job's clock runs a minute ahead of the database, so run_after (now plus a 1 second backoff) is still in the future
+    // when claim_job looks, however slow the runner is.
+    const now = new Date(new Date().getTime() + 60_000);
     const deps = { handlers: { "retry-q": async () => { throw new Error("boom"); } }, maxAttempts: 2, now: () => now, onError: (_j: ClaimedJob, e: unknown) => void errors.push(e) };
 
     const first = await enqueueAndClaim(pool, client, ws, "retry-q", "k1");
