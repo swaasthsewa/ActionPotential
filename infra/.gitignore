@@ -1,2 +1,4 @@
 node_modules/
 cdk.out/
+# Context lookups (availability zones, AMI ids) are cached per account by `cdk synth`; never committed (CR2-R41.1, CR-O02).
+cdk.context.json
