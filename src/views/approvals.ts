@@ -76,7 +76,8 @@ export function handOverButton(channel: string): { label: string; note: string }
   const app = channel === "whatsapp" ? "WhatsApp" : "email app";
   return {
     label: channel === "whatsapp" ? "Open in WhatsApp" : "Open in email",
-    note: `This opens your own ${app} with the message filled in, for you to send. Nothing is sent by ActionPotential.`,
+    // CR2-R9.1: opening is not sending; the user confirms with "I sent it" under "After hand-over".
+    note: `This opens your own ${app} with the message filled in, for you to send. Once you have sent it, choose I sent it below. Nothing is sent by ActionPotential.`,
   };
 }
 

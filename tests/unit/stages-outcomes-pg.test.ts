@@ -358,7 +358,7 @@ test("won stores the confirmed value and lost the reason, each with a history ro
     const f = await fixture(pool);
     const w = await seed(f);
     const states = await loadOutcomeStates(f.tx.client, f.ws, [w.draftId]);
-    assert.deepEqual(states.get(w.draftId), { draftId: w.draftId, outcome: null, outcomeAt: null, deal: { opportunityId: w.opportunityId, stage: "quoted", valueMinor: 4_500_000 } });
+    assert.deepEqual(states.get(w.draftId), { draftId: w.draftId, outcome: null, outcomeAt: null, sentConfirmedAt: null, deal: { opportunityId: w.opportunityId, stage: "quoted", valueMinor: 4_500_000 } });
     // sent, then won replaces it.
     assert.equal((await outcome(f, w.draftId, "sent")).ok, true);
     const won = await outcome(f, w.draftId, "won", { value: "₹42,500.50" });

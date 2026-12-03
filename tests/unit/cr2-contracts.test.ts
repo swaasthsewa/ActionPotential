@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { CONTRACTS, NotBuilt } from "../../src/platform/contracts.ts";
 import { composeDraft, DRAFT_ORIGINS } from "../../src/modules/drafts/contracts.ts";
+import { bindComposeDraft } from "../../src/modules/drafts/compose.ts";
 import { done, listReminders, scheduleReminder, snooze } from "../../src/modules/next-action/contracts.ts";
 import { eligibleAudience, EXCLUSION_REASONS } from "../../src/modules/consent/contracts.ts";
 import { createPersonManual } from "../../src/modules/people/contracts.ts";
@@ -30,7 +31,6 @@ test("every contract file names its implementing zone in its first comment line"
 
 test("each stub throws NotBuilt with its zone", async () => {
   const calls: [string, () => Promise<unknown>, string][] = [
-    ["composeDraft", () => composeDraft({ personId: "p", purpose: "follow_up", channel: "email", origin: "manual" }, ctx), "ZB"],
     ["scheduleReminder", () => scheduleReminder({ personId: "p", dueOn: "2026-12-10", kind: "follow_up" }, ctx), "ZD"],
     ["listReminders", () => listReminders({}, ctx), "ZD"],
     ["snooze", () => snooze("r", "2026-12-11", ctx), "ZD"],
@@ -44,6 +44,21 @@ test("each stub throws NotBuilt with its zone", async () => {
   ];
   for (const [name, call, zone] of calls) {
     await assert.rejects(call, (e: unknown) => e instanceof NotBuilt && e.contract === name && e.zone === zone, name);
+  }
+});
+
+test("composeDraft is built (W1-B3): it calls the composer bound for the process", async () => {
+  const seen: unknown[] = [];
+  bindComposeDraft(async (input, c) => {
+    seen.push([input.origin, c.workspaceId]);
+    return { ok: false, blocked: { reason: "no_basis", message: "No draft was made." } };
+  });
+  try {
+    const r = await composeDraft({ personId: "p", purpose: "follow_up", channel: "email", origin: "manual" }, ctx);
+    assert.deepEqual(r, { ok: false, blocked: { reason: "no_basis", message: "No draft was made." } });
+    assert.deepEqual(seen, [["manual", ctx.workspaceId]]);
+  } finally {
+    bindComposeDraft(null);
   }
 });
 
