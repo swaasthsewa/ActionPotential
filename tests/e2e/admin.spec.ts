@@ -46,7 +46,7 @@ test("the owner opens /admin, edits a workspace field, and the tabs are links wi
   await expect(h1).toContainText(/\d+ members?|No members/);
   await expect(h1).toContainText(/MCP key/);
   await expect(h1).toContainText(/open erasure request/);
-  for (const label of ["Workspace", "Members and roles", "Integrations", "AI usage", "Data and privacy", "Audit log", "Plan and usage"]) {
+  for (const label of ["Workspace", "Business details", "Members and roles", "Integrations", "AI usage", "Data and privacy", "Audit log", "Plan and usage"]) {
     await expect(tabs(page).getByRole("link", { name: label })).toBeVisible();
   }
   await expect(tabs(page).getByRole("link", { name: "Workspace" })).toHaveAttribute("aria-current", "page");

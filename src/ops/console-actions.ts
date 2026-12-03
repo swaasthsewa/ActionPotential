@@ -1,5 +1,5 @@
 // The operator console's catalogue and workspace writes (CR-01 tasks 62.1, 63.1, 64.1, 65.1, 65.2; CR1-R55.1, CR1-R55.2,
-// CR1-R55.4, CR1-R56.1, CR1-R57.1, CR1-R58.1, CR1-R58.3, CR1-R59.2, CR1-R53.5, CR1-P12). Pure: the store and the logger are
+// CR1-R55.4, CR1-R56.1, CR1-R57.1, CR1-R58.1, CR1-R58.3, CR1-R59.2, CR1-R53.5, CR1-P12; Go live, CR-02 W2-J5, CR2-R30.1). Pure: the store and the logger are
 // injected, so every branch is unit tested. Each app/api/ops/<tab>/route.ts checks the origin and the operator session first
 // (opsCrossSite, operatorForRoute), reads the form and calls one handler here, like app/api/ops/demo-purge/route.ts.
 //   * Every field is read strictly (src/ops/console-forms.ts). A bad field is refused with its own fixed code before the store
@@ -43,6 +43,7 @@ import { CHARGES_PATH, type ChargeError, type ChargeNotice } from "../views/ops-
 import { UNIT_COSTS_PATH, type UnitCostError, type UnitCostNotice } from "../views/ops-unit-costs.ts";
 import { PLAN_REQUESTS_PATH, type RequestError, type RequestNotice } from "../views/ops-plan-requests.ts";
 import { parseWorkspaceSearch, workspacesHref, type WorkspaceError, type WorkspaceNotice } from "../views/ops-workspaces.ts";
+import { GO_LIVE_REASON_MAX } from "./go-live.ts";
 
 export interface ConsoleActionDeps<K extends keyof OpsStore> {
   /** The ops store (opened lazily, so a pool that cannot connect is a failure like any other). */
@@ -246,11 +247,14 @@ export async function handleUnitCostAction(deps: ConsoleActionDeps<"addUnitCost"
   });
 }
 
-// ─── Workspaces: assign a plan, add a service charge (/api/ops/workspaces) ───
+// ─── Workspaces: assign a plan, add a service charge, Go live and Return to sandbox (/api/ops/workspaces) ───
 
-const WORKSPACE_REFUSALS = ["no_workspace", "no_plan", "not_published", "same_plan", "no_charge", "bad_quantity", "bad_note", "not_operator"] as const satisfies readonly WorkspaceError[];
+const WORKSPACE_REFUSALS = [
+  "no_workspace", "no_plan", "not_published", "same_plan", "no_charge", "bad_quantity", "bad_note", "not_operator",
+  "bad_reason", "demo_copy", "already_live", "already_sandbox", "checks_open",
+] as const satisfies readonly WorkspaceError[];
 
-export async function handleWorkspaceAction(deps: ConsoleActionDeps<"assignPlan" | "addCharge">, operatorId: string, form: FormFields): Promise<OpsResponse> {
+export async function handleWorkspaceAction(deps: ConsoleActionDeps<"assignPlan" | "addCharge" | "setLive">, operatorId: string, form: FormFields): Promise<OpsResponse> {
   // The search the operator came from, checked again; a bad one is dropped rather than carried.
   const q = parseWorkspaceSearch(form.q).q;
   const done = (c: WorkspaceNotice): OpsResponse => see(workspacesHref({ q, notice: c }));
@@ -271,6 +275,13 @@ export async function handleWorkspaceAction(deps: ConsoleActionDeps<"assignPlan"
       const n = note(form.note, CHARGE_NOTE_MAX);
       if (n === INVALID) return fail("bad_note");
       return settle(await (await deps.store()).addCharge(ws, charge, quantity, n, operatorId), () => done("charge_added"), fail, WORKSPACE_REFUSALS);
+    }
+    if (form.action === "go_live" || form.action === "return_to_sandbox") {
+      // CR2-R30.1: a reason is required both ways. The checks are enforced by ops_set_live (checks_open).
+      const reason = note(form.reason, GO_LIVE_REASON_MAX);
+      if (reason === INVALID || reason === null) return fail("bad_reason");
+      const live = form.action === "go_live";
+      return settle(await (await deps.store()).setLive(ws, live, reason, operatorId), () => done(live ? "went_live" : "returned_to_sandbox"), fail, WORKSPACE_REFUSALS);
     }
     return fail("bad_request");
   });

@@ -1,5 +1,5 @@
 // View-model for the /admin Integrations tab (CR-01 task 52.3; CR1-R51.2, original task 34: AC-R14.4a, AC-R14.4b, AC-R19.3;
-// CR-U07 restyles the key display). Pure. The key list comes from McpKeyAdminStore.list (only row ids and dates: the key and
+// CR-U07 restyles the key display; CR-02 W2-J6, CR2-R30.4: the key is shown only inside this tab). Pure. The key list comes from McpKeyAdminStore.list (only row ids and dates: the key and
 // its hash never leave the database). Result notices are fixed words for fixed `?saved=` and `?error=` codes.
 import type { McpKeyRecord } from "../modules/mcp-key/index.ts";
 import type { BadgeKind } from "../../components/shell-model.ts";
@@ -55,6 +55,11 @@ export const INTEGRATION_RESULTS: Record<string, { kind: "status" | "alert"; tex
   "key-revoked": { kind: "status", text: "The key is revoked. The MCP server refuses it from the next call on and says the owner revoked it." },
   "key-not-found": { kind: "alert", text: "That key is not an active key of this workspace. It may already be revoked or replaced. Nothing was changed." },
   "key-unavailable": { kind: "alert", text: "The key could not be changed right now. Nothing was changed. Try again in a moment." },
+  // CR2-R30.4: the key is shown once on this tab by the Create key button's script, never on a page of its own.
+  "key-needs-script": {
+    kind: "alert",
+    text: "No key was made. The new key is shown once on this tab, and that needs JavaScript in this browser. Turn it on, reload the page and choose Create key again.",
+  },
 };
 
 /** The notice for `?saved=` or `?error=`; unknown codes show nothing (no URL text is ever shown). */
@@ -64,8 +69,10 @@ export function integrationsNotice(q: { saved?: string; error?: string }): { kin
 }
 
 /** Where the key routes send the owner back to, with the result code. */
-export const integrationsResultHref = (result: "revoked" | "not_found" | "unavailable"): string =>
-  result === "revoked" ? adminTabHref("integrations", { saved: "key-revoked" }) : adminTabHref("integrations", { error: result === "not_found" ? "key-not-found" : "key-unavailable" });
+const RESULT_ERRORS = { not_found: "key-not-found", unavailable: "key-unavailable", needs_script: "key-needs-script" } as const;
+
+export const integrationsResultHref = (result: "revoked" | keyof typeof RESULT_ERRORS): string =>
+  result === "revoked" ? adminTabHref("integrations", { saved: "key-revoked" }) : adminTabHref("integrations", { error: RESULT_ERRORS[result] });
 
 /**
  * "How Kiro connects": the Power's server entry (power/mcp.json) with environment references only. The key is never written

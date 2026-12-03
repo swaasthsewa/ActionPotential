@@ -103,6 +103,8 @@ export const ACTION_WORDS: Readonly<Record<string, string>> = {
   "member.remove": "Member removed",
   "member.role_change": "Member's role changed",
   "opportunity.move": "Deal moved to another stage",
+  "own_identifier.add": "Business detail added",
+  "own_identifier.remove": "Business detail removed",
   "person.create_from_card": "Person added from a card",
   "person.create_from_visitor_form": "Person added from the booth form",
   "person.erase": "Person's details erased",
@@ -118,6 +120,8 @@ export const ACTION_WORDS: Readonly<Record<string, string>> = {
   "review.merge": "Merged by a reviewer",
   "review.reject": "Detail rejected",
   "settings.update": "Workspace settings changed",
+  "workspace.go_live": "Workspace went live",
+  "workspace.return_to_sandbox": "Workspace returned to Sandbox mode",
 };
 
 /** Plain words for a code; an unknown code (a newer release's rows) gets a readable fallback built from the code. */
@@ -144,6 +148,8 @@ export const ACTION_FILTERS: readonly { value: string; label: string }[] = [
   { value: "member.", label: "Members" },
   { value: "invite.", label: "Invites" },
   { value: "settings.", label: "Settings" },
+  { value: "own_identifier.", label: "Business details" },
+  { value: "workspace.", label: "Go live" },
   { value: "plan_request.", label: "Plan requests" },
   { value: "demo.", label: "Demo copy" },
 ];
@@ -161,6 +167,7 @@ const ENTITY_WORDS: Record<string, string> = {
   member: "Member",
   merge: "Merge",
   opportunity: "Deal",
+  own_identifier: "Business detail",
   person: "Person",
   plan_request: "Plan request",
   workspace: "Workspace",
@@ -177,6 +184,8 @@ export function actorWords(actor: string, role: AuditRecord["actorRole"], email:
   const roleWord = role === "owner" ? "Owner" : role === "staff" ? "Staff member" : null;
   if (roleWord) return email ? `${email} (${roleWord.toLowerCase()})` : roleWord;
   if (actor.startsWith("person:")) return "Visitor";
+  // ops_set_live (migration 0040): the site's operator, never named to the workspace.
+  if (actor === "operator" || actor.startsWith("operator:")) return "Site operator";
   if (actor === "mcp" || actor.startsWith("mcp:")) return "MCP";
   if (actor === "system" || actor.startsWith("system:") || actor.startsWith("job:") || actor === "") return "System";
   const id = actor.startsWith("staff:") ? actor.slice(6) : actor;

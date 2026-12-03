@@ -55,6 +55,7 @@ function fakeStore(opts: { refuse?: Partial<Record<keyof OpsStore, OpsRefusal>>;
     assignPlan: record("assignPlan"),
     addCharge: record("addCharge"),
     closePlanRequest: record("closePlanRequest"),
+    setLive: record("setLive"),
   };
   const logged: string[] = [];
   return { deps: { store: async () => store as unknown as OpsStore, logFailure: (where: string) => logged.push(where) }, calls, logged };
@@ -268,6 +269,32 @@ test("workspaces: assign a plan and add a charge, each one definer call; the sea
     const g = fakeStore({ refuse: { assignPlan: reason } });
     assert.equal(where(await handleWorkspaceAction(g.deps, OP, { action: "assign", workspaceId: WS, planId: ID })), `/ops/workspaces?error=${reason}`);
   }
+});
+
+test("CR2-R30.1: Go live and Return to sandbox need a reason, make one store write each, and map refusals to fixed codes", async () => {
+  const f = fakeStore();
+  assert.equal(where(await handleWorkspaceAction(f.deps, OP, { action: "go_live", workspaceId: WS, reason: " Checks met.\r\nPlan Starter. ", q: "Asha" })), "/ops/workspaces?q=Asha&notice=went_live");
+  assert.equal(where(await handleWorkspaceAction(f.deps, OP, { action: "return_to_sandbox", workspaceId: WS, reason: "Owner asked to pause." })), "/ops/workspaces?notice=returned_to_sandbox");
+  assert.deepEqual(f.calls, [
+    { method: "setLive", args: [WS, true, "Checks met.\nPlan Starter.", OP] },
+    { method: "setLive", args: [WS, false, "Owner asked to pause.", OP] },
+  ]);
+  for (const form of [
+    { action: "go_live", workspaceId: WS },
+    { action: "go_live", workspaceId: WS, reason: "   " },
+    { action: "return_to_sandbox", workspaceId: WS, reason: "r".repeat(501) },
+    { action: "go_live", workspaceId: WS, reason: "bad\u0000text" },
+  ]) {
+    const g = fakeStore();
+    assert.equal(where(await handleWorkspaceAction(g.deps, OP, form)), "/ops/workspaces?error=bad_reason", JSON.stringify(form));
+    assert.equal(g.calls.length, 0, "no write without a reason");
+  }
+  for (const reason of ["checks_open", "demo_copy", "already_live", "already_sandbox", "no_workspace", "not_operator", "bad_reason"] as const) {
+    const g = fakeStore({ refuse: { setLive: reason } });
+    assert.equal(where(await handleWorkspaceAction(g.deps, OP, { action: "go_live", workspaceId: WS, reason: "Checks met." })), `/ops/workspaces?error=${reason}`);
+    assert.ok(Object.hasOwn(WORKSPACE_ERRORS, reason), reason);
+  }
+  for (const n of ["went_live", "returned_to_sandbox"] as const) assert.ok(WORKSPACE_NOTICES[n].length > 0);
 });
 
 test("plan requests: mark done or declined with an optional note; bad input and refusals are fixed codes", async () => {

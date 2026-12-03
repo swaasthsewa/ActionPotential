@@ -1,5 +1,6 @@
 // Migration 0035 against Postgres (CR-01 task 58.1; CR1-R53.5, CR1-R53.6, CR1-R54.2 to CR1-R54.4, CR1-R54.6, CR1-P9, CR1-P12),
-// with the phase M functions of migration 0036 in the allow-list (their writes are tested in tests/unit/ops-plans-pg.test.ts).
+// with the phase M functions of migration 0036 in the allow-list (their writes are tested in tests/unit/ops-plans-pg.test.ts)
+// and the Go live functions of migration 0040 (CR2-R30.1; their writes are tested in tests/unit/go-live-pg.test.ts).
 // CR1-P9: every ops_ function's result columns equal a fixed allow-list, no ops_ result carries a person's data, and ap_ops
 // is refused on the person and member tables. CR1-P12: ops_queue_demo_purge writes exactly one ops_audit row and ops_audit
 // refuses UPDATE and DELETE. The reads go through src/ops/pg-store.ts as ap_ops. Skips unless AP_TEST_DATABASE_URL is set.
@@ -42,10 +43,16 @@ const ALLOW_LIST: Record<string, { args: string; result: string }> = {
     result: "TABLE(id uuid, workspace_id uuid, code text, name text, kind text, quantity integer, unit_price_inr integer, total_inr bigint, added_at timestamp with time zone)",
   },
   ops_usage_counters: { args: "p_month date", result: "TABLE(workspace_id uuid, key text, value bigint, overage bigint)" },
+  // 0040 (CR-02 W2-J5, CR2-R30.1): Go live. ops_go_live_facts says whether a grievance contact is set, never the contact.
+  ops_set_live: { args: "p_workspace_id uuid, p_live boolean, p_reason text, p_operator_id uuid", result: "uuid" },
+  ops_go_live_facts: {
+    args: "",
+    result: "TABLE(workspace_id uuid, sandbox boolean, demo boolean, live_since timestamp with time zone, grievance_contact_set boolean, plan_code text)",
+  },
 };
 
 /** The ops_ functions that write (each with exactly one ops_audit row); every other one only reads. */
-const WRITE_FUNCTIONS = ["ops_queue_demo_purge", "ops_assign_plan", "ops_add_charge", "ops_close_plan_request"];
+const WRITE_FUNCTIONS = ["ops_queue_demo_purge", "ops_assign_plan", "ops_add_charge", "ops_close_plan_request", "ops_set_live"];
 
 /** The tables that hold people, what they said and wrote, their receipts, and the members' emails (CR1-P9). */
 const PERSON_TABLES = [
@@ -156,6 +163,8 @@ test("CR1-P9: ap_ops is refused on every person and member table, and the define
         await fails("SELECT * FROM ops_plan_requests(NULL)", [], "42501");
         await fails("SELECT * FROM ops_workspace_charges(current_date)", [], "42501");
         await fails("SELECT * FROM ops_usage_counters(current_date)", [], "42501");
+        await fails("SELECT ops_set_live($1::uuid, true, 'reason', $1::uuid)", [randomUUID()], "42501");
+        await fails("SELECT * FROM ops_go_live_facts()", [], "42501");
         await q("RESET ROLE");
       }
     });
@@ -236,6 +245,7 @@ test("CR1-P9: run as ap_ops, every read function returns workspace-level figures
         ["SELECT * FROM ops_plan_requests(NULL)", []],
         ["SELECT * FROM ops_workspace_charges($1::date)", [`${month}-01`]],
         ["SELECT * FROM ops_usage_counters($1::date)", [`${month}-01`]],
+        ["SELECT * FROM ops_go_live_facts()", []],
       ];
       for (const [sql, params] of calls) raw.push((await q(sql, params)).rows);
       assert.equal(calls.length, Object.keys(ALLOW_LIST).length - WRITE_FUNCTIONS.length, "every read function is checked");
@@ -343,13 +353,17 @@ test("ops_storage_bytes counts every table with a workspace_id, and its owner ma
           "WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') AND has_table_privilege('ap_ops_definer', c.oid, p.priv) ORDER BY 1, 2",
       )
     ).rows;
+    // 0040: ops_set_live writes go_live_events and the workspace's audit_log row.
     assert.deepEqual(writes, [
+      { relname: "audit_log", priv: "INSERT" },
+      { relname: "go_live_events", priv: "INSERT" },
       { relname: "jobs", priv: "INSERT" },
       { relname: "ops_audit", priv: "INSERT" },
       { relname: "workspace_charges", priv: "INSERT" },
       { relname: "workspace_plans", priv: "INSERT" },
     ]);
-    // Column grants (0036): closing a workspace's plan row, and closing a plan request. Nothing else may be changed.
+    // Column grants (0036): closing a workspace's plan row, and closing a plan request; (0040) a workspace's sandbox and
+    // live_since, for ops_set_live. Nothing else may be changed.
     const columns = (
       await pool.query(
         "SELECT table_name, string_agg(column_name, ',' ORDER BY column_name) AS cols FROM information_schema.column_privileges " +
@@ -359,6 +373,7 @@ test("ops_storage_bytes counts every table with a workspace_id, and its owner ma
     assert.deepEqual(columns, [
       { table_name: "plan_requests", cols: "closed_at,closed_by,operator_note,status" },
       { table_name: "workspace_plans", cols: "ended_at" },
+      { table_name: "workspaces", cols: "live_since,sandbox" },
     ]);
   } finally {
     await pool.end();

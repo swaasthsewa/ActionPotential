@@ -56,7 +56,7 @@ test("pages are the member nav in nav order, plus the /admin tabs for an owner o
   );
   assert.deepEqual(
     o.slice(10).map((e) => e.href),
-    ["workspace", "members", "integrations", "ai", "privacy", "audit", "plan"].map((t) => `/admin?tab=${t}`),
+    ["workspace", "business", "members", "integrations", "ai", "privacy", "audit", "plan"].map((t) => `/admin?tab=${t}`),
   );
   assert.equal(o.find((e) => e.href === "/admin?tab=members")?.label, "Admin: Members and roles");
   const s = staff().filter((e) => e.kind === "page");

@@ -110,6 +110,9 @@ export const OPS_ACTION_WORDS: Readonly<Record<string, string>> = {
   signed_in: "Signed in",
   signed_out: "Signed out",
   unit_cost_added: "Unit cost added",
+  // ops_set_live (migration 0040, CR2-R30.1).
+  workspace_returned_to_sandbox: "Workspace returned to Sandbox mode",
+  workspace_went_live: "Workspace went live",
 };
 
 export function opsActionWords(code: string): string {

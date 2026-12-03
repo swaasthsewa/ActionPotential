@@ -12,6 +12,9 @@
 // Each row offers "Assign plan" (a published version other than the one in use) and "Add service charge" (a published charge,
 // a quantity of 1 to 1000 and an optional note), posting to /api/ops/workspaces (src/ops/console-actions.ts). Demo copies get
 // the Demo plan by themselves and expire within a day, so no action is offered on them.
+// Go live (CR-02 W2-J5, CR2-R30.1): each row shows Sandbox mode or Live since, the four checks of goLiveChecks
+// (src/ops/go-live.ts) from ops_go_live_facts(), and offers Go live (when every check passes) or Return to sandbox, each with
+// a required reason, posting to /api/ops/workspaces. A demo copy offers neither: it stays in Sandbox mode.
 // Non-demo workspaces come first, then demo copies, each by name. GET ?q= narrows the list to names containing the text (case
 // ignored); 50 rows a page (?page=N).
 import { ESTIMATE_LABEL, formatRupeesPaise, missingRateWords, monthEstimate, planRollup, type CostingWorkspace, type Money, type WorkspaceEstimate } from "../ops/costing.ts";
@@ -22,7 +25,10 @@ import { AI_RATE_SOURCE_WORDS, type CostingRates } from "../ops/unit-cost-rates.
 import { workspaceTag } from "./ops-ai-spend.ts";
 import { codeText, COMMON_ERRORS, KIND_LABELS, planPricesText, rupeesText } from "./ops-catalogue.ts";
 import { codesInOrder } from "./ops-plans.ts";
-import { bytesWords, countText, monthWords } from "./ops-format.ts";
+import { bytesWords, countText, monthWords, utcDateTime } from "./ops-format.ts";
+import { checkPill, GO_LIVE_CHECK_LABELS, GO_LIVE_REASON_MAX, goLiveChecks } from "../ops/go-live.ts";
+import type { OpsGoLiveFacts } from "../ops/pg-store.ts";
+import type { GoLiveCheckId } from "../ops/contracts.ts";
 
 export const WORKSPACES_PATH = "/ops/workspaces";
 export const WORKSPACES_PAGE_SIZE = 50;
@@ -55,6 +61,8 @@ export const NO_PLAN = "No plan";
 export const WORKSPACE_NOTICES = {
   plan_assigned: "The plan was assigned. The workspace's limits change at once, and its owner sees the plan on Admin.",
   charge_added: "The service charge was added at today's catalogue price. The owner sees it on Admin, in this month's statement estimate.",
+  went_live: "The workspace is live. Its owner sees it on Admin, and the change is in the operator audit and the workspace's audit log.",
+  returned_to_sandbox: "The workspace is back in Sandbox mode. Its owner sees it on Admin, and the change is in the operator audit and the workspace's audit log.",
 } as const;
 export type WorkspaceNotice = keyof typeof WORKSPACE_NOTICES;
 
@@ -68,6 +76,11 @@ export const WORKSPACE_ERRORS = {
   bad_quantity: `The quantity must be a whole number from 1 to ${countText(QUANTITY_MAX)}.`,
   bad_note: `The note must be at most ${CHARGE_NOTE_MAX} characters.`,
   bad_search: `The search can be 1 to ${SEARCH_MAX} characters on one line. Showing every workspace instead.`,
+  bad_reason: `Give a reason of 1 to ${GO_LIVE_REASON_MAX} characters. Nothing was changed.`,
+  demo_copy: "A demo copy stays in Sandbox mode, so nothing was changed.",
+  already_live: "The workspace is live already, so nothing was changed.",
+  already_sandbox: "The workspace is in Sandbox mode already, so nothing was changed.",
+  checks_open: "Not every check for going live is met, so the workspace stays in Sandbox mode. The row lists what is open.",
 } as const;
 export type WorkspaceError = keyof typeof WORKSPACE_ERRORS;
 
@@ -106,6 +119,26 @@ export interface Choice {
   label: string;
 }
 
+export interface GoLiveCheckView {
+  id: GoLiveCheckId;
+  label: string;
+  ok: boolean;
+  words: string;
+  pill: { text: string; tone: "leaf" | "coral" | "glass" };
+}
+
+/** The Go live cell of a row. */
+export interface GoLiveRowView {
+  live: boolean;
+  /** "Sandbox mode", "Live since 3 Dec 2026, 14:05 UTC" or "Live (no date recorded)". */
+  status: string;
+  checks: GoLiveCheckView[];
+  /** "All checks pass." or "2 checks open." */
+  summary: string;
+  /** Which action the row offers: Go live only when every check passes; Return to sandbox when live; none on a demo copy. */
+  action: "go_live" | "return_to_sandbox" | null;
+}
+
 export interface WorkspaceRowView {
   id: string;
   name: string;
@@ -126,6 +159,8 @@ export interface WorkspaceRowView {
   /** Why there is no plan revenue, or null. */
   revenueNote: string | null;
   charges: string[];
+  /** Null when the facts were not read for this workspace. */
+  goLive: GoLiveRowView | null;
   /** Null on a demo copy, which offers no action. */
   assignChoices: Choice[] | null;
   chargeChoices: Choice[] | null;
@@ -170,6 +205,8 @@ export interface WorkspacesInput {
   charges: readonly OpsWorkspaceCharge[];
   plans: readonly OpsPlanVersion[];
   catalogue: readonly OpsServiceCharge[];
+  /** ops_go_live_facts(); a workspace with no row shows no Go live cell. */
+  goLive?: readonly OpsGoLiveFacts[];
   /** YYYY-MM (UTC). */
   month: string;
   page: number;
@@ -191,7 +228,22 @@ const REVENUE_NOTE_WORDS: Readonly<Record<NonNullable<WorkspaceEstimate["revenue
   yearly_only: "The plan has only a yearly price. No billing period is recorded, so this month counts only service charges.",
 };
 
+/** The Go live cell from a workspace's facts (src/ops/go-live.ts is the rule). */
+export function goLiveRow(f: OpsGoLiveFacts): GoLiveRowView {
+  const s = goLiveChecks(f);
+  const open = s.checks.filter((c) => !c.ok).length;
+  const status = s.live ? (s.liveSince ? `Live since ${utcDateTime(new Date(s.liveSince))}` : "Live (no date recorded)") : f.demo ? "Sandbox mode (demo copy)" : "Sandbox mode";
+  return {
+    live: s.live,
+    status,
+    checks: s.checks.map((c) => ({ id: c.id, label: GO_LIVE_CHECK_LABELS[c.id], ok: c.ok, words: c.words, pill: checkPill(c) })),
+    summary: open === 0 ? "All checks pass." : open === 1 ? "1 check open." : `${countText(open)} checks open.`,
+    action: f.demo ? null : s.live ? "return_to_sandbox" : open === 0 ? "go_live" : null,
+  };
+}
+
 export function workspacesView(i: WorkspacesInput): WorkspacesView {
+  const goLiveOf = new Map((i.goLive ?? []).map((g) => [g.workspaceId, g]));
   const usage = new Map<string, Map<OpsUsageKey, number>>();
   for (const u of i.usage) {
     const m = usage.get(u.workspaceId) ?? new Map<OpsUsageKey, number>();
@@ -274,6 +326,10 @@ export function workspacesView(i: WorkspacesInput): WorkspacesView {
             .filter((p) => !(p.code === w.planCode && p.version === w.planVersion))
             .map((p) => ({ value: p.id, label: `${p.name}, version ${p.version} (${planPricesText(p.priceMonthlyInr, p.priceYearlyInr) ?? "no price"})` })),
       chargeChoices: w.demo ? null : chargeChoices,
+      goLive: (() => {
+        const g = goLiveOf.get(w.id);
+        return g ? goLiveRow(g) : null;
+      })(),
     };
   });
 

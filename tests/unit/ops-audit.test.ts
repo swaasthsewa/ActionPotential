@@ -120,13 +120,18 @@ test("empty, filtered-empty and failed reads are said in words", () => {
 
 /** Every action code written into ops_audit by the App and the migrations, read from the source. */
 function writtenCodes(): string[] {
-  const files = ["src/ops/pg-store.ts", "src/ops/auth-store.ts", "src/ops/add-operator.ts", "db/migrations/0035_ops_functions.sql", "db/migrations/0036_workspace_plans_usage.sql"];
+  const files = ["src/ops/pg-store.ts", "src/ops/auth-store.ts", "src/ops/add-operator.ts", "db/migrations/0035_ops_functions.sql", "db/migrations/0036_workspace_plans_usage.sql", "db/migrations/0040_workspace_go_live.sql"];
   const codes = new Set<string>();
   for (const f of files) {
     const t = readFileSync(f, "utf8");
     for (const m of t.matchAll(/audit\(tq?, operatorId, "([a-z_]+)"/g)) codes.add(m[1] ?? "");
     for (const m of t.matchAll(/ops_audit \(operator_id, action[^)]*\)\s*VALUES \(\S+, '([a-z_]+)'/g)) codes.add(m[1] ?? "");
     for (const m of t.matchAll(/AUDIT_SQL, \[[^,]+, "([a-z_]+)"/g)) codes.add(m[1] ?? "");
+    // ops_set_live (0040) picks its code with a CASE: both branches are codes.
+    for (const m of t.matchAll(/ops_audit \(operator_id, action[^)]*\)\s*VALUES \(\S+, CASE WHEN \S+ THEN '([a-z_]+)' ELSE '([a-z_]+)' END/g)) {
+      codes.add(m[1] ?? "");
+      codes.add(m[2] ?? "");
+    }
   }
   codes.delete("");
   return [...codes].sort();
@@ -134,7 +139,7 @@ function writtenCodes(): string[] {
 
 test("CR2-R16.1: every action code written to ops_audit has its own words", () => {
   const codes = writtenCodes();
-  for (const c of ["plan_assigned", "charge_added", "plan_request_closed", "plan_created", "plan_published", "charge_created", "unit_cost_added", "demo_purge_queued", "signed_in"]) assert.ok(codes.includes(c), `${c} found in the source`);
+  for (const c of ["plan_assigned", "charge_added", "plan_request_closed", "plan_created", "plan_published", "charge_created", "unit_cost_added", "demo_purge_queued", "signed_in", "workspace_went_live", "workspace_returned_to_sandbox"]) assert.ok(codes.includes(c), `${c} found in the source`);
   for (const c of codes) assert.ok(Object.hasOwn(OPS_ACTION_WORDS, c), `${c} has words`);
   for (const w of Object.values(OPS_ACTION_WORDS)) assert.ok(!w.includes("_") && !w.includes("!"), w);
   // A code from a newer release (for example a limit change) still reads as words.

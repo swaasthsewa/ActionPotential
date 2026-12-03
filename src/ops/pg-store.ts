@@ -17,6 +17,7 @@ import type { TxClient } from "../platform/tenancy/index.ts";
 import { PROCESSES, type ProcessName } from "../platform/heartbeat/index.ts";
 import { isLimitKey, isLimitMode, parsePlanLimits, type LimitKey, type PlanLimits } from "../platform/limits/index.ts";
 import { inOpsTransaction, type OpsPool } from "./auth-store.ts";
+import { GO_LIVE_REASON_MAX, type GoLiveFacts } from "./go-live.ts";
 
 /** The keys ops_usage returns for every workspace, sorted (migration 0035 says what each counts). */
 export const OPS_USAGE_KEYS = ["ai_calls_month", "ai_tokens_month", "captures_month", "events", "imports_month", "mcp_keys", "members"] as const;
@@ -113,7 +114,8 @@ export interface OpsAuditQuery {
 
 /**
  * Why an operator write was refused. From the definer functions (their HINT): not_operator, no_workspace, no_plan,
- * not_published, same_plan, no_charge, bad_quantity, bad_note, bad_status, no_request, not_open. From the catalogue writes:
+ * not_published, same_plan, no_charge, bad_quantity, bad_note, bad_status, no_request, not_open; and from ops_set_live
+ * (migration 0040) bad_reason, demo_copy, already_live, already_sandbox, checks_open. From the catalogue writes:
  * not_operator, invalid (a field out of range), no_plan, no_charge, not_draft (the version is not a draft), draft_exists (the
  * code has a draft already), duplicate (the code, or the unit cost's key, model and date, is taken), no_price (a charge is
  * published with its price), retired.
@@ -121,6 +123,8 @@ export interface OpsAuditQuery {
 export const OPS_REFUSALS = [
   "not_operator", "no_workspace", "no_plan", "not_published", "same_plan", "no_charge", "bad_quantity", "bad_note", "bad_status",
   "no_request", "not_open", "invalid", "not_draft", "draft_exists", "duplicate", "no_price", "retired",
+  // ops_set_live (migration 0040, CR2-R30.1).
+  "bad_reason", "demo_copy", "already_live", "already_sandbox", "checks_open",
 ] as const;
 export type OpsRefusal = (typeof OPS_REFUSALS)[number];
 export type OpsResult<T> = { ok: true; value: T } | { ok: false; reason: OpsRefusal };
@@ -241,6 +245,11 @@ export interface OpsUsageCounter {
   overage: number;
 }
 
+/** ops_go_live_facts() (migration 0040): what the Go live checks need, and nothing about a person. */
+export interface OpsGoLiveFacts extends GoLiveFacts {
+  workspaceId: string;
+}
+
 export interface OpsStore {
   workspaceSummary(): Promise<OpsWorkspaceSummary[]>;
   /** `month` is YYYY-MM (UTC). */
@@ -273,6 +282,13 @@ export interface OpsStore {
   workspaceCharges(month: string): Promise<OpsWorkspaceCharge[]>;
   /** The usage_counters rows of the UTC month `month` (YYYY-MM). */
   usageCounters(month: string): Promise<OpsUsageCounter[]>;
+  /** Per workspace, the facts of the Go live checks (CR2-R30.1). */
+  goLiveFacts(): Promise<OpsGoLiveFacts[]>;
+  /**
+   * Go live (`live` true) or Return to sandbox, with the operator's reason (1 to 500 characters): one go_live_events row, one
+   * ops_audit row and one audit_log row of the workspace (CR2-R30.1, CR1-P12). Returns the go_live_events id.
+   */
+  setLive(workspaceId: string, live: boolean, reason: string, operatorId: string): Promise<OpsResult<{ eventId: string }>>;
 
   // ─── Phase M: the catalogue (direct writes on the platform tables; each write one transaction with one ops_audit row) ───
 
@@ -706,6 +722,26 @@ export function createOpsPgStore(client: OpsStoreClient): OpsStore {
       checkUuid(requestId, "plan request");
       checkUuid(operatorId, "operator");
       return call("SELECT ops_close_plan_request($1::uuid, $2, $3, $4::uuid) AS workspace_id", [requestId, status, note, operatorId], (r) => ({ workspaceId: text(r?.workspace_id) }));
+    },
+
+    async goLiveFacts() {
+      const rows = await q("SELECT workspace_id, sandbox, demo, live_since, grievance_contact_set, plan_code FROM ops_go_live_facts()");
+      return rows.map((r) => ({
+        workspaceId: text(r.workspace_id),
+        sandbox: r.sandbox === true,
+        demo: r.demo === true,
+        liveSince: r.live_since == null ? null : date(r.live_since).toISOString(),
+        grievanceContactSet: r.grievance_contact_set === true,
+        planCode: textOrNull(r.plan_code),
+      }));
+    },
+
+    async setLive(workspaceId, live, reason, operatorId) {
+      checkUuid(workspaceId, "workspace");
+      checkUuid(operatorId, "operator");
+      const r = reason.trim();
+      if (r.length < 1 || r.length > GO_LIVE_REASON_MAX) return no("bad_reason");
+      return call("SELECT ops_set_live($1::uuid, $2::boolean, $3, $4::uuid) AS id", [workspaceId, live, r, operatorId], (row) => ({ eventId: text(row?.id) }));
     },
 
     async planRequests(status) {

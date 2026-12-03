@@ -1,4 +1,5 @@
-// POST /api/ops/workspaces, the operator console's Workspaces tab: Assign plan and Add service charge (CR-01 tasks 62.1 and 65.1; CR1-R54.6, CR1-R55.4, CR1-R58.3).
+// POST /api/ops/workspaces, the operator console's Workspaces tab: Assign plan and Add service charge (CR-01 tasks 62.1 and 65.1; CR1-R54.6, CR1-R55.4, CR1-R58.3),
+// and Go live and Return to sandbox with a reason (CR-02 W2-J5, CR2-R30.1).
 // Refuses another site's post, then needs a signed-in operator; the form is read strictly by handleWorkspaceAction in
 // src/ops/console-actions.ts, which makes at most one store write (with exactly one ops_audit row, CR1-R53.5, CR1-P12) and
 // answers 303 back to the tab with a fixed code.

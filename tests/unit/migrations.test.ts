@@ -49,7 +49,10 @@ test("the app role has no BYPASSRLS and the definer functions are narrow", () =>
   // assign_demo_plan (owned by ap_definer, run by ap_app for a demo copy only).
   // 0037 (CR-02 W1-D1, CR2-R11.1) replaces erase_person, ops_storage_bytes and purge_demo_workspace with the reminders table in
   // them: no new definer (reminders_guard runs as the caller).
-  assert.equal((all.match(/SECURITY DEFINER/g) ?? []).length, 53);
+  // Plus, in 0040 (CR-02 W2-J5 and W2-J6, CR2-R30.1): ops_set_live and ops_go_live_facts (owned by ap_ops_definer, run by ap_ops
+  // only), and the ops_storage_bytes and purge_demo_workspace replacements with go_live_events and workspace_own_identifiers
+  // (workspaces_live_guard runs as the caller).
+  assert.equal((all.match(/SECURITY DEFINER/g) ?? []).length, 57);
   assert.match(all, /CREATE OR REPLACE FUNCTION claim_job[\s\S]*?locked_until/);
   // The only UPDATE any role holds on an append-only table is the erasure exception of AC-R26.3: two columns, to ap_eraser.
   const erasureGrant = "GRANT SELECT, UPDATE (guardian, field_salts) ON consent_receipts TO ap_eraser;";

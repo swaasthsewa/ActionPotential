@@ -1,7 +1,9 @@
 // /ops/workspaces, the operator console Workspaces tab (CR-01 tasks 59.2, 62.1, 64.1, 65.1; CR1-R54.6, CR1-R55.4, CR1-R57.3,
 // CR1-R58.3, CR1-P9). One row per workspace: name, plan version, members, this month's usage per key (against the plan's
 // limit where it has one), storage, and the month's estimated AI cost, cost, plan price, revenue and margin, each labelled
-// "Estimate"; then the per-plan rollup. Each row offers "Assign plan" and "Add service charge", posting to
+// "Estimate"; then the per-plan rollup. Each row shows Sandbox mode or Live since, with the Go live checks, and offers Go live
+// (every check met) or Return to sandbox, each with a required reason (CR-02 W2-J5, CR2-R30.1); and "Assign plan" and "Add
+// service charge". Every action posts to
 // /api/ops/workspaces (src/ops/console-actions.ts). Data from the ops_ definer functions and the platform tables through the
 // ap_ops pool only, which return workspace-level fields and never a person's data. GET ?q= searches the names.
 // Logic in src/views/ops-workspaces.ts; the maths in src/ops/costing.ts.
@@ -14,6 +16,7 @@ import { systemNow } from "../../../src/platform/clock/index.ts";
 import { logFailure } from "../../../src/web-log.ts";
 import { firstParam, utcDay, utcMonth } from "../../../src/views/ops-format.ts";
 import { parseWorkspaceSearch, parseWorkspacesPage, SEARCH_MAX, USAGE_COLUMNS, workspacesView, type WorkspaceRowView, type WorkspacesView } from "../../../src/views/ops-workspaces.ts";
+import { GO_LIVE_REASON_MAX } from "../../../src/ops/go-live.ts";
 import { LoadFailed, Notices, OpsHead, TableRegion } from "../../../components/ops/ops-parts.tsx";
 
 export const dynamic = "force-dynamic";
@@ -21,6 +24,49 @@ export const dynamic = "force-dynamic";
 type Search = { page?: string | string[]; q?: string | string[]; notice?: string | string[]; error?: string | string[] };
 
 const ACTION = "/api/ops/workspaces";
+
+/** Go live or Return to sandbox, with the checks and a required reason (CR2-R30.1). */
+function GoLiveAction({ w, q }: { w: WorkspaceRowView; q: string | null }) {
+  const g = w.goLive;
+  if (!g) return null;
+  const label = g.action === "return_to_sandbox" ? "Return to sandbox" : g.action === "go_live" ? "Go live" : "Go live checks";
+  return (
+    <details className="ops-confirm" data-go-live-action={g.action ?? "none"}>
+      <summary className="btn line sm">{label}</summary>
+      <div className="card pad tint-bg2 ops-confirm-body">
+        <ul className="ops-go-live-checks" aria-label={`Go live checks for ${w.name}`}>
+          {g.checks.map((c) => (
+            <li key={c.id} data-check={c.id} data-ok={c.ok ? "yes" : "no"}>
+              <span className={`pill ${c.pill.tone}`}>{c.pill.text}</span> <strong>{c.label}.</strong> {c.words}
+            </li>
+          ))}
+        </ul>
+        <p className="small">{g.summary}</p>
+        {g.action ? (
+          <form method="post" action={ACTION}>
+            <input type="hidden" name="action" value={g.action} />
+            <input type="hidden" name="workspaceId" value={w.id} />
+            {q ? <input type="hidden" name="q" value={q} /> : null}
+            <div className="field">
+              <label htmlFor={`reason-${w.id}`}>Reason (required)</label>
+              <textarea id={`reason-${w.id}`} name="reason" rows={2} required maxLength={GO_LIVE_REASON_MAX} />
+            </div>
+            <p className="small muted">
+              {g.action === "go_live"
+                ? "The workspace leaves Sandbox mode at once. The owner sees the reason on Admin, and the change is audited."
+                : "The workspace goes back to Sandbox mode at once: AI answers are simulated again. The owner sees the reason on Admin, and the change is audited."}
+            </p>
+            <button type="submit" className="btn primary sm">
+              {label}
+            </button>
+          </form>
+        ) : (
+          <p className="small muted">{w.tag === "Demo copy" ? "A demo copy stays in Sandbox mode." : "Go live is offered when every check is met."}</p>
+        )}
+      </div>
+    </details>
+  );
+}
 
 function RowActions({ w, q }: { w: WorkspaceRowView; q: string | null }) {
   if (w.assignChoices === null || w.chargeChoices === null) return <span className="small muted">Demo copies get the Demo plan by themselves.</span>;
@@ -102,7 +148,7 @@ export default async function OpsWorkspacesPage({ searchParams }: { searchParams
   let view: WorkspacesView | null = null;
   try {
     const store = await opsReadStore();
-    const [summary, usage, storage, ai, charges, plans, catalogue, unitCosts] = await Promise.all([
+    const [summary, usage, storage, ai, charges, plans, catalogue, unitCosts, goLive] = await Promise.all([
       store.workspaceSummary(),
       store.usage(month),
       store.storageBytes(),
@@ -111,6 +157,7 @@ export default async function OpsWorkspacesPage({ searchParams }: { searchParams
       store.plans(),
       store.serviceCharges(),
       store.unitCosts(),
+      store.goLiveFacts(),
     ]);
     view = workspacesView({
       summary,
@@ -120,6 +167,7 @@ export default async function OpsWorkspacesPage({ searchParams }: { searchParams
       charges,
       plans,
       catalogue,
+      goLive,
       rates: costingRates(unitCosts, aiCostRates(loadConfig())),
       month,
       page,
@@ -133,7 +181,7 @@ export default async function OpsWorkspacesPage({ searchParams }: { searchParams
     <main className="ops-page">
       <OpsHead
         title="Workspaces"
-        lede="Every workspace on this site with its plan, members, this month's usage and storage, and the month's estimated cost, revenue and margin. No person's data is shown here."
+        lede="Every workspace on this site with its plan, Go live status, members, this month's usage and storage, and the month's estimated cost, revenue and margin. No person's data is shown here."
       />
       <form method="get" action="/ops/workspaces" className="ops-filters card pad" aria-label="Search the workspaces">
         <div className="field">
@@ -200,6 +248,11 @@ export default async function OpsWorkspacesPage({ searchParams }: { searchParams
                       <th scope="row">
                         {w.name}
                         {w.tag ? <span className="ops-sub small muted">{w.tag}</span> : null}
+                        {w.goLive ? (
+                          <span className="ops-sub small" data-cell="go-live">
+                            {w.goLive.status}
+                          </span>
+                        ) : null}
                       </th>
                       <td data-cell="plan">
                         {w.plan}
@@ -230,7 +283,10 @@ export default async function OpsWorkspacesPage({ searchParams }: { searchParams
                         {w.revenueNote ? <span className="ops-sub small muted ops-note-cell">{w.revenueNote}</span> : null}
                       </td>
                       <td>
-                        <RowActions w={w} q={view.q} />
+                        <div className="ops-row-actions">
+                          <GoLiveAction w={w} q={view.q} />
+                          <RowActions w={w} q={view.q} />
+                        </div>
                       </td>
                     </tr>
                   ))}

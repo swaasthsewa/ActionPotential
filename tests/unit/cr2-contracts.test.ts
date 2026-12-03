@@ -1,6 +1,6 @@
 // CR-02 Wave 0 contracts (CR2-R2.1 to CR2-R2.11): each contract file exists, names its implementing zone in its first comment
-// line, and its stubs throw NotBuilt until that zone builds them (the reminder contract is built: W1-D1). ownIdentifiers
-// answers empty lists (W1-B2 ships first).
+// line, and its stubs throw NotBuilt until that zone builds them (the reminder contract is built: W1-D1). ownIdentifiers and
+// goLiveStatus are built (W2-J5, W2-J6, CR2-R30): they read the store a process wires with configureOwnWorkspace.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -12,6 +12,7 @@ import { RemindersNotConfigured } from "../../src/modules/next-action/reminders.
 import { eligibleAudience, EXCLUSION_REASONS } from "../../src/modules/consent/contracts.ts";
 import { createPersonManual } from "../../src/modules/people/contracts.ts";
 import { goLiveStatus, ownIdentifiers } from "../../src/ops/contracts.ts";
+import { configureOwnWorkspace, OwnWorkspaceNotConfigured } from "../../src/ops/workspace-reads.ts";
 import { verificationKeyBundle } from "../../src/modules/consent/ledger/contracts.ts";
 import { importSnippet } from "../../src/modules/imports/contracts.ts";
 import { budgetRefusalWords, isBudgetRefusal } from "../../src/platform/ai-gateway/budget-contracts.ts";
@@ -35,7 +36,6 @@ test("each stub throws NotBuilt with its zone", async () => {
   const calls: [string, () => Promise<unknown>, string][] = [
     ["eligibleAudience", () => eligibleAudience({ purpose: "marketing_email", channel: "email" }, ctx), "ZF"],
     ["createPersonManual", () => createPersonManual({ name: "Asha Test", consentMethod: "ask_via_qr" }, ctx), "ZC"],
-    ["goLiveStatus", () => goLiveStatus(ctx.workspaceId), "ZJ"],
     ["verificationKeyBundle", () => verificationKeyBundle(ctx), "ZI"],
     ["importSnippet", () => importSnippet({ text: "hello" }, ctx), "ZG"],
     ["sendAccountMail", () => sendAccountMail({ kind: "password_reset", to: "a@example.com", subject: "s", text: "t" }), "ZA"],
@@ -70,8 +70,30 @@ test("the reminder contract is built (W1-D1): unwired, it asks for configureRemi
   for (const [name, call] of calls) await assert.rejects(call, RemindersNotConfigured, name);
 });
 
-test("ownIdentifiers answers empty lists until W2-J6", async () => {
-  assert.deepEqual(await ownIdentifiers(ctx.workspaceId), { phones: [], emails: [], gstins: [], skus: [] });
+test("ownIdentifiers and goLiveStatus are built (W2-J5, W2-J6): unwired they ask for configureOwnWorkspace, wired they read its store", async () => {
+  configureOwnWorkspace(null);
+  await assert.rejects(ownIdentifiers(ctx.workspaceId), OwnWorkspaceNotConfigured);
+  await assert.rejects(goLiveStatus(ctx.workspaceId), OwnWorkspaceNotConfigured);
+  const seen: string[] = [];
+  configureOwnWorkspace(async () => ({
+    ownIdentifiers: async (ws) => {
+      seen.push(`own:${ws}`);
+      return { phones: ["+919999901001"], emails: ["sales@example.com"], gstins: ["27AAAAA0000A1Z5"], skus: ["KIT-500"] };
+    },
+    goLiveFacts: async (ws) => {
+      seen.push(`facts:${ws}`);
+      return { sandbox: true, demo: false, liveSince: null, grievanceContactSet: true, planCode: null };
+    },
+  }));
+  try {
+    assert.deepEqual(await ownIdentifiers(ctx.workspaceId), { phones: ["+919999901001"], emails: ["sales@example.com"], gstins: ["27AAAAA0000A1Z5"], skus: ["KIT-500"] });
+    const s = await goLiveStatus(ctx.workspaceId);
+    assert.deepEqual([s.live, s.liveSince], [false, null]);
+    assert.deepEqual(s.checks.map((c) => [c.id, c.ok]), [["grievance_contact", true], ["plan", false], ["owner_mfa", true], ["domain", true]]);
+    assert.deepEqual(seen, [`own:${ctx.workspaceId}`, `facts:${ctx.workspaceId}`]);
+  } finally {
+    configureOwnWorkspace(null);
+  }
 });
 
 test("the shared vocabularies match the design", () => {
