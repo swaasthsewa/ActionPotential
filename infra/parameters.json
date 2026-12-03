@@ -16,6 +16,8 @@
     { "name": "APP_COMMIT", "secret": false, "required": false, "how": "Set by docker-compose.yml from IMAGE_TAG (the deployed short git sha) for web, worker and scheduler, and written with each heartbeat (CR1-R54.1); no parameter needed. The app defaults to unknown." },
     { "name": "S3_BUCKET", "secret": false, "required": true, "how": "Stack output BucketName." },
     { "name": "AI_MODE", "secret": false, "required": true, "value": "simulator", "how": "simulator until a live adapter exists (docs/decisions.md, open gap: no live AI Gateway)." },
+    { "name": "AI_TEXT_MODEL_ID", "secret": false, "required": false, "how": "Optional. The Bedrock model id, inference profile id or ARN for text purposes (CR2-R38.1). The app defaults to Claude Haiku 4.5 through the India inference profile, in.anthropic.claude-haiku-4-5-20251001-v1:0. Check it with aws bedrock list-inference-profiles --region ap-south-1 and run a live smoke test before AI_MODE=live." },
+    { "name": "AI_VISION_MODEL_ID", "secret": false, "required": false, "how": "Optional. The Bedrock model id, inference profile id or ARN for reading card photos (CR2-R38.1). The app defaults to the same India Claude Haiku 4.5 profile as AI_TEXT_MODEL_ID." },
     { "name": "AI_TEXT_API_KEY", "secret": true, "required": false, "how": "Only when AI_MODE is live." },
     { "name": "AI_VISION_API_KEY", "secret": true, "required": false, "how": "Only when AI_MODE is live." },
     { "name": "AI_SPEECH_API_KEY", "secret": true, "required": false, "how": "Only when AI_MODE is live." },

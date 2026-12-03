@@ -1,6 +1,9 @@
-// S3 StoragePort adapter without the AWS SDK. AC-R28.1a, AC-R29.1, AC-R29.5a.
+// S3 StoragePort adapter without the AWS SDK. AC-R28.1a, AC-R29.1, AC-R29.5a; CR-02 W3-L3 (CR2-R37.1).
 // SigV4 is done with node:crypto. Not run against real S3 (no network here); the presign path is checked against the
 // AWS documented example in tests/unit/s3-storage.test.ts.
+// W3-L3 adds what browser uploads and the Worker need (./direct-upload.ts): a presigned PUT that signs the exact size and type
+// and refuses to overwrite (If-None-Match), HEAD, a ranged read of the first bytes, a streamed read with a size limit, a
+// server-side PUT and the object's s3:// URI (for Amazon Transcribe, W3-E10).
 import { createHash, createHmac } from "node:crypto";
 import { systemNow } from "../clock/index.ts";
 import { S3ObjectTooLarge, type StoragePort } from "../ports/index.ts";
@@ -14,7 +17,7 @@ export interface S3Credentials {
 }
 export type CredentialSource = S3Credentials | (() => Promise<S3Credentials>);
 
-type FetchLike = (url: string, init?: { method?: string; headers?: Record<string, string>; signal?: AbortSignal }) => Promise<Response>;
+type FetchLike = (url: string, init?: { method?: string; headers?: Record<string, string>; body?: Uint8Array<ArrayBuffer>; signal?: AbortSignal }) => Promise<Response>;
 
 export interface S3Options {
   region: string;
@@ -100,15 +103,18 @@ export function presignUrl(i: PresignInput): string {
   return `https://${i.host}${i.path}?${cq}&X-Amz-Signature=${signature}`;
 }
 
-/** Header-signed request (Authorization header) for server-side GET and DELETE with an empty body. */
-function signRequest(method: string, host: string, path: string, region: string, c: S3Credentials, now: Date): Record<string, string> {
+/**
+ * Header-signed request (Authorization header) for server-side S3 calls. `payloadHash` is the SHA-256 of the body (the empty
+ * body's for GET, HEAD and DELETE); `extra` headers (lower-case names) are signed too.
+ */
+function signRequest(method: string, host: string, path: string, region: string, c: S3Credentials, now: Date, payloadHash = EMPTY_SHA256, extra: Record<string, string> = {}): Record<string, string> {
   const stamp = amzDate(now);
   const date = stamp.slice(0, 8);
   const scope = `${date}/${region}/s3/aws4_request`;
-  const headers: Record<string, string> = { host, "x-amz-content-sha256": EMPTY_SHA256, "x-amz-date": stamp };
+  const headers: Record<string, string> = { ...extra, host, "x-amz-content-sha256": payloadHash, "x-amz-date": stamp };
   if (c.sessionToken) headers["x-amz-security-token"] = c.sessionToken;
   const names = Object.keys(headers).sort();
-  const canonical = [method, path, "", names.map((n) => `${n}:${headers[n]}\n`).join(""), names.join(";"), EMPTY_SHA256].join("\n");
+  const canonical = [method, path, "", names.map((n) => `${n}:${headers[n]!.trim()}\n`).join(""), names.join(";"), payloadHash].join("\n");
   const toSign = ["AWS4-HMAC-SHA256", stamp, scope, sha256(canonical)].join("\n");
   const signature = createHmac("sha256", signingKey(c.secretAccessKey, date, region)).update(toSign).digest("hex");
   const { host: _h, ...send } = headers;
@@ -138,11 +144,67 @@ export function signJsonRequest(i: {
   return { ...send, authorization: `AWS4-HMAC-SHA256 Credential=${i.credentials.accessKeyId}/${scope}, SignedHeaders=${names.join(";")}, Signature=${signature}` };
 }
 
+/** A presigned browser PUT: the URL and the headers the browser must send exactly as given (they are signed). */
+export interface PresignedUpload {
+  url: string;
+  method: "PUT";
+  headers: Record<string, string>;
+  expiresSeconds: number;
+}
+
+/** What HEAD says about an object. */
+export interface ObjectInfo {
+  sizeBytes: number;
+  /** The Content-Type it was stored with, lower case without parameters; "" when S3 gave none. */
+  contentType: string;
+}
+
+/** An object opened for reading as a stream (the body is not read yet). */
+export interface OpenedObject extends ObjectInfo {
+  body: ReadableStream<Uint8Array>;
+}
+
+/** Largest single PUT S3 accepts (5 GiB); anything above needs a multipart upload, which this adapter does not offer. */
+export const MAX_PUT_BYTES = 5 * 1024 ** 3;
+
 export interface S3Storage extends StoragePort {
   readonly kind: "s3";
+  readonly bucket: string;
+  readonly region: string;
+  /** The https origin browsers PUT to (`https://<host>`), for the page's connect-src and the bucket's CORS rule. */
+  readonly origin: string;
   /** Like get, but refuses (S3ObjectTooLarge) once the object is known to exceed maxBytes, before reading it all. */
   get(key: string, opts?: { maxBytes?: number }): Promise<Uint8Array | null>;
+  /**
+   * A presigned PUT for one browser upload. It signs the Content-Type, the exact Content-Length (S3 refuses any other size)
+   * and `If-None-Match: *` (S3 refuses to replace an object that exists, so a URL cannot overwrite a file already checked).
+   * The expiry is clamped to 1 to MAX_PRESIGN_SECONDS.
+   */
+  presignUpload(i: { key: string; contentType: string; sizeBytes: number; expiresSeconds: number }): Promise<PresignedUpload>;
+  /** Size and type of an object, or null when there is none. */
+  head(key: string): Promise<ObjectInfo | null>;
+  /** The first `bytes` bytes (a ranged GET), for content sniffing without reading the object; null when there is none. */
+  peek(key: string, bytes: number): Promise<Uint8Array | null>;
+  /** Opens an object as a stream; refuses (S3ObjectTooLarge) when its Content-Length passes maxBytes. Null when there is none. */
+  open(key: string, opts?: { maxBytes?: number }): Promise<OpenedObject | null>;
+  /** Server-side PUT of a whole body (for example audio staged for Amazon Transcribe). */
+  put(key: string, bytes: Uint8Array, contentType: string): Promise<void>;
+  /** `s3://<bucket>/<key>`, the media URI other AWS services read. */
+  uri(key: string): string;
 }
+
+/** The Content-Type S3 returned, lower case and without parameters. */
+const typeOf = (res: Response): string => (res.headers.get("content-type") ?? "").split(";")[0]!.trim().toLowerCase();
+const lengthOf = (res: Response): number => {
+  const n = Number(res.headers.get("content-length"));
+  return Number.isSafeInteger(n) && n >= 0 ? n : Number.NaN;
+};
+/** A Content-Type the adapter will sign or send: a type/subtype token with no parameters and no line breaks. */
+const CONTENT_TYPE = /^[a-z0-9][a-z0-9!#$&^_.+-]{0,126}\/[a-z0-9][a-z0-9!#$&^_.+-]{0,126}$/;
+const checkType = (t: string): string => {
+  if (!CONTENT_TYPE.test(t)) throw new Error("invalid content type");
+  return t;
+};
 
 export function createS3Storage(opts: S3Options): S3Storage {
   const host = opts.host ?? `${opts.bucket}.s3.${opts.region}.amazonaws.com`;
@@ -151,17 +213,22 @@ export function createS3Storage(opts: S3Options): S3Storage {
   const timeoutMs = opts.timeoutMs ?? 30_000;
   const creds = async (): Promise<S3Credentials> => (typeof opts.credentials === "function" ? opts.credentials() : opts.credentials);
 
-  async function send(method: "GET" | "DELETE", key: string): Promise<Response> {
+  async function send(method: "GET" | "DELETE" | "HEAD", key: string, unsigned: Record<string, string> = {}): Promise<Response> {
     const path = encPath(key);
     const headers = signRequest(method, host, path, opts.region, await creds(), now());
-    return doFetch(`https://${host}${path}`, { method, headers, signal: AbortSignal.timeout(timeoutMs) });
+    // A Range header need not be signed; S3 accepts unsigned headers that are not x-amz-*.
+    return doFetch(`https://${host}${path}`, { method, headers: { ...headers, ...unsigned }, signal: AbortSignal.timeout(timeoutMs) });
   }
+  const clampExpiry = (s: number): number => Math.max(1, Math.min(Math.floor(s), MAX_PRESIGN_SECONDS));
 
   return {
     kind: "s3",
+    bucket: opts.bucket,
+    region: opts.region,
+    origin: `https://${host}`,
 
     async presignPut(key, contentType, expiresSeconds) {
-      const expires = Math.max(1, Math.min(Math.floor(expiresSeconds), MAX_PRESIGN_SECONDS));
+      const expires = clampExpiry(expiresSeconds);
       return presignUrl({
         method: "PUT",
         host,
@@ -172,6 +239,24 @@ export function createS3Storage(opts: S3Options): S3Storage {
         expiresSeconds: expires,
         signedHeaders: { "content-type": contentType },
       });
+    },
+
+    async presignUpload(i) {
+      if (!Number.isSafeInteger(i.sizeBytes) || i.sizeBytes < 1 || i.sizeBytes > MAX_PUT_BYTES) throw new Error("invalid upload size");
+      const expires = clampExpiry(i.expiresSeconds);
+      const headers = { "content-type": checkType(i.contentType), "if-none-match": "*" };
+      const url = presignUrl({
+        method: "PUT",
+        host,
+        path: encPath(i.key),
+        region: opts.region,
+        credentials: await creds(),
+        now: now(),
+        expiresSeconds: expires,
+        // The browser sets Content-Length itself from the body; signing it makes S3 refuse a body of any other size.
+        signedHeaders: { ...headers, "content-length": String(i.sizeBytes) },
+      });
+      return { url, method: "PUT", headers, expiresSeconds: expires };
     },
 
     async get(key, o) {
@@ -205,10 +290,77 @@ export function createS3Storage(opts: S3Options): S3Storage {
       return new Uint8Array(await res.arrayBuffer());
     },
 
+    async head(key) {
+      const res = await send("HEAD", key);
+      if (res.status === 404) return null;
+      if (!res.ok) throw new S3Error("head", res.status);
+      const size = lengthOf(res);
+      if (!Number.isFinite(size)) throw new S3Error("head", 502); // no usable Content-Length: treat as a bad gateway answer
+      return { sizeBytes: size, contentType: typeOf(res) };
+    },
+
+    async peek(key, bytes) {
+      if (!Number.isSafeInteger(bytes) || bytes < 1 || bytes > 65_536) throw new Error("peek reads 1 to 65536 bytes");
+      const res = await send("GET", key, { range: `bytes=0-${bytes - 1}` });
+      if (res.status === 404) return null;
+      // 416: the object is empty, so there are no first bytes.
+      if (res.status === 416) {
+        await res.body?.cancel();
+        return new Uint8Array(0);
+      }
+      if (!res.ok) throw new S3Error("peek", res.status);
+      // A server that ignores Range answers 200 with the whole object: read no more than asked for.
+      if (!res.body) return new Uint8Array(0);
+      const reader = res.body.getReader();
+      const chunks: Uint8Array[] = [];
+      let total = 0;
+      while (total < bytes) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        chunks.push(value);
+        total += value.length;
+      }
+      await reader.cancel().catch(() => undefined);
+      return new Uint8Array(Buffer.concat(chunks).subarray(0, bytes));
+    },
+
+    async open(key, o) {
+      const res = await send("GET", key);
+      if (res.status === 404) return null;
+      if (!res.ok) throw new S3Error("get", res.status);
+      const size = lengthOf(res);
+      const max = o?.maxBytes;
+      if (max !== undefined && (!Number.isFinite(size) || size > max)) {
+        await res.body?.cancel();
+        throw new S3ObjectTooLarge(max);
+      }
+      if (!res.body) throw new S3Error("get", 502);
+      return { body: res.body, sizeBytes: size, contentType: typeOf(res) };
+    },
+
+    async put(key, bytes, contentType) {
+      if (bytes.length > MAX_PUT_BYTES) throw new Error("invalid upload size");
+      const path = encPath(key);
+      // A copy on its own ArrayBuffer: what fetch takes as a body, whatever buffer `bytes` views.
+      const body = new Uint8Array(bytes);
+      const headers = signRequest("PUT", host, path, opts.region, await creds(), now(), sha256(body), {
+        "content-length": String(body.length),
+        "content-type": checkType(contentType),
+      });
+      const res = await doFetch(`https://${host}${path}`, { method: "PUT", headers, body, signal: AbortSignal.timeout(timeoutMs) });
+      if (!res.ok) throw new S3Error("put", res.status);
+      await res.body?.cancel();
+    },
+
     async delete(key) {
       const res = await send("DELETE", key);
       if (res.status === 404 || res.status === 204 || res.ok) return;
       throw new S3Error("delete", res.status);
+    },
+
+    uri(key) {
+      encPath(key); // refuses dot segments, as every other call does
+      return `s3://${opts.bucket}/${key}`;
     },
   };
 }

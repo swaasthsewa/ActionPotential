@@ -1,9 +1,10 @@
 // MCP_Server stdio entry (task 26.2): AC-R19.2, AC-R19.3, AC-R19.8, AC-R20.1, AC-R32.3. Newline-delimited JSON-RPC framing over
-// in-memory streams with fake ports; no database. stdout carries protocol lines only; logs go to stderr.
+// in-memory streams with fake ports; no database. stdout carries protocol lines only; logs go to stderr. CR-02 W3-L5 (CR2-R39.1):
+// readFrames drops an over-long line while it streams in, so no line is held past MAX_LINE_CHARS.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { PassThrough } from "node:stream";
-import { answerLine, main, MAX_LINE_CHARS, serveStdio, withErrorLog, type MainIo } from "../../mcp/main.ts";
+import { answerLine, main, MAX_LINE_CHARS, readFrames, serveStdio, withErrorLog, type Frame, type MainIo } from "../../mcp/main.ts";
 import { APP_CLICK_REFUSAL, BAD_KEY_MESSAGE, createMcpServer, NO_KEY_MESSAGE, type McpScope, type McpServer } from "../../mcp/server.ts";
 import { PROTOCOL_VERSION } from "../../mcp/rpc.ts";
 import { MCP_KEY_PREFIX, type McpKeyStore } from "../../src/modules/mcp-key/index.ts";
@@ -36,6 +37,7 @@ function fakeServer(opts: { throwOnToday?: boolean } = {}) {
       draftsWaiting: async () => 0,
       people: async () => [],
     },
+    events: { recent: async () => [] },
     people: untouched,
     directory: untouched,
     timeline: untouched,
@@ -71,7 +73,7 @@ test("initialize, tools/list and tools/call each get one reply line, in order, w
   assert.equal(init.id, 1);
   assert.equal(init.result?.protocolVersion, PROTOCOL_VERSION);
   assert.equal(list.id, 2);
-  assert.equal((list.result?.tools as unknown[]).length, 8);
+  assert.equal((list.result?.tools as unknown[]).length, 9);
   assert.equal(call.id, "c");
   assert.equal(call.result?.isError, false);
   assert.equal(JSON.parse(call.result!.content![0].text).reviewsWaiting, 3);
@@ -102,6 +104,41 @@ test("an oversized line is refused without being parsed", async () => {
   const { server } = fakeServer();
   const r = JSON.parse((await answerLine(server, KEY, "x".repeat(MAX_LINE_CHARS + 1)))!);
   assert.equal(r.error.code, -32600);
+});
+
+async function frames(chunks: (string | Uint8Array)[], max: number): Promise<Frame[]> {
+  const out: Frame[] = [];
+  async function* input() {
+    for (const c of chunks) yield c;
+  }
+  for await (const f of readFrames(input(), max)) out.push(f);
+  return out;
+}
+
+test("readFrames splits lines across chunks, strips CR and keeps a last line without a newline (CR2-R39.1)", async () => {
+  assert.deepEqual(await frames(["ab", "c\r\nde", "f\n", "", "gh"], 10), [{ line: "abc" }, { line: "def" }, { line: "gh" }]);
+  // A multi-byte character split between two byte chunks is decoded whole.
+  const bytes = new TextEncoder().encode("नमस्ते\n");
+  assert.deepEqual(await frames([bytes.slice(0, 4), bytes.slice(4)], 100), [{ line: "नमस्ते" }]);
+});
+
+test("readFrames drops an over-long line as it streams in and carries on with the next (CR2-R39.1)", async () => {
+  // The long line arrives in many chunks and never in one piece: the reader yields one marker, not the text.
+  const long = Array.from({ length: 50 }, () => "x".repeat(10));
+  const out = await frames(["ok1\n", ...long, "tail\nok2\n"], 100);
+  assert.deepEqual(out, [{ line: "ok1" }, { tooLarge: true }, { line: "ok2" }]);
+  // Exactly at the limit is accepted; one more character is not.
+  assert.deepEqual(await frames(["y".repeat(100) + "\n"], 100), [{ line: "y".repeat(100) }]);
+  assert.deepEqual(await frames(["y".repeat(101) + "\n"], 100), [{ tooLarge: true }]);
+  assert.deepEqual(await frames(["z".repeat(101)], 100), [{ tooLarge: true }]);
+});
+
+test("serveStdio answers an over-long line with Request too large and the next request still works", async () => {
+  const { server } = fakeServer();
+  const lines = parse(await run(server, KEY, `${"q".repeat(MAX_LINE_CHARS + 5)}\n${msg({ id: 3, method: "tools/list" })}`));
+  assert.equal(lines.length, 2);
+  assert.deepEqual(lines[0], { jsonrpc: "2.0", id: null, error: { code: -32600, message: "Request too large" } });
+  assert.equal(lines[1].id, 3);
 });
 
 test("a missing or unknown key is refused with the reason and reaches no data (AC-R19.3)", async () => {

@@ -23,7 +23,8 @@ import { createConsentGate, type ConsentGate } from "../src/modules/consent/gate
 import type { ConsentStore } from "../src/modules/consent/ledger/index.ts";
 import { createPgConsentStore } from "../src/modules/consent/ledger/pg-store.ts";
 import { createLedgerVerifier } from "../src/modules/consent/verifier/index.ts";
-import type { PeopleSearchStore, PersonStatus } from "../src/modules/people/search.ts";
+import { MAX_HITS, MAX_QUERY_CHARS, type PersonHit, type PersonStatus } from "../src/modules/people/search.ts";
+import { LISTED_PERSON_SQL } from "../src/modules/identity/pg-store.ts";
 import { loadWorkspaceContext } from "../src/modules/scheduler-jobs/pg-store.ts";
 import { createPgTodayStore } from "../src/views/today-store.ts";
 import { loadPersonDetail } from "../src/views/people-store.ts";
@@ -32,7 +33,7 @@ import { importRowView } from "../src/views/imports.ts";
 import { loadRevivalData } from "../src/views/revival-store.ts";
 import { revivalRows } from "../src/views/revival.ts";
 import { issueReceiptToken, loadBusiness } from "../src/views/public-store.ts";
-import type { ImportStatusStore, McpDeps, McpScope, RevivalCandidateSource, TimelineStore } from "./server.ts";
+import type { ImportStatusStore, McpDeps, McpScope, NoBasisStore, PeopleFinder, RecentEventsStore, RevivalCandidateSource, TimelineStore } from "./server.ts";
 
 type Row = Record<string, unknown>;
 const rowsOf = (r: unknown): Row[] => ((r as { rows?: Row[] })?.rows ?? []) as Row[];
@@ -40,8 +41,6 @@ const rowsOf = (r: unknown): Row[] => ((r as { rows?: Row[] })?.rows ?? []) as R
 export const READ_ONLY_MESSAGE = "The MCP server has read and draft rights only";
 const refuse = (): Promise<never> => Promise.reject(new Error(READ_ONLY_MESSAGE));
 
-/** At most this many people are searched per call (newest first), matching the People page's limit order of magnitude. */
-export const MCP_SEARCH_LIMIT = 2000;
 /** At most this many findings are returned for one import. */
 export const MCP_FINDINGS_LIMIT = 50;
 const MAX_FINDING_CHARS = 300;
@@ -129,34 +128,127 @@ export function withNoReceiptAnswer(service: DraftService, deps: { consent: Cons
 const textList = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
 
 /**
- * People with their organisation, the Events they were met at (a booth Capture linked to them, or a visitor-form receipt whose
- * evidence_ref is `event:<id>;...`) and their tags (the Capture tags hot, warm, cold). `searchPeople` does the matching and hides
- * everything but the status of a withdrawn or erased Person.
+ * SQL fold for matching (alias-free): NFKD, combining accents of the Latin, Greek and Cyrillic ranges removed, lower case, runs
+ * of white space as one space, trimmed. The same expression is applied to the query and to each field, so both sides fold alike.
  */
-export function createPgPeopleSearchStore(client: TxClient): PeopleSearchStore {
+export const foldSql = (x: string): string =>
+  `lower(btrim(regexp_replace(regexp_replace(normalize(${x}, NFKD), '[\\u0300-\\u036f\\u1ab0-\\u1aff\\u1dc0-\\u1dff\\u20d0-\\u20ff\\ufe20-\\ufe2f]', '', 'g'), '\\s+', ' ', 'g')))`;
+
+/** The Events a person was met at (a booth Capture linked to them, or a visitor-form receipt whose evidence_ref is `event:<id>;...`), newest first. */
+const PERSON_EVENTS_SQL =
+  "ARRAY(SELECT e.name FROM events e WHERE e.workspace_id = p.workspace_id AND (" +
+  "EXISTS (SELECT 1 FROM captures c WHERE c.workspace_id = p.workspace_id AND c.person_id = p.id AND c.event_id = e.id) OR " +
+  "EXISTS (SELECT 1 FROM consent_receipts r WHERE r.workspace_id = p.workspace_id AND r.person_id = p.id AND r.evidence_ref LIKE ('event:' || e.id::text || '%'))" +
+  ") ORDER BY e.ends_on DESC NULLS LAST, e.name)";
+/** The person's Capture tags (hot, warm, cold). */
+const PERSON_TAGS_SQL = "ARRAY(SELECT DISTINCT c.tag FROM captures c WHERE c.workspace_id = p.workspace_id AND c.person_id = p.id AND c.tag IS NOT NULL ORDER BY c.tag)";
+
+/**
+ * People search in SQL (CR2-R39.1, CR-M01): only the people the web lists (LISTED_PERSON_SQL: a person merged away or named only
+ * in someone else's message is left out), matched on the folded name, organisation, Event names and tags, newest first, at most
+ * MAX_HITS. Matching happens before the limit, so an older person is found as well as a new one. A withdrawn or erased person
+ * comes back as the status alone (AC-R9.5, AC-R19.5).
+ */
+export function createPgPeopleFinder(client: TxClient): PeopleFinder {
   return {
-    people: (ws) =>
+    search: (ws, query) =>
+      withWorkspace(client, ws, async (tx) => {
+        const rows = rowsOf(
+          await tx.query(
+            "SELECT s.*, m.* FROM (SELECT p.id, p.status, p.display_name, o.name AS org, p.created_at, " +
+              `${PERSON_EVENTS_SQL} AS events, ${PERSON_TAGS_SQL} AS tags, q.q ` +
+              "FROM people p LEFT JOIN organisations o ON o.id = p.organisation_id AND o.workspace_id = p.workspace_id " +
+              `CROSS JOIN (SELECT ${foldSql("$2::text")} AS q) q ` +
+              `WHERE p.workspace_id = $1::uuid AND ${LISTED_PERSON_SQL}) s, ` +
+              `LATERAL (SELECT strpos(${foldSql("s.display_name")}, s.q) > 0 AS m_name, ` +
+              `s.org IS NOT NULL AND strpos(${foldSql("s.org")}, s.q) > 0 AS m_org, ` +
+              `EXISTS (SELECT 1 FROM unnest(s.events) n WHERE strpos(${foldSql("n")}, s.q) > 0) AS m_event, ` +
+              `EXISTS (SELECT 1 FROM unnest(s.tags) t WHERE strpos(${foldSql("t")}, s.q) > 0) AS m_tag) m ` +
+              "WHERE s.q <> '' AND (m.m_name OR m.m_org OR m.m_event OR m.m_tag) " +
+              "ORDER BY s.created_at DESC, s.id DESC LIMIT $3",
+            [ws, query.slice(0, MAX_QUERY_CHARS), MAX_HITS],
+          ),
+        );
+        return rows.map((r): PersonHit => {
+          const status = String(r.status) as PersonStatus;
+          // Withdrawn and erased people return the status alone: no id, name, organisation, Events or tags.
+          if (status !== "active") return { status };
+          const matched: Array<"name" | "organisation" | "event" | "tag"> = [];
+          if (r.m_name === true) matched.push("name");
+          if (r.m_org === true) matched.push("organisation");
+          if (r.m_event === true) matched.push("event");
+          if (r.m_tag === true) matched.push("tag");
+          return { status: "active", personId: String(r.id), name: String(r.display_name ?? ""), organisation: r.org == null ? null : String(r.org), events: textList(r.events), tags: textList(r.tags), matched };
+        });
+      }),
+  };
+}
+
+/**
+ * A grant in force for a purpose, as the Consent_Gate decides it (src/modules/consent/gate): a `granted` event on a receipt of
+ * the person, with no `withdrawn` event of the same purpose after it, no erasure of the person, and for a minor only a
+ * guardian's receipt. Alias `p` for people.
+ */
+const GRANT_IN_FORCE_SQL =
+  "EXISTS (SELECT 1 FROM consent_receipts r JOIN consent_events g ON g.workspace_id = r.workspace_id AND g.receipt_id = r.id AND g.kind = 'granted' " +
+  "WHERE r.workspace_id = p.workspace_id AND r.person_id = p.id AND (NOT p.minor_flag OR r.method = 'guardian_link') " +
+  "AND NOT EXISTS (SELECT 1 FROM consent_receipts r2 JOIN consent_events w ON w.workspace_id = r2.workspace_id AND w.receipt_id = r2.id AND w.kind = 'withdrawn' " +
+  "WHERE r2.workspace_id = r.workspace_id AND r2.person_id = r.person_id AND r2.purpose = r.purpose AND w.seq > g.seq) " +
+  "AND NOT EXISTS (SELECT 1 FROM consent_receipts r3 JOIN consent_events x ON x.workspace_id = r3.workspace_id AND x.receipt_id = r3.id AND x.kind = 'erased' " +
+  "WHERE r3.workspace_id = r.workspace_id AND r3.person_id = r.person_id))";
+
+/**
+ * The "people without a basis" list (CR2-R39.1, CR-M02): active, listed people with no grant in force for any purpose, whether
+ * or not they have a tag or an Event. Newest first, at most `limit`, with the total. Reads only.
+ */
+export function createPgNoBasisStore(client: TxClient): NoBasisStore {
+  return {
+    list: (ws, limit) =>
+      withWorkspace(client, ws, async (tx) => {
+        const rows = rowsOf(
+          await tx.query(
+            "SELECT p.id, p.display_name, o.name AS org, " +
+              `${PERSON_EVENTS_SQL} AS events, ` +
+              "EXISTS (SELECT 1 FROM consent_receipts r WHERE r.workspace_id = p.workspace_id AND r.person_id = p.id) AS has_receipt, " +
+              "count(*) OVER () AS total " +
+              "FROM people p LEFT JOIN organisations o ON o.id = p.organisation_id AND o.workspace_id = p.workspace_id " +
+              `WHERE p.workspace_id = $1::uuid AND p.status = 'active' AND ${LISTED_PERSON_SQL} AND NOT ${GRANT_IN_FORCE_SQL} ` +
+              "ORDER BY p.created_at DESC, p.id DESC LIMIT $2",
+            [ws, limit],
+          ),
+        );
+        return {
+          total: rows.length === 0 ? 0 : Number(rows[0]!.total),
+          people: rows.map((r) => ({
+            personId: String(r.id),
+            name: String(r.display_name ?? ""),
+            organisation: r.org == null ? null : String(r.org),
+            events: textList(r.events),
+            reason: r.has_receipt === true ? ("none_in_force" as const) : ("no_record" as const),
+          })),
+        };
+      }),
+  };
+}
+
+const isoDate = (v: unknown): string | null => (v == null ? null : v instanceof Date ? v.toISOString().slice(0, 10) : String(v).slice(0, 10));
+
+/**
+ * The workspace's recent and coming Events for `today` (CR2-R39.1, CR-M02): every Event whose last day (ends_on, else starts_on,
+ * else the day it was made) is no more than `days` before `today`, latest first, at most `limit`.
+ */
+export function createPgRecentEventsStore(client: TxClient): RecentEventsStore {
+  return {
+    recent: (ws, today, days, limit) =>
       withWorkspace(client, ws, async (tx) =>
         rowsOf(
           await tx.query(
-            "SELECT p.id, p.status, p.display_name, o.name AS org, " +
-              "ARRAY(SELECT e.name FROM events e WHERE e.workspace_id = p.workspace_id AND (" +
-              "EXISTS (SELECT 1 FROM captures c WHERE c.workspace_id = p.workspace_id AND c.person_id = p.id AND c.event_id = e.id) OR " +
-              "EXISTS (SELECT 1 FROM consent_receipts r WHERE r.workspace_id = p.workspace_id AND r.person_id = p.id AND r.evidence_ref LIKE ('event:' || e.id::text || '%'))" +
-              ") ORDER BY e.ends_on DESC NULLS LAST, e.name) AS events, " +
-              "ARRAY(SELECT DISTINCT c.tag FROM captures c WHERE c.workspace_id = p.workspace_id AND c.person_id = p.id ORDER BY c.tag) AS tags " +
-              "FROM people p LEFT JOIN organisations o ON o.id = p.organisation_id AND o.workspace_id = p.workspace_id " +
-              "WHERE p.workspace_id = $1::uuid ORDER BY p.created_at DESC, p.id DESC LIMIT $2",
-            [ws, MCP_SEARCH_LIMIT],
+            "SELECT e.id, e.name, e.starts_on, e.ends_on FROM events e " +
+              "WHERE e.workspace_id = $1::uuid AND coalesce(e.ends_on, e.starts_on, e.created_at::date) >= ($2::date - $3::int) " +
+              "ORDER BY coalesce(e.ends_on, e.starts_on, e.created_at::date) DESC, e.name, e.id LIMIT $4",
+            [ws, today, days, limit],
           ),
-        ).map((r) => ({
-          personId: String(r.id),
-          status: String(r.status) as PersonStatus,
-          name: String(r.display_name ?? ""),
-          organisation: r.org == null ? null : String(r.org),
-          events: textList(r.events),
-          tags: textList(r.tags),
-        })),
+        ).map((r) => ({ eventId: String(r.id), name: String(r.name), startsOn: isoDate(r.starts_on), endsOn: isoDate(r.ends_on) })),
       ),
   };
 }
@@ -270,7 +362,9 @@ export async function buildMcpScope(client: TxClient, ws: string, opts: Pick<Mcp
     limits: () => withWorkspace(client, ws, (tx) => planLimits(tx, ws)),
     sandbox,
     today: createPgTodayStore(client),
-    people: createPgPeopleSearchStore(client),
+    events: createPgRecentEventsStore(client),
+    people: createPgPeopleFinder(client),
+    noBasis: createPgNoBasisStore(client),
     directory,
     timeline: createPgTimelineStore(client),
     imports: createPgImportStatusStore(client, sandbox),

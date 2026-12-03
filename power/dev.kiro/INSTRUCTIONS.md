@@ -21,8 +21,9 @@ anything: those are clicks in the App, and the server refuses them.
 
 | Tool | Use it to |
 |---|---|
-| `today` | See what needs the user: reviews waiting, follow-ups due, revival candidates, drafts waiting |
+| `today` | See what needs the user: reviews waiting, follow-ups due, revival candidates, drafts waiting, and the recent and coming Events with their dates (`recentEvents`) |
 | `search_people` | Find people by name, organisation, Event or tag (`hot`, `warm`, `cold`) |
+| `people_without_basis` | List the people with no consent in force for any purpose, with or without a tag or Event. Reads only |
 | `get_timeline` | Read one person's history across sources, with evidence |
 | `import_status` | Check an import's progress and findings |
 | `explain_consent` | Read a person's consent basis, receipts and history. Changes nothing |

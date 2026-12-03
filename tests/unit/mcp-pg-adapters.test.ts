@@ -1,6 +1,7 @@
 // MCP_Server Postgres adapters against a recording fake pool (no database): AC-R19.2, AC-R19.4, AC-R19.5, AC-R19.8, AC-R19.9.
 // The key lookup runs outside any workspace; each tool call runs on one connection in one transaction with app.workspace_id set
-// to the key's workspace; the ports hold read and draft rights only.
+// to the key's workspace; the ports hold read and draft rights only. CR-02 W3-L5 (CR2-R39.1): search_people matches in SQL over
+// LISTED_PERSON_SQL with no candidate cap, people_without_basis and today's recent Events read through the same transaction.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createMcpServer, SIMULATED_LABEL } from "../../mcp/server.ts";
@@ -22,12 +23,20 @@ function fakePg(opts: { sandbox?: boolean; failOn?: RegExp } = {}) {
     if (opts.failOn?.test(sql)) throw new Error("boom");
     if (sql.includes("resolve_public_token")) return [{ workspace_id: WS }];
     if (sql.includes("FROM workspaces")) return [{ clock_offset_days: 0, stall_window_days: 45, sandbox: opts.sandbox ?? false, name: "Test Co", signing_key_id: "k1" }];
-    if (sql.includes("ARRAY(SELECT e.name")) {
+    // search_people: the database matched already and says which fields matched.
+    if (sql.includes("strpos(")) {
       return [
-        { id: ACTIVE, status: "active", display_name: "Asha Test", org: "Example Books", events: ["Test Expo"], tags: ["hot"] },
-        { id: WITHDRAWN, status: "withdrawn", display_name: "Asha Withdrawn", org: "Example Books", events: ["Test Expo"], tags: ["warm"] },
+        { id: ACTIVE, status: "active", display_name: "Asha Test", org: "Example Books", events: ["Test Expo"], tags: ["hot"], m_name: false, m_org: false, m_event: true, m_tag: false },
+        { id: WITHDRAWN, status: "withdrawn", display_name: "Asha Withdrawn", org: "Example Books", events: ["Test Expo"], tags: ["warm"], m_name: false, m_org: false, m_event: true, m_tag: false },
       ];
     }
+    if (sql.includes("has_receipt")) {
+      return [
+        { id: ACTIVE, display_name: "Asha Test", org: null, events: [], has_receipt: false, total: "3" },
+        { id: WITHDRAWN, display_name: "Ravi Test", org: "Example Books", events: ["Test Expo"], has_receipt: true, total: "3" },
+      ];
+    }
+    if (sql.includes("SELECT e.id, e.name, e.starts_on")) return [{ id: IMPORT, name: "Test Expo", starts_on: new Date("2026-11-28T00:00:00Z"), ends_on: "2026-11-30" }];
     if (sql.includes("FROM people p WHERE p.id = $1::uuid")) return [{ id: ACTIVE, status: "active", phone: null, email: "asha@example.test" }];
     if (sql.includes("FROM imports")) return [{ id: IMPORT, source: "whatsapp", status: "done", counts: { total: 10, processed: 10 }, errors: [], created_at: new Date("2026-12-01T00:00:00Z") }];
     if (sql.includes("FROM facts f")) return [{ kind: "promise_due", value: "2026-12-10", quote: "I will send it by the 10th" }];
@@ -93,6 +102,51 @@ test("search_people over Postgres rows returns only the status for a withdrawn p
   ]);
 });
 
+test("search_people matches in SQL over the listed people, with no candidate cap before matching (CR2-R39.1, CR-M01)", async () => {
+  const f = fakePg();
+  await f.server.call(KEY, "search_people", { query: "  José  Fernández " });
+  const q = f.log.find((c) => c.sql.includes("strpos("))!;
+  assert.ok(q, "one search statement");
+  // LISTED_PERSON_SQL: merged-away and mention-only people are left out, as on the People page.
+  assert.match(q.sql, /m\.merged_person_id = p\.id AND m\.status = 'applied'/);
+  assert.match(q.sql, /mentionOnly/);
+  // The query is folded by the same SQL as the fields, and the limit applies after the match.
+  assert.match(q.sql, /normalize\(\$2::text, NFKD\)/);
+  assert.match(q.sql, /WHERE s\.q <> '' AND \(m\.m_name OR m\.m_org OR m\.m_event OR m\.m_tag\) ORDER BY s\.created_at DESC, s\.id DESC LIMIT \$3$/);
+  assert.deepEqual(q.params, [WS, "  José  Fernández ", 50]);
+  assert.doesNotMatch(q.sql, /LIMIT 2000|\$2::int/);
+});
+
+test("people_without_basis and today's recent Events run in the call's transaction and only read (CR2-R39.1, CR-M02)", async () => {
+  const f = fakePg();
+  const nb = await f.server.call(KEY, "people_without_basis");
+  assert.ok(nb.ok);
+  if (!nb.ok) return;
+  assert.equal(nb.data.total, 3);
+  assert.equal(nb.data.shown, 2);
+  assert.deepEqual(nb.data.people, [
+    { personId: ACTIVE, name: "Asha Test", organisation: null, events: [], reason: "no_record" },
+    { personId: WITHDRAWN, name: "Ravi Test", organisation: "Example Books", events: ["Test Expo"], reason: "none_in_force" },
+  ]);
+  assert.match(String(nb.data.sentence), /^3 people have no consent in force.*The 2 newest are listed\.$/);
+  const list = f.log.find((c) => c.sql.includes("has_receipt"))!;
+  assert.match(list.sql, /p\.status = 'active'/);
+  assert.match(list.sql, /AND NOT EXISTS \(SELECT 1 FROM consent_receipts r JOIN consent_events g/);
+  assert.match(list.sql, /w\.kind = 'withdrawn'/);
+  assert.match(list.sql, /x\.kind = 'erased'/);
+  assert.match(list.sql, /NOT p\.minor_flag OR r\.method = 'guardian_link'/);
+  const today = await f.server.call(KEY, "today");
+  assert.ok(today.ok);
+  if (!today.ok) return;
+  assert.deepEqual(today.data.recentEvents, [{ eventId: IMPORT, name: "Test Expo", startsOn: "2026-11-28", endsOn: "2026-11-30" }]);
+  const ev = f.log.find((c) => c.sql.includes("SELECT e.id, e.name, e.starts_on"))!;
+  assert.match(String(ev.params[1]), /^\d{4}-\d{2}-\d{2}$/);
+  assert.deepEqual(ev.params.slice(2), [30, 10]);
+  for (const c of f.log) assert.doesNotMatch(c.sql, /^\s*(INSERT|UPDATE|DELETE)\b/i, c.sql);
+  const tx = f.log.filter((c) => c.conn !== "lookup");
+  assert.equal(new Set(tx.map((c) => c.conn)).size, 2, "one connection per call");
+});
+
 test("import_status labels findings Simulated only in a sandbox workspace (AC-R19.9)", async () => {
   for (const sandbox of [false, true]) {
     const r = await fakePg({ sandbox }).server.call(KEY, "import_status");
@@ -108,7 +162,7 @@ test("import_status labels findings Simulated only in a sandbox workspace (AC-R1
 
 test("no statement of a read tool writes, and the facts read skips people who are not active", async () => {
   const f = fakePg();
-  for (const [tool, args] of [["today", {}], ["search_people", { query: "a" }], ["import_status", {}], ["revival_candidates", {}], ["verify_ledger", {}], ["explain_consent", { personId: ACTIVE }], ["get_timeline", { personId: ACTIVE }]] as const) {
+  for (const [tool, args] of [["today", {}], ["search_people", { query: "a" }], ["people_without_basis", {}], ["import_status", {}], ["revival_candidates", {}], ["verify_ledger", {}], ["explain_consent", { personId: ACTIVE }], ["get_timeline", { personId: ACTIVE }]] as const) {
     await f.server.call(KEY, tool, args);
   }
   for (const c of f.log) assert.doesNotMatch(c.sql, /^\s*(INSERT|UPDATE|DELETE)\b/i, c.sql);

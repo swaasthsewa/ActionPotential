@@ -56,3 +56,36 @@ test("form-action is 'self' everywhere, and the Approval desk may also hand over
   assert.ok(csp("/approvals").includes("form-action 'self' https://wa.me https://api.whatsapp.com mailto:;"));
   for (const p of ["/", "/settings", "/review", "/approvals/x", "/c/e/abc"]) assert.ok(csp(p).includes("form-action 'self';"), p);
 });
+
+// CR-02 W3-L3 (CR2-R37.1): the upload pages may PUT straight to the upload bucket; every other page keeps connect-src 'self'.
+test("connect-src adds the upload bucket on the upload pages only", async () => {
+  const { isUploadPage } = await import("../../src/platform/security/headers.ts");
+  const origin = "https://ap-uploads-test.s3.ap-south-1.amazonaws.com";
+  const csp = (path: string, uploadOrigins?: string[]) => securityHeaders({ path, uploadOrigins })["Content-Security-Policy"];
+  for (const path of ["/imports/new", "/capture", "/capture/0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b", "/events/e1/cards", "/events/e1/cards/b2"]) {
+    assert.ok(isUploadPage(path), path);
+    assert.match(csp(path, [origin]), new RegExp(`connect-src 'self' ${origin.replace(/\./g, "\\.")};`), path);
+  }
+  for (const path of ["/", "/imports", "/imports/new/x", "/imports/123", "/events/e1", "/events/e1/cardsx", "/approvals", "/c/e/token", "/capturex"]) {
+    assert.ok(!isUploadPage(path), path);
+    assert.match(csp(path, [origin]), /connect-src 'self';/, path);
+  }
+  // Without S3 the upload pages keep connect-src 'self' too.
+  assert.match(csp("/imports/new"), /connect-src 'self';/);
+  assert.match(csp("/imports/new", []), /connect-src 'self';/);
+});
+
+test("an upload origin that is not https://<host> is refused, so nothing can be injected into the policy", () => {
+  for (const bad of ["http://bucket.example.test", "https://bucket.example.test/path", "https://a.example.test; script-src *", "https://*.example.test", "'unsafe-inline'", "https://"]) {
+    assert.throws(() => securityHeaders({ path: "/imports/new", uploadOrigins: [bad] }), /upload origin/, bad);
+  }
+});
+
+test("the edge guard passes the upload origins to the headers of every decision (CR2-R37.1)", async () => {
+  const { createEdgeGuard } = await import("../../src/platform/security/edge-guard.ts");
+  const origin = "https://ap-uploads-test.s3.ap-south-1.amazonaws.com";
+  const g = createEdgeGuard({ now: () => 0, uploadOrigins: [origin] });
+  const d = g({ path: "/imports/new", cookie: "ap_session=abc", remoteIp: "127.0.0.1" });
+  assert.ok(d.headers["Content-Security-Policy"]!.includes(`connect-src 'self' ${origin};`));
+  assert.ok(g({ path: "/people", cookie: "ap_session=abc", remoteIp: "127.0.0.1" }).headers["Content-Security-Policy"]!.includes("connect-src 'self';"));
+});

@@ -9,9 +9,9 @@ Use only the ActionPotential MCP tools. You read and draft. You never approve, h
 
 ## Step 1: Find the Event's people
 
-1. Call `search_people` with the Event's name. If the user gave only a description ("yesterday's expo"), search with the
-   main word (for example `expo`) and use the Event names in the `events` field of the hits. If more than one Event fits
-   and the user did not say which, ask before going on.
+1. If the user gave only a description ("yesterday's expo"), call `today` and pick the Event from `recentEvents` by its
+   dates (`startsOn`, `endsOn`) and name. If more than one Event fits and the user did not say which, ask before going on.
+   Then call `search_people` with the Event's name.
 2. Keep the hits whose `events` list holds that Event. A hit with only a `status` (`withdrawn` or `erased`) is a person
    you must not contact: count them, and do not look them up any other way.
 

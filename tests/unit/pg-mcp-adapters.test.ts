@@ -127,3 +127,70 @@ test("the tools run through the real adapters inside the key's workspace only", 
     await pool.end();
   }
 });
+
+// CR-02 W3-L5 (CR2-R39.1, CR-M01, CR-M02): search_people matches in SQL over the listed people only; people_without_basis
+// lists the people with no grant in force for any purpose, with or without a tag or Event; today names the recent Events.
+test("search_people matches in SQL over listed people; people_without_basis and today's recent Events read the real tables", { skip }, async () => {
+  const pool = await openPool("ap_app");
+  try {
+    const a = await seed(pool, "l5");
+    const server = createMcpServer(createPgMcpDeps({ lookup: pool, pool: pool as unknown as PgPool, masterKey: MASTER, appBaseUrl: "http://localhost:3000", sandboxMode: false }));
+    const ids = { accent: randomUUID(), merged: randomUUID(), mention: randomUUID(), untagged: randomUUID(), minor: randomUUID(), survivor: a.hot };
+    const today = (await pool.query("SELECT current_date::text AS d")).rows[0].d as string;
+    await asRole(pool, "ap_app", a.ws, async (q) => {
+      for (const [name, id, minor] of [["José Fernández", ids.accent, false], ["Merged Away l5", ids.merged, false], ["Mention Only l5", ids.mention, false], ["Untagged Nobody l5", ids.untagged, false], ["Minor Kid l5", ids.minor, true]] as const) {
+        await q("INSERT INTO people (id, workspace_id, display_name, minor_flag) VALUES ($1::uuid, $2::uuid, $3, $4)", [id, a.ws, name, minor]);
+      }
+      await q("INSERT INTO merges (workspace_id, survivor_person_id, merged_person_id, rule, status, snapshot) VALUES ($1::uuid, $2::uuid, $3::uuid, 'email', 'applied', '{}'::jsonb)", [a.ws, ids.survivor, ids.merged]);
+      await q("INSERT INTO facts (workspace_id, person_id, kind, value) VALUES ($1::uuid, $2::uuid, 'identity_person', '{\"mentionOnly\": true}'::jsonb)", [a.ws, ids.mention]);
+      // A recent Event with dates, one without dates (made today), and one that ended long ago.
+      await q("INSERT INTO events (workspace_id, name, kind, starts_on, ends_on) VALUES ($1::uuid, 'Recent Fair l5', 'trade_show', $2::date - 3, $2::date - 2)", [a.ws, today]);
+      await q("INSERT INTO events (workspace_id, name, kind) VALUES ($1::uuid, 'Undated Meetup l5', 'meetup')", [a.ws]);
+      await q("INSERT INTO events (workspace_id, name, kind, starts_on, ends_on) VALUES ($1::uuid, 'Old Fair l5', 'trade_show', $2::date - 120, $2::date - 119)", [a.ws, today]);
+    });
+    // A minor whose receipt is not a guardian's has no basis, as the gate decides.
+    const tx = createPgTx(pool as unknown as PgPool);
+    const store = createPgConsentStore(tx.client);
+    const recorder = createBasisRecorder({ signer: createReceiptSigner({ keys: createKeyService(MASTER), signingKeyId: "k1" }), ledger: createLedger({ store }), store });
+    await recorder.recordSelfQr({ personId: ids.minor, noticeVersion: "v1", personal: { email: `${ids.minor}@example.test` }, ticks: [{ purpose: "follow_up", channel: "email" }] }, { workspaceId: a.ws, clockOffsetDays: 0 });
+
+    const search = async (query: string) => data(await server.call(a.key, "search_people", { query })).hits as Record<string, unknown>[];
+    // Accents and case fold on both sides; the merged-away and mention-only people are never found (LISTED_PERSON_SQL).
+    assert.deepEqual((await search("jose FERNANDEZ")).map((h) => h.personId), [ids.accent]);
+    assert.deepEqual((await search("José")).map((h) => h.matched), [["name"]]);
+    assert.deepEqual(await search("Merged Away"), []);
+    assert.deepEqual(await search("Mention Only"), []);
+    assert.deepEqual(await search("%"), [], "the query is matched as text, not as a LIKE pattern");
+    const byTag = await search("warm");
+    assert.deepEqual(byTag.map((h) => h.personId), [a.noBasis]);
+    assert.deepEqual(byTag[0]!.matched, ["tag"]);
+
+    // people_without_basis: the untagged person with no Event, the person with no receipt, and the minor without a guardian;
+    // not the person with a follow-up receipt, not the withdrawn person, not the merged-away or mention-only people.
+    const nb = data(await server.call(a.key, "people_without_basis"));
+    const listed = nb.people as { personId: string; reason: string }[];
+    assert.deepEqual(
+      Object.fromEntries(listed.map((p) => [p.personId, p.reason])),
+      { [ids.accent]: "no_record", [ids.untagged]: "no_record", [ids.minor]: "none_in_force", [a.noBasis]: "no_record" },
+    );
+    assert.equal(nb.total, 4);
+    assert.ok(!listed.some((p) => [a.hot, a.withdrawn, ids.merged, ids.mention].includes(p.personId)));
+
+    // A withdrawal of the only purpose leaves the person with no grant in force.
+    await recorder.recordWithdrawal({ personId: a.hot, purpose: "follow_up", actor: "person" }, { workspaceId: a.ws, clockOffsetDays: 0 });
+    const after = (data(await server.call(a.key, "people_without_basis")).people as { personId: string; reason: string }[]).find((p) => p.personId === a.hot);
+    assert.equal(after?.reason, "none_in_force");
+
+    // today: the recent and undated Events with their dates, newest first; not the one that ended 119 days ago.
+    const events = data(await server.call(a.key, "today")).recentEvents as { name: string; startsOn: string | null; endsOn: string | null }[];
+    const names = events.map((e) => e.name);
+    assert.ok(names.includes("Recent Fair l5") && names.includes("Undated Meetup l5") && names.includes(a.eventName), names.join(", "));
+    assert.ok(!names.includes("Old Fair l5"));
+    const fair = events.find((e) => e.name === "Recent Fair l5")!;
+    assert.match(String(fair.startsOn), /^\d{4}-\d{2}-\d{2}$/);
+    assert.equal(Date.parse(`${fair.endsOn}T00:00:00Z`) - Date.parse(`${fair.startsOn}T00:00:00Z`), 86_400_000);
+    assert.equal(events.find((e) => e.name === "Undated Meetup l5")?.startsOn, null);
+  } finally {
+    await pool.end();
+  }
+});

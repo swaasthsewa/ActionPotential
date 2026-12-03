@@ -51,6 +51,8 @@ export interface GuardOptions {
   openLimits?: Readonly<Record<string, number>>;
   windowMs?: number;
   scriptHashes?: string[];
+  /** The upload bucket's https origin(s), for the upload pages' connect-src (securityHeaders, CR2-R37.1). Empty without S3. */
+  uploadOrigins?: readonly string[];
 }
 
 /**
@@ -117,7 +119,7 @@ export function createEdgeGuard(opts: GuardOptions): (req: GuardRequest) => Guar
     Object.entries(opts.openLimits ?? OPEN_LIMITED_ROUTES).map(([path, limit]) => [path, createRateLimiter(limit, windowMs, opts.now)]),
   );
   return (req) => {
-    const headers = securityHeaders({ path: req.path, scriptHashes: opts.scriptHashes, nonce: req.nonce });
+    const headers = securityHeaders({ path: req.path, scriptHashes: opts.scriptHashes, nonce: req.nonce, uploadOrigins: opts.uploadOrigins });
     const token = publicRouteToken(req.path);
     const open = openLimiters.get(req.path);
     if (token === null && open) {

@@ -1,1 +1,1 @@
-{ "version": 1, "maxInputTokens": 1500 }
+{ "version": 1, "maxInputTokens": 1500, "maxOutputTokens": 800 }
