@@ -1,7 +1,18 @@
 // Sign-up and sign-in logic (AC-R1.1a, AC-R1.1b, AC-R33.7). Pure: storage sits behind AuthStore, time is injected.
 // Email and password is the only way to sign in. There is no magic link and no one-time code. The one mail the App sends is a
 // password reset link to the account's own address (CR-02 D1, src/platform/auth/reset.ts), and that link only sets a password.
-import { hashPassword, needsRehash, PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH, verifyPassword, type ScryptParams, DEFAULT_PARAMS } from "./password.ts";
+import {
+  hashPassword,
+  needsRehash,
+  PASSWORD_HASHING,
+  PASSWORD_MAX_LENGTH,
+  PASSWORD_MIN_LENGTH,
+  PasswordHashBusy,
+  verifyPassword,
+  type HashLimiter,
+  type ScryptParams,
+  DEFAULT_PARAMS,
+} from "./password.ts";
 import { hashSessionToken, newSession, type NewSession, type SessionInfo } from "./session.ts";
 
 export const SIGNING_KEY_ID = "k1";
@@ -69,6 +80,8 @@ export interface AuthDeps {
   now: () => Date;
   /** Defaults to DEFAULT_PARAMS; tests pass cheap ones. */
   params?: ScryptParams;
+  /** Defaults to the process's PASSWORD_HASHING (2 at a time, capped queue; CR2-R35.1); tests pass their own. */
+  hashLimiter?: HashLimiter;
 }
 
 // Printable ASCII only. Postgres lower() in the CHECK on users.email follows the database locale for non-ASCII letters, so an
@@ -118,7 +131,8 @@ export async function signUp(deps: AuthDeps, input: { email: unknown; password: 
   const password = checkPasswordForSignUp(input.password);
   const name = typeof input.workspaceName === "string" ? input.workspaceName.trim() : "";
   if (name.length > WORKSPACE_NAME_MAX) throw new AuthRefusal("workspace_name");
-  const passwordHash = await hashPassword(password, deps.params ?? DEFAULT_PARAMS);
+  // PasswordHashBusy goes up to the handler (a 503); no account is made.
+  const passwordHash = await hashPassword(password, deps.params ?? DEFAULT_PARAMS, deps.hashLimiter ?? PASSWORD_HASHING);
   try {
     await deps.store.createAccount({ email, passwordHash, workspaceName: name || "My workspace", signingKeyId: SIGNING_KEY_ID });
   } catch (e) {
@@ -127,15 +141,28 @@ export async function signUp(deps: AuthDeps, input: { email: unknown; password: 
 }
 
 let dummyHash: Promise<string> | undefined;
-/** Verified against when the email is unknown, so an unknown email costs the same time as a wrong password. */
-function decoyHash(params: ScryptParams): Promise<string> {
-  dummyHash ??= hashPassword("decoy password, never matches", params);
+/**
+ * Verified against when the email is unknown, so an unknown email costs the same time as a wrong password. A failed attempt
+ * (PasswordHashBusy) is not kept, so the next sign-in makes it again.
+ */
+function decoyHash(params: ScryptParams, limiter: HashLimiter): Promise<string> {
+  if (!dummyHash) {
+    const made = hashPassword("decoy password, never matches", params, limiter);
+    dummyHash = made;
+    made.catch(() => {
+      if (dummyHash === made) dummyHash = undefined;
+    });
+  }
   return dummyHash;
 }
 
-/** AC-R1.1b: email and password only. Every failure raises the same AuthRefusal("credentials"). */
+/**
+ * AC-R1.1b: email and password only. Every failure raises the same AuthRefusal("credentials"). When hashing is busy it raises
+ * PasswordHashBusy instead (CR2-R35.1), whether or not the email has an account, and nothing is decided about the password.
+ */
 export async function signIn(deps: AuthDeps, input: { email: unknown; password: unknown }): Promise<SignedIn> {
   const params = deps.params ?? DEFAULT_PARAMS;
+  const limiter = deps.hashLimiter ?? PASSWORD_HASHING;
   const refuse = (): never => {
     throw new AuthRefusal("credentials");
   };
@@ -147,10 +174,17 @@ export async function signIn(deps: AuthDeps, input: { email: unknown; password: 
   }
   const password = typeof input.password === "string" && input.password.length <= PASSWORD_MAX_LENGTH ? input.password : null;
   const found = await deps.store.findCredentials(email);
-  const ok = await verifyPassword(password ?? "", found?.passwordHash ?? (await decoyHash(params)));
+  const ok = await verifyPassword(password ?? "", found?.passwordHash ?? (await decoyHash(params, limiter)), limiter);
   if (!found || password === null || !ok) return refuse();
   if (needsRehash(found.passwordHash, params)) {
-    await deps.store.updatePasswordHash(found.userId, await hashPassword(password, params));
+    let rehashed: string | null = null;
+    try {
+      rehashed = await hashPassword(password, params, limiter);
+    } catch (e) {
+      // Busy: the password was right, so sign in now and rehash on a later sign-in.
+      if (!(e instanceof PasswordHashBusy)) throw e;
+    }
+    if (rehashed !== null) await deps.store.updatePasswordHash(found.userId, rehashed);
   }
   const session = newSession(deps.now());
   await deps.store.createSession(found.userId, session.tokenHash, session.expiresAt);
