@@ -121,7 +121,8 @@ export function ApproveButton({ draftId, stored }: { draftId: string; stored: Nu
   const noteId = `approve-note-${draftId}`;
   return (
     <>
-      <button type="submit" name="action" value="approve" disabled={reason !== null} aria-describedby={reason !== null ? noteId : undefined}>
+      {/* CR2-R19.3: A approves on the desk (desk-keys.tsx); aria-keyshortcuts lets a screen reader announce it. */}
+      <button type="submit" name="action" value="approve" disabled={reason !== null} aria-describedby={reason !== null ? noteId : undefined} aria-keyshortcuts="A">
         Approve
       </button>
       {reason !== null ? (

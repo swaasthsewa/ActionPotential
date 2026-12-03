@@ -6,7 +6,7 @@
 // styles/pages/approvals.css.
 import { StatusBadge } from "../shell.tsx";
 import { CountedTextarea, OutcomeDialog } from "./outcome-dialog.tsx";
-import type { ClosedDeskView, ClosedDraftView, OutcomeLogView, OutcomeStripView } from "../../src/views/approval-outcomes.ts";
+import type { ClosedDeskView, ClosedDraftView, OutcomeLogView, OutcomeStripView, SentFormView } from "../../src/views/approval-outcomes.ts";
 
 export function ClosedDrafts({ view }: { view: ClosedDeskView }) {
   if (view.rows.length === 0) return null;
@@ -76,6 +76,40 @@ function OutcomeLog({ id, log, notice }: { id: string; log: OutcomeLogView; noti
   );
 }
 
+/**
+ * CR2-R9.1, CR2-R19.2: "I sent it · remind me on …". Its own route sets sent_confirmed_at and creates the Reminder on the day
+ * chosen here: a radio group (1, 3 or 7 days, or On a date) and a date input, a plain form that needs no script.
+ */
+function SentForm({ id, form }: { id: string; form: SentFormView }) {
+  const dateId = `remind-on-${id}`;
+  const hintId = `${dateId}-hint`;
+  return (
+    <form method="post" action={form.action} className="sent-form">
+      <fieldset className="sent-remind">
+        <legend>{form.legend}</legend>
+        <div className="sent-choices">
+          {form.choices.map((c) => (
+            <label key={c.value} className="sent-choice">
+              <input type="radio" name="remind" value={c.value} defaultChecked={c.checked} />
+              <span>{c.label}</span>
+            </label>
+          ))}
+        </div>
+        <div className="field sent-date">
+          <label htmlFor={dateId}>{form.date.label}</label>
+          <input id={dateId} name="remindOn" type="date" min={form.date.min ?? undefined} max={form.date.max ?? undefined} aria-describedby={hintId} />
+          <p id={hintId} className="small muted">
+            {form.date.hint}
+          </p>
+        </div>
+      </fieldset>
+      <button type="submit" className="btn sm leaf">
+        {form.label}
+      </button>
+    </form>
+  );
+}
+
 function OutcomeStrip({ id, strip }: { id: string; strip: OutcomeStripView }) {
   const headingId = `outcome-strip-${id}`;
   const kind = (outcome: string) => <input type="hidden" name="outcome" value={outcome} />;
@@ -84,14 +118,7 @@ function OutcomeStrip({ id, strip }: { id: string; strip: OutcomeStripView }) {
       <h4 id={headingId}>{strip.title}</h4>
       <p className="muted">{strip.explainer}</p>
       <div className="outcome-actions">
-        {strip.sent ? (
-          // CR2-R9.1: "I sent it" has its own route; it sets sent_confirmed_at and the reminder.
-          <form method="post" action={strip.sent.action}>
-            <button type="submit" className="btn sm leaf">
-              {strip.sent.label}
-            </button>
-          </form>
-        ) : null}
+        {strip.sent ? <SentForm id={id} form={strip.sent} /> : null}
         {strip.replied ? (
           <OutcomeDialog label={strip.replied.label} title={strip.replied.title} className="btn sm line">
             <form method="post" action={strip.action} className="outcome-form">

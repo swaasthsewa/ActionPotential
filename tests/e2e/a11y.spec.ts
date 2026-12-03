@@ -1,6 +1,8 @@
 // Accessibility on every key page (task 10.3): AC-R23.4, AC-R23.5, AC-R34.6, AC-R34.10, AC-R35.1; the Booth_QR (AC-R2.2a).
 // axe (WCAG 2 A and AA) in all four themes and no horizontal scroll, in each Playwright project (1440, 360 and 320 px).
 // Data comes from a Demo_Copy (owner persona) plus the demo actions, so every page has content rather than its empty state.
+// CR-02 W2-B6 (CR2-R19.3, CR2-R32.6): the Approval desk is on AppPage (h1 "Approvals: <sentence>"), checked with its
+// "Keyboard shortcuts" list open; W2-B4 (CR2-R19.1): the composer page. WRITTEN FOR WAVE 2, NOT RUN (Z0 runs e2e at the gate).
 import type { Page } from "@playwright/test";
 import { expect, expectNoAxeViolationsInAllThemes, expectNoHorizontalScroll, test } from "./fixtures.ts";
 import { captureAndRead, demoAction, demoImport, open, openExpoEvent, persona, settled } from "./demo-helpers.ts";
@@ -56,12 +58,21 @@ test("Revival, Approvals (with a waiting and a blocked draft), Consent and Admin
   await check(page, "/revival", /^Revival › Deal autopsy/);
   await demoAction(page, "Simulate a visitor consenting at the booth");
   await page.waitForURL(/\/c\/r\//);
-  await check(page, "/approvals", "Approvals");
+  await check(page, "/approvals", /^Approvals:\s?1 draft is waiting for your approval$/);
+  // The shortcut hint and the open "Keyboard shortcuts" list pass too.
+  await page.locator("details.desk-keys-list").getByText("Keyboard shortcuts", { exact: true }).click();
+  await check(page, null, /^Approvals: /);
   await demoAction(page, "Withdraw as a visitor");
   await page.waitForURL(/withdrawn=/);
   await open(page, "/approvals");
   await expect(page.locator(".app-status").filter({ hasText: /^Blocked$/ })).toHaveCount(1);
-  await check(page, null, "Approvals");
+  await check(page, null, /^Approvals:\s?1 is blocked$/);
+  // The manual composer (W2-B4) for the seed's Kabir Mehta.
+  await open(page, "/people");
+  await page.locator("main").getByRole("link", { name: "Kabir Mehta" }).first().click();
+  await page.waitForURL(/\/people\/[0-9a-f-]{36}$/);
+  const person = new URL(page.url()).pathname.split("/").pop() ?? "";
+  await check(page, `/approvals/compose?person=${person}`, /^Approvals:\s?New draft$/);
   await check(page, "/consent", /Consent/);
   await check(page, "/admin?tab=workspace", /^Admin/);
   await check(page, "/admin?tab=members", /^Admin/);

@@ -2,7 +2,8 @@
 // reminders on Today (src/views/today.ts). CR1-R32.2 (the outcome strip and which buttons show when), CR1-R32.4 (the outcome
 // log card in plain words), CR1-R32.5 (Today reads the reminders "sent" sets), CR1-R12.1 and AC-R34.12 (the status pills),
 // Addendum 15.14 D4. CR-02 W1-B1 (CR2-R9.1, CR2-R9.2, CR2-P7): a hand-over is "not marked as sent" until "I sent it", which
-// has its own route; the pill and the log say sent only from sent_confirmed_at.
+// has its own route; the pill and the log say sent only from sent_confirmed_at. CR-02 W2-B5 (CR2-R19.2): "I sent it · remind me
+// on …" offers 1, 3 or 7 days or a date; the pill and the log name the day of the Reminder it created.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -48,7 +49,8 @@ test("the pill moves through the D4 states: open desk badges, then handed over, 
   assert.equal(text(deskStatus("blocked", null)), "Blocked");
   assert.equal(text(deskStatus("handed_over", null)), "Handed over · not marked as sent");
   assert.equal(text(deskStatus("skipped", null)), "Skipped · recorded");
-  assert.equal(text(deskStatus("handed_over", "sent", null, "2026-12-09T06:00:00.000Z")), "Sent · reminder in 3 days");
+  assert.equal(text(deskStatus("handed_over", "sent", null, "2026-12-09T06:00:00.000Z", "2026-12-16")), "Sent · reminder on 16 Dec 2026");
+  assert.equal(text(deskStatus("handed_over", "sent", null, "2026-12-09T06:00:00.000Z")), "Sent · reminder set", "a sent draft whose reminder is not found");
   // CR2-P7: a "sent" Outcome without sent_confirmed_at (a row the 0038 backfill could not reach) is not shown as sent.
   assert.equal(text(deskStatus("handed_over", "sent")), "Handed over · not marked as sent");
   assert.equal(text(deskStatus("handed_over", "replied")), "Reply recorded");
@@ -94,7 +96,7 @@ test("a handed-over Draft with no Outcome shows all five buttons in the D4 order
     s.explainer,
     "Opening it in your app does not count as sent. Choose I sent it once you have sent it. Recording what happened adds to their timeline, moves the deal and sets the next reminder. Nothing is sent by ActionPotential.",
   );
-  assert.deepEqual(labels(s), ["I sent it · remind me in 3 days", "They replied · add a note", "Won deal (₹1,45,000)", "Said a clear no", "Lost"]);
+  assert.deepEqual(labels(s), ["I sent it", "They replied · add a note", "Won deal (₹1,45,000)", "Said a clear no", "Lost"]);
   assert.equal(s.action, `/api/drafts/${DRAFT_ID}/outcome`);
   assert.equal(s.sent?.action, `/api/drafts/${DRAFT_ID}/sent`, "I sent it posts to its own route (CR2-R9.1)");
   assert.equal(s.noDealNote, null);
@@ -121,7 +123,7 @@ test("the dialogs: the reply is required up to 2000 characters, the value is pre
 
 test("without an open deal, Won and Lost are hidden and the strip says why", () => {
   const s = strip({ deal: null });
-  assert.deepEqual(labels(s), ["I sent it · remind me in 3 days", "They replied · add a note", "Said a clear no"]);
+  assert.deepEqual(labels(s), ["I sent it", "They replied · add a note", "Said a clear no"]);
   assert.equal(s?.noDealNote, NO_DEAL_NOTE);
   assert.equal(NO_DEAL_NOTE, "There is no open deal for this person.");
 });
@@ -152,7 +154,12 @@ test("the log sentence says what changed, in plain words", () => {
     "You marked it as sent. Today will remind you on 13 Dec 2026 to check whether they replied.",
     "the reminder counts from sent_confirmed_at",
   );
-  assert.equal(outcomeLogSentence({ outcome: "sent", outcomeAt: "not a time", deal: null, wonValueMinor: null }), "You marked it as sent. Today will remind you in 3 days to check whether they replied.");
+  assert.equal(outcomeLogSentence({ outcome: "sent", outcomeAt: "not a time", deal: null, wonValueMinor: null }), "You marked it as sent. Today will remind you to check whether they replied.");
+  // CR2-R19.2: the Reminder's own day wins over the 3 days a "sent" recorded before W2-B5 was given.
+  assert.equal(
+    outcomeLogSentence({ outcome: "sent", outcomeAt: "2026-12-09T20:00:00.000Z", sentConfirmedAt: "2026-12-09T20:00:00.000Z", reminderDueOn: "2027-01-05", deal: null, wonValueMinor: null }),
+    "You marked it as sent. Today will remind you on 5 Jan 2027 to check whether they replied.",
+  );
   assert.equal(outcomeLogSentence({ outcome: "replied", outcomeAt: null, deal: deal(), wonValueMinor: null }), "Added their reply to their timeline. The deal stays at Negotiating.");
   assert.equal(outcomeLogSentence({ outcome: "replied", outcomeAt: null, deal: null, wonValueMinor: null }), "Added their reply to their timeline.");
   assert.equal(
@@ -228,7 +235,10 @@ test("after an Outcome: the log card, the pill, and the notice only on the Draft
 test("CR2-P7: the row says sent only from sent_confirmed_at, read from the outcome state or the draft", () => {
   const rec = closed({}, { outcome: "sent", outcomeAt: "2026-12-09T06:00:00.000Z" });
   const confirmed = { draftId: DRAFT_ID, outcome: "sent" as const, outcomeAt: rec.outcomeAt, sentConfirmedAt: "2026-12-09T06:00:00.000Z", deal: deal() };
-  assert.equal(statusBadgeText(closedDraftRow(rec, confirmed).status.badge, closedDraftRow(rec, confirmed).status.detail), "Sent · reminder in 3 days");
+  assert.equal(statusBadgeText(closedDraftRow(rec, confirmed).status.badge, closedDraftRow(rec, confirmed).status.detail), "Sent · reminder set");
+  const withReminder = closedDraftRow(rec, { ...confirmed, reminderDueOn: "2026-12-10" });
+  assert.equal(statusBadgeText(withReminder.status.badge, withReminder.status.detail), "Sent · reminder on 10 Dec 2026");
+  assert.equal(withReminder.log?.sentence, "You marked it as sent. Today will remind you on 10 Dec 2026 to check whether they replied.");
   const fromDraft = closedDraftRow(closed({ sentConfirmedAt: "2026-12-09T06:00:00.000Z" }, { outcome: "sent", outcomeAt: rec.outcomeAt }), undefined);
   assert.equal(fromDraft.status.badge, "outcome_sent");
   const unconfirmed = closedDraftRow(rec, { ...confirmed, sentConfirmedAt: null });
