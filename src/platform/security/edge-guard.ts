@@ -1,4 +1,4 @@
-// Request guard behind middleware.ts (AC-R30.1, AC-R30.3, AC-R30.4, AC-R30.5): pure, so it is tested without Next.js.
+// Request guard behind proxy.ts (AC-R30.1, AC-R30.3, AC-R30.4, AC-R30.5): pure, so it is tested without Next.js.
 // Combines securityHeaders (every response) with the per-IP and per-receipt limiters (public routes only).
 import { securityHeaders } from "./headers.ts";
 import { tokenFromCookieHeader } from "../auth/cookie.ts";

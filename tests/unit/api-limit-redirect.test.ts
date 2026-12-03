@@ -56,5 +56,5 @@ test("CR2-R8.4: requireSession passes the Referer and Host, and apiLimit builds 
   assert.doesNotMatch(limit, /redirect: `\/\?error=/, "the old redirect to Today is gone");
   assert.match(readFileSync("src/auth-server.ts", "utf8"), /apiLimit\(h\.get\("x-ap-path"\), gate\.session, \{ referer: h\.get\("referer"\), host: h\.get\("host"\) \}\)/);
   // The middleware names the path for every request it lets through, so x-ap-path is the request's own path.
-  assert.match(readFileSync("middleware.ts", "utf8"), /forward\.set\("x-ap-path", path\);/);
+  assert.match(readFileSync("proxy.ts", "utf8"), /forward\.set\("x-ap-path", path\);/);
 });

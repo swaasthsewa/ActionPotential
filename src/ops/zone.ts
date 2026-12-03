@@ -1,4 +1,4 @@
-// Zone separation in middleware.ts (CR1-R53.4, CR1-R53.7; design "Operator console"). Pure and edge-safe (no node:
+// Zone separation in proxy.ts (CR1-R53.4, CR1-R53.7; design "Operator console"). Pure and edge-safe (no node:
 // imports), so the middleware can use it and node:test can check it.
 //
 // /ops, /ops/..., /api/ops and /api/ops/... are the operator zone; every other path is the workspace zone.

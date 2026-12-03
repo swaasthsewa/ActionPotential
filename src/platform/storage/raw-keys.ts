@@ -1,4 +1,4 @@
-// Object keys and the bucket origin for browser uploads (CR-02 W3-L3, CR2-R37.1). Pure: no node: imports, so middleware.ts
+// Object keys and the bucket origin for browser uploads (CR-02 W3-L3, CR2-R37.1). Pure: no node: imports, so proxy.ts
 // (edge runtime) may import uploadOrigin for the page's connect-src.
 //
 // Every browser upload lands under `raw/<workspace id>/<purpose>/<upload id>`. The bucket's lifecycle rule deletes everything

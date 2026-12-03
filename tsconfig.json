@@ -3,7 +3,7 @@
     "target": "ES2022",
     "module": "ESNext",
     "moduleResolution": "Bundler",
-    "jsx": "preserve",
+    "jsx": "react-jsx",
     "strict": true,
     "noEmit": true,
     "allowImportingTsExtensions": true,
@@ -32,14 +32,15 @@
     "components",
     "instrumentation.ts",
     "mcp",
-    "middleware.ts",
+    "proxy.ts",
     "next-env.d.ts",
     "playwright.config.ts",
     "scripts",
     "seed",
     "src",
     "tests",
-    ".next/types/**/*.ts"
+    ".next/types/**/*.ts",
+    ".next/dev/types/**/*.ts"
   ],
   "exclude": [
     "node_modules"

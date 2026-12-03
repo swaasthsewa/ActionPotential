@@ -7,11 +7,11 @@
   "description": "Turns past conversations (cards, WhatsApp, email) into one consented pipeline.",
   "dependencies": {
     "jsqr": "^1.4.0",
-    "next": "^15.1.0",
+    "next": "^16.5.0",
     "pg": "^8.13.0",
     "qrcode-generator": "^2.0.4",
-    "react": "^19.0.0",
-    "react-dom": "^19.0.0"
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.10.0",

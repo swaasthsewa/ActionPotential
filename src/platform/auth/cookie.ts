@@ -1,4 +1,4 @@
-// Session cookie name and header parser. No node: imports, so middleware.ts can use it in the edge runtime.
+// Session cookie name and header parser. No node: imports, so proxy.ts can use it in the edge runtime.
 export const SESSION_COOKIE = "ap_session";
 
 /** Reads the session token from a Cookie header; null when absent or not shaped like a token. */

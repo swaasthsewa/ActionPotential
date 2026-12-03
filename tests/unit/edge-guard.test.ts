@@ -1,4 +1,4 @@
-// Logic behind middleware.ts (AC-R30.1, AC-R30.3 to AC-R30.5).
+// Logic behind proxy.ts (AC-R30.1, AC-R30.3 to AC-R30.5).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -102,8 +102,8 @@ test("the guard puts the request nonce in the Content-Security-Policy", () => {
   assert.throws(() => g({ path: "/signin", nonce: "x'; script-src *" }));
 });
 
-test("middleware.ts and the layout wire the nonce through x-nonce and the request CSP header", () => {
-  const mw = readFileSync("middleware.ts", "utf8");
+test("proxy.ts and the layout wire the nonce through x-nonce and the request CSP header", () => {
+  const mw = readFileSync("proxy.ts", "utf8");
   assert.match(mw, /newNonce\(\)/);
   assert.match(mw, /forward\.set\("x-nonce", nonce\)/);
   assert.match(mw, /forward\.set\("Content-Security-Policy"/);

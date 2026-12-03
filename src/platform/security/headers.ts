@@ -1,5 +1,5 @@
 // Security headers as a pure function (AC-R30.3, AC-R30.4, AC-R30.5; CR2-R37.1 for the upload pages' connect-src).
-// middleware.ts may call it.
+// proxy.ts may call it.
 export interface HeaderOptions {
   path: string;
   /** base64 SHA-256 hashes of allowed inline scripts, without the "sha256-" prefix */

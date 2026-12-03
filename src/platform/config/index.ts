@@ -225,7 +225,7 @@ export function parseOpsEnv(env: Env): OpsConfig {
 
 /**
  * The operator keys from the process environment, for `npm run ops:add-operator` (which runs on the server without the Web's
- * whole environment) and for middleware.ts (which must not parse or require the rest). Throws ConfigError.
+ * whole environment) and for proxy.ts (which must not parse or require the rest). Throws ConfigError.
  */
 export function loadOpsConfig(): OpsConfig {
   // Each key is named, not the whole object: the edge runtime of the middleware is only sure to provide named keys.
