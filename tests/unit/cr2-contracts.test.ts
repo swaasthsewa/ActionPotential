@@ -1,6 +1,7 @@
 // CR-02 Wave 0 contracts (CR2-R2.1 to CR2-R2.11): each contract file exists, names its implementing zone in its first comment
-// line, and its stubs throw NotBuilt until that zone builds them (built: reminders W1-D1, sendAccountMail W2-A6). ownIdentifiers and
-// goLiveStatus are built (W2-J5, W2-J6, CR2-R30): they read the store a process wires with configureOwnWorkspace.
+// line, and its stubs throw NotBuilt until that zone builds them (built: reminders W1-D1, composeDraft W1-B3, sendAccountMail W2-A6,
+// importSnippet W2-G5). ownIdentifiers and goLiveStatus are built (W2-J5, W2-J6, CR2-R30): they read the store a process wires with
+// configureOwnWorkspace.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -14,7 +15,8 @@ import { createPersonManual } from "../../src/modules/people/contracts.ts";
 import { goLiveStatus, ownIdentifiers } from "../../src/ops/contracts.ts";
 import { configureOwnWorkspace, OwnWorkspaceNotConfigured } from "../../src/ops/workspace-reads.ts";
 import { verificationKeyBundle } from "../../src/modules/consent/ledger/contracts.ts";
-import { importSnippet } from "../../src/modules/imports/contracts.ts";
+import { importSnippet, MAX_SNIPPET_BYTES } from "../../src/modules/imports/contracts.ts";
+import { bindSnippetImporter, isDuplicateSnippet, pastedBy, pasterOf } from "../../src/modules/imports/snippet-bind.ts";
 import { budgetRefusalWords, isBudgetRefusal } from "../../src/platform/ai-gateway/budget-contracts.ts";
 import { AccountMailNotSetUp, PLACEHOLDER_ACCOUNT_MAIL, sendAccountMail } from "../../src/platform/account-mail/contracts.ts";
 import { configureAccountMail } from "../../src/platform/account-mail/sender.ts";
@@ -38,7 +40,6 @@ test("each stub throws NotBuilt with its zone", async () => {
     ["eligibleAudience", () => eligibleAudience({ purpose: "marketing_email", channel: "email" }, ctx), "ZF"],
     ["createPersonManual", () => createPersonManual({ name: "Asha Test", consentMethod: "ask_via_qr" }, ctx), "ZC"],
     ["verificationKeyBundle", () => verificationKeyBundle(ctx), "ZI"],
-    ["importSnippet", () => importSnippet({ text: "hello" }, ctx), "ZG"],
   ];
   for (const [name, call, zone] of calls) {
     await assert.rejects(call, (e: unknown) => e instanceof NotBuilt && e.contract === name && e.zone === zone, name);
@@ -57,6 +58,25 @@ test("composeDraft is built (W1-B3): it calls the composer bound for the process
     assert.deepEqual(seen, [["manual", ctx.workspaceId]]);
   } finally {
     bindComposeDraft(null);
+  }
+});
+
+test("importSnippet is built (W2-G5): it calls the importer bound for the process, with the member pastedBy names", async () => {
+  const member = "44444444-4444-4444-8444-444444444444";
+  const seen: unknown[] = [];
+  bindSnippetImporter(async (input, c) => {
+    seen.push([input.text, c.workspaceId, pasterOf(c)]);
+    return { importId: "00000000-0000-4000-8000-000000000009", duplicate: true };
+  });
+  try {
+    const r = await importSnippet({ text: "Priya: Please send the price list." }, pastedBy(ctx, member));
+    assert.equal(r.importId, "00000000-0000-4000-8000-000000000009");
+    assert.equal(isDuplicateSnippet(r), true);
+    assert.deepEqual(seen, [["Priya: Please send the price list.", ctx.workspaceId, member]]);
+    assert.equal(pasterOf(pastedBy(ctx, "not a member id")), null, "only a member id is carried");
+    assert.equal(MAX_SNIPPET_BYTES, 20 * 1024);
+  } finally {
+    bindSnippetImporter(null);
   }
 });
 

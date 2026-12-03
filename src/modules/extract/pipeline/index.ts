@@ -1,6 +1,7 @@
 // Shared import pipeline (AC-R32.5, AC-R32.4, AC-R31.5, AC-R31.6). After any importer: extract, review queue,
 // resolve identities, basis check. Each step is a Worker job that enqueues the next, idempotent per import.
 // The next-action and draft steps attach later through `hooks` (tasks 21.5 and 23.1) and see only people who passed the basis check.
+// CR-02 W2-G5: a chat fact (a WhatsApp export or a pasted chat) stores the one line its quote came from (matchedLine).
 import { createHash } from "node:crypto";
 import type { WorkspaceContext } from "../../../platform/clock/index.ts";
 import { GatewayError, runWithOrigin, type Gateway, type SourceItem as GatewaySource } from "../../../platform/ai-gateway/index.ts";
@@ -176,6 +177,33 @@ function validFact(f: unknown, src: GatewaySource): f is ExtractedFact {
 
 const idOf = (...parts: string[]): string => createHash("sha256").update(parts.join("\u0000")).digest("hex").slice(0, 32);
 
+/** Purposes whose sources are chat windows, one message line per stamp: their facts keep the matched line (CR2-R26.1). */
+export const LINE_QUOTE_PURPOSES: ReadonlySet<string> = new Set(["chat_extract"]);
+const MAX_OCCURRENCES = 50;
+
+/**
+ * The one source line a fact's quote stands for (CR2-R26.1, CR1-R50.9: "store and quote the matched line"). A model may quote
+ * a few words of a line, or a run of lines up to a whole window; the Evidence is the full line, so it shows who said it and
+ * when, and never the whole window. For a quote over several lines, the line that holds the fact's value (any case) is taken,
+ * else the quote's first line with text. When the quote occurs more than once, the first occurrence whose lines hold the
+ * value wins. The result is always a line of `text` (so it passes the same verbatim check), or `quote` unchanged when the
+ * quote is not in the text. Pure.
+ */
+export function matchedLine(text: string, quote: string, value: string): string {
+  if (quote === "" || !text.includes(quote)) return quote;
+  const wanted = value.trim().toLowerCase();
+  let fallback: string | null = null;
+  for (let at = text.indexOf(quote), n = 0; at >= 0 && n < MAX_OCCURRENCES; at = text.indexOf(quote, at + 1), n++) {
+    const start = text.lastIndexOf("\n", at) + 1;
+    const endAt = text.indexOf("\n", at + quote.length);
+    const lines = text.slice(start, endAt < 0 ? text.length : endAt).split("\n");
+    const holding = wanted === "" ? undefined : lines.find((l) => l.toLowerCase().includes(wanted));
+    if (holding !== undefined) return holding;
+    fallback ??= lines.find((l) => l.trim() !== "") ?? lines[0] ?? quote;
+  }
+  return fallback ?? quote;
+}
+
 /** Importers hand over one job payload shape: the import id, plus the clock offset of the Workspace. */
 export interface PipelinePayload {
   importId: string;
@@ -252,6 +280,7 @@ export function identityItems(sourceId: string, facts: Pick<StoredFact, "kind" |
 export function createPipeline(deps: PipelineDeps): Pipeline {
   async function extract(importId: string, ctx: WorkspaceContext): Promise<ExtractResult> {
     const { purpose, sources } = await deps.sources.load(ctx.workspaceId, importId);
+    const lineQuotes = LINE_QUOTE_PURPOSES.has(purpose);
     const stored: StoredFact[] = [];
     const items: ReviewItem[] = [];
     for (const src of sources) {
@@ -296,13 +325,15 @@ export function createPipeline(deps: PipelineDeps): Pipeline {
         }
         // Fail closed: only the exact words high and medium count as trusted; anything else waits as low.
         const confidence: Confidence = raw.confidence === "high" || raw.confidence === "medium" ? raw.confidence : "low";
+        // A chat fact keeps the line it came from, not a fragment or the whole window (CR2-R26.1); still a verbatim part of the source.
+        const quote = lineQuotes ? matchedLine(src.text, raw.quote, raw.value) : raw.quote;
         const fact: StoredFact = {
-          id: idOf(importId, src.id, raw.kind, raw.value, raw.quote),
+          id: idOf(importId, src.id, raw.kind, raw.value, quote),
           workspaceId: ctx.workspaceId,
           importId,
           kind: raw.kind,
           value: raw.value,
-          quote: raw.quote,
+          quote,
           sourceId: src.id,
           confidence,
           // Facts read by fixed rules come after the model's and are never Simulator output.

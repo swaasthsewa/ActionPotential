@@ -4,6 +4,9 @@
 // CR-02: the other person's WhatsApp number is asked inline when the chat has none (W1-G2, CR2-R14.2), and the page checks
 // again every 3 seconds while the import is in progress, with a <noscript> meta refresh when JavaScript is off (W1-G3,
 // CR2-R14.3). The CSP has no directive that governs a meta refresh, and the island's refresh is a same-origin fetch.
+// CR-02 W2-G6 (CR2-R32.3): on the V1 shell (AppPage); the <noscript> meta refresh stays in the page body, outside any
+// loading state (this route is not in the (streamed) group). W2-G5 (CR2-R26.2): a finished import links to the person it
+// joined and to their open drafts ("Who this joined", src/views/import-stitch.ts).
 import { logFailure } from "../../../src/web-log.ts";
 import { notFound } from "next/navigation";
 import { workspaceClient, importFacts, importsReader, importWriteStore, sessionOrRedirect } from "../../../src/web-data.ts";
@@ -16,7 +19,11 @@ import { MAX_CONTACT_INPUT } from "../../../src/modules/imports/conversation.ts"
 import { AutoRefresh } from "./auto-refresh.tsx";
 import { importResultView, type ImportResultView } from "../../../src/views/import-result.ts";
 import { questionView, type QuestionView } from "../../../src/modules/imports/index.ts";
+import { importStitch } from "../../../src/modules/imports/pg-store.ts";
+import { PASTE_SOURCE } from "../../../src/modules/imports/sources.ts";
+import { importStitchView, type ImportStitchView } from "../../../src/views/import-stitch.ts";
 import { Evidence, Simulated, StatusBadge } from "../../../components/shell.tsx";
+import { AppPage } from "../../../components/shell/app-page.tsx";
 
 export const dynamic = "force-dynamic";
 
@@ -131,13 +138,46 @@ function ContactAsk({ id, c, error }: { id: string; c: ContactAskView; error: st
   );
 }
 
+function Stitch({ s }: { s: ImportStitchView }) {
+  return (
+    <section aria-labelledby="stitch-h" className="app-card">
+      <h2 id="stitch-h">{s.heading}</h2>
+      <p>{s.sentence}</p>
+      {s.people.length > 0 ? (
+        <ul>
+          {s.people.map((p) => (
+            <li key={p.key}>
+              {p.href ? <a href={p.href}>{p.name}</a> : p.name}
+              {p.note ? ` ${p.note}` : ""}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {s.drafts.length > 0 ? (
+        <ul aria-label="Open drafts">
+          {s.drafts.map((d) => (
+            <li key={d.key}>
+              <a href={d.href}>{d.label}</a>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {s.review ? (
+        <p>
+          <a href={s.review.href}>{s.review.label}</a>
+        </p>
+      ) : null}
+    </section>
+  );
+}
+
 // Each fact and promise a Simulator wrote carries the Simulated tag (facts.simulated, CR1-R14.2).
 function Result({ id, r, contactError }: { id: string; r: ImportResultView; contactError: string | null }) {
   return (
     <>
       {r.chat ? (
         <p>
-          Chat with {r.chat.counterpart ?? "one person"}: {r.chat.messages} messages{r.chat.from ? `, from ${r.chat.from} to ${r.chat.to}` : ""}.
+          Chat with {r.chat.counterpart ?? "one person"}: {r.chat.messages} {r.chat.messages === 1 ? "message" : "messages"}{r.chat.from ? `, from ${r.chat.from} to ${r.chat.to}` : ""}.
         </p>
       ) : null}
       {r.mailbox ? (
@@ -229,6 +269,7 @@ export default async function ImportPage({ params, searchParams }: { params: Pro
   let load: Parameters<typeof importDetailView>[0];
   let question: QuestionView | null = null;
   let result: ImportResultView | null = null;
+  let stitch: ImportStitchView | null = null;
   try {
     const record = await (await importsReader()).get(session.workspaceId, id);
     load = { ok: true, record };
@@ -239,6 +280,7 @@ export default async function ImportPage({ params, searchParams }: { params: Pro
       const p = await importPromises(await workspaceClient(), session.workspaceId, id);
       const today = localDay(now({ clockOffsetDays: p.clockOffsetDays }), p.timeZone);
       result = importResultView(record.source, record.status, record.counts, await importFacts(session.workspaceId, id), { lines: p.lines, today });
+      if (record.status === "done") stitch = importStitchView(record.status, await importStitch(await workspaceClient(), session.workspaceId, id));
     }
   } catch (e) {
     logFailure("/imports/[id]", e);
@@ -248,15 +290,14 @@ export default async function ImportPage({ params, searchParams }: { params: Pro
   if (view.state === "missing") notFound();
   if (view.state === "error") {
     return (
-      <main className="app-page">
-        <h1>Import</h1>
+      <AppPage kicker="Imports" title="Import" className="imports-page">
         <p className="app-error" role="alert">
           {view.sentence}. Nothing was changed.
         </p>
         <a className="app-button" href={view.action.href}>
           {view.action.label}
         </a>
-      </main>
+      </AppPage>
     );
   }
   const r = view.row;
@@ -264,11 +305,14 @@ export default async function ImportPage({ params, searchParams }: { params: Pro
   const contactError = isContactCode(q.error) && q.error !== "contact_closed" ? CONTACT_MESSAGES[q.error] : null;
   // In progress, or waiting for the steps that run again after a number was added: the page checks again by itself.
   const refreshing = r.refreshing || result?.contact?.step === "pending";
+  const pasted = load.ok && load.record?.source === PASTE_SOURCE;
   return (
-    <main className="app-page">
-      <h1>{r.sourceLabel}</h1>
-      <p className="app-lede">{result?.sentence ?? view.sentence}</p>
-      {q.duplicate ? <p role="status">This file was imported before, so nothing new was added. This is the earlier import.</p> : null}
+    <AppPage kicker="Imports" title={r.sourceLabel} lede={result?.sentence ?? view.sentence} className="imports-page">
+      {q.duplicate ? (
+        <p role="status">
+          {pasted ? "This text was pasted before, so nothing new was added. This is the earlier import." : "This file was imported before, so nothing new was added. This is the earlier import."}
+        </p>
+      ) : null}
       {refreshing ? (
         <>
           <AutoRefresh seconds={REFRESH_SECONDS} />
@@ -296,6 +340,7 @@ export default async function ImportPage({ params, searchParams }: { params: Pro
       </p>
       {r.percent !== null ? <progress max={100} value={r.percent} aria-label="Progress" /> : null}
       {question ? <Question id={id} q={question} error={q.error === "question"} dateOrder={q.dateOrder} /> : null}
+      {stitch ? <Stitch s={stitch} /> : null}
       {result ? <Result id={id} r={result} contactError={contactError} /> : null}
       {refreshing ? (
         <p>This page checks again every {REFRESH_SECONDS} seconds by itself.</p>
@@ -320,6 +365,6 @@ export default async function ImportPage({ params, searchParams }: { params: Pro
       <p>
         <a href="/imports">Back to imports</a>
       </p>
-    </main>
+    </AppPage>
   );
 }

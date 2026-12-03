@@ -15,8 +15,20 @@ import { encodeLineRef } from "./line-ref.ts";
 import { contactLabel, escapeContinuation, escapeMailBody, mailFromLabel, USER_LABEL } from "./speaker.ts";
 import { knownTimeZone, zonedToUtc } from "./time-zone.ts";
 
-export type ImportSourceKind = "whatsapp" | "mbox";
-export const IMPORT_KINDS: readonly ImportSourceKind[] = ["whatsapp", "mbox"];
+import { IMPORT_KINDS, isChatSource, PASTE_SOURCE, type FileImportKind, type ImportSourceKind } from "./sources.ts";
+
+// A pasted chat is source "paste" (importSnippet, CR2-R26.1, src/modules/imports/snippet.ts); sources.ts holds the list.
+export { CHAT_SOURCES, IMPORT_KINDS, isChatSource, PASTE_SOURCE, type FileImportKind, type ImportSourceKind } from "./sources.ts";
+
+/**
+ * Parses a chat's text. A pasted chat whose dates fit both orders is read day first (the order Indian phones use), so a short
+ * paste asks nothing about dates (W2-G5); an export asks (AC-R5.3b). An answer given by the user always wins.
+ */
+export function parseChat(source: string, text: string, dateOrder?: DateOrder): ParseResult {
+  if (dateOrder) return parse(text, { dateOrder });
+  const r = parse(text);
+  return source === PASTE_SOURCE && r.dateOrder.status === "ambiguous" && r.dateOrder.possible.includes("dayFirst") ? parse(text, { dateOrder: "dayFirst" }) : r;
+}
 
 export const WINDOW_SIZE = 150;
 export const WINDOW_OVERLAP = 20;
@@ -46,10 +58,23 @@ export interface ImportWriteStore {
    * Inserts the import with its pending text. Returns the existing id instead when the same file was imported before (AC-R29.7).
    * `sizeBytes` is the uploaded file's size, for the plan's import_max_mb; the Postgres store throws LimitRefused at a hard
    * plan limit (CR1-R56.5), and nothing is stored.
+   * `items` (a paste that needs no question, W2-G5): the Source_Items are written and pipeline_extract is enqueued in the same
+   * transaction, so the import is either not there or on its way. `startedBy` is null when no member is named (a contract call
+   * without an actor); the audit row then names "system".
    */
   create(
     ws: string,
-    i: { source: ImportSourceKind; fileHash: string; startedBy: string; pendingText: string | null; status: string; counts: Record<string, unknown>; errors: string[]; sizeBytes?: number },
+    i: {
+      source: ImportSourceKind;
+      fileHash: string;
+      startedBy: string | null;
+      pendingText: string | null;
+      status: string;
+      counts: Record<string, unknown>;
+      errors: string[];
+      sizeBytes?: number;
+      items?: NewSourceItem[];
+    },
   ): Promise<{ id: string; created: boolean }>;
   get(ws: string, id: string): Promise<ImportRow | null>;
   /**
@@ -63,7 +88,7 @@ export type StartResult =
   | { ok: true; id: string; duplicate: boolean }
   | { ok: false; code: Refusal["code"] | "kind" | "unreadable"; message: string };
 
-const UPLOAD_KIND: Record<ImportSourceKind, UploadKind> = { whatsapp: "whatsapp", mbox: "mbox" };
+const UPLOAD_KIND: Record<FileImportKind, UploadKind> = { whatsapp: "whatsapp", mbox: "mbox" };
 
 const CHAT_ISSUES: Record<string, string> = {
   zip_unreadable: "The .zip file could not be read. Export the chat again and try once more.",
@@ -77,8 +102,8 @@ const CHAT_ISSUES: Record<string, string> = {
  * that ignores the declared type, zip traversal and expansion bomb), then dedupes on the content hash through the imports table.
  */
 export async function startImport(store: ImportWriteStore, ws: string, memberId: string, kind: string, bytes: Uint8Array): Promise<StartResult> {
-  if (!IMPORT_KINDS.includes(kind as ImportSourceKind)) return { ok: false, code: "kind", message: "Choose a WhatsApp chat or a mailbox file." };
-  const source = kind as ImportSourceKind;
+  if (!IMPORT_KINDS.includes(kind as FileImportKind)) return { ok: false, code: "kind", message: "Choose a WhatsApp chat or a mailbox file." };
+  const source = kind as FileImportKind;
   if (bytes.length > SIZE_LIMITS[UPLOAD_KIND[source]]) {
     return { ok: false, code: "too_large", message: source === "whatsapp" ? CHAT_ISSUES.too_large : "This mailbox file is larger than 200 MB. Export a shorter period or fewer folders and try again." };
   }
@@ -91,7 +116,7 @@ export async function startImport(store: ImportWriteStore, ws: string, memberId:
   return { ok: true, id: r.id, duplicate: !r.created };
 }
 
-function decodeFor(source: ImportSourceKind, bytes: Uint8Array, _sniffed: Sniffed): { ok: true; text: string } | { ok: false; message: string } {
+function decodeFor(source: FileImportKind, bytes: Uint8Array, _sniffed: Sniffed): { ok: true; text: string } | { ok: false; message: string } {
   if (source === "whatsapp") {
     const t = chatText(bytes);
     return t.ok ? t : { ok: false, message: CHAT_ISSUES[t.issue] };
@@ -108,6 +133,7 @@ export interface MailParticipant {
   mailCount: number;
 }
 
+/** A pasted chat asks the same questions as a WhatsApp export (`source` "whatsapp"), so the page shows one form. */
 export type QuestionView =
   | { source: "whatsapp"; flow: WhatsappFlowView }
   | { source: "mbox"; sentence: string; kept: number; skipped: number; addresses: MailParticipant[] };
@@ -131,7 +157,7 @@ const isOrder = (v: unknown): v is DateOrder => v === "dayFirst" || v === "month
 
 export function questionView(row: ImportRow, dateOrder?: string): QuestionView | null {
   if (row.pendingText === null) return null;
-  if (row.source === "whatsapp") return { source: "whatsapp", flow: whatsappFlowView(parse(row.pendingText, isOrder(dateOrder) ? { dateOrder } : {})) };
+  if (isChatSource(row.source)) return { source: "whatsapp", flow: whatsappFlowView(parseChat(row.source, row.pendingText, isOrder(dateOrder) ? dateOrder : undefined)) };
   const r = parseMailbox(row.pendingText);
   return { source: "mbox", sentence: "Which of these addresses are yours?", kept: r.kept.length, skipped: r.skipped.length, addresses: mailParticipants(r) };
 }
@@ -199,10 +225,11 @@ export interface WhatsappAnswer {
 
 export async function answerWhatsapp(store: ImportWriteStore, ws: string, id: string, actor: string, a: WhatsappAnswer): Promise<AnswerResult> {
   const row = await store.get(ws, id);
-  if (!row || row.source !== "whatsapp") return { ok: false, code: "not_found", message: "That import was not found." };
+  // A pasted chat with two senders asks "Which of these is you?" here too (W2-G5, src/modules/imports/snippet.ts).
+  if (!row || !isChatSource(row.source)) return { ok: false, code: "not_found", message: "That import was not found." };
   if (row.pendingText === null) return { ok: false, code: "answered", message: "This import was already answered." };
   const order = isOrder(a.dateOrder) ? a.dateOrder : undefined;
-  const parsed = parse(row.pendingText, order ? { dateOrder: order } : {});
+  const parsed = parseChat(row.source, row.pendingText, order);
   const flow = whatsappFlowView(parsed, typeof a.me === "string" ? a.me : null);
   const refuse = async (message: string) => {
     await store.finish(ws, id, { actor, status: "refused", counts: {}, errors: [message], items: [] });

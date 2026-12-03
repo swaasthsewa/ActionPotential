@@ -1,6 +1,9 @@
 // Upload and import (tasks 18.3, 19.3, 20.2): AC-R5.3b, AC-R5.4, AC-R5.5, AC-R5.10, AC-R6.4b, AC-R6.6, AC-R6.7, AC-R29.7, AC-R32.10, AC-R35.1
 // CR-02: CR2-R14.2 (W1-G2, the number of a saved-name chat asked inline), CR2-R14.3 (W1-G3, the page refreshes itself every
 // 3 seconds while in progress, with a meta refresh when JavaScript is off, and keeps "Check again").
+// W2-G5 (CR2-R26.1, CR2-R26.2, AC-P3): "Paste a chat" runs the normal pipeline, each fact quotes its matched line, the result
+// links to the person it joined; the same text again is the earlier import; long or nameless text is refused with fixed words.
+// W2-G6 (CR2-R32.3): the pages are on AppPage, so each h1 is "Imports: <title>".
 // Needs the Worker (second webServer in playwright.config.ts) to run the pipeline. Files are the synthetic seed (reserved names and domains).
 import type { Page } from "@playwright/test";
 import { buildSeed } from "../../seed/index.ts";
@@ -178,17 +181,91 @@ test("a file of the wrong kind is refused with the reason, and imports need a gr
   await expect(page.getByText("You have not imported anything yet", { exact: true })).toBeVisible();
 });
 
+async function paste(page: Page, text: string): Promise<void> {
+  await page.goto("/imports/new");
+  await page.getByRole("region", { name: "Paste a chat" }).getByLabel("Chat text").fill(text);
+  await page.getByRole("button", { name: "Import the text" }).click();
+}
+
+test("a pasted chat runs the pipeline, quotes the matched line and links to the person it joined (W2-G5)", async ({ page }) => {
+  await ownerWithGrievance(page);
+  const chat = [
+    "25/03/2024, 10:00 - Neha Joshi: Namaste, we need 200 notebooks for Sunrise School",
+    "25/03/2024, 10:05 - You: Rs 48,500 for 200 notebooks. I will send the sample set by Friday",
+    "25/03/2024, 10:07 - Neha Joshi: Okay, waiting",
+  ].join("\n");
+  await paste(page, chat);
+  await page.waitForURL(/\/imports\/[0-9a-f-]{36}$/);
+  await expect(page.getByRole("heading", { level: 1, name: "Imports: Pasted chat" })).toBeVisible();
+  await waitFinished(page);
+
+  // The price quotes its own line, not the whole chat (CR2-R26.1).
+  const price = page.getByRole("region", { name: "Prices quoted" }).locator("details").first();
+  await price.locator("summary").click();
+  await expect(price).toContainText("You: Rs 48,500 for 200 notebooks. I will send the sample set by Friday");
+  await expect(price).not.toContainText("Okay, waiting");
+
+  // The result links to the person the chat joined, and asks for their number as an export does (CR2-R26.2, CR2-R14.2).
+  const joined = page.getByRole("region", { name: "Who this joined" });
+  await expect(joined).toContainText("This import joined 1 person.");
+  await expect(page.getByRole("region", { name: "Add Neha Joshi's WhatsApp number" })).toBeVisible();
+  await expectNoHorizontalScroll(page);
+  await expectNoAxeViolationsInAllThemes(page);
+  const importUrl = page.url();
+  await joined.getByRole("link", { name: "Neha Joshi" }).click();
+  await page.waitForURL(/\/people\/[0-9a-f-]{36}$/);
+
+  // The same text again is the earlier import (AC-P3).
+  await paste(page, chat);
+  await page.waitForURL(/duplicate=1/);
+  expect(page.url().split("?")[0]).toBe(importUrl);
+  await expect(page.getByText("This text was pasted before, so nothing new was added.")).toBeVisible();
+
+  await page.goto("/imports");
+  await expect(page.getByRole("link", { name: "Pasted chat" })).toHaveCount(1);
+});
+
+test("one pasted message is read as from the person it names; nameless or over-long text is refused with the reason (W2-G5)", async ({ page }) => {
+  await ownerWithGrievance(page);
+  await paste(page, "Please send the price list.");
+  await page.waitForURL(/\/imports\/new\?error=paste_no_sender/);
+  await expect(page.locator("main [role=alert]")).toContainText("Start the text with the name of the person who wrote it");
+
+  // Under the form's character limit, over 20 kB once encoded as UTF-8.
+  await paste(page, `Neha Joshi: ${"क".repeat(7000)}`);
+  await page.waitForURL(/\/imports\/new\?error=paste_too_large/);
+  await expect(page.locator("main [role=alert]")).toContainText("That text is longer than 20 kB.");
+
+  await paste(page, "Neha Joshi: Please send the price list for 200 notebooks.\nYou: I will give a 50% discount on every order.");
+  await page.waitForURL(/\/imports\/[0-9a-f-]{36}$/);
+  await waitFinished(page);
+  await expect(page.getByText("Chat with Neha Joshi: 1 message,", { exact: false })).toBeVisible();
+  // The contact's line that starts "You:" is escaped, so it never shows as the user's promise.
+  await expect(page.getByRole("region", { name: "Promises" }).getByText(/^You: /)).toHaveCount(0);
+
+  await page.goto("/imports");
+  await expect(page.getByText("You have not imported anything yet")).toHaveCount(0);
+  expect(await page.locator("li.app-card").count()).toBe(1);
+});
+
 test("the import pages fit the viewport and pass axe in every theme", async ({ page }) => {
   await ownerWithGrievance(page);
   await page.goto("/imports/new");
+  await expect(page.getByRole("heading", { level: 1, name: "Imports: Add an import" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Paste a chat" })).toBeVisible();
   await expectNoHorizontalScroll(page);
   await expectNoAxeViolationsInAllThemes(page);
   await send(page, "whatsapp", "chat.txt", seed.chat.text);
+  await expect(page.getByRole("heading", { level: 1, name: "Imports: WhatsApp chat" })).toBeVisible();
   await expectNoHorizontalScroll(page);
   await expectNoAxeViolationsInAllThemes(page);
   await page.getByLabel(new RegExp(`^${OWNER} \\(`)).check();
   await page.getByRole("button", { name: "This is me" }).click();
   await waitFinished(page);
+  await expectNoHorizontalScroll(page);
+  await expectNoAxeViolationsInAllThemes(page);
+  await page.goto("/imports");
+  await expect(page.getByRole("heading", { level: 1, name: "Imports: 1 import finished" })).toBeVisible();
   await expectNoHorizontalScroll(page);
   await expectNoAxeViolationsInAllThemes(page);
 });

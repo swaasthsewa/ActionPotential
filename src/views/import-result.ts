@@ -5,6 +5,7 @@ import { contactAskView, SKIP_REASON_TEXT, type ContactAskView } from "./import-
 import type { SkipReason } from "../modules/import-mailbox/index.ts";
 import { SKIP_REASONS, type PromiseLine } from "../modules/imports/conversation.ts";
 import { isOverdue } from "../modules/imports/promises.ts";
+import { isChatSource, PASTE_SOURCE } from "../modules/imports/sources.ts";
 
 export interface ResultFact {
   kind: string;
@@ -107,13 +108,15 @@ export function importResultView(source: string, status: string, counts: Record<
   const groups = FACT_GROUPS.map((g) => ({ label: g.label, facts: merged(g.kind) })).filter((g) => g.facts.length > 0);
   const total = groups.reduce((n, g) => n + g.facts.length, 0);
   const people = groups.find((g) => g.label === "People")?.facts.length ?? 0;
+  // A pasted chat is "the text" (W2-G5); a file upload is "the file".
+  const what = source === PASTE_SOURCE ? "text" : "file";
   const sentence =
     status === "done"
       ? total === 0
-        ? "The file was read, and nothing could be taken from it."
+        ? `The ${what} was read, and nothing could be taken from it.`
         : `${total} ${total === 1 ? "fact" : "facts"} found, about ${people} ${people === 1 ? "person" : "people"}. Each one shows the words it came from.`
       : status === "processing"
-        ? "The file is being read. Check again in a moment."
+        ? `The ${what} is being read. Check again in a moment.`
         : null;
   let mailbox: ImportResultView["mailbox"] = null;
   if (source === "mbox" && (status === "processing" || status === "done")) {
@@ -131,7 +134,7 @@ export function importResultView(source: string, status: string, counts: Record<
         .slice(0, 50),
     };
   }
-  const chat = source === "whatsapp" && (status === "processing" || status === "done") ? { messages: n(counts.messages), counterpart: s(counts.counterpart), from: s(counts.from), to: s(counts.to) } : null;
+  const chat = isChatSource(source) && (status === "processing" || status === "done") ? { messages: n(counts.messages), counterpart: s(counts.counterpart), from: s(counts.from), to: s(counts.to) } : null;
   const contact = contactAskView(source, status, counts, chat?.counterpart ?? null);
   return { sentence, groups, mailbox, chat, promises: promiseRows(promises), basis: status === "done" ? basisView(counts) : null, contact };
 }

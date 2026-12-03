@@ -16,6 +16,7 @@ import {
   type PromiseFact,
   type PromiseLine,
 } from "./conversation.ts";
+import { isChatSource } from "./sources.ts";
 
 type Row = Record<string, unknown>;
 const rowsOf = (r: unknown): Row[] => ((r as { rows?: Row[] })?.rows ?? []) as Row[];
@@ -124,7 +125,7 @@ export type AddContactResult = "added" | "not_found" | "not_needed";
 
 /**
  * Records the WhatsApp number a member typed for a chat's other person (CR2-R14.2), in one workspace transaction:
- *  - only for a finished WhatsApp import whose follow-through skipped the basis for want of a number, and only once;
+ *  - only for a finished WhatsApp import (or pasted chat, W2-G5) whose follow-through skipped the basis for want of a number, and only once;
  *  - a phone Fact (confirmed, high) on the chat's first window, so identity resolution gives the number to that person
  *    on this run and every later one (the identities rows are rebuilt from Facts on each resolve);
  *  - the import's counts note that a number was added (no number in them), and an import.contact_added audit row, with
@@ -140,7 +141,7 @@ export async function addCounterpartPhone(client: TxClient, ws: string, importId
     )[0];
     if (!imp) return "not_found";
     const counts = imp.counts && typeof imp.counts === "object" ? (imp.counts as Record<string, unknown>) : {};
-    if (String(imp.source) !== "whatsapp" || String(imp.status) !== "done" || !needsCounterpartPhone(counts)) return "not_needed";
+    if (!isChatSource(String(imp.source)) || String(imp.status) !== "done" || !needsCounterpartPhone(counts)) return "not_needed";
     const first = rowsOf(await tx.query("SELECT id FROM source_items WHERE workspace_id = $1::uuid AND import_id = $2::uuid AND kind = 'chat_window' ORDER BY id LIMIT 1", [ws, importId]))[0];
     if (!first) return "not_needed";
     const fact = manualContactFact(importId, String(first.id), e164);

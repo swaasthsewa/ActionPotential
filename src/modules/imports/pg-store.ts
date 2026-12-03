@@ -5,13 +5,15 @@
 // against import_max_mb (the file's size), storage_mb (the decoded text it keeps) and imports_month (one per accepted
 // import, counted after the insert, so a file sent again counts nothing). A hard limit throws LimitRefused and nothing is
 // written; the server's own upload size limits (SIZE_LIMITS) are checked before this and still apply.
+// A paste (W2-G5) that needs no question is created with its Source_Items and its pipeline_extract job in one transaction;
+// storage_mb then counts the items' text.
 import { withWorkspace, type TxClient } from "../../platform/tenancy/index.ts";
 import { now } from "../../platform/clock/index.ts";
 import { enforce } from "../../platform/limits/enforce.ts";
 import { enqueue } from "../../platform/jobs/index.ts";
 import { recordAudit } from "../../platform/audit/index.ts";
 import { QUEUES } from "../extract/pipeline/index.ts";
-import type { ImportRow, ImportSourceKind, ImportWriteStore } from "./index.ts";
+import type { ImportRow, ImportSourceKind, ImportWriteStore, NewSourceItem } from "./index.ts";
 
 type Row = Record<string, unknown>;
 const rowsOf = (r: unknown): Row[] => ((r as { rows?: Row[] })?.rows ?? []) as Row[];
@@ -21,6 +23,20 @@ const MIB = 1_048_576;
 
 async function offsetOf(tx: TxClient, ws: string): Promise<number> {
   return Number(rowsOf(await tx.query("SELECT clock_offset_days FROM workspaces WHERE id = $1::uuid", [ws]))[0]?.clock_offset_days ?? 0);
+}
+
+async function insertItems(tx: TxClient, ws: string, importId: string, items: readonly NewSourceItem[]): Promise<void> {
+  for (const it of items) {
+    await tx.query("INSERT INTO source_items (workspace_id, import_id, kind, occurred_at, author_label, text, raw_ref) VALUES ($1::uuid, $2::uuid, $3, $4::timestamptz, $5, $6, $7)", [
+      ws,
+      importId,
+      it.kind,
+      it.occurredAt,
+      it.authorLabel,
+      it.text,
+      it.rawRef ?? null,
+    ]);
+  }
 }
 
 /** `client` must support `scoped` (createPgTx(pool).client), so each method is one transaction. */
@@ -35,6 +51,8 @@ export function createPgImportWriteStore(client: TxClient): ImportWriteStore {
         const at = now(ctx);
         if (i.sizeBytes !== undefined) await enforce(tx, ws, "import_max_mb", i.sizeBytes / MIB, at);
         if (i.pendingText !== null) await enforce(tx, ws, "storage_mb", Buffer.byteLength(i.pendingText, "utf8") / MIB, at);
+        const items = i.items ?? [];
+        if (items.length > 0) await enforce(tx, ws, "storage_mb", items.reduce((n, it) => n + Buffer.byteLength(it.text, "utf8"), 0) / MIB, at);
         const inserted = rowsOf(
           await tx.query(
             `INSERT INTO imports (workspace_id, source, file_hash, status, counts, errors, started_by)
@@ -52,8 +70,11 @@ export function createPgImportWriteStore(client: TxClient): ImportWriteStore {
         if (i.pendingText !== null) {
           await tx.query("INSERT INTO source_items (workspace_id, import_id, kind, text) VALUES ($1::uuid, $2::uuid, $3, $4)", [ws, id, PENDING_KIND, i.pendingText]);
         }
+        await insertItems(tx, ws, id, items);
         await enforce(tx, ws, "imports_month", 1, at);
-        await recordAudit(tx, ctx, { actor: i.startedBy, action: "import.start", entity: "import", entityId: id, before: null, after: { source: i.source, status: i.status } });
+        // A paste that needs no question starts the pipeline in the same transaction (W2-G5).
+        if (items.length > 0) await enqueue(tx, { workspaceId: ws, queue: QUEUES.extract, payload: { importId: id, clockOffsetDays: ctx.clockOffsetDays } }, `${QUEUES.extract}:${id}`);
+        await recordAudit(tx, ctx, { actor: i.startedBy ?? "system", action: "import.start", entity: "import", entityId: id, before: null, after: { source: i.source, status: i.status, items: items.length } });
         return { id, created: true };
       }),
     get: async (ws, id) => {
@@ -79,17 +100,7 @@ export function createPgImportWriteStore(client: TxClient): ImportWriteStore {
         const row = rowsOf(await tx.query("SELECT status FROM imports WHERE workspace_id = $1::uuid AND id = $2::uuid FOR UPDATE", [ws, id]))[0];
         if (!row || row.status !== "needs_answer") return false;
         await tx.query("DELETE FROM source_items WHERE workspace_id = $1::uuid AND import_id = $2::uuid AND kind = $3", [ws, id, PENDING_KIND]);
-        for (const it of r.items) {
-          await tx.query("INSERT INTO source_items (workspace_id, import_id, kind, occurred_at, author_label, text, raw_ref) VALUES ($1::uuid, $2::uuid, $3, $4::timestamptz, $5, $6, $7)", [
-            ws,
-            id,
-            it.kind,
-            it.occurredAt,
-            it.authorLabel,
-            it.text,
-            it.rawRef ?? null,
-          ]);
-        }
+        await insertItems(tx, ws, id, r.items);
         await tx.query("UPDATE imports SET status = $3, counts = $4::jsonb, errors = $5::jsonb WHERE workspace_id = $1::uuid AND id = $2::uuid", [ws, id, r.status, JSON.stringify(r.counts), JSON.stringify(r.errors)]);
         const clockOffsetDays = await offsetOf(tx, ws);
         if (r.items.length > 0) {
@@ -132,4 +143,57 @@ export async function importFacts(client: TxClient, ws: string, importId: string
       simulated: r.simulated === true,
     })),
   );
+}
+
+export interface StitchedPerson {
+  /** people.id: the person the import's messages now belong to, after any applied merge. */
+  id: string;
+  name: string;
+  status: string;
+}
+
+export interface WaitingDraft {
+  id: string;
+  personId: string;
+  channel: string;
+  /** "waiting" (for a person to approve) or "approved" (not yet handed over). */
+  status: string;
+}
+
+/** At most this many people and drafts are listed on the Import result. */
+export const STITCH_LIMIT = 20;
+
+/**
+ * Who an import joined (CR2-R26.2, W2-G5): the people holding its messages (interactions on its Source_Items, mentions left out),
+ * each followed up any chain of applied merges to the person that survived, and the open drafts of those people (waiting or
+ * approved, not yet handed over), whatever made them: a booth visit's follow-up, a revival, a manual draft. Reads only.
+ */
+export async function importStitch(client: TxClient, ws: string, importId: string): Promise<{ people: StitchedPerson[]; drafts: WaitingDraft[] }> {
+  if (!UUID.test(importId)) return { people: [], drafts: [] };
+  return withWorkspace(client, ws, async (tx) => {
+    const people = rowsOf(
+      await tx.query(
+        "WITH RECURSIVE held AS (" +
+          "SELECT DISTINCT i.person_id AS id FROM interactions i JOIN source_items s ON s.id = i.source_item_id AND s.workspace_id = i.workspace_id " +
+          "WHERE i.workspace_id = $1::uuid AND s.import_id = $2::uuid AND i.direction <> 'mention'), " +
+          "up(start, id, depth) AS (SELECT id, id, 0 FROM held UNION ALL " +
+          "SELECT up.start, m.survivor_person_id, up.depth + 1 FROM up JOIN merges m ON m.merged_person_id = up.id AND m.workspace_id = $1::uuid AND m.status = 'applied' WHERE up.depth < 20), " +
+          "top AS (SELECT DISTINCT ON (start) start, id FROM up ORDER BY start, depth DESC) " +
+          "SELECT DISTINCT p.id, p.display_name, p.status FROM top JOIN people p ON p.id = top.id AND p.workspace_id = $1::uuid ORDER BY p.display_name, p.id LIMIT $3",
+        [ws, importId, STITCH_LIMIT],
+      ),
+    ).map((r) => ({ id: String(r.id), name: String(r.display_name ?? ""), status: String(r.status) }));
+    const active = people.filter((p) => p.status === "active").map((p) => p.id);
+    const drafts =
+      active.length === 0
+        ? []
+        : rowsOf(
+            await tx.query("SELECT id, person_id, channel, status FROM drafts WHERE workspace_id = $1::uuid AND person_id = ANY($2::uuid[]) AND status IN ('waiting', 'approved') ORDER BY created_at DESC, id DESC LIMIT $3", [
+              ws,
+              active,
+              STITCH_LIMIT,
+            ]),
+          ).map((r) => ({ id: String(r.id), personId: String(r.person_id), channel: String(r.channel), status: String(r.status) }));
+    return { people, drafts };
+  });
 }
