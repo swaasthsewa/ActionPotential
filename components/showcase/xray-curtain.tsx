@@ -4,8 +4,9 @@
 // handle mark the split. The handle is a role="slider": arrow keys move it in 5% steps, Page Up and Page Down in 20%, Home and
 // End jump to 10% and 92%, and a pointer drags it with pointer capture. The labelled range input moves the same split. The
 // split is written to --xray on the curtain through the CSSOM (style.setProperty), never through a style attribute.
-// At the off motion level and below 640 px, styles/pages/showcase-islands.css stacks the panels (raw first, then stitched)
-// and hides the handle, the divider and the range input: both panels are then shown in full. Every value from the sample is a
+// At the off motion level and below 640 px (CR-02 W1-K2; CR2-R17.2, CR1-R27.3), styles/pages/showcase-islands.css hides the
+// handle and the divider, and the range input replaces them: it stays visible with its label and hint, full width and 44 px
+// high, and the keyboard (arrows, Home, End, Page Up, Page Down) or a finger moves the split. Every value from the sample is a
 // React text node (CR1-P6). The words are built in src/views/curtain.ts.
 import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, type FocusEvent, type KeyboardEvent, type PointerEvent } from "react";
 import type { CurtainSample } from "./types.ts";
@@ -24,6 +25,7 @@ import {
   SPLIT_VAR,
   type CurtainView,
 } from "../../src/views/curtain.ts";
+import { RANGE_HINT, RANGE_LABEL } from "../../src/views/showcase-curtain.ts";
 import { Simulated } from "../shell.tsx";
 import "../../styles/pages/showcase-islands.css";
 
@@ -144,6 +146,7 @@ export function XrayCurtain({ sample }: { sample: CurtainSample }) {
   const ids = useId();
   const headingId = `${ids}-h`;
   const rangeId = `${ids}-range`;
+  const hintId = `${ids}-range-hint`;
   const wrap = useRef<HTMLDivElement>(null);
   const handle = useRef<HTMLDivElement>(null);
   const [split, setSplit] = useState(SPLIT_START);
@@ -228,8 +231,21 @@ export function XrayCurtain({ sample }: { sample: CurtainSample }) {
           <h2 id={headingId}>Drag the curtain: noisy Hinglish exports to a verified pipeline card.</h2>
         </div>
         <div className="field curtain-range">
-          <label htmlFor={rangeId}>X-ray split position</label>
-          <input id={rangeId} type="range" min={SPLIT_MIN} max={SPLIT_MAX} step={1} value={now} aria-valuetext={splitText(split)} onChange={(e) => apply(Number(e.currentTarget.value))} />
+          <label htmlFor={rangeId}>{RANGE_LABEL}</label>
+          <input
+            id={rangeId}
+            type="range"
+            min={SPLIT_MIN}
+            max={SPLIT_MAX}
+            step={1}
+            value={now}
+            aria-valuetext={splitText(split)}
+            aria-describedby={hintId}
+            onChange={(e) => apply(Number(e.currentTarget.value))}
+          />
+          <p id={hintId} className="small muted curtain-range-hint">
+            {RANGE_HINT}
+          </p>
         </div>
       </div>
 

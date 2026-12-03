@@ -197,12 +197,19 @@
   min-width: 0;
   max-width: 48rem;
 }
+.curtain-range {
+  min-width: 0;
+}
 .curtain-range input {
   width: 140px;
+  max-width: 100%;
   min-height: var(--layout-target);
   margin: 0;
   accent-color: var(--accent-deep);
   cursor: ew-resize;
+}
+.curtain-range-hint {
+  margin: 0;
 }
 
 /* The two panels share one grid cell, so the curtain is as tall as the taller panel; the raw panel lies on top. */
@@ -457,57 +464,50 @@
   }
 }
 
-/* Stacked: below 640 px, at the off level, and under reduced motion with no level chosen (CR1-R27.3). The raw panel comes
-   first, then the stitched card, both in full; the split has no meaning, so the handle, the divider and the range go. */
+/* Below 640 px, at the off level, and under reduced motion with no level chosen (CR1-R27.3, CR2-R17.2): the handle and the
+   divider go, and the labelled range input replaces them. It stays visible, full width and 44 px high, and moves the split
+   with the arrow keys, Home, End, Page Up and Page Down, so the raw panel still lies over the stitched card and the range
+   decides how much of each shows. The eased move is already stopped at off and under reduced motion (styles/motion.css), so
+   the split jumps with the range there. Below 640 px each panel is one column. */
 @media (max-width: 639.98px) {
   .curtain-layer {
-    grid-area: auto;
-    min-height: 0;
     padding: 18px 16px;
-  }
-  .curtain-before {
-    clip-path: none;
   }
   .curtain-after,
   .curtain-raw-grid {
     grid-template-columns: minmax(0, 1fr);
   }
   .curtain-handle,
-  .curtain-divider,
-  .curtain-range {
+  .curtain-divider {
     display: none;
   }
-}
-:root[data-motion="off"] .curtain-layer {
-  grid-area: auto;
-  min-height: 0;
-}
-:root[data-motion="off"] .curtain-before {
-  clip-path: none;
-}
-:root[data-motion="off"] .curtain-after {
-  grid-template-columns: minmax(0, 1fr);
+  .curtain-range {
+    flex: 1 1 100%;
+  }
+  .curtain-range input {
+    width: 100%;
+  }
 }
 :root[data-motion="off"] .curtain-handle,
-:root[data-motion="off"] .curtain-divider,
-:root[data-motion="off"] .curtain-range {
+:root[data-motion="off"] .curtain-divider {
   display: none;
 }
+:root[data-motion="off"] .curtain-range {
+  flex: 1 1 100%;
+}
+:root[data-motion="off"] .curtain-range input {
+  width: 100%;
+}
 @media (prefers-reduced-motion: reduce) {
-  :root:not([data-motion-chosen]) .curtain-layer {
-    grid-area: auto;
-    min-height: 0;
-  }
-  :root:not([data-motion-chosen]) .curtain-before {
-    clip-path: none;
-  }
-  :root:not([data-motion-chosen]) .curtain-after {
-    grid-template-columns: minmax(0, 1fr);
-  }
   :root:not([data-motion-chosen]) .curtain-handle,
-  :root:not([data-motion-chosen]) .curtain-divider,
-  :root:not([data-motion-chosen]) .curtain-range {
+  :root:not([data-motion-chosen]) .curtain-divider {
     display: none;
+  }
+  :root:not([data-motion-chosen]) .curtain-range {
+    flex: 1 1 100%;
+  }
+  :root:not([data-motion-chosen]) .curtain-range input {
+    width: 100%;
   }
 }
 
