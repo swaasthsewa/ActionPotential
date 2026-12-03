@@ -1,4 +1,6 @@
 // View-models for the WhatsApp and mailbox import flows (tasks 19.3, 20.2). Pure: no I/O, no React, no AI call.
+// CR-02 W3-G7 (CR2-R44.1, D7): a WhatsApp export with more than two people who wrote asks who the user is and which others
+// are buyers (group_buyers, then group_ready); a pasted group chat is still refused (group_chat).
 // UNVERIFIED under Next.js. This covers what happens after parsing and before extraction: who the user is, the date order
 // question, the group chat refusal, the mailbox filter report and "You owe a reply". The extraction steps (chat_extract,
 // email_extract), the promise list and recording import_existing_conversation are parked (docs/build-log.md).
@@ -6,6 +8,7 @@ import type { ParseResult, DateOrder } from "../modules/import-whatsapp/index.ts
 import type { MailboxResult, SkipReason, MailThread, ParsedMail } from "../modules/import-mailbox/index.ts";
 import { counterpartPhonePending, needsCounterpartPhone } from "../modules/imports/conversation.ts";
 import { isChatSource } from "../modules/imports/sources.ts";
+import { chosenBuyers, isOwnParticipant, MAX_GROUP_BUYERS, type OwnParticipants } from "../modules/import-whatsapp/group.ts";
 
 export const EXPORT_HELP = {
   android: "On Android: open the chat, tap the three dots, choose More, then Export chat, then Without media.",
@@ -23,13 +26,63 @@ export interface Participant {
   messageCount: number;
 }
 
+/** Fixed words of the group chat question (W3-G7, CR2-R44.1). */
+export const GROUP_TEXT = {
+  who: "Which of these is you?",
+  buyers: "Which of these are buyers?",
+  buyersHint: `Tick each buyer, at most ${MAX_GROUP_BUYERS}. Only the people you tick are imported, one person each, and no basis to follow up is recorded from a group chat.`,
+  ownLeftOut: "Your business's own numbers and names are not offered as buyers.",
+  error: `Choose which of these is you and tick at least one buyer, at most ${MAX_GROUP_BUYERS}. Do not tick yourself.`,
+  none: "No buyers were chosen, so nobody was imported from this group chat and nothing was recorded.",
+  onlyOwn: "Only you and your business's own numbers wrote in this group chat, so there is nobody to import.",
+} as const;
+
 export type WhatsappFlowView =
   | { step: "unreadable"; sentence: string }
   | { step: "empty"; sentence: string }
   | { step: "date_order"; sentence: string; options: { value: DateOrder; label: string }[] }
   | { step: "who_are_you"; sentence: string; messageCount: number; range: { from: string; to: string } | null; participants: Participant[] }
   | { step: "group_chat"; sentence: string; counterparts: string[] }
-  | { step: "ready"; sentence: string; counterpart: string; messageCount: number; range: { from: string; to: string } | null };
+  | {
+      /** A group chat (W3-G7): who the user is, and which of the others are buyers, asked in one form. */
+      step: "group_buyers";
+      sentence: string;
+      buyersSentence: string;
+      messageCount: number;
+      range: { from: string; to: string } | null;
+      /** Everyone who wrote, for "Which of these is you?". */
+      participants: Participant[];
+      /** Who may be ticked as a buyer: every participant except the business's own. */
+      candidates: Participant[];
+      /** How many participants are the business's own and not offered. */
+      ownLeftOut: number;
+    }
+  | { step: "ready"; sentence: string; counterpart: string; messageCount: number; range: { from: string; to: string } | null }
+  | {
+      step: "group_ready";
+      sentence: string;
+      me: string;
+      /** The chosen buyers, in the order they first wrote. */
+      buyers: string[];
+      /** How many people wrote in the group, the user included. */
+      participantCount: number;
+      /** How many participants are the business's own and were not offered. */
+      ownLeftOut: number;
+      messageCount: number;
+      range: { from: string; to: string } | null;
+    };
+
+export interface WhatsappFlowOptions {
+  /**
+   * True for a WhatsApp export: more than two people who wrote make a group chat, and the import asks for the buyers (W3-G7).
+   * False (a pasted chat, and the default): a group chat is refused as before (AC-R5.4).
+   */
+  groups?: boolean;
+  /** The buyers the user ticked (a group chat only). */
+  buyers?: readonly string[] | null;
+  /** The business's own numbers, addresses and names, never offered as buyers. */
+  own?: OwnParticipants | null;
+}
 
 /** People who wrote in the chat, in order of first message. System lines have no sender and are not counted. */
 export function participantsOf(r: Pick<ParseResult, "messages">): Participant[] {
@@ -55,9 +108,12 @@ const REFUSALS: Record<string, string> = {
 
 /**
  * Decides the next question for a parsed chat. `me` is the user's answer to "Which of these is you?"; it must be one of the
- * participants. More than one sender besides the user means a group chat: no people, no Basis (AC-R5.4).
+ * participants. Without `groups`, more than one sender besides the user means a group chat: no people, no Basis (AC-R5.4).
+ * With `groups` (a WhatsApp export, W3-G7), more than two people who wrote make a group chat: the question asks who the
+ * user is and which others are buyers, and the answer is ready once the user is a participant and between 1 and
+ * MAX_GROUP_BUYERS buyers are ticked. The business's own numbers and names are never candidates (CR2-R44.1).
  */
-export function whatsappFlowView(r: ParseResult, me: string | null = null): WhatsappFlowView {
+export function whatsappFlowView(r: ParseResult, me: string | null = null, opts: WhatsappFlowOptions = {}): WhatsappFlowView {
   if (r.issue && REFUSALS[r.issue]) return { step: "unreadable", sentence: r.refusal ?? REFUSALS[r.issue] };
   const people = participantsOf(r);
   if (people.length === 0) return { step: "empty", sentence: "No messages were found in this file." };
@@ -70,6 +126,7 @@ export function whatsappFlowView(r: ParseResult, me: string | null = null): What
   }
   const range = dateRange(r);
   const messageCount = people.reduce((n, p) => n + p.messageCount, 0);
+  if (opts.groups === true && people.length > 2) return groupFlow(people, me, opts, messageCount, range);
   if (me === null || !people.some((p) => p.name === me)) {
     return { step: "who_are_you", sentence: "Which of these is you?", messageCount, range, participants: people };
   }
@@ -77,6 +134,32 @@ export function whatsappFlowView(r: ParseResult, me: string | null = null): What
   if (others.length > 1) return { step: "group_chat", sentence: GROUP_CHAT_TEXT, counterparts: others.map((p) => p.name) };
   if (others.length === 0) return { step: "empty", sentence: "Only you wrote in this chat, so there is nobody to import." };
   return { step: "ready", sentence: `Ready to read your chat with ${others[0].name}.`, counterpart: others[0].name, messageCount, range };
+}
+
+function groupFlow(people: Participant[], me: string | null, opts: WhatsappFlowOptions, messageCount: number, range: { from: string; to: string } | null): WhatsappFlowView {
+  const candidates = people.filter((p) => !isOwnParticipant(p.name, opts.own));
+  const ask: WhatsappFlowView = {
+    step: "group_buyers",
+    sentence: GROUP_TEXT.who,
+    buyersSentence: GROUP_TEXT.buyers,
+    messageCount,
+    range,
+    participants: people,
+    candidates,
+    ownLeftOut: people.length - candidates.length,
+  };
+  if (candidates.length === 0) return { step: "empty", sentence: GROUP_TEXT.onlyOwn };
+  if (me === null || !people.some((p) => p.name === me)) return ask;
+  if (!candidates.some((p) => p.name !== me)) return { step: "empty", sentence: GROUP_TEXT.onlyOwn };
+  const buyers = chosenBuyers(
+    people.map((p) => p.name),
+    me,
+    opts.buyers ?? [],
+    opts.own,
+  );
+  if (buyers.length === 0 || buyers.length > MAX_GROUP_BUYERS) return ask;
+  const sentence = `Ready to read the group chat for ${buyers.length} ${buyers.length === 1 ? "buyer" : "buyers"}.`;
+  return { step: "group_ready", sentence, me, buyers, participantCount: people.length, ownLeftOut: people.length - candidates.length, messageCount, range };
 }
 
 // ---------- the other person's number, when the chat has none (CR2-R14.2, W1-G2) ----------

@@ -53,7 +53,7 @@ export function createPgFollowThroughPort(client: TxClient): FollowThroughPort {
       if (!UUID.test(importId)) return null;
       return withWorkspace(client, ws, async (tx) => {
         const imp = rowsOf(
-          await tx.query("SELECT i.source, i.started_by, w.signing_key_id, w.timezone FROM imports i JOIN workspaces w ON w.id = i.workspace_id WHERE i.workspace_id = $1::uuid AND i.id = $2::uuid", [ws, importId]),
+          await tx.query("SELECT i.source, i.started_by, i.counts ? 'group' AS is_group, w.signing_key_id, w.timezone FROM imports i JOIN workspaces w ON w.id = i.workspace_id WHERE i.workspace_id = $1::uuid AND i.id = $2::uuid", [ws, importId]),
         )[0];
         if (!imp) return null;
         return {
@@ -62,6 +62,8 @@ export function createPgFollowThroughPort(client: TxClient): FollowThroughPort {
           signingKeyId: String(imp.signing_key_id),
           items: await itemsOf(tx, ws, importId),
           timeZone: imp.timezone == null ? undefined : String(imp.timezone),
+          // A group chat import (W3-G7): no basis is recorded for its buyers.
+          group: imp.is_group === true,
         };
       });
     },
@@ -172,9 +174,10 @@ export async function importPromises(client: TxClient, ws: string, importId: str
 }
 
 /**
- * Conversation keys for identity resolution (PipelineDeps.conversations): every window of one WhatsApp import is the same
- * one-to-one conversation (a group chat is refused, AC-R5.4), so its windows share `chat:<import>:<counterpart>`. Mail threads
- * get no key: two threads from one name are only joined on a shared address.
+ * Conversation keys for identity resolution (PipelineDeps.conversations): every window of one WhatsApp import with the same
+ * counterpart is the same conversation, so its windows share `chat:<import>:<counterpart>`. In a group chat (W3-G7) each
+ * buyer's windows carry that buyer as the counterpart, so each buyer is one person. Mail threads get no key: two threads from
+ * one name are only joined on a shared address.
  */
 export async function chatConversationKeys(client: TxClient, ws: string): Promise<Map<string, string>> {
   return withWorkspace(client, ws, async (tx) => {
