@@ -50,6 +50,8 @@ export function createUnavailableGateway(): Gateway {
 /** imports.source value to the AI purpose that reads it. Unknown sources fail the job instead of guessing. */
 const PURPOSE_BY_SOURCE: Record<string, string> = {
   whatsapp: "chat_extract",
+  // W2-G5: a pasted chat (importSnippet) is read like a WhatsApp export.
+  paste: "chat_extract",
   mbox: "email_extract",
   mailbox: "email_extract",
   email: "email_extract",

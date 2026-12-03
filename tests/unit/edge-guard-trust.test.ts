@@ -5,11 +5,11 @@ import assert from "node:assert/strict";
 import { createEdgeGuard, needsSession, OPEN_LIMITED_ROUTES, publicRouteToken } from "../../src/platform/security/edge-guard.ts";
 import { TRUST_VERIFY_PER_MINUTE } from "../../src/views/trust.ts";
 
-test("/trust, /verify and /api/trust/verify are open without a session; look-alike paths are not", () => {
-  for (const p of ["/trust", "/verify", "/api/trust/verify"]) assert.equal(needsSession(p), false, p);
-  for (const p of ["/trusted", "/trust-me", "/verifyx", "/api/trust", "/api/trust/verify-all", "/api/consent/verify"]) assert.equal(needsSession(p), true, p);
+test("/trust and /api/trust/verify are open without a session; /verify (signed in since D2) and look-alike paths are not", () => {
+  for (const p of ["/trust", "/api/trust/verify"]) assert.equal(needsSession(p), false, p);
+  for (const p of ["/verify", "/trusted", "/trust-me", "/verifyx", "/api/trust", "/api/trust/verify-all", "/api/consent/verify"]) assert.equal(needsSession(p), true, p);
   const g = createEdgeGuard({ now: () => 0 });
-  for (const p of ["/trust", "/verify", "/api/trust/verify"]) {
+  for (const p of ["/trust", "/api/trust/verify"]) {
     const d = g({ path: p, forwardedFor: "1.2.3.4" });
     assert.deepEqual([d.allowed, d.status], [true, 200], p);
     assert.ok(d.headers["Content-Security-Policy"], p);

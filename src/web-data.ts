@@ -47,6 +47,9 @@ export const workspaceClient = async (): Promise<TxClient> => (await workspaceTx
 configureReminders(async () => createReminderService({ store: createPgReminderStore(await workspaceClient()) }));
 // CR-02 W2-J5/W2-J6: ownIdentifiers and goLiveStatus read through the Web's workspace client.
 configureOwnWorkspace(async () => createPgOwnWorkspaceStore(await workspaceClient()));
+// The verification key bundle contract (CR-02 W2-I2) reads on the Web process's workspace client, inside the caller's own
+// workspace scope; keys come from CONSENT_MASTER_KEY and only the public half leaves.
+configureKeyBundle(async () => createKeyBundleReader({ client: await workspaceClient(), keys: createKeyService(masterKey()) }));
 
 /** Removed (CR1-R1.2): it handed out the autocommitting pool client. Use workspaceClient(). */
 export const dataClient = (): never => {
@@ -144,13 +147,19 @@ import { createPgOwnWorkspaceStore } from "./ops/own-workspace-pg.ts";
 import { createPgDraftStore } from "./modules/drafts/pg-store.ts";
 import { createPgComposer } from "./modules/drafts/compose-pg.ts";
 import { bindComposeDraft } from "./modules/drafts/compose.ts";
+import { bindSnippetImporter } from "./modules/imports/snippet-bind.ts";
+import { createPgSnippetImporter } from "./modules/imports/snippet-pg.ts";
 
 // CR2-R9.4: composeDraft in the Web process runs on this process's transaction client, so a draft composed inside a workspace
 // transaction (the visitor form, a quick lead) joins it. Built on the first draft.
 bindComposeDraft({ lazy: async () => createPgComposer({ client: await workspaceClient(), appBaseUrl: appBaseUrl() }) });
+// CR2-R26.1 (W2-G5): importSnippet in the Web process runs on this process's transaction client, so each paste is one
+// transaction (the import, its window, its pipeline_extract job and its audit row). Built on the first paste.
+bindSnippetImporter({ lazy: async () => createPgSnippetImporter(await workspaceClient()) });
 import { createPgPersonDirectory } from "./modules/identity/pg-store.ts";
 import { createConsentGate } from "./modules/consent/gate/index.ts";
 import { createPgConsentStore } from "./modules/consent/ledger/pg-store.ts";
+import { configureKeyBundle, createKeyBundleReader } from "./modules/consent/ledger/key-bundle.ts";
 import type { ApprovalActionDeps } from "./views/approvals.ts";
 
 /**

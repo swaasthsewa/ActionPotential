@@ -68,7 +68,7 @@ test("the verify route needs a session at the edge as well", () => {
   assert.equal(needsSession("/api/consent/verify"), true);
 });
 
-test("/verify needs a session at the edge (D2)", { todo: "Z0 removes /verify from OPEN_PAGES in src/platform/security/edge-guard.ts (ZI request)" }, () => {
+test("/verify needs a session at the edge (D2)", () => {
   assert.equal(needsSession("/verify"), true);
   assert.equal(needsSession("/verify/anything"), true);
 });

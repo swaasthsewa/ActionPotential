@@ -71,7 +71,7 @@ export async function loadPersonDetail(client: TxClient, ws: string, id: string)
         "WITH RECURSIVE joined(id) AS (SELECT $2::uuid UNION SELECT m.merged_person_id FROM merges m JOIN joined j ON m.survivor_person_id = j.id " +
           "WHERE m.workspace_id = $1::uuid AND m.status = 'applied') " +
           "SELECT i.id, i.occurred_at, i.channel, i.direction, i.summary, s.kind AS source_kind, s.author_label, " +
-          "CASE WHEN i.direction = 'mention' THEN i.summary ELSE left(s.text, 400) END AS quote " +
+          "CASE WHEN i.direction = 'mention' OR s.kind = 'chat_window' THEN i.summary ELSE left(s.text, 400) END AS quote " +
           "FROM interactions i LEFT JOIN source_items s ON s.id = i.source_item_id AND s.workspace_id = i.workspace_id " +
           "WHERE i.workspace_id = $1::uuid AND i.person_id IN (SELECT id FROM joined) ORDER BY i.occurred_at DESC, i.id DESC LIMIT $3",
         [ws, id, TIMELINE_LIMIT],

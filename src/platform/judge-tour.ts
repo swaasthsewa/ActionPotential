@@ -29,7 +29,7 @@ export const JUDGE_TOUR_STEPS: readonly TourStep[] = [
   { n: 4, text: "Hover the facts on the axon and vein Stitch Board", where: "Stitch Board", next: "stitch", publicHref: null },
   { n: 5, text: "Test the bounding-box reticle and the Sales and Audit lens", where: "Card X-ray", next: "card-xray", publicHref: null },
   { n: 6, text: "Deal autopsy, then Revive, then record what happened", where: "Revival and Approvals", next: "/revival", publicHref: null },
-  { n: 7, text: "Break the ledger chain in the simulated tamper lab", where: "Consent ledger", next: "/consent", publicHref: null },
+  { n: 7, text: "Verify an export, then break the chain in the simulated tamper lab", where: "Trust panel", next: "/consent#trust-panel", publicHref: null },
   { n: 8, text: "Withdraw and erase details; the chain still verifies", where: "Passport wallet", next: "/consent#passport-wallet", publicHref: null },
   { n: 9, text: "Offline Expo capture in two taps (three at a college fair) and the MCP privacy redaction", where: "Kiro Lab", next: "/lab", publicHref: "/lab" },
 ];

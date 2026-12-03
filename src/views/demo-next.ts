@@ -15,6 +15,7 @@ export const DEMO_NEXT_PATHS: readonly string[] = [
   "/revival",
   "/approvals",
   "/consent",
+  "/consent#trust-panel",
   "/consent#passport-wallet",
   "/events",
   "/imports",
