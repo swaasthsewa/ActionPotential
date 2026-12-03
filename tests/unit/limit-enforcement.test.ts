@@ -154,7 +154,8 @@ test("CR1-P10: the never-limited routes and modules use no limit, the API limite
   }
   // The visitor form is counted through its deps (src/web-data.ts), never in the route or the page.
   assert.match(readFileSync("src/web-data.ts", "utf8"), /countVisit: \(ws, ctx\) => countVisitorForm\(/);
-  assert.match(readFileSync("src/auth-server.ts", "utf8"), /await apiLimit\(h\.get\("x-ap-path"\), gate\.session\)/, "requireSession counts the request by the middleware's path");
+  // CR2-R8.4 adds the Referer and Host, so a refused form post goes back to its page.
+  assert.match(readFileSync("src/auth-server.ts", "utf8"), /await apiLimit\(h\.get\("x-ap-path"\), gate\.session, \{ referer: h\.get\("referer"\), host: h\.get\("host"\) \}\)/, "requireSession counts the request by the middleware's path");
 });
 
 test("LimitRefused is recognised also across a bundle boundary (the same name and a decision with a key)", () => {

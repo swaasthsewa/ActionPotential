@@ -95,6 +95,30 @@ test("/ renders completely without any /api request (CR1-P5; see the note at the
   expect(apiCalls).toEqual([]);
 });
 
+// CR2-R8.3 (W1-A3): with JavaScript off, / and /pricing show their content, not the old root "Loading…" (app/loading.tsx is
+// gone; tests/unit/loading-states.test.ts keeps every signed-in route's own skeleton). Nothing here waits for a script.
+test.describe("with JavaScript off", () => {
+  test.use({ javaScriptEnabled: false });
+
+  test("CR2-R8.3: / and /pricing render their content, not Loading…", async ({ page }) => {
+    await page.context().clearCookies();
+    await page.goto("/");
+    await expect(page.getByRole("heading", { level: 1, name: H1 })).toBeVisible();
+    await expect(launch(page)).toBeVisible();
+    await expect(cycle(page)).toBeVisible();
+    for (const name of LAUNCH) await expect(launch(page).getByRole("button", { name })).toBeVisible();
+    await expect(page.getByText("Loading…")).toHaveCount(0);
+    await expect(page.locator("[aria-busy=true]")).toHaveCount(0);
+    await expectNoHorizontalScroll(page);
+
+    await page.goto("/pricing");
+    await expect(page.getByRole("heading", { level: 1, name: "Plans and prices" })).toBeVisible();
+    await expect(page.getByText("Loading…")).toHaveCount(0);
+    await expect(page.locator("[aria-busy=true]")).toHaveCount(0);
+    await expectNoHorizontalScroll(page);
+  });
+});
+
 test("Enter as founder lands on Today in a new demo copy; / then stays Today for that member", async ({ page }) => {
   await showcase(page);
   await launch(page).getByRole("button", { name: "Enter as founder" }).click();

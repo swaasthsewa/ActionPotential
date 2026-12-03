@@ -15,7 +15,8 @@ export const PALETTE_TITLE = "Search or jump";
 export const PALETTE_INPUT_LABEL = "Search or jump to a page, a person or an action";
 export const PALETTE_EMPTY = "No match. Try a name or a page.";
 export const PALETTE_PEOPLE_ERRORS = {
-  rate_limited: "Too many searches in one minute, so people are not shown for now. Pages and actions still work.",
+  // Both the palette's own limit and the workspace's API limit (CR2-R8.1) answer 429, so the words fit either.
+  rate_limited: "Too many requests in one minute, so people are not shown for now. Pages and actions still work. Try again in a minute.",
   signed_out: "Your session has ended, so people cannot be searched. Sign in again.",
   unavailable: "People could not be searched just now. Pages and actions still work.",
 } as const;
@@ -286,11 +287,27 @@ export type PaletteRouteAnswer =
   | { status: 200; body: PaletteAnswer; headers: Record<string, string> }
   | { status: 401 | 403 | 429 | 503; body: { ok: false; error: "signed_out" | "cross_site" | "rate_limited" | "unavailable"; message: string }; headers: Record<string, string> };
 
-export interface PaletteRouteDeps {
+/** The per-workspace API limiter's refusal as the route passes it through (src/api-limit.ts ApiLimitRefusal). */
+export interface PaletteLimited<L> {
+  limited: L;
+}
+
+/**
+ * GET /api/palette's answer: a JSON answer, or the API limiter's refusal, which the route turns into apiLimitResponse (429
+ * with Retry-After; CR2-R8.1) so a limited request is never mistaken for a signed-out one.
+ */
+export type PaletteRouteResult<L> = PaletteRouteAnswer | PaletteLimited<L>;
+
+export const isPaletteLimited = <L>(r: PaletteRouteResult<L>): r is PaletteLimited<L> => "limited" in r;
+
+export interface PaletteRouteDeps<L = never> {
   /** The request's Sec-Fetch-Site header: a browser marks a fetch from another site "cross-site". */
   secFetchSite: string | null;
-  /** The signed-in session, or null when there is none. */
-  session(): Promise<{ userId: string; workspaceId: string } | null>;
+  /**
+   * The signed-in session; null when there is none; `{ limited }` when requireSession found a session but the workspace's
+   * API limiter refused the request (CR2-R8.1).
+   */
+  session(): Promise<{ userId: string; workspaceId: string } | PaletteLimited<L> | null>;
   /** The per-session limiter (PALETTE_LIMIT_PER_MINUTE a minute). */
   limiter: { hit(key: string): { allowed: boolean; retryAfterSeconds: number } };
   /** The workspace's store, built only after the checks pass. */
@@ -299,21 +316,26 @@ export interface PaletteRouteDeps {
 }
 
 /**
- * The whole of GET /api/palette: a cross-site fetch is refused, then the session is checked, then the session's limiter,
- * then the search runs in the session's workspace. Every refusal says why in plain words.
+ * The whole of GET /api/palette: a cross-site fetch is refused, then the session is checked (a workspace over its API limit
+ * gets the limiter's refusal back, not "signed out"), then the session's own limiter, then the search runs in the session's
+ * workspace. Every refusal says why in plain words.
  */
-export async function paletteRoute(deps: PaletteRouteDeps, rawQuery: string | null): Promise<PaletteRouteAnswer> {
+export function paletteRoute(deps: PaletteRouteDeps<never>, rawQuery: string | null): Promise<PaletteRouteAnswer>;
+export function paletteRoute<L>(deps: PaletteRouteDeps<L>, rawQuery: string | null): Promise<PaletteRouteResult<L>>;
+export async function paletteRoute<L>(deps: PaletteRouteDeps<L>, rawQuery: string | null): Promise<PaletteRouteResult<L>> {
   if (deps.secFetchSite === "cross-site") return { status: 403, body: { ok: false, error: "cross_site", message: "Requests from another site are refused." }, headers: {} };
   const unavailable = (e: unknown): PaletteRouteAnswer => {
     deps.onError(e);
     return { status: 503, body: { ok: false, error: "unavailable", message: PALETTE_PEOPLE_ERRORS.unavailable }, headers: {} };
   };
-  let session: { userId: string; workspaceId: string } | null;
+  let gate: { userId: string; workspaceId: string } | PaletteLimited<L> | null;
   try {
-    session = await deps.session();
+    gate = await deps.session();
   } catch (e) {
     return unavailable(e);
   }
+  if (gate && "limited" in gate) return { limited: gate.limited };
+  const session = gate;
   if (!session) return { status: 401, body: { ok: false, error: "signed_out", message: PALETTE_PEOPLE_ERRORS.signed_out }, headers: {} };
   const hit = deps.limiter.hit(`palette:${session.userId}:${session.workspaceId}`);
   if (!hit.allowed) {

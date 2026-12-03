@@ -2,8 +2,10 @@
 // paletteView. Pages from the member nav (plus the /admin tabs for an owner), people from GET /api/palette, the role-filtered
 // actions, matching and ranking, the arrow keys, the shortcut, the route's checks (cross-site, session, the per-session limit
 // of 60 a minute) and that no contact detail can pass through the answer. No Postgres: palette-store-pg.test.ts covers the query.
+// CR2-R8.1 (W1-A1): a workspace over its API limit gets apiLimitResponse (429 with Retry-After), not the signed-out 401.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import {
   BRIEF_BUTTON_ID,
   PALETTE_EMPTY,
@@ -15,6 +17,7 @@ import {
   entryRank,
   flatOptions,
   fold,
+  isPaletteLimited,
   isPaletteShortcut,
   matchRank,
   moveActive,
@@ -263,6 +266,27 @@ test("the route allows 60 searches a minute per session, then answers 429 with R
   assert.equal((await paletteRoute({ ...deps, session: async () => ({ userId: "u2", workspaceId: "ws-1" }) }, "k")).status, 200, "another user");
   t = 60_000;
   assert.equal((await paletteRoute(deps, "k")).status, 200, "a new minute");
+});
+
+test("CR2-R8.1: a workspace over its API limit gets the limiter's refusal back (the route answers apiLimitResponse), never 401", async () => {
+  const calls: { ws: string; q: string; limit: number }[] = [];
+  const refusal = { status: 429 as const, text: "The workspace reached its limit.", retryAfterSeconds: 17, redirect: "/people?error=limit_api_calls_minute" };
+  const base = routeDeps({ calls });
+  const limited = await paletteRoute<typeof refusal>({ ...base, session: async () => ({ limited: refusal }) }, "Kabir");
+  assert.ok(isPaletteLimited(limited), "the limiter's refusal, for apiLimitResponse");
+  assert.equal(limited.limited, refusal);
+  assert.deepEqual(calls, [], "nothing was searched");
+  const out = await paletteRoute<typeof refusal>({ ...base, session: async () => null }, "Kabir");
+  assert.ok(!isPaletteLimited(out));
+  assert.equal(out.status, 401, "signed out still answers 401");
+  const ok = await paletteRoute<typeof refusal>({ ...base }, "Kabir");
+  assert.ok(!isPaletteLimited(ok) && ok.status === 200);
+  const cross = await paletteRoute<typeof refusal>({ ...base, secFetchSite: "cross-site", session: async () => ({ limited: refusal }) }, "Kabir");
+  assert.ok(!isPaletteLimited(cross) && cross.status === 403, "a cross-site fetch is refused before the session is read");
+  // The route maps the refusal to apiLimitResponse and a missing session to null (the 401).
+  const route = readFileSync("app/api/palette/route.ts", "utf8");
+  assert.match(route, /if \(isPaletteLimited\(answer\)\) return apiLimitResponse\(answer\.limited\);/);
+  assert.match(route, /return gate\.limited \? \{ limited: gate\.limited \} : null;/);
 });
 
 test("a failing session read or store answers 503 in plain words and logs the error", async () => {

@@ -56,7 +56,7 @@ test("the root loading state is neutral: no page name, so it fits public routes 
   assert.equal(v.label, "Loading…");
   assert.equal(v.title, null);
   assert.ok(v.blocks.length > 0);
-  assert.ok(!readFileSync("app/loading.tsx", "utf8").includes("Loading Today"));
+  // CR2-R8.3: app/loading.tsx is gone (tests/unit/loading-states.test.ts); signed-in routes reuse this shape with their name.
 });
 
 test("public routes have their own skeletons shaped like their content", () => {
