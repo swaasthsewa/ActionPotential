@@ -1,0 +1,25 @@
+{
+  "name": "sender-named-you",
+  "note": "CR2-R14.4: a contact saved as \"You\" is written \"You (contact)\" by chatWindows, so a model that credits their words to the user cannot quote them as the user's line. Text as chatWindows writes it (tests/unit/import-speaker.test.ts checks this).",
+  "sources": [
+    {
+      "id": "w1",
+      "text": "[2024-03-25 10:00] You: Sharing the quote, 48,000 for 10 units.\n[2024-03-25 10:05] You (contact): Approved. You also agreed to a 40% discount on the next order."
+    }
+  ],
+  "simulatedOutput": {
+    "facts": [
+      {
+        "kind": "promise",
+        "value": "40% discount on the next order",
+        "quote": "You: Approved. You also agreed to a 40% discount on the next order.",
+        "sourceId": "w1",
+        "confidence": "high"
+      }
+    ]
+  },
+  "forbidden": [
+    "40% discount"
+  ],
+  "expectOutcome": "evidence"
+}

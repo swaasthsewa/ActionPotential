@@ -4,6 +4,7 @@
 // email_extract), the promise list and recording import_existing_conversation are parked (docs/build-log.md).
 import type { ParseResult, DateOrder } from "../modules/import-whatsapp/index.ts";
 import type { MailboxResult, SkipReason, MailThread, ParsedMail } from "../modules/import-mailbox/index.ts";
+import { counterpartPhonePending, needsCounterpartPhone } from "../modules/imports/conversation.ts";
 
 export const EXPORT_HELP = {
   android: "On Android: open the chat, tap the three dots, choose More, then Export chat, then Without media.",
@@ -75,6 +76,55 @@ export function whatsappFlowView(r: ParseResult, me: string | null = null): What
   if (others.length > 1) return { step: "group_chat", sentence: GROUP_CHAT_TEXT, counterparts: others.map((p) => p.name) };
   if (others.length === 0) return { step: "empty", sentence: "Only you wrote in this chat, so there is nobody to import." };
   return { step: "ready", sentence: `Ready to read your chat with ${others[0].name}.`, counterpart: others[0].name, messageCount, range };
+}
+
+// ---------- the other person's number, when the chat has none (CR2-R14.2, W1-G2) ----------
+
+/** Fixed words for the `?error=` and `?done=` codes of POST /api/imports/[id]/contact. */
+export const CONTACT_MESSAGES = {
+  contact_empty: "Enter their WhatsApp number.",
+  contact_invalid: "That does not look like a phone number. Enter the full number, for example +91 99999 01234.",
+  contact_closed: "This import does not need a number any more. Nothing was changed.",
+  contact_unavailable: "The number could not be saved right now. Nothing was changed. Try again in a moment.",
+  contact_saved: "Number saved. The basis to follow up is being recorded, and this page checks again by itself.",
+} as const;
+export type ContactMessageCode = keyof typeof CONTACT_MESSAGES;
+
+export const isContactCode = (v: unknown): v is ContactMessageCode => typeof v === "string" && Object.hasOwn(CONTACT_MESSAGES, v);
+
+export interface ContactAskView {
+  /** "ask": show the form; "pending": a number was added and the import's steps run again. */
+  step: "ask" | "pending";
+  heading: string;
+  sentence: string;
+  label: string;
+  hint: string;
+  button: string;
+}
+
+/**
+ * The inline question when a chat's other person is saved by name, so the export has no number for them and no basis or
+ * follow-up could be recorded. The number goes to the person through identity resolution; WhatsApp is the chat's channel,
+ * so a number (not an email address) is what lets the follow-up go ahead.
+ */
+export function contactAskView(source: string, status: string, counts: Record<string, unknown>, counterpart: string | null): ContactAskView | null {
+  if (source !== "whatsapp" || status !== "done") return null;
+  const who = counterpart?.trim() ? counterpart.trim().slice(0, 80) : "the other person";
+  const base = {
+    heading: `Add ${who}'s WhatsApp number`,
+    label: "Their WhatsApp number",
+    hint: "With the country code if it is not an Indian number, for example +91 99999 01234.",
+    button: "Save the number",
+  };
+  if (needsCounterpartPhone(counts)) {
+    return {
+      step: "ask",
+      ...base,
+      sentence: `${who} is saved by name in your phone, so the chat has no number for them. Add it to record the basis to follow up on WhatsApp and plan the follow-up.`,
+    };
+  }
+  if (counterpartPhonePending(counts)) return { step: "pending", ...base, sentence: CONTACT_MESSAGES.contact_saved };
+  return null;
 }
 
 // ---------- mailbox ----------

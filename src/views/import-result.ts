@@ -1,7 +1,7 @@
 // View-model for the Import result part of /imports/[id] (tasks 19.3, 20.2, AC-R5.10, AC-R6.4b, AC-R6.7, AC-R31.5). Pure.
 // Facts are grouped by kind, each with its exact quote as Evidence. The mailbox filter report and "You owe a reply" list come from
 // the import's counts, written when the user answered.
-import { SKIP_REASON_TEXT } from "./import-flows.ts";
+import { contactAskView, SKIP_REASON_TEXT, type ContactAskView } from "./import-flows.ts";
 import type { SkipReason } from "../modules/import-mailbox/index.ts";
 import { SKIP_REASONS, type PromiseLine } from "../modules/imports/conversation.ts";
 import { isOverdue } from "../modules/imports/promises.ts";
@@ -35,6 +35,8 @@ export interface ImportResultView {
   promises: { what: string; who: string; due: string; overdue: boolean; quote: string; simulated: boolean }[];
   /** AC-R36.7: the import_existing_conversation Basis recorded from this import, with the reasons for anyone left out. */
   basis: { sentence: string; skipped: string[] } | null;
+  /** CR2-R14.2: the inline question for the other person's WhatsApp number when the chat has none, or the wait after it. */
+  contact: ContactAskView | null;
 }
 
 /**
@@ -130,5 +132,6 @@ export function importResultView(source: string, status: string, counts: Record<
     };
   }
   const chat = source === "whatsapp" && (status === "processing" || status === "done") ? { messages: n(counts.messages), counterpart: s(counts.counterpart), from: s(counts.from), to: s(counts.to) } : null;
-  return { sentence, groups, mailbox, chat, promises: promiseRows(promises), basis: status === "done" ? basisView(counts) : null };
+  const contact = contactAskView(source, status, counts, chat?.counterpart ?? null);
+  return { sentence, groups, mailbox, chat, promises: promiseRows(promises), basis: status === "done" ? basisView(counts) : null, contact };
 }

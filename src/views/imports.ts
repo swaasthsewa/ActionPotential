@@ -34,7 +34,14 @@ export interface ImportRowView {
   counts: { total: number | null; processed: number | null; failed: number };
   errors: string[];
   createdOn: string;
+  /** CR2-R14.3: the import is waiting to start or being read, so its page checks again every REFRESH_SECONDS by itself. */
+  refreshing: boolean;
 }
+
+/** How often /imports/[id] checks again while an import is in progress (CR2-R14.3). */
+export const REFRESH_SECONDS = 3;
+/** Statuses that are still moving without the user: the page refreshes for these and stops at any other. */
+const MOVING = new Set(["pending", "processing", "running"]);
 
 export interface ImportsPageView {
   state: PageState;
@@ -146,6 +153,7 @@ export function importRowView(r: ImportRecord): ImportRowView {
     counts: { total, processed, failed },
     errors,
     createdOn: Number.isNaN(created.getTime()) ? "" : created.toISOString().slice(0, 10),
+    refreshing: MOVING.has(r.status),
   };
 }
 
@@ -161,7 +169,7 @@ export function importsSentence(rows: Pick<ImportRowView, "tone">[]): string {
 
 export type ImportsLoad = { ok: true; records: ImportRecord[] } | { ok: false };
 
-/** The five page states of ui.md rule 8 that the server decides: empty, error, partial, ready. Loading is app/imports/loading.tsx. */
+/** The five page states of ui.md rule 8 that the server decides: empty, error, partial, ready. Loading is app/imports/(streamed)/loading.tsx. */
 export function importsPageView(load: ImportsLoad): ImportsPageView {
   if (!load.ok) {
     return { state: "error", sentence: "The imports could not be loaded", rows: [], action: { label: "Try again", href: "/imports" } };

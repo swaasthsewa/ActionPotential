@@ -166,7 +166,7 @@ test("mentionRows: one Timeline row per message that names the person, kept once
   assert.equal(rows.length, 1);
   assert.deepEqual(
     { personId: rows[0]!.personId, channel: rows[0]!.channel, direction: rows[0]!.direction, occurredAt: rows[0]!.occurredAt, clearNo: rows[0]!.clearNo },
-    { personId: ANCHOR, channel: "whatsapp", direction: "mention", occurredAt: "2026-11-01T09:20:00.000Z", clearNo: null },
+    { personId: ANCHOR, channel: "whatsapp", direction: "mention", occurredAt: "2026-11-01T03:50:00.000Z", clearNo: null }, // 09:20 IST (CR2-R14.1)
   );
   assert.match(rows[0]!.summary, /^Priya Nair ka number/);
 });

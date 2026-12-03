@@ -11,6 +11,11 @@ import { join } from "node:path";
 const PUBLIC = new Set(["features", "how-it-works", "pricing", "trust", "lab", "c", "signin", "signup", "demo", "docs", "verify", "ops", "invite"]);
 /** Folders whose page only redirects: a loading state would turn the redirect into a streamed page. */
 const REDIRECT_ONLY = new Set(["settings"]);
+/**
+ * Signed-in pages that must render without script and so stream nothing in front of their content: /imports/[id] refreshes
+ * itself with a <noscript> meta refresh while an import is in progress (CR2-R14.3, W1-G3), which needs the server render.
+ */
+const NO_SCRIPT_SIGNED_IN = new Set(["app/imports/[id]/page.tsx"]);
 /** Public pages that must render without script (CR2-R8.3 names / and /pricing; the marketing pages and sign-in go with them). */
 const NO_SCRIPT_PUBLIC = ["features", "how-it-works", "pricing", "trust", "lab", "signin", "signup"];
 
@@ -49,7 +54,10 @@ test("CR2-R8.3: every signed-in route folder has its own loading state, for ever
   const folders = signedInFolders();
   for (const n of ["admin", "approvals", "capture", "captures", "consent", "events", "imports", "people", "pipeline", "review", "revival"]) assert.ok(folders.includes(n), n);
   for (const n of folders) {
-    for (const page of pagesUnder(join("app", n))) assert.ok(loadingFor(page, join("app", n)), `${page} has a loading.tsx in its folder or above it`);
+    for (const page of pagesUnder(join("app", n))) {
+      if (NO_SCRIPT_SIGNED_IN.has(page)) assert.equal(loadingFor(page, join("app", n)), null, `${page} renders without script, so it has no loading state`);
+      else assert.ok(loadingFor(page, join("app", n)), `${page} has a loading.tsx in its folder or above it`);
+    }
   }
 });
 
