@@ -26,6 +26,8 @@ import {
   exportPickerView,
   exportSearch,
   privacyNotice,
+  KEY_RESULTS,
+  rotateKeyLocation,
   retentionRows,
 } from "../../src/views/admin-privacy.ts";
 import {
@@ -257,6 +259,12 @@ test("Complete erasure from the tab answers on the tab with the same fixed codes
   assert.equal(privacyNotice({ erasure: "completed" })?.kind, "status");
   assert.equal(privacyNotice({ error: "erasure_failed" })?.kind, "alert");
   assert.equal(privacyNotice({ error: "nope" }), null);
+  // CR-02 W3-L8: the rotate route's results, in fixed words, on this tab.
+  assert.deepEqual(privacyNotice({ key: "rotated" }), { kind: "status", text: KEY_RESULTS.rotated });
+  assert.deepEqual(privacyNotice({ error: "key_owner_only" }), { kind: "alert", text: KEY_RESULTS.key_owner_only });
+  assert.equal(privacyNotice({ key: "anything" }), null);
+  assert.equal(rotateKeyLocation("rotated"), "/admin?tab=privacy&key=rotated");
+  assert.equal(rotateKeyLocation("key_unavailable"), "/admin?tab=privacy&error=key_unavailable");
 });
 
 // ---------- Audit log ----------

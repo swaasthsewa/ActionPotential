@@ -16,7 +16,7 @@ import { calendarReminder, calendarReminders } from "../../src/modules/next-acti
 import { createPgBriefJobStore, createPgBriefSettingsStore } from "../../src/modules/scheduler-jobs/brief-pg-store.ts";
 import { morningBriefHandlers, MORNING_BRIEF_CHECK_QUEUE, MORNING_BRIEF_SEND_QUEUE, openWebhookUrl, sealWebhookUrl } from "../../src/modules/scheduler-jobs/brief.ts";
 import { loadUserReminders } from "../../src/views/today-store.ts";
-import type { ClaimedJob } from "../../src/platform/jobs/index.ts";
+import { callHandler, type ClaimedJob } from "../../src/platform/jobs/index.ts";
 import { asRole, hasCode, openPool, skip, type Pool } from "./pg-helpers.ts";
 import { MASTER, newTrustWorkspace, openAppPool, trustServices, type Workspace } from "./trust-pg-fixtures.ts";
 
@@ -119,12 +119,12 @@ test("the job store counts due, overdue and waiting drafts for active people, an
       },
     });
     const job = (queue: string, payload: Record<string, unknown> = {}): ClaimedJob => ({ id: randomUUID(), workspaceId: w.ws, queue, payload, idempotencyKey: "k", attempts: 1, leaseToken: randomUUID() });
-    await withWorkspace(s.client, w.ws, (tx) => (handlers[MORNING_BRIEF_CHECK_QUEUE] as NonNullable<(typeof handlers)[string]>)(job(MORNING_BRIEF_CHECK_QUEUE), tx));
-    await withWorkspace(s.client, w.ws, (tx) => (handlers[MORNING_BRIEF_CHECK_QUEUE] as NonNullable<(typeof handlers)[string]>)(job(MORNING_BRIEF_CHECK_QUEUE), tx));
+    await withWorkspace(s.client, w.ws, (tx) => callHandler(handlers[MORNING_BRIEF_CHECK_QUEUE], job(MORNING_BRIEF_CHECK_QUEUE), tx));
+    await withWorkspace(s.client, w.ws, (tx) => callHandler(handlers[MORNING_BRIEF_CHECK_QUEUE], job(MORNING_BRIEF_CHECK_QUEUE), tx));
     const sends = (await admin.query("SELECT idempotency_key, payload FROM jobs WHERE workspace_id = $1::uuid AND queue = $2", [w.ws, MORNING_BRIEF_SEND_QUEUE])).rows;
     assert.equal(sends.length, 1, "one send job per local day");
     assert.equal(sends[0]?.idempotency_key, `brief:${(sends[0]?.payload as { day?: string } | undefined)?.day}`);
-    await withWorkspace(s.client, w.ws, (tx) => (handlers[MORNING_BRIEF_SEND_QUEUE] as NonNullable<(typeof handlers)[string]>)(job(MORNING_BRIEF_SEND_QUEUE, sends[0]?.payload as Record<string, unknown>), tx));
+    await withWorkspace(s.client, w.ws, (tx) => callHandler(handlers[MORNING_BRIEF_SEND_QUEUE], job(MORNING_BRIEF_SEND_QUEUE, sends[0]?.payload as Record<string, unknown>), tx));
     assert.equal(posted.length, 1);
     assert.equal(posted[0]?.url, URL_TEXT);
     const body = JSON.parse(posted[0]?.body ?? "{}");

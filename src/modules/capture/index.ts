@@ -295,7 +295,19 @@ export interface ProcessDeps {
     m: { captureId: string; name: string; eventId: string | null; contact: GuardianContact | null; fields: Record<string, unknown>; simulated: boolean },
     by: { actor: string; ctx: WorkspaceContext },
   ): Promise<string>;
+  /**
+   * CR-02 W3-L1 (CR2-R36.1, CR2-P9): runs an AI call (the card reading, the card extraction) as a job step, with no transaction
+   * open, and keeps its result on the job row, so a retry does not read the card again. Absent: the call runs directly.
+   */
+  step?<T>(name: string, fn: () => Promise<T>): Promise<T>;
+  /**
+   * CR-02 W3-L1: runs the person's writes (the person and a receipt per channel) at most once for the job, in one transaction
+   * with the record that they ran, so a retry never adds a second receipt. Absent: the writes run directly.
+   */
+  once?<T>(name: string, fn: () => Promise<T>): Promise<T>;
 }
+
+const direct = <T>(_name: string, fn: () => Promise<T>): Promise<T> => fn();
 
 /** What the capture list says about a minor's capture (fields.guardian). */
 export const MINOR_CAPTURE_WORDS = {
@@ -334,7 +346,8 @@ export async function processCapture(deps: ProcessDeps, ws: string, id: string, 
     await deps.finish(ws, id, { status: "failed", fields: { reason: "The photo was not kept, so the card could not be read." }, personId: null, simulated: false });
     return "failed";
   }
-  const reading = await deps.readCard(c.image, ctx);
+  const image = c.image;
+  const reading = await (deps.step ?? direct)("read_card", () => deps.readCard(image, ctx));
   if (!reading.ok) {
     if (reading.code === "budget" || reading.code === "provider") throw new CardReadRetry(reading.message);
     await deps.finish(ws, id, { status: "failed", fields: { reason: reading.message }, personId: null, simulated: false });
@@ -342,7 +355,8 @@ export async function processCapture(deps: ProcessDeps, ws: string, id: string, 
   }
   const simulated = reading.simulated;
   if (reading.unreadable) return keepForReview(deps, ws, c, "unreadable", null, null, simulated);
-  const out = await extractCard(deps.gateway as Gateway, { cardId: id, regions: reading.regions }, ctx);
+  const regions = reading.regions;
+  const out = await (deps.step ?? direct)("extract_card", () => extractCard(deps.gateway as Gateway, { cardId: id, regions }, ctx));
   // A photo with nothing readable on it (a blurry card) is a capture with no readable name: kept for review (CR2-R12.5).
   if (out.status === "unreadable") return keepForReview(deps, ws, c, "unreadable", null, null, simulated);
   if (out.status !== "extracted") {
@@ -393,12 +407,21 @@ async function addPerson(
   const email = normaliseEmail(p.email);
   const phone = normalisePhone(p.phone);
   if (!email && !phone) return null;
-  const personId = await deps.ensurePerson(ws, { name: p.name, organisation: p.organisation, email, phone }, { actor: c.capturedBy ?? "system", ctx });
-  if (c.agreement !== "not_asked" && c.capturedBy) {
-    const channels = basisChannels(email, phone);
-    for (const ch of channels) {
-      await deps.recordBasis(ws, { personId, agreement: c.agreement, channel: ch.channel, capturedBy: c.capturedBy, noticeVersion: c.noticeVersion, personal: { name: p.name, ...ch.personal } }, ctx);
+  const agreement = c.agreement;
+  const capturedBy = c.capturedBy;
+  const asked = agreement !== "not_asked" && capturedBy ? { agreement, capturedBy } : null;
+  const channels = basisChannels(email, phone);
+  // The person and their receipts together, once for the job (a retry after a later step failed finds them made).
+  const personId = await (deps.once ?? direct)("person", async () => {
+    const made = await deps.ensurePerson(ws, { name: p.name, organisation: p.organisation, email, phone }, { actor: c.capturedBy ?? "system", ctx });
+    if (asked) {
+      for (const ch of channels) {
+        await deps.recordBasis(ws, { personId: made, agreement: asked.agreement, channel: ch.channel, capturedBy: asked.capturedBy, noticeVersion: c.noticeVersion, personal: { name: p.name, ...ch.personal } }, ctx);
+      }
     }
+    return made;
+  });
+  if (asked) {
     // One follow-up for one conversation: on the first channel (email when the card has one), as before CR-02.
     const first = channels[0];
     if (deps.followUp && first) fields.followUp = await deps.followUp(ws, { personId, channel: first.channel, name: p.name, organisation: p.organisation, eventName: c.eventName, simulated }, ctx);

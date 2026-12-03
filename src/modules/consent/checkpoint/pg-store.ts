@@ -4,6 +4,7 @@
 // Postgres advisory locks are re-entrant within a session, so an erasure that appends and then checkpoints in one transaction
 // takes the lock twice without waiting on itself.
 import { withWorkspace, type TxClient } from "../../../platform/tenancy/index.ts";
+import { ledgerLock } from "../../../platform/keys/index.ts";
 import type { LedgerCheckpoint } from "../types.ts";
 import type { CheckpointStore, CheckpointTx } from "./index.ts";
 
@@ -37,7 +38,7 @@ export function createPgCheckpointStore(client: TxClient): CheckpointStore {
   return {
     withLock: (ws, fn) =>
       withWorkspace(client, ws, async (tx) => {
-        await tx.query("SELECT pg_advisory_xact_lock(hashtext($1))", [ws]);
+        await ledgerLock(tx, ws);
         const ctx: CheckpointTx = {
           head: async () => {
             const row = rowsOf(await tx.query("SELECT seq, encode(hash, 'hex') AS hash FROM consent_events WHERE workspace_id = $1::uuid ORDER BY seq DESC LIMIT 1", [ws]))[0];

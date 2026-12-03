@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { tick } from "../../src/scheduler.ts";
-import type { ClaimedJob } from "../../src/platform/jobs/index.ts";
+import { callHandler, isStaged, type ClaimedJob } from "../../src/platform/jobs/index.ts";
 import type { Gateway } from "../../src/platform/ai-gateway/index.ts";
 import {
   DEMO_CLEANUP_QUEUE, LEDGER_CHECKPOINT_QUEUE, REVIVAL_QUEUE, DemoCopyGone, DemoCopyNotDue, demoCleanupHandler, revivalDailyHandler, schedulerJobSchedules, type DemoCopyStore, type RevivalJobStore,
@@ -202,7 +202,7 @@ test("daily job scores only stalled open opportunities", async () => {
   const { store, saved } = revivalStore([
     opp("stalled"), opp("fresh", { lastInteractionAt: "2026-11-25T00:00:00Z" }), opp("won", { status: "won" }), opp("no", { lastMessageClearNo: true }),
   ]);
-  await revivalDailyHandler({ store, gateway, system })(job(REVIVAL_QUEUE), tx);
+  await callHandler(revivalDailyHandler({ store, gateway, system }), job(REVIVAL_QUEUE), tx);
   assert.deepEqual(Object.keys(saved), ["stalled"]);
   assert.equal(saved.stalled.stallReason, "timing");
   assert.ok(saved.stalled.revivalScore > 0 && saved.stalled.revivalScore <= 100);
@@ -210,8 +210,21 @@ test("daily job scores only stalled open opportunities", async () => {
 
 test("daily job: a failing opportunity does not stop the rest", async () => {
   const { store, saved } = revivalStore([opp("a"), opp("b"), opp("c")], ["a"]);
-  await assert.rejects(() => revivalDailyHandler({ store, gateway, system })(job(REVIVAL_QUEUE), tx), /revival scoring failed for 1 item/);
+  await assert.rejects(() => callHandler(revivalDailyHandler({ store, gateway, system }), job(REVIVAL_QUEUE), tx), /revival scoring failed for 1 item/);
   assert.deepEqual(Object.keys(saved), ["b", "c"]);
+});
+
+test("CR-02 W3-L1: each stall reason is a job step, so a retry asks the AI only about what it has not read yet", async () => {
+  const { store } = revivalStore([opp("a"), opp("b")]);
+  let asked = 0;
+  const counting: Gateway = { ...gateway, run: (async (...args: Parameters<Gateway["run"]>) => { asked++; return gateway.run(...args); }) as Gateway["run"] };
+  const h = revivalDailyHandler({ store, gateway: counting, system });
+  assert.ok(isStaged(h), "no transaction is held across the AI calls");
+  const steps = new Map<string, unknown>();
+  await callHandler(h, job(REVIVAL_QUEUE), tx, steps);
+  await callHandler(h, job(REVIVAL_QUEUE), tx, steps);
+  assert.equal(asked, 2, "one call per opportunity over both runs");
+  assert.deepEqual([...steps.keys()].sort(), ["stall:a", "stall:b"]);
 });
 
 test("the failure message is capped, with the full count", async () => {

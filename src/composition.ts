@@ -2,15 +2,15 @@
 // pipeline and scheduler job handlers by queue. No process.env reads here: the caller passes the config and the ECS
 // credentials URI. UNVERIFIED against real S3 and Postgres; tests use simulators and fakes.
 import type { Config } from "./platform/config/index.ts";
-import type { Handler } from "./platform/jobs/index.ts";
+import type { JobHandler } from "./platform/jobs/index.ts";
 import { selectPorts, type LiveAdapters, type Ports } from "./platform/ports/index.ts";
 import { createBedrockText, createBedrockVision, type BedrockOptions } from "./platform/ai-live/bedrock.ts";
 import { createTranscribeSpeech } from "./platform/ai-live/transcribe.ts";
 import { createS3Storage, ec2InstanceRoleCredentials, ecsTaskRoleCredentials, type S3Credentials, type S3Options } from "./platform/storage/s3.ts";
 import { createPipeline, type PipelineDeps } from "./modules/extract/pipeline/index.ts";
 import {
-  DEMO_CLEANUP_QUEUE, REVIVAL_QUEUE, demoCleanupHandler, revivalDailyHandler, schedulerJobSchedules,
-  createPgBriefJobStore, morningBriefCheck, morningBriefHandlers,
+  DEMO_CLEANUP_QUEUE, REVIVAL_QUEUE, demoCleanupHandler, revivalDailyHandler,
+  createPgBriefJobStore, morningBriefHandlers,
   type DemoCleanupDeps, type RevivalJobDeps,
 } from "./modules/scheduler-jobs/index.ts";
 import { createLogger } from "./platform/log/index.ts";
@@ -20,6 +20,8 @@ import { LEDGER_CHECKPOINT_QUEUE, ledgerCheckpointHandler } from "./modules/cons
 import { createPgCheckpointStore } from "./modules/consent/checkpoint/pg-store.ts";
 import { loadWorkspaceContext } from "./modules/scheduler-jobs/pg-store.ts";
 import { createKeyService } from "./platform/keys/index.ts";
+import { RETENTION_QUEUE, retentionHandler } from "./platform/jobs/retention.ts";
+import { SCHEDULES } from "./main-scheduler.ts";
 
 export interface CompositionOptions {
   config: Config;
@@ -38,15 +40,15 @@ export interface CompositionOptions {
   revival: RevivalJobDeps;
   demoCleanup: DemoCleanupDeps;
   /** Further queues, for example capture_process (task 21.3). A queue name already taken throws. */
-  extraHandlers?: Record<string, Handler>;
+  extraHandlers?: Record<string, JobHandler>;
 }
 
 export interface Composition {
   ports: Ports;
-  /** Handlers keyed by queue name, ready for RunDeps.handlers. */
-  handlers: Record<string, Handler>;
-  /** Schedules the Scheduler process ticks. */
-  schedules: Schedule[];
+  /** Handlers keyed by queue name, ready for RunDeps.handlers: classic or staged (CR-02 W3-L1). */
+  handlers: Record<string, JobHandler>;
+  /** Schedules the Scheduler process ticks (src/main-scheduler.ts); listed here so a test proves each has a handler. */
+  schedules: readonly Schedule[];
 }
 
 /** The parts of CompositionOptions that pick AI credentials; the Web process passes only these (src/web-data.ts). */
@@ -93,8 +95,8 @@ export function compose(o: CompositionOptions): Composition {
     throw new Error("production needs S3_BUCKET, AWS_REGION and S3 credentials (ecsCredentialsUri, ec2Credentials or s3Credentials); refusing to start with simulated storage");
   }
   const ports = selectPorts(o.config, { ...bedrockFactories(o), ...o.live, ...(storage ? { storage } : {}) });
-  const handlers: Record<string, Handler> = {};
-  const register = (queue: string, h: Handler): void => {
+  const handlers: Record<string, JobHandler> = {};
+  const register = (queue: string, h: JobHandler): void => {
     if (handlers[queue]) throw new Error(`two handlers registered for queue ${queue}`);
     handlers[queue] = h;
   };
@@ -102,11 +104,12 @@ export function compose(o: CompositionOptions): Composition {
   register(REVIVAL_QUEUE, revivalDailyHandler(o.revival));
   register(DEMO_CLEANUP_QUEUE, demoCleanupHandler(o.demoCleanup));
   register(CARD_PHOTO_PURGE_QUEUE, cardPhotoPurgeHandler());
+  const keys = createKeyService(o.config.get("CONSENT_MASTER_KEY"));
   // Hourly signed checkpoint of the ledger head (AC-R12.8), signed with the workspace key derived from CONSENT_MASTER_KEY.
   register(
     LEDGER_CHECKPOINT_QUEUE,
     ledgerCheckpointHandler({
-      keys: createKeyService(o.config.get("CONSENT_MASTER_KEY")),
+      keys,
       storeFor: (tx) => createPgCheckpointStore(tx),
       context: async (tx, workspaceId) => {
         const { clockOffsetDays } = await loadWorkspaceContext(tx, workspaceId);
@@ -122,6 +125,8 @@ export function compose(o: CompositionOptions): Composition {
     log: (level, msg, fields) => briefLog.log(level, msg, fields),
   });
   for (const [queue, h] of Object.entries(brief)) register(queue, h);
+  // CR-02 W3-L8: the daily retention job (staged: one short transaction per erasure), signing its checkpoint like the one above.
+  register(RETENTION_QUEUE, retentionHandler({ keys }));
   for (const [queue, h] of Object.entries(o.extraHandlers ?? {})) register(queue, h);
-  return { ports, handlers, schedules: [...schedulerJobSchedules, morningBriefCheck] };
+  return { ports, handlers, schedules: SCHEDULES };
 }

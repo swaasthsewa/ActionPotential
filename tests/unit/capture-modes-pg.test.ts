@@ -18,7 +18,7 @@ import { CAPTURE_QUEUE, validateSync, type NewCapture } from "../../src/modules/
 import { captureHandlers, createPgCaptureStore, listCaptures, loadCaptureForReview, updateCaptureNote, VOICE_QUEUE } from "../../src/modules/capture/pg-store.ts";
 import { systemNow } from "../../src/platform/clock/index.ts";
 import { deleteVoiceAudio, voiceHandlers } from "../../src/modules/capture/voice-pg-store.ts";
-import { DEFAULT_MAX_ATTEMPTS } from "../../src/platform/jobs/index.ts";
+import { DEFAULT_MAX_ATTEMPTS, callHandler } from "../../src/platform/jobs/index.ts";
 import type { CardReader } from "../../src/modules/cards/reader.ts";
 import type { AiSpeechPort } from "../../src/platform/ports/index.ts";
 import { asRole, hasCode, newWorkspace, openPool, skip, type Pool, type Row } from "./pg-helpers.ts";
@@ -83,7 +83,7 @@ test("a badge capture becomes a person with the organisation and identities, wit
     const jobs = await rows(client, ws, "SELECT queue FROM jobs WHERE workspace_id = $1::uuid ORDER BY queue", [ws]);
     assert.deepEqual(jobs.map((j) => j.queue), [CAPTURE_QUEUE], "no voice job without a recording");
 
-    await captureHandlers({ client, gateway: noGateway, masterKey: "test-master-key-for-capture-modes-01", reader: noReader, appBaseUrl: "http://localhost:3000" })[CAPTURE_QUEUE](job(ws, CAPTURE_QUEUE, id), client);
+    await callHandler(captureHandlers({ client, gateway: noGateway, masterKey: "test-master-key-for-capture-modes-01", reader: noReader, appBaseUrl: "http://localhost:3000" })[CAPTURE_QUEUE], job(ws, CAPTURE_QUEUE, id), client);
 
     const [done] = await rows(client, ws, "SELECT status, person_id, badge, card, fields, simulated FROM captures WHERE id = $1::uuid", [id]);
     assert.equal(done?.status, "done");
@@ -124,7 +124,7 @@ test("a voice capture's transcript becomes the note, labelled Simulated, and no 
     assert.deepEqual(jobs.map((j) => [j.queue, j.idempotency_key]), [[CAPTURE_QUEUE, `${CAPTURE_QUEUE}:${id}`], [VOICE_QUEUE, `${VOICE_QUEUE}:${id}`]], "the voice job is enqueued with the capture");
 
     const handle = voiceHandlers({ client, gateway: await voiceGateway(), speech: () => new SimulatorSpeech(), allowSimulator: true })[VOICE_QUEUE];
-    await handle(job(ws, VOICE_QUEUE, id), client);
+    await callHandler(handle, job(ws, VOICE_QUEUE, id), client);
     const expected = simulateVoiceNote(`[source transcript]\n${simulatedTranscript(WEBM)}`).text;
     const [after] = await rows(client, ws, "SELECT voice_status, audio, audio_type, note, note_simulated FROM captures WHERE id = $1::uuid", [id]);
     assert.deepEqual(after, { voice_status: "done", audio: null, audio_type: null, note: `Typed at the booth.\n${expected}`, note_simulated: true });
@@ -132,7 +132,7 @@ test("a voice capture's transcript becomes the note, labelled Simulated, and no 
     assert.deepEqual([listed?.voiceStatus, listed?.noteSimulated], ["done", true]);
 
     // A second run (a retried job) changes nothing.
-    await handle(job(ws, VOICE_QUEUE, id), client);
+    await callHandler(handle, job(ws, VOICE_QUEUE, id), client);
     assert.equal((await rows(client, ws, "SELECT note FROM captures WHERE id = $1::uuid", [id]))[0]?.note, `Typed at the booth.\n${expected}`);
 
     const audit = await rows(client, ws, "SELECT actor, after FROM audit_log WHERE workspace_id = $1::uuid AND action = 'capture.voice_note'", [ws]);
@@ -155,7 +155,7 @@ test("a voice note that fails is reported, and its recording is deleted all the 
     const { ws, member, event, client } = await setup(pool);
     const failing: AiSpeechPort = { kind: "live", model: "test-speech", transcribe: async () => Promise.reject(new Error("speech service down")) };
     const id = await sync(client, ws, member, event, { audio: new Uint8Array(WEBM) });
-    await voiceHandlers({ client, gateway: await voiceGateway(), speech: () => failing, allowSimulator: false })[VOICE_QUEUE](job(ws, VOICE_QUEUE, id), client);
+    await callHandler(voiceHandlers({ client, gateway: await voiceGateway(), speech: () => failing, allowSimulator: false })[VOICE_QUEUE], job(ws, VOICE_QUEUE, id), client);
     assert.deepEqual((await rows(client, ws, "SELECT voice_status, audio, note FROM captures WHERE id = $1::uuid", [id]))[0], { voice_status: "failed", audio: null, note: null });
 
     // A job that died before it could save: the finally's delete alone ends the wait.
@@ -172,7 +172,8 @@ test("CR2-R12.4: a try that breaks the database keeps the recording for a retry;
   try {
     const { ws, member, event, client } = await setup(pool);
     const id = await sync(client, ws, member, event, { audio: new Uint8Array(WEBM) });
-    // A Gateway whose budget store fails inside the job's transaction: Postgres aborts the transaction, as a failed save would.
+    // A Gateway whose budget store fails: its own transaction aborts, as a failed save would. The job is staged (CR-02 W3-L1),
+    // so no transaction of the job is open around the call and nothing the try did is kept.
     const breaking = {
       run: async () => Promise.reject(new Error("unused")),
       runTagged: async () => {
@@ -181,8 +182,8 @@ test("CR2-R12.4: a try that breaks the database keeps the recording for a retry;
       },
     } as unknown as Gateway;
     const handle = voiceHandlers({ client, gateway: breaking, speech: () => new SimulatorSpeech(), allowSimulator: true })[VOICE_QUEUE];
-    // runJob scopes the handler in one workspace transaction; the stores join it.
-    const runAs = (attempts: number) => withWorkspace(client, ws, (tx) => handle({ ...job(ws, VOICE_QUEUE, id), attempts }, tx));
+    // As runJob runs a staged handler: no transaction around it; each store call is a short transaction of its own.
+    const runAs = (attempts: number) => callHandler(handle, { ...job(ws, VOICE_QUEUE, id), attempts }, client);
     for (let n = 1; n < DEFAULT_MAX_ATTEMPTS; n += 1) await assert.rejects(runAs(n), hasCode("22012"), `attempt ${n} reaches the Worker`);
     assert.deepEqual((await rows(client, ws, "SELECT voice_status, octet_length(audio) AS bytes FROM captures WHERE id = $1::uuid", [id]))[0], { voice_status: "waiting", bytes: WEBM.length }, "kept for the retry");
     await runAs(DEFAULT_MAX_ATTEMPTS);
@@ -193,7 +194,7 @@ test("CR2-R12.4: a try that breaks the database keeps the recording for a retry;
     // A working retry saves the note and drops the recording in the same commit.
     const ok = await sync(client, ws, member, event, { audio: new Uint8Array(WEBM) });
     const good = voiceHandlers({ client, gateway: await voiceGateway(), speech: () => new SimulatorSpeech(), allowSimulator: true })[VOICE_QUEUE];
-    await withWorkspace(client, ws, (tx) => good({ ...job(ws, VOICE_QUEUE, ok), attempts: 2 }, tx));
+    await callHandler(good, { ...job(ws, VOICE_QUEUE, ok), attempts: 2 }, client);
     assert.deepEqual((await rows(client, ws, "SELECT voice_status, audio FROM captures WHERE id = $1::uuid", [ok]))[0], { voice_status: "done", audio: null });
   } finally {
     await pool.end();
@@ -237,7 +238,7 @@ test("RLS: another workspace cannot read, change or delete a capture's recording
     await deleteVoiceAudio(b.client, b.ws, id);
     assert.equal(await loadCaptureForReview(b.client, b.ws, id), null);
     // Workspace B's voice job for A's capture finds nothing and changes nothing.
-    await voiceHandlers({ client: b.client, gateway: await voiceGateway(), speech: () => new SimulatorSpeech(), allowSimulator: true })[VOICE_QUEUE](job(b.ws, VOICE_QUEUE, id), b.client);
+    await callHandler(voiceHandlers({ client: b.client, gateway: await voiceGateway(), speech: () => new SimulatorSpeech(), allowSimulator: true })[VOICE_QUEUE], job(b.ws, VOICE_QUEUE, id), b.client);
     assert.deepEqual((await rows(a.client, a.ws, "SELECT voice_status, octet_length(audio) AS bytes FROM captures WHERE id = $1::uuid", [id]))[0], { voice_status: "waiting", bytes: WEBM.length });
   } finally {
     await pool.end();

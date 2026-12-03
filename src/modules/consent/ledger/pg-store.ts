@@ -1,6 +1,7 @@
 // Postgres ConsentStore (AC-R37.7). Column names follow db/migrations/0003.
 // Every statement runs inside withWorkspace so forced RLS applies; appends also take pg_advisory_xact_lock.
 import { withWorkspace, type TxClient } from "../../../platform/tenancy/index.ts";
+import { ledgerLock } from "../../../platform/keys/index.ts";
 import type { ConsentEvent, SignedReceipt } from "../types.ts";
 import type { ConsentStore, LedgerTx } from "./index.ts";
 
@@ -52,7 +53,7 @@ export function createPgConsentStore(client: TxClient): ConsentStore {
   return {
     withLock: (ws, fn) =>
       withWorkspace(client, ws, async (tx) => {
-        await tx.query("SELECT pg_advisory_xact_lock(hashtext($1))", [ws]);
+        await ledgerLock(tx, ws);
         const ltx: LedgerTx = {
           head: async () => {
             const rows = rowsOf(await tx.query(`SELECT ${EVENT_COLS} FROM consent_events WHERE workspace_id = $1::uuid ORDER BY seq DESC LIMIT 1`, [ws]));

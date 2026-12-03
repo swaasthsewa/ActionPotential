@@ -19,7 +19,7 @@ import { countAlways } from "../../platform/limits/enforce.ts";
 import { enqueue } from "../../platform/jobs/index.ts";
 import { recordAudit } from "../../platform/audit/index.ts";
 import { linkPersonOrganisation } from "../people/organisations.ts";
-import type { Handler } from "../../platform/jobs/index.ts";
+import { staged, type JobHandler } from "../../platform/jobs/index.ts";
 import type { Gateway } from "../../platform/ai-gateway/index.ts";
 import { createKeyService } from "../../platform/keys/index.ts";
 import { createLedger } from "../consent/ledger/index.ts";
@@ -385,8 +385,10 @@ export interface CaptureJobOptions {
   appBaseUrl: string;
 }
 
+type StepFn = <T>(name: string, fn: () => Promise<T>) => Promise<T>;
+
 /** The Worker's capture_process handler (task 21.3). */
-export function captureHandlers(o: CaptureJobOptions): Record<string, Handler> {
+export function captureHandlers(o: CaptureJobOptions): Record<string, JobHandler> {
   const keys = createKeyService(o.masterKey);
   const consent = createPgConsentStore(o.client);
   const ledger = createLedger({ store: consent });
@@ -396,7 +398,9 @@ export function captureHandlers(o: CaptureJobOptions): Record<string, Handler> {
   // CR2-R9.5: the follow-up goes through composeDraft's core on the job's own client (src/modules/drafts/compose-pg.ts): the
   // gate for its purpose and channel, the injection and number checks, origin "expo". A refusal stores no draft (CR2-P2).
   const compose = createPgComposer({ client: o.client, appBaseUrl: o.appBaseUrl });
-  const followUp = async (_ws: string, f: FollowUpInput, ctx: { workspaceId: string; clockOffsetDays: number }): Promise<string> => {
+  // CR-02 W3-L1: in the Worker the draft's AI call is a job step (no transaction open, the text kept for a retry) and the draft
+  // is stored once for the job; called outside a job, both run directly.
+  const followUpWith = (run: { step: StepFn; once: StepFn }) => async (_ws: string, f: FollowUpInput, ctx: { workspaceId: string; clockOffsetDays: number }): Promise<string> => {
     const allowed = await gate.allow({ personId: f.personId, purpose: "follow_up", channel: f.channel }, ctx);
     if (!allowed.allowed) return "No follow-up drafted: they agreed to updates, not to a follow-up.";
     const sources = [
@@ -404,23 +408,28 @@ export function captureHandlers(o: CaptureJobOptions): Record<string, Handler> {
       { id: "fact:event", text: f.eventName },
       ...(f.organisation ? [{ id: "fact:organisation", text: f.organisation }] : []),
     ];
-    let out: { body: string; evidence_refs: string[] };
-    let textSimulated: boolean;
-    try {
-      ({ output: out, simulated: textSimulated } = await runWithOrigin<{ body: string; evidence_refs: string[] }>(o.gateway, "follow_up_draft", { sources }, ctx));
-    } catch (e) {
-      // A refused or unusable draft leaves the capture read; budget and provider failures retry the job.
-      if (e instanceof GatewayError && e.code !== "budget" && e.code !== "provider") return "No follow-up drafted: the draft did not pass its checks.";
-      throw e;
-    }
+    const written = await run.step("follow_up_text", async () => {
+      try {
+        const r = await runWithOrigin<{ body: string; evidence_refs: string[] }>(o.gateway, "follow_up_draft", { sources }, ctx);
+        return { ok: true as const, out: r.output, simulated: r.simulated };
+      } catch (e) {
+        // A refused or unusable draft leaves the capture read; budget and provider failures retry the job.
+        if (e instanceof GatewayError && e.code !== "budget" && e.code !== "provider") return { ok: false as const };
+        throw e;
+      }
+    });
+    if (!written.ok) return "No follow-up drafted: the draft did not pass its checks.";
     // Simulated when either port was a Simulator: the vision port that read the card or the text port that wrote the draft.
-    const simulated = f.simulated || textSimulated;
-    const r = await compose(
-      { personId: f.personId, purpose: "follow_up", channel: f.channel, origin: "expo", body: out.body, subject: `Following up from ${f.eventName}`, evidenceRefs: out.evidence_refs, simulated, sources },
-      ctx,
+    const simulated = f.simulated || written.simulated;
+    const r = await run.once("follow_up_draft", () =>
+      compose(
+        { personId: f.personId, purpose: "follow_up", channel: f.channel, origin: "expo", body: written.out.body, subject: `Following up from ${f.eventName}`, evidenceRefs: written.out.evidence_refs, simulated, sources },
+        ctx,
+      ),
     );
     return r.ok ? "Follow-up drafted: waiting on the Approval desk." : r.blocked.message;
   };
+  const followUp = followUpWith({ step: (_name, fn) => fn(), once: (_name, fn) => fn() });
   const deps: ProcessDeps = {
     gateway: o.gateway,
     readCard: (image, ctx) => o.reader.read(image, ctx),
@@ -473,11 +482,16 @@ export function captureHandlers(o: CaptureJobOptions): Record<string, Handler> {
       }),
   };
   return {
-    [CAPTURE_QUEUE]: async (job) => {
+    // Staged (CR-02 W3-L1, CR2-R36.1): the card reading, the extraction and the follow-up's text are AI steps with no
+    // transaction open; every write is a short transaction (the person and receipts, and the draft, once per job), and the
+    // capture's status, set last, makes a later run of the job skip it.
+    [CAPTURE_QUEUE]: staged(async (job, scope) => {
       const id = job.payload.captureId;
       if (typeof id !== "string") throw new Error("capture job needs a captureId");
       const ctx = { workspaceId: job.workspaceId, clockOffsetDays: typeof job.payload.clockOffsetDays === "number" ? job.payload.clockOffsetDays : 0 };
-      await processCapture(deps, job.workspaceId, id, ctx);
-    },
+      const step: StepFn = (name, fn) => scope.step(name, fn);
+      const once: StepFn = (name, fn) => scope.once(name, () => fn());
+      await processCapture({ ...deps, step, once, followUp: followUpWith({ step, once }) }, job.workspaceId, id, ctx);
+    }),
   };
 }

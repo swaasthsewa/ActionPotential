@@ -62,6 +62,11 @@ export interface VoiceDeps {
    * Absent: the try runs as it is.
    */
   guard?<T>(ws: string, run: () => Promise<T>): Promise<T>;
+  /**
+   * CR-02 W3-L1 (CR2-R36.1): runs the speech and AI calls as one job step, with no transaction open, and keeps the outcome on
+   * the job row, so a retry after a failed save saves the same outcome without calling either again. Absent: called directly.
+   */
+  step?<T>(name: string, fn: () => Promise<T>): Promise<T>;
   /** The speech call's record (purpose, outcome, latency), as the Gateway records its own calls (AC-R28.8). */
   record?(r: GatewayRecord): Promise<void>;
   clockMs?(): number;
@@ -139,7 +144,12 @@ export async function processVoiceNote(deps: VoiceDeps, ws: string, id: string, 
     return "skipped";
   }
   const once = async (): Promise<VoiceOutcome["status"]> => {
-    const outcome = v.audio && v.audioType ? await transcribe(deps, { ...v, audio: v.audio, audioType: v.audioType }, ctx) : { status: "failed" as const, note: v.note, simulated: false, language: null, characters: 0 };
+    let outcome: VoiceOutcome;
+    if (v.audio && v.audioType) {
+      const recorded = { ...v, audio: v.audio, audioType: v.audioType };
+      const read = () => transcribe(deps, recorded, ctx);
+      outcome = await (deps.step ? deps.step("transcribe", read) : read());
+    } else outcome = { status: "failed", note: v.note, simulated: false, language: null, characters: 0 };
     // The outcome and the recording's deletion are one write: the recording is never gone without its saved outcome.
     await deps.save(ws, id, outcome, ctx);
     return outcome.status;

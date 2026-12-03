@@ -6,8 +6,8 @@ import { factsSchema } from "../../src/platform/ai-gateway/schema-kit.ts";
 import { SimulatorText } from "../../src/platform/simulators/index.ts";
 import type { AiTextPort } from "../../src/platform/ports/index.ts";
 import { createIdentityResolver, createInMemoryIdentityStore } from "../../src/modules/identity/index.ts";
-import { QUEUES, createInMemoryFactStore, createInMemoryReviewQueue, createPipeline, type ReadyPerson } from "../../src/modules/extract/pipeline/index.ts";
-import type { ClaimedJob } from "../../src/platform/jobs/index.ts";
+import { QUEUES, REVIEW_IDENTITY_LOCK_SQL, createInMemoryFactStore, createInMemoryReviewQueue, createPipeline, type ReadyPerson } from "../../src/modules/extract/pipeline/index.ts";
+import { callHandler, isStaged, type ClaimedJob } from "../../src/platform/jobs/index.ts";
 import { buildDrafts } from "./drafts-fakes.ts";
 import { CTX } from "./consent-fakes.ts";
 
@@ -150,17 +150,17 @@ test("steps run as jobs that enqueue the next step once per import, and a rerun 
   };
   const h = s.pipeline.handlers();
   const job = (queue: string): ClaimedJob => ({ id: "j", workspaceId: CTX.workspaceId, queue, payload: { importId: IMPORT }, idempotencyKey: `${queue}:${IMPORT}`, attempts: 1, leaseToken: "t" });
-  await h[QUEUES.extract]!(job(QUEUES.extract), tx);
-  await h[QUEUES.extract]!(job(QUEUES.extract), tx);
+  await callHandler(h[QUEUES.extract], job(QUEUES.extract), tx);
+  await callHandler(h[QUEUES.extract], job(QUEUES.extract), tx);
   assert.deepEqual(queued.map((q) => q.queue), [QUEUES.resolve, QUEUES.resolve]);
   assert.equal(queued[0]!.key, `${QUEUES.resolve}:${IMPORT}`);
   assert.equal(s.facts.all().length, 7);
   assert.equal((await s.review.list(CTX.workspaceId)).length, 1);
-  await h[QUEUES.resolve]!(job(QUEUES.resolve), tx);
+  await callHandler(h[QUEUES.resolve], job(QUEUES.resolve), tx);
   assert.equal(queued[2]!.queue, QUEUES.basis);
-  await h[QUEUES.basis]!(job(QUEUES.basis), tx);
+  await callHandler(h[QUEUES.basis], job(QUEUES.basis), tx);
   assert.deepEqual(s.ready, [[{ personId: "p_s1", channel: "email" }]]);
-  await assert.rejects(h[QUEUES.extract]!({ ...job(QUEUES.extract), payload: {} }, tx), /importId/);
+  await assert.rejects(callHandler(h[QUEUES.extract], { ...job(QUEUES.extract), payload: {} }, tx), /importId/);
 });
 
 // ---------- review fixes: trust in model output, import scope, hook idempotency ----------
@@ -233,4 +233,37 @@ test("a retry after the draft hook failed does not rerun the next action hook (A
   await assert.rejects(s.pipeline.basisCheck(state, CTX, IMPORT), /draft failed/);
   await s.pipeline.basisCheck(state, CTX, IMPORT);
   assert.deepEqual(s.calls, ["nextAction:p_s1", "draft:p_s1"]);
+});
+
+test("CR-02 W3-L1 and W3-L2: extract runs each source's AI call as a step, and resolve takes the review-identity lock first", async () => {
+  let calls = 0;
+  const fact = { kind: "role", value: "Buyer", quote: TEXT.s1!.slice(0, 20), sourceId: "s1", confidence: "high" };
+  const store = createInMemoryFactStore();
+  const identityStore = createInMemoryIdentityStore();
+  const pipeline = createPipeline({
+    gateway: { run: async () => { calls++; return { facts: [fact] }; } } as never,
+    sources: { load: async () => ({ purpose: "chat_extract", sources: [{ id: "s1", text: TEXT.s1! }] }) },
+    facts: store,
+    review: createInMemoryReviewQueue(),
+    identity: createIdentityResolver({ store: identityStore }),
+    identityStore,
+    gate: { allow: async () => ({ allowed: true }) } as never,
+    people: { get: async () => null, setStatus: async () => {} } as never,
+  });
+  const sql: string[] = [];
+  const tx = { query: async (q: string) => (sql.push(q), { rows: [] }) };
+  const h = pipeline.handlers();
+  assert.ok(isStaged(h[QUEUES.extract]!), "pipeline_extract holds no transaction across its AI calls");
+  assert.ok(!isStaged(h[QUEUES.resolve]!), "pipeline_resolve makes no AI call and keeps one transaction");
+  const job = (queue: string): ClaimedJob => ({ id: "j", workspaceId: CTX.workspaceId, queue, payload: { importId: IMPORT }, idempotencyKey: `${queue}:${IMPORT}`, attempts: 1, leaseToken: "t" });
+  // The same steps twice, as a retry of the job would have them: the AI is not called again, and the facts are the same.
+  const steps = new Map<string, unknown>();
+  await callHandler(h[QUEUES.extract], job(QUEUES.extract), tx, steps);
+  await callHandler(h[QUEUES.extract], job(QUEUES.extract), tx, steps);
+  assert.deepEqual([...steps.keys()], ["source:s1"]);
+  assert.equal(calls, 1, "a retry reuses the stored answer");
+  assert.equal(store.all().length, 1);
+  sql.length = 0;
+  await callHandler(h[QUEUES.resolve], job(QUEUES.resolve), tx);
+  assert.equal(sql[0], REVIEW_IDENTITY_LOCK_SQL);
 });

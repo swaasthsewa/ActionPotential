@@ -1,6 +1,7 @@
 // The retention table of AC-R40 (original spec, Requirement 46), as constants (CR-01 task 27.1, CR1-R35.3). Pure.
-// The Audit lens on the Person page states these windows; the retention job (CR-01 task 36) reads the same table, so the
-// words on the page and the job cannot disagree. Days are calendar days; "while the basis is valid" has no fixed end.
+// The Audit lens on the Person page states these windows; the retention job (src/platform/jobs/retention.ts, CR-02 W3-L8) reads
+// the same table, so the words on the page and the job cannot disagree. Days are calendar days; "while the basis is valid" has
+// no fixed end.
 
 export type RetainedData = "raw_files" | "card_photos" | "source_text" | "people" | "consent" | "audit_log";
 
@@ -52,7 +53,7 @@ export const RETENTION: Readonly<Record<RetainedData, RetentionRule>> = {
     label: "People, facts and interactions",
     window: "While the basis is valid, plus 365 days",
     days: null,
-    note: "Deleted 30 days after a withdrawal, unless the user records a legal hold reason.",
+    note: "Deleted 30 days after a withdrawal, or 365 days after a clear no with no new consent since, unless the user records a legal hold reason.",
     ref: "AC-R40.3",
   },
   consent: {

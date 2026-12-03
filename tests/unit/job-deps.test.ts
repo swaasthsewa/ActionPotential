@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { buildJobDeps, createPgImportSources, createPgRevivalStore, createUnavailableGateway, GatewayUnavailableError } from "../../src/job-deps.ts";
 import { compose } from "../../src/composition.ts";
 import { runProcesses } from "../../src/processes.ts";
+import { runSchedulerProcess } from "../../src/main-scheduler.ts";
 import { parseEnv } from "../../src/platform/config/index.ts";
 import { QUEUES } from "../../src/modules/extract/pipeline/index.ts";
 import { DEMO_CLEANUP_QUEUE, LEDGER_CHECKPOINT_QUEUE, REVIVAL_QUEUE } from "../../src/modules/scheduler-jobs/index.ts";
@@ -49,19 +50,20 @@ const job = (queue: string, payload: Record<string, unknown> = {}): ClaimedJob =
 
 test("start-up composes every queue without a live gateway", () => {
   const c = composed(fakeClient().client);
-  for (const q of [QUEUES.extract, QUEUES.resolve, QUEUES.basis, REVIVAL_QUEUE, DEMO_CLEANUP_QUEUE]) assert.equal(typeof c.handlers[q], "function", q);
+  for (const q of [QUEUES.extract, QUEUES.resolve, QUEUES.basis, REVIVAL_QUEUE, DEMO_CLEANUP_QUEUE]) assert.ok(c.handlers[q], q);
   assert.equal(typeof c.handlers[LEDGER_CHECKPOINT_QUEUE], "function");
-  // Daily revival, hourly demo cleanup, the daily card photo purge (CR1-R34.4), the hourly ledger checkpoint (AC-R32.7) and the
-  // 15-minute morning brief check (CR2-R21.3).
-  assert.equal(c.schedules.length, 5);
+  // Daily revival, hourly demo cleanup, the daily card photo purge (CR1-R34.4), the hourly ledger checkpoint (AC-R32.7), the
+  // 15-minute morning brief check (CR2-R21.3) and the daily retention job (CR2-R42.1).
+  assert.equal(c.schedules.length, 6);
 });
 
 test("the stand-in gateway fails each run with a retryable error that is not a GatewayError", async () => {
   await assert.rejects(createUnavailableGateway().run("chat_extract", { sources: [] }, { workspaceId: WS, clockOffsetDays: 0 }), GatewayUnavailableError);
 });
 
-test("the extract queue fails its job for the missing gateway and rolls back", async () => {
+test("the extract queue fails its job for the missing gateway and writes nothing", async () => {
   const f = fakeClient((s) => {
+    if (s.startsWith("SELECT steps FROM jobs")) return [{ steps: null }];
     if (s.includes("FROM imports")) return [{ source: "whatsapp" }];
     if (s.includes("FROM source_items")) return [{ id: "66666666-6666-4666-8666-666666666666", text: "hello", raw_ref: null }];
     if (s.includes("RETURNING")) return [{ id: "j1" }];
@@ -72,7 +74,8 @@ test("the extract queue fails its job for the missing gateway and rolls back", a
   const r = await runJob(f.client, job(QUEUES.extract, { importId: IMP }), { handlers: c.handlers, now: () => new Date("2026-12-01T00:00:00Z"), onError: (_j, e) => errors.push((e as Error).message) });
   assert.equal(r, "retry");
   assert.ok(errors.some((m) => /AI gateway is not configured/.test(m)), errors.join("|"));
-  assert.ok(f.sql.some((s) => /ROLLBACK/.test(s)));
+  // CR-02 W3-L1: the AI step failed with no transaction open, so there is nothing to roll back: no fact, no step, no next job.
+  assert.ok(!f.sql.some((s) => /INSERT INTO facts|UPDATE jobs SET steps|INSERT INTO jobs/.test(s)), f.sql.join("|"));
 });
 
 test("the demo cleanup job still succeeds", async () => {
@@ -149,22 +152,32 @@ test("import sources pick the purpose, read text, and fall back to the storage p
   await assert.rejects(createPgImportSources(missing.client, () => storage).load(WS, IMP), /import not found/);
 });
 
-test("both loops start with the composed handlers and the listed workspace ids", async () => {
+test("both processes start: the Worker with the composed handlers, the Scheduler with their schedules and the listed workspace ids", async () => {
   const f = fakeClient((s) => (s.includes("claim_job") ? [] : [{ id: "x" }]));
   const c = composed(f.client);
-  const controller = new AbortController();
-  let sleeps = 0;
-  const seen: string[][] = [];
+  const worker = new AbortController();
   await runProcesses({
     composition: c,
     client: f.client,
+    now: () => new Date("2026-12-01T00:00:00Z"),
+    sleep: async () => worker.abort(),
+    signal: worker.signal,
+    onError: (what, e) => assert.fail(`${what}: ${String(e)}`),
+  });
+  assert.ok(f.sql.some((s) => s.includes("claim_job")));
+  assert.equal(f.sql.filter((s) => s.includes("INSERT INTO jobs")).length, 0, "the Worker enqueues no schedule");
+  const scheduler = new AbortController();
+  const seen: string[][] = [];
+  await runSchedulerProcess({
+    client: f.client,
+    schedules: c.schedules,
     listWorkspaceIds: async () => { seen.push([WS]); return [WS]; },
     now: () => new Date("2026-12-01T00:00:00Z"),
-    sleep: async () => { if (++sleeps >= 2) controller.abort(); },
-    signal: controller.signal,
+    sleep: async () => scheduler.abort(),
+    signal: scheduler.signal,
     onError: (what, e) => assert.fail(`${what}: ${String(e)}`),
   });
   assert.ok(seen.length >= 1);
   const enq = f.sql.filter((s) => s.includes("INSERT INTO jobs")).length;
-  assert.equal(enq, 5, "one enqueue per schedule for the listed workspace (revival, demo cleanup, card photo purge, ledger checkpoint, morning brief check)");
+  assert.equal(enq, 6, "one enqueue per schedule for the listed workspace (revival, demo cleanup, card photo purge, ledger checkpoint, morning brief check, retention)");
 });

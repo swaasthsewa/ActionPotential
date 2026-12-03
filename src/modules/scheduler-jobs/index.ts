@@ -2,7 +2,7 @@
 // Demo_Copies that have reached 24 hours, the daily purge of unconfirmed card photos and the hourly signed Ledger_Checkpoint
 // (AC-R12.8, AC-R32.7). Schedules only enqueue (src/scheduler.ts); the handlers run in the Worker.
 import type { Schedule } from "../../scheduler.ts";
-import type { Handler } from "../../platform/jobs/index.ts";
+import { staged, type Handler, type StagedHandler } from "../../platform/jobs/index.ts";
 import type { Gateway } from "../../platform/ai-gateway/index.ts";
 import type { WorkspaceContext } from "../../platform/clock/index.ts";
 import { now } from "../../platform/clock/index.ts";
@@ -66,9 +66,13 @@ function failIfAny(what: string, failures: string[]): void {
   throw new Error(`${what} failed for ${failures.length} item(s): ${shown}${more}`);
 }
 
-/** AC-R32.6, AC-R10.1, AC-R10.3a: finds stalled open Opportunities, reads the stall reason, scores and saves. */
-export function revivalDailyHandler(deps: RevivalJobDeps): Handler {
-  return async (job) => {
+/**
+ * AC-R32.6, AC-R10.1, AC-R10.3a: finds stalled open Opportunities, reads the stall reason, scores and saves. Staged (CR-02 W3-L1,
+ * CR2-R36.1): the stores read and save in short transactions of their own, and each stall reason is an AI step with no
+ * transaction open, kept on the job row, so a retry after one failure asks the AI only about the opportunities not read yet.
+ */
+export function revivalDailyHandler(deps: RevivalJobDeps): StagedHandler {
+  return staged(async (job, scope) => {
     const ws = job.workspaceId;
     const ctx = await deps.store.context(ws);
     const at = now(ctx, deps.system);
@@ -76,7 +80,7 @@ export function revivalDailyHandler(deps: RevivalJobDeps): Handler {
     const failures: string[] = [];
     for (const opp of stalled) {
       try {
-        const reading = await stallReason(deps.gateway, opp, ctx);
+        const reading = await scope.step(`stall:${opp.id}`, () => stallReason(deps.gateway, opp, ctx));
         const result = score(opp, reading.reason, at);
         await deps.store.saveAssessment(ws, opp.id, { stallReason: reading.reason, revivalScore: result.score, stallReasonSimulated: reading.simulated });
       } catch (e) {
@@ -84,7 +88,7 @@ export function revivalDailyHandler(deps: RevivalJobDeps): Handler {
       }
     }
     failIfAny("revival scoring", failures);
-  };
+  });
 }
 
 /** Thrown by `DemoCopyStore.delete` when the copy is already gone, so concurrent or repeated runs are harmless. */

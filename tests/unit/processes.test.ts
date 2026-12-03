@@ -1,4 +1,5 @@
-// Entry wiring: runProcesses, the Postgres workspace lister and the entry's start-up gate. Fakes only (AC-R32.3, AC-R32.4).
+// Entry wiring: runProcesses (the Worker process only since CR-02 W3-L2), the Postgres workspace lister and the entries' start-up
+// scripts. Fakes only (AC-R32.3, AC-R32.4, CR2-R36.2). The Scheduler process is tested in tests/unit/main-scheduler.test.ts.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -9,7 +10,7 @@ import type { Handler } from "../../src/platform/jobs/index.ts";
 const WS = "11111111-1111-4111-8111-111111111111";
 const WS2 = "22222222-2222-4222-8222-222222222222";
 
-function setup(opts: { purge?: boolean; failList?: boolean } = {}) {
+function setup() {
   const controller = new AbortController();
   const sql: string[] = [];
   const errors: string[] = [];
@@ -24,47 +25,29 @@ function setup(opts: { purge?: boolean; failList?: boolean } = {}) {
         jobsLeft--;
         return { rows: [{ id: "j1", workspace_id: WS, queue: "q", payload: {}, idempotency_key: "k", attempts: 1, lease_token: "t" }] };
       }
-      if (s.includes("purge_expired_sessions")) return { rows: [{ purge_expired_sessions: 0 }] };
       return { rows: [{ id: "x" }] };
     },
   };
   let sleeps = 0;
   const run = runProcesses({
-    composition: { handlers: { q: handler }, schedules: [{ queue: "q", keyFor: () => "k1" }] },
+    composition: { handlers: { q: handler } },
     client,
-    listWorkspaceIds: async () => { if (opts.failList) throw new Error("list down"); return [WS, WS2]; },
     now: () => new Date("2026-12-01T00:00:00Z"),
-    // Each loop sleeps once, then the signal aborts, so every loop has run at least one iteration.
-    sleep: async () => { if (++sleeps >= 3) controller.abort(); },
+    // The loop sleeps, then the signal aborts, so it has run at least one iteration.
+    sleep: async () => { if (++sleeps >= 2) controller.abort(); },
     signal: controller.signal,
     onError: (what, e) => errors.push(`${what}:${(e as Error).message}`),
-    purgeSessionsEveryMs: opts.purge ? 1000 : undefined,
   });
   return { run, sql, errors, ran };
 }
 
-test("the Worker runs a claimed job and the Scheduler enqueues for every listed workspace, then both stop on abort", async () => {
+test("CR2-R36.2: the Worker process runs a claimed job and never enqueues a schedule or purges sessions, then stops on abort", async () => {
   const t = setup();
   await t.run;
   assert.deepEqual(t.ran, ["q"]);
-  assert.ok(t.sql.filter((s) => s.includes("INSERT INTO jobs")).length >= 2);
+  assert.equal(t.sql.some((s) => s.includes("INSERT INTO jobs")), false, "the Scheduler process enqueues, not the Worker");
+  assert.equal(t.sql.some((s) => s.includes("purge_expired_sessions")), false);
   assert.deepEqual(t.errors, []);
-});
-
-test("the session purge runs when an interval is set and not otherwise", async () => {
-  const on = setup({ purge: true });
-  await on.run;
-  assert.ok(on.sql.some((s) => s.includes("purge_expired_sessions")));
-  const off = setup();
-  await off.run;
-  assert.ok(!off.sql.some((s) => s.includes("purge_expired_sessions")));
-});
-
-test("a failing workspace listing is reported and the Worker keeps running", async () => {
-  const t = setup({ failList: true });
-  await t.run;
-  assert.ok(t.errors.length >= 1 && t.errors.every((e) => e === "scheduler:list down"));
-  assert.deepEqual(t.ran, ["q"]);
 });
 
 test("createPgWorkspaceLister pages by id until a short page", async () => {
@@ -83,24 +66,25 @@ test("createPgWorkspaceLister pages by id until a short page", async () => {
   assert.deepEqual(calls[1], [first[499].id, 500]);
 });
 
-test("package.json starts the entry", () => {
-  assert.match(readFileSync("package.json", "utf8"), /"start:worker": "node --experimental-strip-types src\/main-worker\.ts"/);
+test("package.json starts both entries", () => {
+  const pkg = readFileSync("package.json", "utf8");
+  assert.match(pkg, /"start:worker": "node --experimental-strip-types src\/main-worker\.ts"/);
+  assert.match(pkg, /"start:scheduler": "node --experimental-strip-types src\/main-scheduler\.ts"/);
 });
 
-// CR1-R54.1: the entry runs the Worker and the Scheduler, so it writes both heartbeats on the injected Clock.
-test("with a heartbeat store the entry beats as worker and scheduler and reports a failed beat as heartbeat", async () => {
+// CR1-R54.1: the Worker process writes the worker heartbeat on the injected Clock (the Scheduler beats as itself).
+test("with a heartbeat store the Worker beats as worker only and reports a failed beat as heartbeat", async () => {
   const controller = new AbortController();
   const beats: string[] = [];
   const errors: string[] = [];
   let sleeps = 0;
   let fail = true;
   await runProcesses({
-    composition: { handlers: {}, schedules: [] },
+    composition: { handlers: {} },
     client: { query: async () => ({ rows: [] }) },
-    listWorkspaceIds: async () => [],
     now: () => new Date("2026-12-01T00:00:00Z"),
-    // Stops once both heartbeats are written (a safety cap stops a broken loop).
-    sleep: async () => { if (beats.length >= 2 || ++sleeps > 50) controller.abort(); },
+    // Stops once a heartbeat is written (a safety cap stops a broken loop).
+    sleep: async () => { if (beats.length >= 1 || ++sleeps > 50) controller.abort(); },
     signal: controller.signal,
     onError: (what, e) => errors.push(`${what}:${(e as Error).message}`),
     heartbeat: {
@@ -115,5 +99,5 @@ test("with a heartbeat store the entry beats as worker and scheduler and reports
     },
   });
   assert.deepEqual(errors, ["heartbeat:beat refused"]);
-  assert.deepEqual(beats, ["worker@2026-12-01T00:00:00.000Z:worker-host:abc:32bde8a885d9", "scheduler@2026-12-01T00:00:00.000Z:worker-host:abc:32bde8a885d9"]);
+  assert.deepEqual(beats, ["worker@2026-12-01T00:00:00.000Z:worker-host:abc:32bde8a885d9"]);
 });

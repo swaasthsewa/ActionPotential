@@ -8,14 +8,16 @@
 // MORNING_BRIEF_SEND_QUEUE job keyed by the local day, so the brief goes at most once a day whatever the number of checks.
 // The send job reads the setting again, builds the message, opens the sealed URL and delivers it through webhook.ts. A failed
 // delivery is logged (host and outcome only) and the job still finishes, so the job queue's own retries never add attempts
-// beyond webhook.ts's 3.
+// beyond webhook.ts's 3. The send job is staged (CR-02 W3-L1, CR2-R36.1): the setting and the counts are read in one short
+// transaction, and the delivery (up to about 18 seconds with its retries) runs with no transaction open. The delivery's
+// outcome is kept on the job row, so a retry of the job (for example when its outcome could not be recorded) posts nothing again.
 //
 // The URL is a secret: it is sealed with AES-256-GCM under a key derived (HKDF-SHA-256) from CONSENT_MASTER_KEY and the
 // workspace id, with the workspace id as additional data, so a box copied onto another workspace's row does not open. The
 // host is kept beside it in clear, for the settings page ("Posting to hooks.slack.com") and the logs.
 import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from "node:crypto";
 import type { Schedule } from "../../scheduler.ts";
-import { enqueue, type Handler } from "../../platform/jobs/index.ts";
+import { enqueue, staged, type Handler, type JobHandler, type StagedHandler } from "../../platform/jobs/index.ts";
 import { now, type WorkspaceContext } from "../../platform/clock/index.ts";
 import type { TxClient } from "../../platform/tenancy/index.ts";
 import { DEFAULT_TIME_ZONE, localDay } from "../next-action/reminders.ts";
@@ -249,37 +251,43 @@ export function morningBriefCheckHandler(deps: BriefJobDeps): Handler {
 }
 
 /** MORNING_BRIEF_SEND_QUEUE: build and post the day's brief. A failed delivery is logged and the job still finishes. */
-export function morningBriefSendHandler(deps: BriefJobDeps): Handler {
+export function morningBriefSendHandler(deps: BriefJobDeps): StagedHandler {
   const deliver = deps.deliver ?? deliverWebhook;
-  return async (job, tx) => {
-    const store = deps.storeFor(tx);
-    const s = await store.setting(job.workspaceId);
-    if (!s || !s.enabled || s.urlBox === null || s.format === null) return;
-    const ctx: WorkspaceContext = { workspaceId: job.workspaceId, clockOffsetDays: s.clockOffsetDays };
-    const day = typeof job.payload.day === "string" ? job.payload.day : localClock(now(ctx, deps.system), s.timeZone).day;
-    const counts = await store.counts(job.workspaceId, day);
+  return staged(async (job, scope) => {
+    const read = await scope.tx(async (tx) => {
+      const store = deps.storeFor(tx);
+      const s = await store.setting(job.workspaceId);
+      if (!s || !s.enabled || s.urlBox === null || s.format === null) return null;
+      const ctx: WorkspaceContext = { workspaceId: job.workspaceId, clockOffsetDays: s.clockOffsetDays };
+      const day = typeof job.payload.day === "string" ? job.payload.day : localClock(now(ctx, deps.system), s.timeZone).day;
+      return { host: s.host, urlBox: s.urlBox, format: s.format, day, counts: await store.counts(job.workspaceId, day) };
+    });
+    if (!read) return;
     let url: string;
     try {
-      url = openWebhookUrl(deps.masterKey, job.workspaceId, s.urlBox);
+      url = openWebhookUrl(deps.masterKey, job.workspaceId, read.urlBox);
     } catch {
-      deps.log?.("warn", "morning brief not sent", { workspace_id: job.workspaceId, host: s.host, outcome: "sealed_url_unreadable" });
+      deps.log?.("warn", "morning brief not sent", { workspace_id: job.workspaceId, host: read.host, outcome: "sealed_url_unreadable" });
       return;
     }
-    const result = await deliver(url, briefBody(s.format, { day, ...counts }), {
-      ...deps.delivery,
-      onAttempt: (e: DeliveryLogEntry) => deps.log?.("warn", "morning brief attempt failed", { workspace_id: job.workspaceId, ...e }),
-    });
+    // No transaction is open here. The result (never the URL) is kept on the job row until the job is done.
+    const result = await scope.step("deliver", () =>
+      deliver(url, briefBody(read.format, { day: read.day, ...read.counts }), {
+        ...deps.delivery,
+        onAttempt: (e: DeliveryLogEntry) => deps.log?.("warn", "morning brief attempt failed", { workspace_id: job.workspaceId, ...e }),
+      }),
+    );
     deps.log?.(result.ok ? "info" : "warn", result.ok ? "morning brief delivered" : "morning brief not delivered", {
       workspace_id: job.workspaceId,
-      host: s.host,
+      host: read.host,
       attempts: result.attempts,
       outcome: result.ok ? "delivered" : result.outcome,
     });
-  };
+  });
 }
 
 /** Both handlers by queue, for the Worker's composition (src/composition.ts). */
-export function morningBriefHandlers(deps: BriefJobDeps): Record<string, Handler> {
+export function morningBriefHandlers(deps: BriefJobDeps): Record<string, JobHandler> {
   return { [MORNING_BRIEF_CHECK_QUEUE]: morningBriefCheckHandler(deps), [MORNING_BRIEF_SEND_QUEUE]: morningBriefSendHandler(deps) };
 }
 

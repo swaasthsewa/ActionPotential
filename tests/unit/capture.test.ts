@@ -197,3 +197,34 @@ test("the person and the basis get the card's phone in E.164 and its email in lo
   assert.deepEqual(seen, [{ phone: "+919999901106", email: null }]);
   assert.equal(personal[0].phone, "+919999901106");
 });
+
+test("CR-02 W3-L1: with job steps, a retry after a failed finish neither reads the card again nor records a second receipt", async () => {
+  const { deps, calls } = await processFakes("card_given");
+  let reads = 0;
+  let failFinish = true;
+  const steps = new Map<string, unknown>();
+  const remember = async <T,>(name: string, fn: () => Promise<T>): Promise<T> => {
+    if (!steps.has(name)) steps.set(name, JSON.parse(JSON.stringify({ v: await fn() })).v);
+    return steps.get(name) as T;
+  };
+  const staged: ProcessDeps = {
+    ...deps,
+    readCard: async (image, ctx) => ((reads += 1), deps.readCard(image, ctx)),
+    finish: async (ws, id, r) => {
+      if (failFinish) {
+        failFinish = false;
+        throw new Error("database went away");
+      }
+      await deps.finish(ws, id, r);
+    },
+    step: remember,
+    once: remember,
+  };
+  await assert.rejects(processCapture(staged, WS, "c1", { workspaceId: WS, clockOffsetDays: 0 }), /database went away/);
+  assert.equal(await processCapture(staged, WS, "c1", { workspaceId: WS, clockOffsetDays: 0 }), "done");
+  assert.equal(reads, 1, "the card was read once");
+  assert.deepEqual([...steps.keys()], ["read_card", "extract_card", "person"]);
+  assert.equal(calls.people, 1);
+  assert.deepEqual(calls.basis, ["card_given:email:member-1", "card_given:whatsapp:member-1"], "one receipt per channel, recorded once");
+  assert.equal(calls.finished.length, 1);
+});

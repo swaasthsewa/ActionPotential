@@ -4,6 +4,7 @@
 // erase_person is SECURITY DEFINER and refuses unless app.workspace_id is the workspace it erases, which withWorkspace sets.
 import { recordAudit } from "../../platform/audit/index.ts";
 import { withWorkspace, type TxClient } from "../../platform/tenancy/index.ts";
+import { ledgerLock } from "../../platform/keys/index.ts";
 import { EVENT_COLS, RECEIPT_COLS, toReceipt } from "../consent/ledger/pg-store.ts";
 import { CHECKPOINT_COLS, toCheckpoint } from "../consent/checkpoint/pg-store.ts";
 import type { ConsentEvent } from "../consent/types.ts";
@@ -103,7 +104,7 @@ export function createPgErasureStore(client: TxClient): ErasureStore {
       withWorkspace(client, ctx.workspaceId, async (tx) => {
         const ws = ctx.workspaceId;
         // The ledger lock orders this with erase_person, so a request is never opened for someone being erased right now.
-        await tx.query("SELECT pg_advisory_xact_lock(hashtext($1))", [ws]);
+        await ledgerLock(tx, ws);
         const person = rowsOf(await tx.query("SELECT status FROM people WHERE workspace_id = $1::uuid AND id = $2::uuid", [ws, personId]))[0];
         if (!person) return null;
         if (person.status === "erased") return { erased: true as const };

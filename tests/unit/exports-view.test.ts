@@ -203,6 +203,13 @@ test("signatureView: valid, changed, signed with an earlier key, or not checked"
   assert.equal(signatureView(r, { ...bundle, keyId: "k2" }).state, "other_key");
   assert.equal(signatureView(r, null).state, "unchecked");
   assert.equal(signatureView(r, { ...bundle, publicKey: "A".repeat(43) }).state, "invalid");
+  // CR-02 W3-L8 (CR2-R42.2): after a key rotation the bundle carries the earlier key, and the receipt still checks as valid.
+  const rotated = { ...bundle, keyId: "k20261204-1a2b3c4d", publicKey: "A".repeat(43), earlierKeys: [{ keyId: "k1", publicKey: bundle.publicKey }] };
+  const v = signatureView(r, rotated);
+  assert.equal(v.state, "valid");
+  assert.match(v.detail, /which this workspace used before it moved to key k20261204-1a2b3c4d/);
+  assert.equal(signatureView({ ...r, purpose: "follow_up" }, rotated).state, "invalid");
+  assert.equal(signatureView(r, { ...rotated, earlierKeys: [{ keyId: "k0", publicKey: bundle.publicKey }] }).state, "other_key");
 });
 
 test("receiptPrintView: hashes and field hashes, never the personal values; the QR opens the signed-in /verify page (D2)", () => {

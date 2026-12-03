@@ -14,6 +14,7 @@ import type { Gateway } from "../../src/platform/ai-gateway/index.ts";
 import { systemNow } from "../../src/platform/clock/index.ts";
 import { skip, type Row } from "./pg-helpers.ts";
 import { MASTER, newTrustWorkspace, openAppPool, trustServices } from "./trust-pg-fixtures.ts";
+import { callHandler } from "../../src/platform/jobs/index.ts";
 
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4]);
 const blurry: CardReader = { read: async () => ({ ok: true, regions: [], simulated: true, unreadable: true }) };
@@ -43,7 +44,7 @@ test("CR2-R12.5: a blurry adult card is kept for review; naming it deletes the p
     assert.ok("id" in made);
     if (!("id" in made)) return;
     const handle = captureHandlers({ client: s.client, gateway: noGateway, masterKey: MASTER, reader: blurry, appBaseUrl: "https://app.example" })[CAPTURE_QUEUE];
-    await handle(job(w.ws, made.id), s.client);
+    await callHandler(handle, job(w.ws, made.id), s.client);
     const [kept] = await rows(s.client, w.ws, "SELECT status, person_id, image IS NOT NULL AS has_photo, reviewed_at, fields->>'review' AS review FROM captures WHERE id = $1::uuid", [made.id]);
     assert.deepEqual(kept, { status: "unreadable", person_id: null, has_photo: true, reviewed_at: null, review: "no_name" }, "kept for review, not dropped");
 
@@ -56,7 +57,7 @@ test("CR2-R12.5: a blurry adult card is kept for review; naming it deletes the p
     const queued = await rows(s.client, w.ws, "SELECT idempotency_key FROM jobs WHERE workspace_id = $1::uuid AND queue = $2 ORDER BY idempotency_key", [w.ws, CAPTURE_QUEUE]);
     assert.deepEqual(queued.map((j) => j.idempotency_key), [`${CAPTURE_QUEUE}:${made.id}`, `${CAPTURE_QUEUE}:${made.id}:named`]);
 
-    await handle(job(w.ws, made.id, `${CAPTURE_QUEUE}:${made.id}:named`), s.client);
+    await callHandler(handle, job(w.ws, made.id, `${CAPTURE_QUEUE}:${made.id}:named`), s.client);
     const [done] = await rows(s.client, w.ws, "SELECT status, person_id, fields FROM captures WHERE id = $1::uuid", [made.id]);
     assert.equal(done?.status, "done");
     const person = String(done?.person_id);
@@ -69,7 +70,7 @@ test("CR2-R12.5: a blurry adult card is kept for review; naming it deletes the p
       { channel: "whatsapp", method: "staff_verbal", purpose: "event_updates" },
     ], "one receipt per channel (CR1-R50.9)");
     // A retried job makes no second person.
-    await handle(job(w.ws, made.id, `${CAPTURE_QUEUE}:${made.id}:named`), s.client);
+    await callHandler(handle, job(w.ws, made.id, `${CAPTURE_QUEUE}:${made.id}:named`), s.client);
     assert.equal((await rows(s.client, w.ws, "SELECT id FROM people WHERE workspace_id = $1::uuid AND display_name = 'Rohan Mehta'", [w.ws])).length, 1);
     const audit = await rows(s.client, w.ws, "SELECT after FROM audit_log WHERE workspace_id = $1::uuid AND action = 'capture.review_name'", [w.ws]);
     assert.deepEqual(audit.map((a) => (a.after as Row).typed_fields), [["name", "phone", "email"]]);
@@ -92,7 +93,7 @@ test("CR2-P5: a minor's nameless capture keeps no contact field, only the photo 
     assert.ok("id" in one && "id" in two);
     if (!("id" in one) || !("id" in two)) return;
     const handle = captureHandlers({ client: s.client, gateway: noGateway, masterKey: MASTER, reader: blurry, appBaseUrl: "https://app.example" })[CAPTURE_QUEUE];
-    for (const c of [one, two]) await handle(job(w.ws, c.id), s.client);
+    for (const c of [one, two]) await callHandler(handle, job(w.ws, c.id), s.client);
     const [kept] = await rows(s.client, w.ws, "SELECT person_id, card, image IS NOT NULL AS has_photo, guardian_contact, fields FROM captures WHERE id = $1::uuid", [one.id]);
     assert.deepEqual([kept?.person_id, kept?.card, kept?.has_photo, kept?.guardian_contact], [null, null, true, "+919999901812"]);
     assert.deepEqual(Object.keys(kept?.fields as object).sort(), ["guardian", "minor", "review"], "no contact field for a minor");
@@ -103,7 +104,7 @@ test("CR2-P5: a minor's nameless capture keeps no contact field, only the photo 
     const [waiting] = await rows(s.client, w.ws, "SELECT image, fields FROM captures WHERE id = $1::uuid", [one.id]);
     assert.equal(waiting?.image, null);
     assert.deepEqual((waiting?.fields as Row).reviewed, { name: "Ananya Iyer", phone: null, email: null });
-    await handle(job(w.ws, one.id, `${CAPTURE_QUEUE}:${one.id}:named`), s.client);
+    await callHandler(handle, job(w.ws, one.id, `${CAPTURE_QUEUE}:${one.id}:named`), s.client);
     const [done] = await rows(s.client, w.ws, "SELECT person_id, guardian_contact, image, fields FROM captures WHERE id = $1::uuid", [one.id]);
     const person = String(done?.person_id);
     assert.deepEqual([done?.guardian_contact, done?.image], [null, null]);

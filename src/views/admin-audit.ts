@@ -122,11 +122,14 @@ export const ACTION_WORDS: Readonly<Record<string, string>> = {
   "person.create_from_card": "Person added from a card",
   "person.create_from_visitor_form": "Person added from the booth form",
   "person.erase": "Person's details erased",
+  "person.legal_hold_clear": "Legal hold removed",
+  "person.legal_hold_set": "Legal hold recorded",
   "person.minor_flag": "Marked as a minor",
   "person.status_change": "Person's status changed",
   "person.unstitch": "Merge undone",
   "person.withdraw": "Withdrawal recorded",
   "plan_request.create": "Plan change requested",
+  "retention.run": "Retention job deleted or redacted data past its keeping period",
   "review.accept_all": "All high-confidence details accepted",
   "review.confirm": "Detail confirmed",
   "review.edit": "Detail edited and confirmed",
@@ -136,6 +139,7 @@ export const ACTION_WORDS: Readonly<Record<string, string>> = {
   "settings.update": "Workspace settings changed",
   "workspace.go_live": "Workspace went live",
   "workspace.return_to_sandbox": "Workspace returned to Sandbox mode",
+  "workspace.signing_key_rotate": "Signing key rotated",
 };
 
 /** Plain words for a code; an unknown code (a newer release's rows) gets a readable fallback built from the code. */
