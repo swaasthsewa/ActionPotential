@@ -1,0 +1,80 @@
+name: live-scan
+# One-off second scan of the live site (owner request: 2026-12-04 05:00 IST, after the Wave 3 deploy). Runs on a push to the
+# `ops/live-scan` branch only, never on main or a pull request. A schedule would need this file on main, so the job waits
+# itself: until START_UTC, then until the site serves the Wave 3 build (the PNG app icon /icon-192.png ships in Wave 3,
+# W3-L7), checking every 10 minutes up to GIVE_UP_UTC. Then it runs the golden demo path at 1440, 360 and 320 px and the specs
+# that need no database at 1440 px, against the live URL, and uploads the reports. The site is only read and demo copies are
+# made, as a judge's visit makes them.
+on:
+  push:
+    branches: [ops/live-scan]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: live-scan
+  cancel-in-progress: true
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    env:
+      E2E_BASE_URL: https://13-234-126-183.sslip.io
+      START_UTC: "2026-12-03T23:30:00Z"
+      GIVE_UP_UTC: "2026-12-04T02:30:00Z"
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npx playwright install --with-deps chromium
+      - name: Wait for 05:00 IST and the Wave 3 build
+        id: wait
+        run: |
+          now=$(date -u +%s); start=$(date -u -d "$START_UTC" +%s); giveup=$(date -u -d "$GIVE_UP_UTC" +%s)
+          if [ "$now" -lt "$start" ]; then echo "waiting $((start - now)) s until $START_UTC"; sleep $((start - now)); fi
+          build=wave2
+          while :; do
+            code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 20 "$E2E_BASE_URL/icon-192.png" || true)
+            if [ "$code" = "200" ]; then build=wave3; break; fi
+            if [ "$(date -u +%s)" -ge "$giveup" ]; then break; fi
+            echo "$(date -u +%FT%TZ) still the Wave 2 build (icon-192.png $code); checking again in 10 minutes"
+            sleep 600
+          done
+          echo "build=$build" >> "$GITHUB_OUTPUT"
+          echo "$(date -u +%FT%TZ) scanning the $build build"
+      - name: Golden demo path at 1440, 360 and 320 px
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          npx playwright test demo-path --project=desktop-1440 --project=mobile-360 --project=narrow-320 --trace retain-on-failure --reporter=line 2>&1 | tee demo-path.txt
+      - name: Specs that need no database, at 1440 px
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          F=""
+          for s in a11y admin-tabs approvals-outcomes approvals badges campaigns card-review deal-autopsy demo expo-recap expo lab marketing owner-only palette people-pipeline pipeline-board quick-lead reminders showcase-islands showcase simulated stages-outcomes stitch-board today trust; do F="$F tests/e2e/$s.spec.ts"; done
+          npx playwright test $F --project=desktop-1440 --workers=2 --trace retain-on-failure --reporter=line 2>&1 | tee wide.txt
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "### Live scan of \`$E2E_BASE_URL\` (${{ steps.wait.outputs.build }} build)"
+            echo "#### Golden demo path"
+            echo '```'; grep -E '^\s+[0-9]+ (passed|failed|flaky|skipped|did not run)|^\s+\[' demo-path.txt 2>/dev/null || echo "no output"; echo '```'
+            echo "#### Specs that need no database (1440 px)"
+            echo '```'; grep -E '^\s+[0-9]+ (passed|failed|flaky|skipped|did not run)|^\s+\[' wide.txt 2>/dev/null || echo "no output"; echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: live-scan
+          path: |
+            demo-path.txt
+            wide.txt
+            test-results/
+          retention-days: 14
