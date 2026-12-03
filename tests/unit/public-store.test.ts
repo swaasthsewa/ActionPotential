@@ -21,14 +21,27 @@ test("the resolver calls resolve_public_token with the hash and kind, outside an
   assert.equal(await createPgPublicResolver(recorder().client).resolve("visitor_form", hash), null);
 });
 
-test("the person writer reuses a person found by email or phone and adds missing identities without overwriting", async () => {
-  const r = recorder((sql) => (sql.includes("SELECT person_id") ? [{ person_id: "p1" }] : []));
+test("the person writer never reuses a found person: a new one without the held email, a pending match, no status change (CR2-R34.1)", async () => {
+  const P1 = "22222222-2222-4222-8222-222222222222";
+  const r = recorder((sql) =>
+    sql.includes("FROM people p LEFT JOIN organisations")
+      ? [{ id: P1, display_name: "Asha", status: "withdrawn", org: null, emails: ["a@example.com"], phones: [] }]
+      : sql.includes("RETURNING id")
+        ? [{ id: "new1" }]
+        : [],
+  );
   const id = await createPgPersonWriter(r.client).ensure(WS, { name: "Asha", organisation: null, phone: "+919876543210", email: "a@example.com" }, VIA_FORM);
-  assert.equal(id, "p1");
-  assert.ok(!r.calls.some((c) => c.sql.includes("INSERT INTO people")));
-  assert.ok(r.calls.some((c) => c.sql.includes("UPDATE people SET status = 'active'") && c.sql.includes("status = 'withdrawn'")));
-  assert.equal(r.calls.filter((c) => c.sql.includes("INSERT INTO identities")).length, 2);
-  assert.ok(r.calls.filter((c) => c.sql.includes("INSERT INTO identities")).every((c) => c.sql.includes("ON CONFLICT") && c.sql.includes("DO NOTHING")));
+  assert.equal(id, "new1");
+  assert.ok(r.calls.some((c) => c.sql.includes("pg_advisory_xact_lock(hashtextextended") && c.params[0] === `review-identity:${WS}`), "under the review-identity lock");
+  assert.ok(r.calls.some((c) => c.sql.startsWith("INSERT INTO people")));
+  assert.ok(!r.calls.some((c) => c.sql.includes("UPDATE people")), "nobody's status changes");
+  const ids = r.calls.filter((c) => c.sql.includes("INSERT INTO identities"));
+  assert.deepEqual(ids.map((c) => c.params[2]), ["phone"], "the held email is not stored again");
+  assert.ok(ids.every((c) => c.params[1] === "new1" && c.sql.includes("ON CONFLICT") && c.sql.includes("DO NOTHING")));
+  const item = r.calls.find((c) => c.sql.startsWith("INSERT INTO review_items"));
+  assert.deepEqual([item?.params[2], item?.params[4]], ["manual", "manual:new1"]);
+  const fact = r.calls.find((c) => c.sql.startsWith("INSERT INTO facts"));
+  assert.deepEqual(JSON.parse(String(fact?.params[3])), { matchedPersonId: P1, kinds: ["email"], consentMethod: "self_qr", enteredBy: "person:new1", via: "visitor_form" });
 });
 
 test("the person writer creates a person when nothing matches", async () => {

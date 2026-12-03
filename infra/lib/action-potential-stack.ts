@@ -188,6 +188,32 @@ export class ActionPotentialStack extends cdk.Stack {
     );
     // Objects under raw/ only (read, write, delete); the bucket-level read lets a missing object read as 404, not 403.
     bucket.grantReadWrite(role, `${RAW_PREFIX}*`);
+    // Live voice notes (CR2-R37.2, D8; src/platform/ai-live/transcribe.ts): Amazon Transcribe batch jobs, started, polled and
+    // deleted by the Worker. Transcribe reads the recording and writes its transcript with this role's raw/* grant above (no
+    // DataAccessRoleArn); the bucket statement below covers the service reading and writing those objects itself. Unused until
+    // TRANSCRIBE_ENABLED is true. The transcription-job actions are not scoped by resource here: "*" as in AWS's own examples.
+    role.addToPolicy(
+      new iam.PolicyStatement({
+        actions: ["transcribe:StartTranscriptionJob", "transcribe:GetTranscriptionJob", "transcribe:DeleteTranscriptionJob"],
+        resources: ["*"],
+      }),
+    );
+    bucket.addToResourcePolicy(
+      new iam.PolicyStatement({
+        principals: [new iam.ServicePrincipal("transcribe.amazonaws.com")],
+        actions: ["s3:GetObject"],
+        resources: [bucket.arnForObjects(`${RAW_PREFIX}*/voice_note/*`)],
+        conditions: { StringEquals: { "aws:SourceAccount": this.account } },
+      }),
+    );
+    bucket.addToResourcePolicy(
+      new iam.PolicyStatement({
+        principals: [new iam.ServicePrincipal("transcribe.amazonaws.com")],
+        actions: ["s3:PutObject"],
+        resources: [bucket.arnForObjects(`${RAW_PREFIX}*/voice_note/*.transcript.json`)],
+        conditions: { StringEquals: { "aws:SourceAccount": this.account } },
+      }),
+    );
     logGroup.grantWrite(role);
     for (const r of Object.values(repos)) r.grantPull(role);
     role.addToPolicy(

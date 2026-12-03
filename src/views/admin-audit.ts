@@ -122,6 +122,7 @@ export const ACTION_WORDS: Readonly<Record<string, string>> = {
   "password.reset_requested": "Password reset asked for",
   "person.create_from_card": "Person added from a card",
   "person.create_from_visitor_form": "Person added from the booth form",
+  "person.handshake_details": "Visitor details added from their handshake answer",
   "person.erase": "Person's details erased",
   "person.legal_hold_clear": "Legal hold removed",
   "person.legal_hold_set": "Legal hold recorded",

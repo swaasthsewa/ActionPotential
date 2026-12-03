@@ -1,5 +1,8 @@
 // People search (AC-R9.5): by name, organisation, Event or tag. A withdrawn or erased Person is found but only their
 // status is returned, nothing else (AC-R9.5, AC-R12.4a). Pure over a store port; the Postgres store is not built yet.
+// CR-02 W3-E11 (CR2-R43.1): a name kept as written in Devanagari or Tamil is also found by its Latin transliteration and its
+// common spellings ("ravi" finds "रवि कुमार"; src/modules/cards/script.ts). Latin names are matched as before.
+import { matchesTransliteration } from "../cards/script.ts";
 
 export type PersonStatus = "active" | "withdrawn" | "erased";
 
@@ -32,7 +35,7 @@ export async function searchPeople(store: PeopleSearchStore, workspaceId: string
   const hits: PersonHit[] = [];
   for (const p of await store.people(workspaceId)) {
     const matched: Array<"name" | "organisation" | "event" | "tag"> = [];
-    if (fold(p.name).includes(q)) matched.push("name");
+    if (fold(p.name).includes(q) || matchesTransliteration(p.name, query.slice(0, MAX_QUERY_CHARS))) matched.push("name");
     if (p.organisation && fold(p.organisation).includes(q)) matched.push("organisation");
     if (p.events.some((e) => fold(e).includes(q))) matched.push("event");
     if (p.tags.some((t) => fold(t).includes(q))) matched.push("tag");

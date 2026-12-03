@@ -26,7 +26,7 @@ import { createLedger } from "../consent/ledger/index.ts";
 import { createPgConsentStore } from "../consent/ledger/pg-store.ts";
 import { createReceiptSigner } from "../consent/receipt/index.ts";
 import { createBasisRecorder } from "../consent/gate/basis.ts";
-import { createPgPersonWriter } from "../../views/public-store.ts";
+import { ensurePublicPerson } from "../identity/pending-match-pg.ts";
 import { createConsentGate } from "../consent/gate/index.ts";
 import { createPgComposer } from "../drafts/compose-pg.ts";
 import { GatewayError, runWithOrigin } from "../../platform/ai-gateway/index.ts";
@@ -417,7 +417,6 @@ export function captureHandlers(o: CaptureJobOptions): Record<string, JobHandler
   const keys = createKeyService(o.masterKey);
   const consent = createPgConsentStore(o.client);
   const ledger = createLedger({ store: consent });
-  const people = createPgPersonWriter(o.client);
   const gate = createConsentGate({ store: consent });
   const guardians = createPgGuardianStore(o.client, { masterKey: o.masterKey });
   // CR2-R9.5: the follow-up goes through composeDraft's core on the job's own client (src/modules/drafts/compose-pg.ts): the
@@ -464,7 +463,7 @@ export function captureHandlers(o: CaptureJobOptions): Record<string, JobHandler
         const r = rowsOf(
           await tx.query(
             "SELECT c.id, c.agreement, c.captured_by, c.captured_at, c.image, c.image_key, c.status, coalesce(e.notice_version, 'v1') AS notice_version, e.name AS event_name, " +
-              "c.event_id, c.adult, c.guardian_contact, c.badge, c.fields FROM captures c JOIN events e ON e.id = c.event_id WHERE c.workspace_id = $1::uuid AND c.id = $2::uuid",
+              "c.event_id, c.adult, c.guardian_contact, c.badge, c.fields, c.person_id FROM captures c JOIN events e ON e.id = c.event_id WHERE c.workspace_id = $1::uuid AND c.id = $2::uuid",
             [ws, id],
           ),
         )[0];
@@ -493,9 +492,14 @@ export function captureHandlers(o: CaptureJobOptions): Record<string, JobHandler
           // Checked again on the way out of the database: only a contact with a name, organisation, phone or email is read.
           badge: asBadgeContact(typeof r.badge === "string" ? JSON.parse(r.badge) : r.badge),
           fields: r.fields && typeof r.fields === "object" ? (r.fields as Record<string, unknown>) : typeof r.fields === "string" ? (JSON.parse(r.fields) as Record<string, unknown>) : null,
+          personId: r.person_id == null ? null : String(r.person_id),
         };
       }),
-    ensurePerson: (ws, p, by) => people.ensure(ws, p, { via: "card_capture", actor: by.actor, ctx: by.ctx }),
+    // CR-02 W3-C8 (CR2-R34.1): a card whose email or phone someone holds makes a new person and a pending match on /review.
+    ensurePerson: async (ws, p, by) => {
+      const made = await ensurePublicPerson(o.client, ws, p, { via: "card_capture", actor: by.actor, ctx: by.ctx });
+      return { personId: made.personId, pending: made.pending };
+    },
     recordBasis: async (ws, b, ctx) => {
       const keyId = String(rowsOf(await withWorkspace(o.client, ws, (tx) => tx.query("SELECT signing_key_id FROM workspaces WHERE id = $1::uuid", [ws])))[0]?.signing_key_id);
       const recorder = createBasisRecorder({ signer: createReceiptSigner({ keys, signingKeyId: keyId }), ledger, store: consent });

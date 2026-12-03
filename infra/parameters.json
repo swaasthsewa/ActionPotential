@@ -21,6 +21,7 @@
     { "name": "AI_TEXT_API_KEY", "secret": true, "required": false, "how": "Only when AI_MODE is live." },
     { "name": "AI_VISION_API_KEY", "secret": true, "required": false, "how": "Only when AI_MODE is live." },
     { "name": "AI_SPEECH_API_KEY", "secret": true, "required": false, "how": "Only when AI_MODE is live." },
+    { "name": "TRANSCRIBE_ENABLED", "secret": false, "required": false, "how": "Optional, default false (CR2-R37.2, D8). true turns voice notes into text with Amazon Transcribe batch through the upload bucket, with AI_MODE=live and SANDBOX_MODE=false. Deploy the stack first (it grants the host role the three transcribe actions and lets Transcribe read raw/*/voice_note/* and write the transcript there), then run tests/smoke/transcribe-live.ts on the host." },
     { "name": "AI_DAILY_TOKEN_BUDGET", "secret": false, "required": false, "value": "100000", "how": "Optional; the app defaults to 100000." },
     { "name": "AI_COST_PER_1K_INPUT_INR", "secret": false, "required": false, "how": "Optional. Rupees per 1,000 input tokens of the live model, for the cost estimate in the AI usage logs and the Admin AI usage tab (CR-A01). The app defaults to 0." },
     { "name": "AI_COST_PER_1K_OUTPUT_INR", "secret": false, "required": false, "how": "Optional. Rupees per 1,000 output tokens of the live model (CR-A01). The app defaults to 0." },

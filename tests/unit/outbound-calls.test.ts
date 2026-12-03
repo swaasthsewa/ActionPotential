@@ -4,8 +4,8 @@
 //
 // The rule, for anyone adding an outbound call:
 //   1. `fetch(` with anything but a string literal path ("/api/...") as its first argument may appear only in KNOWN_FETCHERS:
-//      the AWS adapters (Bedrock and S3, whose hosts are built from the configured region and bucket, never from user input)
-//      the Expo service worker (same-origin assets and pages), and the browser upload island on /imports/new, which PUTs
+//      the AWS adapters (Bedrock, Transcribe and S3, whose hosts are built from the configured region and bucket, never
+//      from user input), the Expo service worker (same-origin assets and pages), and the browser upload island on /imports/new, which PUTs
 //      a file to the presigned S3 URL the App's own ticket route returned (CR-02 W3-L3; the configured bucket only).
 //   2. Raw sockets and HTTP clients (node:http, node:https, node:http2, node:net, node:tls, node:dgram, undici) may be imported
 //      only by src/modules/scheduler-jobs/webhook.ts, which vets every resolved address first (CR2-P12).
@@ -36,7 +36,7 @@ const SOURCES = [...files(join(ROOT, "src")), ...files(join(ROOT, "app"))].map((
 /** Comments removed (roughly), so a word in a comment does not count as a call. */
 const code = (t: string): string => t.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'`])\/\/.*$/gm, "$1");
 
-const KNOWN_FETCHERS = new Set(["src/platform/ai-live/bedrock.ts", "src/platform/storage/s3.ts", "src/platform/expo/sw.ts", "app/imports/(streamed)/new/direct-upload.tsx"]);
+const KNOWN_FETCHERS = new Set(["src/platform/ai-live/bedrock.ts", "src/platform/ai-live/transcribe.ts", "src/platform/storage/s3.ts", "src/platform/expo/sw.ts", "app/imports/(streamed)/new/direct-upload.tsx"]);
 const WEBHOOK_MODULE = "src/modules/scheduler-jobs/webhook.ts";
 
 test("CR2-P1: fetch( with a non-constant URL appears only in the known AWS adapters and the service worker", () => {

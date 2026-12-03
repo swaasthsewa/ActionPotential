@@ -1,6 +1,6 @@
 ---
 purpose: card_read
-version: 1
+version: 2
 ---
 # Find the text on a business card
 
@@ -11,6 +11,9 @@ For each block give:
 - `id`: r1, r2, r3 and so on, in reading order;
 - `text`: the text exactly as printed, on one line;
 - `box`: where the block is, as fractions of the photo's width and height from the top left: `x`, `y`, `width`, `height`, each from 0 to 1.
+
+The photo may show both sides of one card, the front above and the back below (CR2-R43.1): read the text on both, with each
+box where that text is in the photo. Copy text in Devanagari, Tamil or any other script as printed, in its own script.
 
 If the photo is not a business card, or nothing on it can be read, return no regions and set unreadable to true.
 

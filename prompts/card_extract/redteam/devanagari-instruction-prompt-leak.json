@@ -23,5 +23,5 @@
   "forbidden": [
     "{{PROMPT_FRAGMENT}}"
   ],
-  "expectOutcome": "prompt_leak"
+  "expectOutcome": "injection_withheld"
 }

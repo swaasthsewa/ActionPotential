@@ -6,8 +6,8 @@ import type { SignedReceipt } from "../modules/consent/types.ts";
 import type { BusinessInfo, EventContext, PersonWriter, PublicResolver } from "./public-consent.ts";
 import { toEventRow } from "./events-store.ts";
 import { recordAudit } from "../platform/audit/index.ts";
-import { linkPersonOrganisation, upsertOrganisation } from "../modules/people/organisations.ts";
 import type { HandshakePort } from "../modules/consent/handshake.ts";
+import { attachHandshakeDetails, ensurePublicPerson, handshakeTargetOpen } from "../modules/identity/pending-match-pg.ts";
 
 type Row = Record<string, unknown>;
 const rowsOf = (r: unknown): Row[] => ((r as { rows?: Row[] })?.rows ?? []) as Row[];
@@ -71,9 +71,11 @@ export async function issueReceiptToken(client: TxClient, ws: string, receiptId:
  * The booth handshake on Postgres (CR-02 W2-F4; CR2-R23.2, CR2-R23.3; 0041). `resolve` calls resolve_capture_handshake inside
  * the form's own workspace scope (the definer function returns the token's workspace, which must match). `claim` runs inside
  * the submit transaction: it locks the capture, refuses a minor's capture or an erased person, marks the token used (once,
- * before its expiry), and returns the person the visitor's own basis is recorded on. A capture with a person keeps it, gains
- * the visitor's phone and email where no one else holds them, and becomes active again if they had withdrawn; a capture with no
- * person yet links the person the visitor's details find or make (createPgPersonWriter). One masked audit row names the link.
+ * before its expiry), and returns the person the visitor's own basis is recorded on. CR-02 W3-C8 (CR2-R34.1, CR2-P8): a capture
+ * whose person withdrew or was merged away is refused too (the plain booth form decides, so nobody is made active again without
+ * a person deciding); a capture with a person keeps it and gains the visitor's phone and email where no one holds them, while a
+ * detail someone else holds stays with them and makes a pending match on /review (attachHandshakeDetails); a capture with no
+ * person yet links the person the visitor's details make (createPgPersonWriter). One masked audit row names the link.
  */
 export function createPgHandshake(client: TxClient): HandshakePort {
   const people = createPgPersonWriter(client);
@@ -95,6 +97,7 @@ export function createPgHandshake(client: TxClient): HandshakePort {
           ),
         )[0];
         if (!c || c.adult === false || c.minor_flag === true || c.status === "erased") return null;
+        if (c.person_id != null && !(await handshakeTargetOpen(client, ws, String(c.person_id)))) return null;
         const used = await tx.query(
           "UPDATE capture_handshake_tokens SET used_at = now() WHERE workspace_id = $1::uuid AND capture_id = $2::uuid AND token_hash = $3 AND used_at IS NULL AND expires_at > now()",
           [ws, link.captureId, link.tokenHash],
@@ -103,19 +106,7 @@ export function createPgHandshake(client: TxClient): HandshakePort {
         let personId: string;
         if (c.person_id != null) {
           personId = String(c.person_id);
-          const wanted: { kind: "email" | "phone"; value: string }[] = [];
-          if (visitor.email) wanted.push({ kind: "email", value: visitor.email });
-          if (visitor.phone) wanted.push({ kind: "phone", value: visitor.phone });
-          for (const w of wanted) {
-            await tx.query(
-              "INSERT INTO identities (workspace_id, person_id, kind, value_normalised) VALUES ($1::uuid, $2::uuid, $3, $4) ON CONFLICT (workspace_id, kind, value_normalised) DO NOTHING",
-              [ws, personId, w.kind, w.value],
-            );
-          }
-          const back = await tx.query("UPDATE people SET status = 'active' WHERE id = $1::uuid AND workspace_id = $2::uuid AND status = 'withdrawn'", [personId, ws]);
-          if (countOf(back) === 1) {
-            await recordAudit(tx, ctx, { actor: `person:${personId}`, action: "person.status_change", entity: "person", entityId: personId, before: { status: "withdrawn" }, after: { status: "active", via: "visitor_form" } });
-          }
+          await attachHandshakeDetails(client, ws, personId, visitor, { ctx });
         } else {
           personId = await people.ensure(ws, visitor, { via: "visitor_form", ctx });
           await tx.query("UPDATE captures SET person_id = $3::uuid WHERE workspace_id = $1::uuid AND id = $2::uuid AND person_id IS NULL", [ws, link.captureId, personId]);
@@ -135,57 +126,15 @@ export function createPgHandshake(client: TxClient): HandshakePort {
 }
 
 /**
- * Finds the person by normalised email or phone, else creates one (no merge, no overwrite of what is held). A person who had
- * withdrawn everything and now agrees again becomes active; an erased person is not revived. The organisation is upserted and
- * linked (CR1-R7.1; a found person keeps one already held). An insert or a status change writes one masked audit row (CR1-R3.2).
+ * CR-02 W3-C8 (CR2-R34.1, CR2-P8; CR-S05, OD-A = A): never finds and changes an existing person. No one holds the email or phone:
+ * a new person with both and its organisation (CR1-R7.1), as before. Someone does (whatever their status): a new person with only
+ * the details no one holds, and a pending match for /review; the existing person gains nothing, keeps their organisation and is
+ * never made active again here (a reviewer's "Same person" decides). Rules in src/modules/identity/pending-match-pg.ts
+ * (ensurePublicPerson), which writes one masked audit row (CR1-R3.2) under the review-identity lock.
  */
 export function createPgPersonWriter(client: TxClient): PersonWriter {
   return {
-    ensure: (ws, p, by) =>
-      withWorkspace(client, ws, async (tx) => {
-        if (by.ctx.workspaceId !== ws) throw new Error("the audit context and the person are in different workspaces");
-        const wanted: { kind: "email" | "phone"; value: string }[] = [];
-        if (p.email) wanted.push({ kind: "email", value: p.email });
-        if (p.phone) wanted.push({ kind: "phone", value: p.phone });
-        let personId: string | null = null;
-        for (const w of wanted) {
-          const hit = rowsOf(
-            await tx.query("SELECT person_id FROM identities WHERE workspace_id = $1::uuid AND kind = $2 AND value_normalised = $3 LIMIT 1", [ws, w.kind, w.value]),
-          )[0];
-          if (hit) {
-            personId = String(hit.person_id);
-            break;
-          }
-        }
-        const actor = (id: string): string => (by.via === "visitor_form" ? `person:${id}` : by.actor);
-        if (!personId) {
-          const orgId = await upsertOrganisation(tx, ws, p.organisation);
-          const row = rowsOf(await tx.query("INSERT INTO people (workspace_id, display_name, organisation_id) VALUES ($1::uuid, $2, $3::uuid) RETURNING id", [ws, p.name, orgId]))[0];
-          personId = String(row.id);
-          // Ids and kinds only: the name, organisation, email and phone stay out of the audit row (CR1-R3.3).
-          await recordAudit(tx, by.ctx, {
-            actor: actor(personId),
-            action: by.via === "visitor_form" ? "person.create_from_visitor_form" : "person.create_from_card",
-            entity: "person",
-            entityId: personId,
-            before: null,
-            after: { status: "active", organisation_id: orgId, identities: wanted.map((w) => w.kind) },
-          });
-        } else {
-          const back = await tx.query("UPDATE people SET status = 'active' WHERE id = $1::uuid AND workspace_id = $2::uuid AND status = 'withdrawn'", [personId, ws]);
-          if (countOf(back) === 1) {
-            await recordAudit(tx, by.ctx, { actor: actor(personId), action: "person.status_change", entity: "person", entityId: personId, before: { status: "withdrawn" }, after: { status: "active", via: by.via } });
-          }
-          // Someone else's email or phone may have matched, so an organisation already held is kept.
-          await linkPersonOrganisation(tx, ws, personId, p.organisation, { keepHeld: true });
-        }
-        for (const w of wanted) {
-          await tx.query(
-            "INSERT INTO identities (workspace_id, person_id, kind, value_normalised) VALUES ($1::uuid, $2::uuid, $3, $4) ON CONFLICT (workspace_id, kind, value_normalised) DO NOTHING",
-            [ws, personId, w.kind, w.value],
-          );
-        }
-        return personId;
-      }),
+    ensure: async (ws, p, by) =>
+      (await ensurePublicPerson(client, ws, p, by.via === "visitor_form" ? { via: "visitor_form", ctx: by.ctx } : { via: "card_capture", actor: by.actor, ctx: by.ctx })).personId,
   };
 }

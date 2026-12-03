@@ -32,6 +32,12 @@ export interface EnvShape {
   AI_TEXT_API_KEY: string | undefined;
   AI_VISION_API_KEY: string | undefined;
   AI_SPEECH_API_KEY: string | undefined;
+  /**
+   * Live voice notes through Amazon Transcribe batch (CR2-R37.2, D8). Optional, default false: the owner switches it on after
+   * granting the IAM actions (infra). It takes effect only with live AI outside Sandbox_Mode and an S3 bucket in production
+   * (transcribeConfigured in src/platform/ai-live/transcribe.ts); otherwise voice notes keep their current behaviour.
+   */
+  TRANSCRIBE_ENABLED: boolean;
   AI_DAILY_TOKEN_BUDGET: number;
   /** Rupees per 1,000 input tokens of the configured model (CR-A01). Optional, default 0: the cost then reads 0. */
   AI_COST_PER_1K_INPUT_INR: number;
@@ -163,6 +169,7 @@ export function parseEnv(env: Env): Config {
     AI_TEXT_API_KEY: val("AI_TEXT_API_KEY"),
     AI_VISION_API_KEY: val("AI_VISION_API_KEY"),
     AI_SPEECH_API_KEY: val("AI_SPEECH_API_KEY"),
+    TRANSCRIBE_ENABLED: bool("TRANSCRIBE_ENABLED", false),
     AI_DAILY_TOKEN_BUDGET: budget,
     AI_COST_PER_1K_INPUT_INR: rate("AI_COST_PER_1K_INPUT_INR"),
     AI_COST_PER_1K_OUTPUT_INR: rate("AI_COST_PER_1K_OUTPUT_INR"),

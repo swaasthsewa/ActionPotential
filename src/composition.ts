@@ -5,7 +5,7 @@ import type { Config } from "./platform/config/index.ts";
 import type { JobHandler } from "./platform/jobs/index.ts";
 import { selectPorts, type LiveAdapters, type Ports } from "./platform/ports/index.ts";
 import { createBedrockText, createBedrockVision, type BedrockOptions } from "./platform/ai-live/bedrock.ts";
-import { createTranscribeSpeech } from "./platform/ai-live/transcribe.ts";
+import { createTranscribeSpeech, transcribeConfigured } from "./platform/ai-live/transcribe.ts";
 import { readOutputLimits } from "./platform/ai-live/output-limits.ts";
 import { join } from "node:path";
 import { createS3Storage, ec2InstanceRoleCredentials, ecsTaskRoleCredentials, type S3Credentials, type S3Options } from "./platform/storage/s3.ts";
@@ -81,10 +81,11 @@ export function s3Factory(o: AiSourceOptions & Pick<CompositionOptions, "s3">): 
 
 /**
  * AWS factories for AI_MODE=live, or none when the region or credentials are missing (selectPorts then keeps the simulators).
- * Speech is the Amazon Transcribe adapter, which refuses every call until it is set up (src/platform/ai-live/transcribe.ts), so
- * live AI never answers a voice note with the Simulator.
+ * Speech is the Amazon Transcribe adapter (src/platform/ai-live/transcribe.ts): batch jobs through the upload bucket when the
+ * owner switched it on (TRANSCRIBE_ENABLED, CR2-R37.2, D8) and the bucket's S3 adapter can be built; otherwise it refuses every
+ * call, so live AI never answers a voice note with the Simulator.
  */
-export function bedrockFactories(o: AiSourceOptions): Pick<LiveAdapters, "text" | "vision" | "speech"> {
+export function bedrockFactories(o: AiSourceOptions & Partial<Pick<CompositionOptions, "s3">>): Pick<LiveAdapters, "text" | "vision" | "speech"> {
   const region = o.config.get("AWS_REGION");
   const credentials: S3Options["credentials"] | undefined =
     credentialSource(o);
@@ -92,10 +93,13 @@ export function bedrockFactories(o: AiSourceOptions): Pick<LiveAdapters, "text" 
   const { textModelId, visionModelId, promptsRoot, outputLimits, ...rest } = o.bedrock ?? {};
   // Each call's maxTokens is its purpose's maxOutputTokens, the amount the Gateway reserved (CR2-R38.1, CR-A02).
   const limits = outputLimits ?? readOutputLimits(promptsRoot ?? join(process.cwd(), "prompts"));
+  const bucket = o.config.get("S3_BUCKET");
+  const storage = s3Factory(o);
+  const transcribe = bucket && storage && transcribeConfigured(o.config, o.config.get("TRANSCRIBE_ENABLED")) ? { bucket, storage } : null;
   return {
     text: () => createBedrockText({ region, credentials, ...rest, outputLimits: limits, modelId: textModelId ?? o.config.get("AI_TEXT_MODEL_ID") }),
     vision: () => createBedrockVision({ region, credentials, ...rest, outputLimits: limits, modelId: visionModelId ?? o.config.get("AI_VISION_MODEL_ID") }),
-    speech: () => createTranscribeSpeech(),
+    speech: () => (transcribe ? createTranscribeSpeech({ region, bucket: transcribe.bucket, credentials, storage: transcribe.storage() }) : createTranscribeSpeech()),
   };
 }
 

@@ -109,7 +109,7 @@ export function flagsView(config: FlagConfig, manifest: ParameterManifest): { gr
         title: "Model ids",
         rows: [
           ...keep([ssm("AI_TEXT_MODEL_ID", "Text model", config.get("AI_TEXT_MODEL_ID"), modelNote), ssm("AI_VISION_MODEL_ID", "Vision model", config.get("AI_VISION_MODEL_ID"), modelNote)]),
-          code("SPEECH_MODEL_ID", "Speech model", TRANSCRIBE_MODEL, "Amazon Transcribe is not set up yet: with live AI, voice notes cannot be turned into text.", "src/platform/ai-live/transcribe.ts"),
+          code("SPEECH_MODEL_ID", "Speech model", TRANSCRIBE_MODEL, "Amazon Transcribe batch through the upload bucket. It runs only when TRANSCRIBE_ENABLED is true with live AI and an S3 bucket; otherwise, with live AI, voice notes cannot be turned into text.", "src/platform/ai-live/transcribe.ts"),
         ],
       },
     ],

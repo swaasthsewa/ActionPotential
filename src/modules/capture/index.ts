@@ -19,6 +19,9 @@
 // contact staff typed, which is not the minor's). On review a member types the name (or removes the card); the photo is
 // deleted then, and this job runs again (fields.review "naming") to make the person as the card would have. A card with a
 // phone and an email records a basis per channel: one receipt for email and one for WhatsApp.
+// CR-02 W3-C8 (CR2-R34.1, CR2-P8): a card whose email or phone someone already holds makes a new person and a pending match on
+// /review (ensurePerson answers pending); it records no basis and drafts no follow-up while it waits, and the person who was
+// there is never changed. A capture the visitor already answered through the handshake (it has a person) keeps that person.
 // CR-02 W3-E11 (CR2-R43.1): a card photo may hold the back of the card under its front (`sides` 2, put together on the phone,
 // src/modules/cards/sides.ts). The sync stores that in fields.sides, the job reads both sides in one go and merges them into
 // one card, and fields.nameLatin keeps the Latin form of a name written in Devanagari or Tamil (the name itself as written).
@@ -280,7 +283,18 @@ export interface StoredCapture {
   badge?: BadgeContact | null;
   /** The stored outcome (captures.fields): read again when a reviewed capture is finished (CR2-R12.5). */
   fields?: Record<string, unknown> | null;
+  /** captures.person_id: set before the card is read when the visitor answered the handshake first (CR2-R23.2). */
+  personId?: string | null;
 }
+
+/** What ensurePerson made (CR2-R34.1): the person, and whether their details matched someone already there (a pending match). */
+export interface EnsuredPerson {
+  personId: string;
+  pending: boolean;
+}
+
+/** fields.followUp of a card whose details someone already has (CR2-R34.1): it waits on /review, with no basis and no draft. */
+export const PENDING_MATCH_WORDS = "No follow-up drafted: someone already in your people has this card's email or phone. It waits on Review, and no consent was recorded.";
 
 // The review states of a capture with no readable name live in ./review-state.ts (no imports, so pages and islands can read them).
 export { REVIEW_STATES, reviewStateOf, reviewedDetailsOf, type ReviewState, type ReviewedDetails } from "./review-state.ts";
@@ -319,8 +333,12 @@ export interface ProcessDeps {
   load(ws: string, id: string): Promise<StoredCapture | null>;
   /** The Card_Reader (src/modules/cards/reader.ts): Bedrock vision when live, the Vision Simulator in Sandbox_Mode. */
   readCard(image: Uint8Array, ctx: WorkspaceContext): Promise<CardReading>;
-  /** Finds or creates the person and links the organisation; `by` names the capturing member (or "system") for the audit row. */
-  ensurePerson(ws: string, p: { name: string; organisation: string | null; email: string | null; phone: string | null }, by: { actor: string; ctx: WorkspaceContext }): Promise<string>;
+  /**
+   * Makes the card's person and links the organisation; `by` names the capturing member (or "system") for the audit row. Since
+   * CR-02 W3-C8 it never returns someone already there: a match makes a new person with `pending: true` (a plain id reads as
+   * not pending).
+   */
+  ensurePerson(ws: string, p: { name: string; organisation: string | null; email: string | null; phone: string | null }, by: { actor: string; ctx: WorkspaceContext }): Promise<string | EnsuredPerson>;
   recordBasis(ws: string, b: { personId: string; agreement: Exclude<Agreement, "not_asked">; channel: Channel; capturedBy: string; noticeVersion: string; personal: Record<string, string> }, ctx: WorkspaceContext): Promise<void>;
   /**
    * Task 21.5: writes a follow_up_draft for the person and puts it on the Approval_Desk, only when the Consent_Gate allows a
@@ -442,6 +460,9 @@ export function basisChannels(email: string | null, phone: string | null): { cha
   return out;
 }
 
+/** A plain id (a test double, or a job step stored before CR-02 W3-C8) reads as not pending. */
+const ensuredOf = (v: string | EnsuredPerson): EnsuredPerson => (typeof v === "string" ? { personId: v, pending: false } : v);
+
 /**
  * Finds or creates the person of an adult's card, records the basis on each channel the card gives (CR2-R12.5) and asks for
  * the follow-up on the first of them. Writes the follow-up's words into `fields`. Null when there is no phone or email to
@@ -462,20 +483,27 @@ async function addPerson(
   const phone = normalisePhone(p.phone);
   if (!email && !phone) return null;
   const agreement = c.agreement;
+  // CR2-R23.2 with CR2-R34.1: the visitor answered the handshake before the card was read, so the capture has their person.
+  if (agreement === "not_asked" && c.personId) return c.personId;
   const capturedBy = c.capturedBy;
   const asked = agreement !== "not_asked" && capturedBy ? { agreement, capturedBy } : null;
   const channels = basisChannels(email, phone);
   // The person and their receipts together, once for the job (a retry after a later step failed finds them made).
-  const personId = await (deps.once ?? direct)("person", async () => {
-    const made = await deps.ensurePerson(ws, { name: p.name, organisation: p.organisation, email, phone }, { actor: c.capturedBy ?? "system", ctx });
-    if (asked) {
-      for (const ch of channels) {
-        await deps.recordBasis(ws, { personId: made, agreement: asked.agreement, channel: ch.channel, capturedBy: asked.capturedBy, noticeVersion: c.noticeVersion, personal: { name: p.name, ...ch.personal } }, ctx);
+  const ensured = ensuredOf(
+    await (deps.once ?? direct)("person", async (): Promise<string | EnsuredPerson> => {
+      const made = ensuredOf(await deps.ensurePerson(ws, { name: p.name, organisation: p.organisation, email, phone }, { actor: c.capturedBy ?? "system", ctx }));
+      // CR2-R34.1: a pending match records no basis: the staff's word cannot reach someone through another person's details.
+      if (asked && !made.pending) {
+        for (const ch of channels) {
+          await deps.recordBasis(ws, { personId: made.personId, agreement: asked.agreement, channel: ch.channel, capturedBy: asked.capturedBy, noticeVersion: c.noticeVersion, personal: { name: p.name, ...ch.personal } }, ctx);
+        }
       }
-    }
-    return made;
-  });
-  if (asked) {
+      return made;
+    }),
+  );
+  const personId = ensured.personId;
+  if (ensured.pending) fields.followUp = PENDING_MATCH_WORDS;
+  else if (asked) {
     // One follow-up for one conversation: on the first channel (email when the card has one), as before CR-02.
     const first = channels[0];
     if (deps.followUp && first) fields.followUp = await deps.followUp(ws, { personId, channel: first.channel, name: p.name, organisation: p.organisation, eventName: c.eventName, simulated }, ctx);

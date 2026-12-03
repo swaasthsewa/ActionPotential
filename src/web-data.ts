@@ -86,6 +86,7 @@ import { bedrockFactories, s3Factory } from "./composition.ts";
 import { parseBudgetFile } from "./platform/ai-live/output-limits.ts";
 import { createDirectUploads, type DirectUploads } from "./platform/storage/direct-upload.ts";
 import { voiceNotesAvailable } from "./platform/ports/index.ts";
+import { transcribeConfigured } from "./platform/ai-live/transcribe.ts";
 import { aiCostRates, ec2CredentialsFromEnv, ecsCredentialsUriFromEnv } from "./platform/config/index.ts";
 import { SimulatorText } from "./platform/simulators/index.ts";
 import type { Gateway } from "./platform/ai-gateway/index.ts";
@@ -389,8 +390,14 @@ import { eventToken } from "./views/events.ts";
 import { newToken } from "./platform/security/tokens.ts";
 
 export const demoEnabled = (): boolean => loadConfig().get("DEMO_ENABLED");
-/** Expo Mode offers voice notes only where the speech port can answer (CR-01 task 50.3, src/platform/ports/index.ts). */
-export const voiceNotesOffered = (): boolean => voiceNotesAvailable(loadConfig());
+/**
+ * Expo Mode offers voice notes only where the speech port can answer (CR-01 task 50.3, src/platform/ports/index.ts): with live
+ * AI that is Amazon Transcribe, once it is switched on and configured (CR2-R37.2, D8).
+ */
+export const voiceNotesOffered = (): boolean => {
+  const config = loadConfig();
+  return voiceNotesAvailable(config, transcribeConfigured(config, config.get("TRANSCRIBE_ENABLED")));
+};
 export const isDemoCopy = async (workspaceId: string): Promise<boolean> => readIsDemoCopy(await workspaceClient(), workspaceId);
 
 export async function demoStore(): Promise<DemoStore> {

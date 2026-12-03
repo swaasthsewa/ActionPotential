@@ -305,11 +305,13 @@ test("createPgTx joins the public-consent writes into one transaction: a throw r
     assert.equal(await count("people"), 0);
     assert.equal(await count("identities"), 0);
 
-    // Committed run: the same email is found, not duplicated, on the second call.
+    // Committed run: the same email on the second call is never attached or reused (CR-02 W3-C8, CR2-R34.1). It is a second
+    // person without the email, with a pending match for /review, in the same transaction.
     const [a, b] = await runner.run(ws, async () => [await people.ensure(ws, visitor, viaForm), await people.ensure(ws, visitor, viaForm)]);
-    assert.equal(a, b);
-    assert.equal(await count("people"), 1);
+    assert.notEqual(a, b);
+    assert.equal(await count("people"), 2);
     assert.equal(await count("identities"), 1);
+    assert.equal(await count("review_items"), 1);
 
     // A run cannot span two workspaces.
     await assert.rejects(() => runner.run(ws, () => withWorkspace(client, randomUUID(), async () => undefined)), /cannot span two workspaces/);

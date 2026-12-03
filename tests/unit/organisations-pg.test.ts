@@ -101,16 +101,20 @@ test("the Visitor_Form's PersonWriter links the organisation and keeps one a fou
     assert.equal((await orgOf(client, ws, second)).id, org.id, "the visitor's organisation is set");
     assert.equal(await orgRows(client, ws, "rao traders"), 1);
 
-    // A found person keeps the organisation held: someone else typing their email must not move them.
-    assert.equal(await writer.ensure(ws, { name: "Asha Visitor", organisation: "Other Company", phone: null, email: email("asha") }, by), first);
+    // Someone typing a known email never changes that person (CR-02 W3-C8, CR2-R34.1): the organisation they hold stays, and the
+    // new person (a pending match for /review) carries the organisation typed now.
+    const other = await writer.ensure(ws, { name: "Asha Visitor", organisation: "Other Company", phone: null, email: email("asha") }, by);
+    assert.notEqual(other, first);
     assert.equal((await orgOf(client, ws, first)).id, org.id);
-    assert.equal(await orgRows(client, ws, "other company"), 0, "no row is made for a name that was not stored");
+    assert.equal((await orgOf(client, ws, other)).name, "Other Company");
 
-    // A found person with no organisation gets the one given now.
+    // A known person with no organisation keeps none: the organisation given now goes with the new person.
     const bare = await writer.ensure(ws, { name: "Meera Visitor", organisation: null, phone: null, email: email("meera") }, by);
     assert.equal((await orgOf(client, ws, bare)).id, null);
-    assert.equal(await writer.ensure(ws, { name: "Meera Visitor", organisation: "RAO traders", phone: null, email: email("meera") }, by), bare);
-    assert.equal((await orgOf(client, ws, bare)).id, org.id);
+    const later = await writer.ensure(ws, { name: "Meera Visitor", organisation: "RAO traders", phone: null, email: email("meera") }, by);
+    assert.notEqual(later, bare);
+    assert.equal((await orgOf(client, ws, bare)).id, null);
+    assert.equal((await orgOf(client, ws, later)).id, org.id);
     assert.equal(await orgRows(client, ws, "rao traders"), 1);
   } finally {
     await pool.end();

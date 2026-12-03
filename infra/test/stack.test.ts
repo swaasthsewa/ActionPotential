@@ -213,6 +213,23 @@ test("host role may invoke Bedrock models and nothing broader on Bedrock", () =>
   for (const s of bedrock) assert.deepEqual([s.Action].flat(), ["bedrock:InvokeModel"]);
 });
 
+// CR-02 W3-E10 (CR2-R37.2, D8): the host role may run Transcribe batch jobs (three actions, nothing else on Transcribe), and the
+// Transcribe service may read only voice notes under raw/ and write only their transcripts there, for this account.
+test("host role may start, poll and delete Transcribe jobs; Transcribe reads and writes only raw voice notes", () => {
+  const statements = Object.values(t.findResources("AWS::IAM::Policy")).flatMap((p) => (p.Properties as { PolicyDocument: { Statement: { Action: string | string[] }[] } }).PolicyDocument.Statement);
+  const transcribe = statements.filter((s) => [s.Action].flat().some((a) => a.startsWith("transcribe:")));
+  assert.equal(transcribe.length, 1);
+  assert.deepEqual([transcribe[0]?.Action].flat().sort(), ["transcribe:DeleteTranscriptionJob", "transcribe:GetTranscriptionJob", "transcribe:StartTranscriptionJob"]);
+  const bucketPolicy = Object.values(t.findResources("AWS::S3::BucketPolicy")).flatMap(
+    (p) => (p.Properties as { PolicyDocument: { Statement: { Principal?: { Service?: string }; Action: string | string[]; Resource: unknown; Condition?: unknown }[] } }).PolicyDocument.Statement,
+  );
+  const service = bucketPolicy.filter((s) => s.Principal?.Service === "transcribe.amazonaws.com");
+  assert.deepEqual(service.map((s) => [s.Action].flat()).sort(), [["s3:GetObject"], ["s3:PutObject"]]);
+  const text = JSON.stringify(service.map((s) => s.Resource));
+  assert.ok(text.includes("/raw/*/voice_note/*") && text.includes("/raw/*/voice_note/*.transcript.json"), text);
+  for (const s of service) assert.ok(JSON.stringify(s.Condition).includes("aws:SourceAccount"), "confused-deputy guard");
+});
+
 const build = (extra: Partial<ConstructorParameters<typeof ActionPotentialStack>[2]>) =>
   Template.fromStack(
     new ActionPotentialStack(new cdk.App(), "Override", { env: { account: "111111111111", region: "ap-south-1" }, alertEmail: "owner@example.com", budgetLimitUsd: 40, domain: "app.example.com", ...extra }),
