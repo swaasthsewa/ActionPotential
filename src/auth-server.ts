@@ -4,11 +4,13 @@ import { createPgClient, type PgClient } from "./pg-client.ts";
 import { headers } from "next/headers";
 import { loadConfig, nodeEnvFromEnv } from "./platform/config/index.ts";
 import { createLogger } from "./platform/log/index.ts";
-import { createRateLimiter } from "./platform/security/rate-limit.ts";
+import { createRateLimiter, type RateLimiter } from "./platform/security/rate-limit.ts";
 import { clientIp, devFallbackIp } from "./platform/security/edge-guard.ts";
 import { systemNow } from "./platform/clock/index.ts";
 import { createPgAuthStore } from "./platform/auth/pg-store.ts";
 import { isSameOrigin, sessionGate, type AuthForm, type AuthHandlerDeps, type AuthResponse } from "./platform/auth/handlers.ts";
+import type { SessionInfo } from "./platform/auth/session.ts";
+import { apiLimit, type ApiLimitRefusal } from "./api-limit.ts";
 
 let pg: Promise<PgClient> | undefined;
 const getPg = (): Promise<PgClient> => {
@@ -38,11 +40,13 @@ export async function authDeps(kind: "signin" | "signup" | "signout"): Promise<A
   };
 }
 
-// Each demo sign-in creates a whole Demo_Copy, so it has its own, tighter per-address limit (provisional; docs/decisions.md).
-const demoLimiter = createRateLimiter(5, 60_000, nowMs);
+// Each demo sign-in creates a whole Demo_Copy, so it has its own per-address limit: DEMO_SIGNIN_PER_MINUTE, default 30, so a
+// judging team on one network is not blocked (CR1-R56.9, Addendum 16.12). Built on first use, when the config is read.
+let demoLimiter: RateLimiter | undefined;
 
 /** The ap_web_login client and limiter for Demo_Persona sign-in (task 25.2): demo_create_user and auth_create_session. */
-export async function demoAuthDeps(): Promise<{ auth: PgClient["client"]; limiter: typeof demoLimiter }> {
+export async function demoAuthDeps(): Promise<{ auth: PgClient["client"]; limiter: RateLimiter }> {
+  demoLimiter ??= createRateLimiter(loadConfig().get("DEMO_SIGNIN_PER_MINUTE"), 60_000, nowMs);
   return { auth: (await getPg()).client, limiter: demoLimiter };
 }
 
@@ -66,9 +70,23 @@ export function requestIp(req: Request): string | null {
   return clientIp({ forwardedFor: req.headers.get("x-forwarded-for"), remoteIp: devFallbackIp(nodeEnvFromEnv()) });
 }
 
-/** For server components: the session of the current request, or the path to redirect to. Pages call this and `redirect()` on `ok: false`. */
-export async function requireSession(): Promise<Awaited<ReturnType<typeof sessionGate>>> {
-  return sessionGate(await authDeps("signout"), (await headers()).get("cookie"));
+/**
+ * `limited`: the per-workspace API limiter refused this /api request (CR1-R56.3, src/api-limit.ts). A form route follows
+ * `redirect` as for a missing session; a JSON route answers apiLimitResponse(limited).
+ */
+export type SessionGateResult = { ok: true; session: SessionInfo } | { ok: false; redirect: string; limited?: ApiLimitRefusal };
+
+/**
+ * The session of the current request, or the path to redirect to. Pages call this and `redirect()` on `ok: false`; every
+ * workspace /api route calls it too, so this is where the per-workspace API limiter counts the request. The middleware's
+ * x-ap-path names the path (a client's own header is replaced); pages and NEVER_LIMITED_ROUTES are never counted.
+ */
+export async function requireSession(): Promise<SessionGateResult> {
+  const h = await headers();
+  const gate = await sessionGate(await authDeps("signout"), h.get("cookie"));
+  if (!gate.ok) return gate;
+  const limited = await apiLimit(h.get("x-ap-path"), gate.session);
+  return limited ? { ok: false, redirect: limited.redirect, limited } : gate;
 }
 
 export function crossSite(req: Request): boolean {

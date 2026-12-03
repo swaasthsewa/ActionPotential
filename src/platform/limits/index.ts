@@ -222,7 +222,8 @@ function zoneLabel(tz: string): string {
   return tz === "Asia/Kolkata" ? " IST" : "";
 }
 
-function resetWhen(key: LimitKey, now: Date, tz: string): string {
+/** When the count of a key resets, as one sentence in the workspace's time zone (the refusal and the 80% notice). */
+export function resetWhen(key: LimitKey, now: Date, tz: string): string {
   const at = resetAt(key, now);
   switch (KEY_CLASS[key]) {
     case "month":
@@ -338,6 +339,14 @@ export const NEVER_LIMITED_ROUTES: readonly NeverLimitedRoute[] = [
   { path: "/api/c/g/[token]", file: "app/api/c/g/[token]/route.ts", what: "the guardian's consent submit" },
   { path: "/api/consent/verify", file: "app/api/consent/verify/route.ts", what: "the ledger export check" },
 ];
+
+const routePattern = (path: string): RegExp => new RegExp(`^${path.replace(/[.*+?^${}()|\\]/g, "\\$&").replace(/\[[^\]/]+\]/g, "[^/]+")}/?$`);
+const NEVER_LIMITED_PATTERNS: readonly RegExp[] = NEVER_LIMITED_ROUTES.map((r) => routePattern(r.path));
+
+/** True when a request path is one of NEVER_LIMITED_ROUTES (a dynamic segment matches one path segment). */
+export function isNeverLimitedPath(path: string): boolean {
+  return NEVER_LIMITED_PATTERNS.some((p) => p.test(path));
+}
 
 /** The Consent_Gate is not a route: it decides every draft, and no limit takes part in that decision. */
 export const NEVER_LIMITED_MODULES: readonly { file: string; what: string }[] = [

@@ -1,7 +1,10 @@
 // Postgres store for the MCP_Key. The key hash lives in public_tokens (migration 0016); revoke sets revoked_at (migration 0027).
+// replace() checks the plan's mcp_keys limit after the active key is removed and before the new one is inserted, in the same
+// transaction (CR-01 task 63.2; CR1-R56.3, CR1-R56.5): a hard limit throws LimitRefused and the old key stays as it was.
 import { withWorkspace, type TxClient } from "../../platform/tenancy/index.ts";
 import { recordAudit } from "../../platform/audit/index.ts";
-import type { WorkspaceContext } from "../../platform/clock/index.ts";
+import { now, type WorkspaceContext } from "../../platform/clock/index.ts";
+import { enforce } from "../../platform/limits/enforce.ts";
 import type { McpKeyAdminStore, McpKeyRecord, McpKeyStore } from "./index.ts";
 
 type Row = Record<string, unknown>;
@@ -23,8 +26,9 @@ export function createPgMcpKeyStore(client: TxClient): McpKeyStore & McpKeyAdmin
       withWorkspace(client, ws, async (tx) => {
         // Only the active key is replaced; revoked rows stay so the MCP_Server can still say a revoked key was revoked.
         const old = rowsOf(await tx.query("DELETE FROM public_tokens WHERE workspace_id = $1::uuid AND kind = 'mcp_key' AND revoked_at IS NULL RETURNING id", [ws]));
-        await tx.query("INSERT INTO public_tokens (workspace_id, token_hash, kind, target_id) VALUES ($1::uuid, $2, 'mcp_key', $1::uuid)", [ws, hash]);
         const ctx = await contextOf(tx, ws);
+        await enforce(tx, ws, "mcp_keys", 1, now(ctx));
+        await tx.query("INSERT INTO public_tokens (workspace_id, token_hash, kind, target_id) VALUES ($1::uuid, $2, 'mcp_key', $1::uuid)", [ws, hash]);
         // The audit row records that a key was made and whether one was replaced, never the key or its hash.
         await recordAudit(tx, ctx, { actor, action: "mcp_key.create", entity: "workspace", entityId: ws, after: { created: true, replaced: old.length > 0 } });
         return { replaced: old.length > 0 };

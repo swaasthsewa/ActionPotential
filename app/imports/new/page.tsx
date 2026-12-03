@@ -4,6 +4,7 @@ import { sessionOrRedirect, settingsStore } from "../../../src/web-data.ts";
 import { importErrorText, importsNewView } from "../../../src/views/imports-new.ts";
 import { limitLabel } from "../../../src/views/imports-new.ts";
 import { SIZE_LIMITS } from "../../../src/modules/upload/index.ts";
+import { LimitRefusalNotice } from "../../../components/limit-notices.tsx";
 
 export const dynamic = "force-dynamic";
 
@@ -21,6 +22,7 @@ export default async function NewImportPage({ searchParams }: { searchParams?: P
           {error}
         </p>
       ) : null}
+      <LimitRefusalNotice session={session} error={q.error} />
       {view.blocked ? (
         <p role="alert" className="app-error">
           {view.blocked.reason} <a href={view.blocked.href}>Open workspace settings</a>

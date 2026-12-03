@@ -9,7 +9,9 @@
 // store has no lock (so no ledger append), the person directory cannot change a status and the key store cannot make a key.
 import { createPgTx, type PgPool } from "../src/platform/tenancy/pg-tx.ts";
 import { withWorkspace, type TxClient } from "../src/platform/tenancy/index.ts";
-import { now, type WorkspaceContext } from "../src/platform/clock/index.ts";
+import { now, systemNow, type WorkspaceContext } from "../src/platform/clock/index.ts";
+import { planLimits } from "../src/platform/limits/pg-store.ts";
+import { createMinuteLimiter } from "../src/platform/limits/minute-limiter.ts";
 import { createKeyService } from "../src/platform/keys/index.ts";
 import { newToken } from "../src/platform/security/tokens.ts";
 import type { McpKeyStore } from "../src/modules/mcp-key/index.ts";
@@ -265,6 +267,7 @@ export async function buildMcpScope(client: TxClient, ws: string, opts: Pick<Mcp
   const drafts = draftOnly(withNoReceiptAnswer(service, { consent, directory, gate }));
   return {
     ctx,
+    limits: () => withWorkspace(client, ws, (tx) => planLimits(tx, ws)),
     sandbox,
     today: createPgTodayStore(client),
     people: createPgPeopleSearchStore(client),
@@ -279,8 +282,16 @@ export async function buildMcpScope(client: TxClient, ws: string, opts: Pick<Mcp
 }
 
 /** The MCP_Server's deps over Postgres: the key lookup outside any workspace, and one workspace transaction per tool call. */
+/**
+ * The MCP_Server's ports on Postgres, with the per-key limiter sized from the plan's mcp_calls_minute (CR1-R56.3). The plan is
+ * read in each call's own transaction (scope.limits), one indexed row.
+ */
 export function createPgMcpDeps(opts: McpPgOptions): McpDeps {
-  return { keys: lookupOnlyKeys(createPgMcpKeyStore(opts.lookup)), scope: createPgMcpScope(opts) };
+  return {
+    keys: lookupOnlyKeys(createPgMcpKeyStore(opts.lookup)),
+    scope: createPgMcpScope(opts),
+    callLimit: { limiter: createMinuteLimiter(() => systemNow().getTime()), now: systemNow },
+  };
 }
 
 /**

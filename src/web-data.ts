@@ -199,7 +199,8 @@ import { createReceiptSigner } from "./modules/consent/receipt/index.ts";
 import { createBasisRecorder } from "./modules/consent/gate/basis.ts";
 import { createWithdrawalService } from "./modules/drafts/index.ts";
 import { createPgAuditWriter } from "./platform/audit/index.ts";
-import { systemNow } from "./platform/clock/index.ts";
+import { now, systemNow } from "./platform/clock/index.ts";
+import { countVisitorForm } from "./platform/limits/enforce.ts";
 import {
   createPgEventContextLoader,
   createPgPersonWriter,
@@ -274,6 +275,8 @@ export async function publicDeps(): Promise<{ visitor: VisitorDeps; receipt: Rec
       recorderFor,
       issueReceiptToken: (ws, receiptId, hash) => issueReceiptToken(tx.client, ws, receiptId, hash),
       guardian: guardians,
+      // CR1-R56.6: one capture of the month per stored form, in the form's transaction; never refused.
+      countVisit: (ws, ctx) => countVisitorForm(tx.client, ws, now(ctx)),
       tx: tx.runner,
       powSecret: masterKey(),
       nowMs: () => systemNow().getTime(),

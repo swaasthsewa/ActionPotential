@@ -21,6 +21,7 @@ import { todayDashboardView } from "../src/views/today.ts";
 import { demoActionsFor, demoErrorText } from "../src/views/demo.ts";
 import { Simulated } from "../components/shell.tsx";
 import { CopyBriefButton } from "../components/today/copy-brief.tsx";
+import { LimitNotices, LimitRefusalNotice } from "../components/limit-notices.tsx";
 
 export const dynamic = "force-dynamic";
 
@@ -108,6 +109,9 @@ async function TodayPage({ session, q, demo }: { session: SessionInfo; q: HomeQu
         ) : null}
       </header>
 
+      {/* CR1-R56.4, CR1-R56.8: the plan's 80% notices (none on a demo copy), and the API limit's refusal (?error=limit_...). */}
+      <LimitRefusalNotice session={session} error={q.error} />
+      <LimitNotices session={session} demo={demo} />
       {erasureDone ? (
         <p className="app-status" role="status">
           {erasureDone}

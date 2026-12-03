@@ -6,7 +6,7 @@
 // Logic: src/views/admin.ts, src/views/settings.ts and src/views/admin-members.ts. Styles: styles/pages/admin.css.
 import "../../styles/pages/admin.css";
 import { logFailure } from "../../src/web-log.ts";
-import { membersStore, sessionOrRedirect } from "../../src/web-data.ts";
+import { isDemoCopy, membersStore, sessionOrRedirect } from "../../src/web-data.ts";
 import { ownerOnlyView } from "../../src/views/error-pages.ts";
 import { PLAN_PLACEHOLDER, adminHeadline, adminTab, adminTabLinks, flatQuery, type AdminSummary, type AdminTabId } from "../../src/views/admin.ts";
 import { OwnerOnly } from "../../components/owner-only.tsx";
@@ -17,6 +17,7 @@ import { AiUsageTab } from "../../components/admin/ai-usage-tab.tsx";
 import { PrivacyTab } from "../../components/admin/privacy-tab.tsx";
 import { AuditTab } from "../../components/admin/audit-tab.tsx";
 import type { AdminTabProps } from "../../components/admin/tab-props.ts";
+import { LimitNotices } from "../../components/limit-notices.tsx";
 
 export const dynamic = "force-dynamic";
 
@@ -57,6 +58,13 @@ export default async function AdminPage({ searchParams }: { searchParams?: Promi
   } catch (e) {
     logFailure("/admin summary", e);
   }
+  // A failed check reads as a demo copy, so a judged screen never shows a notice by mistake (CR1-R56.8).
+  let demo = true;
+  try {
+    demo = await isDemoCopy(session.workspaceId);
+  } catch (e) {
+    logFailure("/admin demo check", e);
+  }
   return (
     <main className="ap-wrap admin-page">
       <header className="admin-head">
@@ -67,6 +75,8 @@ export default async function AdminPage({ searchParams }: { searchParams?: Promi
           <span className="admin-sentence">{adminHeadline(summary)}</span>
         </h1>
       </header>
+      {/* CR1-R56.4, CR1-R56.8: the plan's 80% notices, never on a demo copy. */}
+      <LimitNotices session={session} demo={demo} />
       <nav className="admin-tabs" aria-label="Admin sections">
         <ul className="admin-tabs-track">
           {adminTabLinks(tab).map((t) => (

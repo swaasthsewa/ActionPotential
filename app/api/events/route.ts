@@ -3,6 +3,8 @@ import { logFailure } from "../../../src/web-log.ts";
 import { crossSite, requireSession } from "../../../src/auth-server.ts";
 import { eventStore, masterKey, settingsStore } from "../../../src/web-data.ts";
 import { createEventAction } from "../../../src/views/events.ts";
+import { isLimitRefused } from "../../../src/platform/limits/enforce.ts";
+import { limitErrorCode } from "../../../src/views/limit-notices.ts";
 
 export const dynamic = "force-dynamic";
 
@@ -27,6 +29,8 @@ export async function POST(req: Request): Promise<Response> {
     });
     return see(result.location);
   } catch (e) {
+    // CR1-R56.5: a hard events_active limit refused the event inside the store's transaction; nothing was written.
+    if (isLimitRefused(e)) return see(`/events/new?error=${limitErrorCode(e.key)}`);
     logFailure("/api/events", e);
     return see("/events/new?error=unavailable");
   }

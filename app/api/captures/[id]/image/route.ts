@@ -3,6 +3,7 @@
 // UNVERIFIED: Next.js is not installed here.
 import { logFailure } from "../../../../../src/web-log.ts";
 import { requireSession } from "../../../../../src/auth-server.ts";
+import { apiLimitResponse } from "../../../../../src/api-limit.ts";
 import { dataPool } from "../../../../../src/web-data.ts";
 import { createPgTx } from "../../../../../src/platform/tenancy/pg-tx.ts";
 import { readCaptureImage } from "../../../../../src/modules/capture/pg-store.ts";
@@ -15,6 +16,7 @@ const text = (status: number, body: string): Response => new Response(body, { st
 
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }): Promise<Response> {
   const gate = await requireSession();
+  if (!gate.ok && gate.limited) return apiLimitResponse(gate.limited);
   if (!gate.ok) return text(401, "You are signed out.");
   const { id } = await params;
   if (!UUID.test(id)) return text(404, "No photo here.");

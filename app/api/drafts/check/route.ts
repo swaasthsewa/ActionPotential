@@ -22,6 +22,8 @@ const json = (status: number, body: unknown, headers: Record<string, string> = {
 export async function POST(req: Request): Promise<Response> {
   if (crossSite(req)) return json(403, { ok: false, error: "cross_site", message: "Requests from another site are refused." });
   const gate = await requireSession();
+  // CR1-R56.3: the workspace's API limit answers as this route's own limiter does, so the island shows its fixed words.
+  if (!gate.ok && gate.limited) return json(429, { ok: false, error: "rate_limited", message: CHECK_ERRORS.rate_limited }, { "Retry-After": String(gate.limited.retryAfterSeconds) });
   if (!gate.ok) return json(401, { ok: false, error: "signed_out", message: "Sign in again to check this draft." });
   const hit = limiter.hit(`draft-check:${gate.session.userId}:${gate.session.workspaceId}`);
   if (!hit.allowed) return json(429, { ok: false, error: "rate_limited", message: CHECK_ERRORS.rate_limited }, { "Retry-After": String(hit.retryAfterSeconds) });

@@ -1,5 +1,7 @@
 // POST /api/imports (task 18.3): the user sends a WhatsApp chat or a mailbox file. The file is checked and read in this request and
 // not kept; its text waits for the user's answer on /imports/[id] (docs/decisions.md 2026-12-01). Logic in src/modules/imports.
+// A hard plan limit (import_max_mb, storage_mb, imports_month; CR1-R56.5) refuses inside the store's transaction, and the form
+// shows the fixed code limit_<key>, whose words /imports/new builds from the current values.
 import { logFailure } from "../../../src/web-log.ts";
 import { crossSite, requireSession } from "../../../src/auth-server.ts";
 import { importWriteStore, settingsStore } from "../../../src/web-data.ts";
@@ -7,6 +9,8 @@ import { requireGrievanceContact } from "../../../src/views/settings.ts";
 import { IMPORT_KINDS, startImport, type ImportSourceKind } from "../../../src/modules/imports/index.ts";
 import { SIZE_LIMITS } from "../../../src/modules/upload/index.ts";
 import { UPLOAD_BODY_LIMITS, checkContentLength, megabytes } from "../../../src/modules/upload/content-length.ts";
+import { isLimitRefused } from "../../../src/platform/limits/enforce.ts";
+import { limitErrorCode } from "../../../src/views/limit-notices.ts";
 
 export const dynamic = "force-dynamic";
 
@@ -39,6 +43,7 @@ export async function POST(req: Request): Promise<Response> {
     if (!r.ok) return back(r.code);
     return see(`/imports/${r.id}${r.duplicate ? "?duplicate=1" : ""}`);
   } catch (e) {
+    if (isLimitRefused(e)) return back(limitErrorCode(e.key));
     logFailure("/api/imports", e);
     return back("unavailable");
   }

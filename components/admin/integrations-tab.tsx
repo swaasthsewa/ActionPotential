@@ -21,6 +21,7 @@ import {
 } from "../../src/views/admin-integrations.ts";
 import { StatusBadge } from "../shell.tsx";
 import { McpKeyCreate } from "./mcp-key-create.tsx";
+import { LimitRefusalNotice } from "../limit-notices.tsx";
 import type { AdminTabProps } from "./tab-props.ts";
 
 async function loadKeys(workspaceId: string): Promise<McpKeyRowView[] | null> {
@@ -44,6 +45,7 @@ export async function IntegrationsTab({ session, query }: AdminTabProps) {
           {notice.text}
         </p>
       ) : null}
+      <LimitRefusalNotice session={session} error={query.error} />
 
       <section className="card pad-lg stack" aria-labelledby="mcp-keys-h">
         <div className="atab-section-head">

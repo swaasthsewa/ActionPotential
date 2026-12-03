@@ -1,6 +1,15 @@
 // MCP_Server (AC-R19.1 to AC-R19.9). Transport-free: `call` takes an MCP_Key, a tool name and arguments, and returns a result.
 // Every tool calls the same module action the UI calls, through ports bound to one Workspace's RLS transaction by `deps.scope`
 // (AC-R19.4). The server holds read and draft rights only: it has no port that approves, hands over, sends, withdraws or deletes.
+// The per-key limiter (CR-01 task 63.2; CR1-R56.3, CR1-R56.5, CR1-R56.7): with `deps.callLimit`, each call of a known tool by a
+// recognised key counts against the plan's mcp_calls_minute in this process. The plan is read in the call's own transaction
+// (scope.limits), so a call stays one transaction (AC-R19.4). A hard limit refuses the call (kind "rate_limited") with the
+// reason, when it resets and what to do, before the tool runs; a soft one lets it through. A workspace with no plan, or a plan
+// without the key, is not limited. The Kiro Lab run has no callLimit: its route is limited per address by the edge guard
+// (30 a minute, CR1-R56.9).
+import { hashToken } from "../src/platform/security/tokens.ts";
+import { limitFor, refusalText, type PlanLimits } from "../src/platform/limits/index.ts";
+import type { MinuteLimiter } from "../src/platform/limits/minute-limiter.ts";
 import { checkMcpKey, type McpKeyStore } from "../src/modules/mcp-key/index.ts";
 import { todaySummary, type TodayStore } from "../src/modules/today/index.ts";
 import { searchPeople, type PeopleSearchStore } from "../src/modules/people/search.ts";
@@ -60,6 +69,8 @@ export interface RevivalCandidateSource {
 /** Ports for one Workspace, valid inside one `scope` call. */
 export interface McpScope {
   ctx: WorkspaceContext;
+  /** The workspace's plan limits, read in this call's transaction (for the per-key limiter); absent in test scopes. */
+  limits?(): Promise<PlanLimits | null>;
   sandbox: boolean;
   today: TodayStore;
   people: PeopleSearchStore;
@@ -72,14 +83,21 @@ export interface McpScope {
   verifier: LedgerVerifier;
 }
 
+/** The plan's per-key call limit: the per-process limiter and the Clock. The plan comes from scope.limits. */
+export interface McpCallLimit {
+  limiter: MinuteLimiter;
+  now(): Date;
+}
+
 export interface McpDeps {
   keys: McpKeyStore;
   scope<T>(workspaceId: string, fn: (scope: McpScope) => Promise<T>): Promise<T>;
+  callLimit?: McpCallLimit;
 }
 
 export type McpResult =
   | { ok: true; tool: ToolName; data: Record<string, unknown> }
-  | { ok: false; kind: "auth" | "refused" | "bad_request" | "unknown_tool"; message: string };
+  | { ok: false; kind: "auth" | "refused" | "bad_request" | "unknown_tool" | "rate_limited"; message: string };
 
 export interface McpServer {
   call(key: string | null | undefined, tool: string, args?: unknown): Promise<McpResult>;
@@ -209,7 +227,18 @@ export function createMcpServer(deps: McpDeps): McpServer {
         if (WRITE_VERB.test(tool)) return { ok: false, kind: "refused", message: APP_CLICK_REFUSAL };
         return { ok: false, kind: "unknown_tool", message: `Unknown tool. The tools are: ${TOOL_NAMES.join(", ")}.` };
       }
-      return deps.scope(who.workspaceId, (scope) => run(scope, tool as ToolName, argsOf(args)));
+      const callLimit = deps.callLimit;
+      return deps.scope(who.workspaceId, async (scope): Promise<McpResult> => {
+        if (callLimit && scope.limits) {
+          // Keyed by the key's hash, so the limiter never holds a key itself.
+          const hit = callLimit.limiter.hit(`mcp:${hashToken(key).toString("hex")}`, limitFor(await scope.limits(), "mcp_calls_minute"));
+          if (hit.outcome === "refuse" && hit.limit !== null) {
+            const r = refusalText({ key: "mcp_calls_minute", limit: hit.limit, used: hit.limit, adding: 1, now: callLimit.now() });
+            return { ok: false, kind: "rate_limited", message: r.text };
+          }
+        }
+        return run(scope, tool as ToolName, argsOf(args));
+      });
     },
   };
 }

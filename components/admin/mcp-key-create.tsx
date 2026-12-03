@@ -32,6 +32,7 @@ export function McpKeyCreate({ action, hasActiveKey }: { action: string; hasActi
       const next = createKeyOutcome(res.status, await res.json().catch(() => null));
       setOutcome(next);
       if (next.ok) router.refresh();
+      else if (next.href) window.location.assign(next.href);
     } catch {
       setOutcome({ ok: false, message: CREATE_FAILED });
     } finally {
