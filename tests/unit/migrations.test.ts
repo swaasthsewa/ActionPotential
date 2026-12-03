@@ -8,9 +8,19 @@ const dir = "db/migrations";
 const files = readdirSync(dir).filter((f) => f.endsWith(".sql")).sort();
 const all = files.map((f) => readFileSync(`${dir}/${f}`, "utf8")).join("\n").replace(/--[^\n]*/g, "");
 
-test("migrations are numbered from 0001 in order with no gaps, up to at least 0021", () => {
+// CR-02 reserves 0037 to 0049 by zone (design "Migration slots"), and the zones' files land in merge order, so a slot may be
+// empty for a while (0042 was released; 0045 and 0046 are Wave 3; 0047 came first for the morning brief, W2-D4). Below the
+// CR-02 range there are no gaps; inside it each number appears once.
+const CR2_SLOTS = { first: 37, last: 49 };
+
+test("migrations are numbered from 0001 in order with no gaps below the CR-02 slots, up to at least 0021", () => {
   assert.ok(files.length >= 21);
-  assert.deepEqual(files.map((f) => f.slice(0, 4)), Array.from({ length: files.length }, (_, i) => String(i + 1).padStart(4, "0")));
+  const nums = files.map((f) => Number(f.slice(0, 4)));
+  assert.equal(new Set(nums).size, nums.length, "each number once");
+  const below = nums.filter((n) => n < CR2_SLOTS.first);
+  assert.deepEqual(below, Array.from({ length: below.length }, (_, i) => i + 1));
+  assert.equal(below.length, CR2_SLOTS.first - 1);
+  for (const n of nums.filter((x) => x >= CR2_SLOTS.first)) assert.ok(n <= CR2_SLOTS.last, `migration ${n} is outside the CR-02 slots`);
 });
 
 test("every tenant table has workspace_id, forced RLS and a policy; append-only triggers exist", () => {

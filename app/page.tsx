@@ -4,6 +4,7 @@
 // (src/views/showcase.ts, CR1-P5). Without a session cookie no database is touched, so the showcase works with Postgres stopped.
 // A demo-copy member sees the showcase at /?view=showcase, where the Judge_Tour's first two steps live.
 import "../styles/pages/today.css";
+import "../styles/pages/today-reminders.css";
 import "../styles/pages/trust.css";
 import { headers } from "next/headers";
 import { logFailure } from "../src/web-log.ts";
@@ -22,10 +23,12 @@ import { demoActionsFor, demoErrorText } from "../src/views/demo.ts";
 import { Simulated } from "../components/shell.tsx";
 import { CopyBriefButton } from "../components/today/copy-brief.tsx";
 import { LimitNotices, LimitRefusalNotice } from "../components/limit-notices.tsx";
+import { UserReminderList } from "../components/today/reminder-list.tsx";
+import { reminderNotice, TODAY_REMINDERS_ANCHOR } from "../src/views/today-reminders.ts";
 
 export const dynamic = "force-dynamic";
 
-type HomeQuery = { demo_error?: string; erasure?: string; error?: string; view?: string };
+type HomeQuery = { demo_error?: string; done?: string; erasure?: string; error?: string; view?: string };
 
 /** The signed-in member, or null for a visitor. No cookie means no lookup; a lookup that fails shows the public page. */
 async function memberOrNull(): Promise<SessionInfo | null> {
@@ -83,6 +86,8 @@ async function TodayPage({ session, q, demo }: { session: SessionInfo; q: HomeQu
   }
   const erasureDone = erasureResultText(q.erasure);
   const erasureError = erasureResultText(q.error);
+  // CR2-R21.1: the fixed words after Done, Snooze or Add reminder (?done=reminder_..., ?error=reminder_...).
+  const reminderMsg = reminderNotice({ done: q.done, error: q.error });
   return (
     <main className="ap-wrap today-page">
       <header className="today-head">
@@ -122,6 +127,11 @@ async function TodayPage({ session, q, demo }: { session: SessionInfo; q: HomeQu
           {erasureError}
         </p>
       ) : null}
+      {reminderMsg ? (
+        <p className={reminderMsg.kind === "alert" ? "app-error" : "app-status"} role={reminderMsg.kind}>
+          {reminderMsg.text}
+        </p>
+      ) : null}
       <NoticeToast message={erasureDone ? "Erasure complete" : null} />
 
       {view.state === "error" ? (
@@ -159,20 +169,28 @@ async function TodayPage({ session, q, demo }: { session: SessionInfo; q: HomeQu
         </section>
       ) : null}
 
-      {view.lists.length > 0 || view.action || view.reminders ? (
+      {view.lists.length > 0 || view.action || view.reminders || view.userReminders ? (
         <section className="today-work" aria-labelledby="today-work-h">
           <h2 id="today-work-h">What needs you</h2>
-          {view.reminders ? (
-            <section className="card pad today-card today-reminders" aria-labelledby="today-reminders-h" data-list="reminders">
-              <h3 id="today-reminders-h">{view.reminders.label}</h3>
-              <p className="small muted">{view.reminders.note}</p>
-              <ul className="today-reminder-list">
-                {view.reminders.items.map((r) => (
-                  <li key={r.personId}>
-                    <a href={r.href}>{r.name}</a> <span className={r.overdue ? "pill sun" : "pill glass"}>{r.due}</span>
-                  </li>
-                ))}
-              </ul>
+          {view.reminders || view.userReminders ? (
+            <section id={TODAY_REMINDERS_ANCHOR} className="card pad today-card today-reminders" aria-labelledby="today-reminders-h" data-list="reminders">
+              <h3 id="today-reminders-h">Reminders due</h3>
+              {/* CR2-R21.1: the user's own reminders, with Done and Snooze (components/today/reminder-list.tsx). */}
+              {view.userReminders ? <UserReminderList view={view.userReminders} /> : null}
+              {/* CR1-R32.5: the reminders "sent" Outcomes set, which a later Outcome closes. */}
+              {view.reminders ? (
+                <>
+                  {view.userReminders ? <h4 className="today-ureminder-sub">Check for a reply</h4> : null}
+                  <p className="small muted">{view.reminders.note}</p>
+                  <ul className="today-reminder-list">
+                    {view.reminders.items.map((r) => (
+                      <li key={r.personId}>
+                        <a href={r.href}>{r.name}</a> <span className={r.overdue ? "pill sun" : "pill glass"}>{r.due}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              ) : null}
             </section>
           ) : null}
           {view.lists.length > 0 ? (
