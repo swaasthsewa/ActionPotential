@@ -135,7 +135,8 @@ test("a badge capture becomes a person from the code's fields with no AI call, h
   assert.equal(await processCapture(deps, WS, "c1", { workspaceId: WS, clockOffsetDays: 0 }), "done");
   assert.deepEqual([calls.read, calls.gateway], [0, 0], "neither the Vision port nor the Gateway is called");
   assert.deepEqual(calls.people, [{ name: "Kavya Reddy", organisation: "Reddy International School", email: "kavya@reddy-school.example.com", phone: "+919999901101" }]);
-  assert.equal(calls.basis, 1);
+  // CR2-R12.5 (CR1-R50.9): the badge has a phone and an email, so a basis is recorded on each channel; one follow-up.
+  assert.equal(calls.basis, 2);
   assert.deepEqual(calls.followUps, [false], "the follow-up draft is not Simulated either");
   const f = calls.finished[0];
   assert.ok(f);

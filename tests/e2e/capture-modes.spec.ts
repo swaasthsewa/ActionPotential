@@ -4,6 +4,9 @@
 // only a link keeps the photo path and says so. Voice note: Chromium's fake microphone records 2 seconds, the capture syncs,
 // and the Simulated transcript becomes the note while no recording remains; a blocked microphone gets the plain refusal.
 // A minor at a college fair sees the Voice note chip disabled with its reason. Every screen passes axe and fits 320 to 360 px.
+// CR-02 W1-E1 (CR2-R12.1): a capture saved in any mode with no answer shows "No follow-up will be drafted. Ask now" with the
+// visitor QR one tap away; a minor's capture never does (a guardian is asked instead); the tap count is unchanged. W1-E5
+// (CR2-R12.5): a badge with a phone and an email records a receipt per channel. Written in Wave 1, not run in it (owner rule).
 import type { Page } from "@playwright/test";
 import { expect, expectNoAxeViolationsInAllThemes, expectNoHorizontalScroll, test } from "./fixtures.ts";
 import { cardPhoto, open, openExpoEvent, persona, settled, waitCardsRead } from "./demo-helpers.ts";
@@ -59,12 +62,17 @@ test("Badge QR: a vCard badge is read on the phone, sent without a photo, and re
 
   await page.getByRole("button", { name: "Hot", exact: true }).click();
   await expect(page.locator(".expo-saved")).toContainText("Saved: Hot.");
+  // CR2-R12.1: no answer was chosen, so the save says so and the visitor QR is one tap away.
+  await expect(page.locator(".expo-ask-line")).toHaveText("No follow-up will be drafted. Ask now");
+  await page.getByRole("button", { name: "Show the visitor QR" }).click();
+  await expect(page.getByRole("img", { name: "Visitor QR code that opens the booth form for this event" })).toBeVisible();
+  await checkPage(page);
   const item = page.locator(".expo-item").first();
   await expect(item).toContainText("Badge QR · Hot");
   await expect(item.locator(".pill")).toHaveText("Synced once", { timeout: 20_000 });
   const id = await newestServerId(page);
   // No photo was sent or kept: the details came from the code.
-  expect(await readOnly("SELECT source, image IS NULL AS no_photo FROM captures WHERE id = $1::uuid", [id])).toEqual([{ source: "badge_qr", no_photo: true }]);
+  expect(await readOnly("SELECT source, image IS NULL AS no_photo, agreement FROM captures WHERE id = $1::uuid", [id])).toEqual([{ source: "badge_qr", no_photo: true, agreement: "not_asked" }]);
 
   await waitCardsRead(page, eventPath, before + 1);
   const card = page.getByRole("region", { name: "Captured cards" }).locator("li.app-card").filter({ hasText: "Meera Badgeholder" });
@@ -89,6 +97,27 @@ test("Badge QR: a vCard badge is read on the phone, sent without a photo, and re
   await page.getByRole("button", { name: "Confirm card", exact: true }).click();
   await settled(page);
   await expect(page.locator(".app-lede")).toHaveText("This card is confirmed. Its details came from the badge QR, so no photo was kept.");
+});
+
+test("CR2-R12.5: a badge with a phone and an email, given for a follow-up, records a receipt per channel; no 'Ask now'", async ({ page }) => {
+  const { eventPath, before } = await openExpo(page);
+  const tag = Math.random().toString(36).slice(2, 8);
+  const vcard = ["BEGIN:VCARD", "VERSION:3.0", "FN:Farah Twochannel", "ORG:Twochannel Paper Co", "TEL;TYPE=work:+91 99999 01977", `EMAIL:farah.${tag}@twochannel.example.com`, "END:VCARD"].join("\r\n");
+  await page.getByRole("radio", { name: "They gave me their card for a follow-up" }).check();
+  await chip(page, "Badge QR").click();
+  await shutter(page).setInputFiles(badgePhoto(vcard));
+  await expect(page.locator("#expo-photo-hint")).toHaveText("Badge QR read. Tap Hot, Warm or Cold to save it.", { timeout: 15_000 });
+  await page.getByRole("button", { name: "Warm", exact: true }).click();
+  await expect(page.locator(".expo-saved")).toContainText("Saved: Warm.");
+  await expect(page.locator(".expo-ask")).toHaveCount(0);
+  await expect(page.locator(".expo-item").first().locator(".pill")).toHaveText("Synced once", { timeout: 20_000 });
+  const id = await newestServerId(page);
+  await waitCardsRead(page, eventPath, before + 1);
+  const [cap] = await readOnly("SELECT person_id FROM captures WHERE id = $1::uuid", [id]);
+  expect(cap?.person_id).toBeTruthy();
+  // One card_given receipt per channel (a rerun in the same copy may match the same person, so channels are compared as a set).
+  const receipts = await readOnly("SELECT DISTINCT channel FROM consent_receipts WHERE person_id = $1::uuid AND method = 'card_given' ORDER BY channel", [cap?.person_id]);
+  expect(receipts.map((r) => r.channel)).toEqual(["email", "whatsapp"]);
 });
 
 test("Badge QR: a code with only a link keeps the photo path and says so", async ({ page }) => {
@@ -135,6 +164,7 @@ test.describe("Voice note with Chromium's fake microphone", () => {
     await shutter(page).setInputFiles(cardPhoto(2));
     await page.getByRole("button", { name: "Hot", exact: true }).click();
     await expect(page.locator(".expo-saved")).toContainText("Saved: Hot, with a voice note.");
+    await expect(page.locator(".expo-ask-line")).toHaveText("No follow-up will be drafted. Ask now");
     const item = page.locator(".expo-item").first();
     await expect(item).toContainText("Voice note · Hot");
     await expect(item.locator(".pill")).toHaveText("Synced once", { timeout: 20_000 });
@@ -187,6 +217,8 @@ test.describe("Voice note with Chromium's fake microphone", () => {
     await shutter(page).setInputFiles(cardPhoto(1));
     await expect(page.locator(".expo-saved")).toHaveText(/^Saved: Warm\. /);
     await expect(page.locator(".expo-item").first()).not.toContainText("Voice note");
+    // CR2-R12.1: a minor is not "not asked": a guardian is asked instead, so no "Ask now" and no visitor QR.
+    await expect(page.locator(".expo-ask")).toHaveCount(0);
     // The next visitor is an adult: the chip is offered again.
     await age.getByRole("button", { name: "18 or older" }).click();
     await expect(chip(page, "Voice note")).toBeEnabled();

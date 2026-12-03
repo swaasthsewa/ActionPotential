@@ -6,7 +6,11 @@
 // note's text is the booth note, labelled Simulated when the speech Simulator made it (CR-01 task 50.3).
 // The booth note can be edited here after sync (CR-01 task 40.2; CR1-R15.2, CR-U08): a plain form posting to
 // /api/captures/[id]/note, which writes the note and one masked audit row. Its flash is a fixed ?note=<code> (capture-note.ts).
+// CR-02 W1-E5 (CR2-R12.5, CR2-P5): a capture kept because no name could be read shows its photo and a form for the name (an
+// adult's also for the phone and email that were read; a minor's the name only), and "Remove this card". Both post to
+// /api/captures/[id]/review, which deletes the photo.
 import "../../../components/review-screens.css";
+import "../../../styles/pages/capture-review.css";
 import { Fragment } from "react";
 import { notFound } from "next/navigation";
 import { dataPool, sessionOrRedirect } from "../../../src/web-data.ts";
@@ -65,6 +69,47 @@ export default async function CaptureReviewPage({
           {view.source === "badge_qr" ? null : <p className="app-muted">{PHOTO_PURGE_NOTE}</p>}
           <CardXray captureId={id} card={view.card} fields={{}} imageSrc={view.imageSrc} simulated={view.simulated} mode="review" source={view.source} />
         </>
+      ) : null}
+      {view.state === "name" ? (
+        <section className="card pad capture-nameless" aria-labelledby="nameless-h">
+          <h2 id="nameless-h">{view.minor ? "Type the name of this under-18 visitor" : "Type the name on this card"}</h2>
+          {view.imageSrc ? <img className="capture-nameless-img" src={view.imageSrc} alt="The card photo, kept until this review" /> : null}
+          <form method="post" action={view.action} className="stack">
+            <input type="hidden" name="action" value="name" />
+            <div className="field">
+              <label htmlFor="nameless-name">Name</label>
+              <input id="nameless-name" name="name" type="text" required maxLength={300} autoComplete="off" />
+            </div>
+            {view.read ? (
+              <>
+                <div className="field">
+                  <label htmlFor="nameless-phone">Phone number</label>
+                  <input id="nameless-phone" name="phone" type="tel" maxLength={300} autoComplete="off" defaultValue={view.read.phone} aria-describedby="nameless-contact-hint" />
+                </div>
+                <div className="field">
+                  <label htmlFor="nameless-email">Email address</label>
+                  <input id="nameless-email" name="email" type="email" maxLength={300} autoComplete="off" defaultValue={view.read.email} aria-describedby="nameless-contact-hint" />
+                </div>
+                <p id="nameless-contact-hint" className="small muted">
+                  A phone number or an email address is needed. With both, what they agreed to at the booth is recorded for each.
+                </p>
+              </>
+            ) : (
+              <p className="small muted">No phone, email or other details are kept for a visitor under 18. A guardian is asked instead.</p>
+            )}
+            <div className="capture-nameless-actions">
+              <button type="submit" className="btn primary">
+                Save the name and delete the photo
+              </button>
+            </div>
+          </form>
+          <form method="post" action={view.action}>
+            <input type="hidden" name="action" value="remove" />
+            <button type="submit" className="btn line">
+              Remove this card
+            </button>
+          </form>
+        </section>
       ) : null}
       {view.state === "confirmed" ? (
         view.lines.length > 0 ? (

@@ -1,0 +1,21 @@
+/* /captures/[id] for a capture with no readable name (CR-02 W1-E5; CR2-R12.5): the photo, then the name form and "Remove". */
+.capture-nameless {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+.capture-nameless-img {
+  display: block;
+  max-width: 100%;
+  max-height: 20rem;
+  border: 1.5px solid var(--line);
+  border-radius: var(--r);
+}
+.capture-nameless-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.capture-nameless .btn {
+  min-height: 44px;
+}

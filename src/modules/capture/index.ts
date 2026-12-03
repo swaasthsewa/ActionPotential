@@ -13,6 +13,12 @@
 // vCard or MECARD, stores the contact with no photo; the capture job then takes the card's fields from it, with no AI call. A
 // capture may also carry a voice note recording (up to 5 MB), which the capture_voice job turns into the note and then deletes
 // (src/modules/capture/voice.ts). A minor's capture keeps no voice note.
+// CR-02 W1-E5 (CR2-R12.5, CR2-P5, CR1-R50.9): a capture with no readable name (no name on the card, or a photo too blurry to
+// read) is kept for review on /captures/[id] instead of finishing with no person: fields.review is "no_name" and the photo is
+// kept. For an adult the card's details stay with it; for a minor no contact field is kept, only the photo (and the guardian's
+// contact staff typed, which is not the minor's). On review a member types the name (or removes the card); the photo is
+// deleted then, and this job runs again (fields.review "naming") to make the person as the card would have. A card with a
+// phone and an email records a basis per channel: one receipt for email and one for WhatsApp.
 import type { WorkspaceContext } from "../../platform/clock/index.ts";
 import type { Gateway } from "../../platform/ai-gateway/index.ts";
 import { sniff } from "../upload/index.ts";
@@ -24,6 +30,7 @@ import { validTiming } from "../../views/capture-timing.ts";
 import { parseGuardianContact, type GuardianContact } from "../guardian/index.ts";
 import { badgeCard, MAX_BADGE_TEXT, parseBadgeQr, type BadgeContact } from "../cards/badge-qr.ts";
 import { MAX_AUDIO_BYTES, sniffAudio, type AudioType } from "./voice-note.ts";
+import { reviewStateOf, reviewedDetailsOf } from "./review-state.ts";
 
 export const TAGS = ["hot", "warm", "cold"] as const;
 export type Tag = (typeof TAGS)[number];
@@ -222,7 +229,12 @@ export interface StoredCapture {
   guardianContact?: string | null;
   /** A badge capture's contact (AC-R3.6): the card is taken from it and no photo is read. Absent or null for a photo. */
   badge?: BadgeContact | null;
+  /** The stored outcome (captures.fields): read again when a reviewed capture is finished (CR2-R12.5). */
+  fields?: Record<string, unknown> | null;
 }
+
+// The review states of a capture with no readable name live in ./review-state.ts (no imports, so pages and islands can read them).
+export { REVIEW_STATES, reviewStateOf, reviewedDetailsOf, type ReviewState, type ReviewedDetails } from "./review-state.ts";
 
 export interface CardFields {
   name: string | null;
@@ -268,7 +280,11 @@ export interface ProcessDeps {
    * Stores the outcome. With a `card` (status done), the photo is kept with the card's regions until a member confirms the card
    * on /captures/[id] (task 21.1, AC-R4.5); without one the photo is dropped here (AC-R29.5a).
    */
-  finish(ws: string, id: string, r: { status: "done" | "unreadable" | "not_a_card" | "failed"; fields: Record<string, unknown>; personId: string | null; simulated: boolean; card?: ExtractedCard | null }): Promise<void>;
+  finish(
+    ws: string,
+    id: string,
+    r: { status: "done" | "unreadable" | "not_a_card" | "failed"; fields: Record<string, unknown>; personId: string | null; simulated: boolean; card?: ExtractedCard | null; keepPhoto?: boolean },
+  ): Promise<void>;
   /**
    * A college fair capture of someone under 18 (AC-R38.6), as one transaction: the person with their name only and minor_flag
    * set, their Guardian_Request when a contact was given, and the capture's outcome (photo, card and contact dropped). Returns
@@ -285,8 +301,13 @@ export interface ProcessDeps {
 export const MINOR_CAPTURE_WORDS = {
   link: "Under 18: only the name was kept. A guardian link was made: copy it from the person page and hand it over.",
   no_contact: "Under 18: only the name was kept. Add the guardian's phone or email on the person page to make a guardian link.",
-  no_name: "Under 18: the name could not be read, so nothing was kept.",
+  /** CR2-R12.5: kept for review, photo only. Before CR-02 the capture was dropped ("nothing was kept"). */
+  no_name: "Under 18: the name could not be read. Only the photo is kept until someone reviews it, and then it is deleted.",
+  removed: "Under 18: the card was removed on review, and its photo was deleted.",
 } as const;
+
+/** What the capture list says about an adult's capture kept for review (fields.reason). */
+export const NO_NAME_WORDS = "No name could be read. The photo is kept until someone types the name on the review, and then it is deleted.";
 
 export function cardFields(card: ExtractedCard): CardFields {
   return {
@@ -305,7 +326,9 @@ export function cardFields(card: ExtractedCard): CardFields {
  */
 export async function processCapture(deps: ProcessDeps, ws: string, id: string, ctx: WorkspaceContext): Promise<string> {
   const c = await deps.load(ws, id);
-  if (!c || c.status !== "synced") return "skipped";
+  if (!c) return "skipped";
+  // CR2-R12.5: a member named a capture kept for review; make the person now. Any other processed capture is left as it is.
+  if (c.status !== "synced") return reviewStateOf(c.fields) === "naming" ? completeReview(deps, ws, c, ctx) : "skipped";
   if (c.badge) return storeCard(deps, ws, c, badgeCard(id, c.badge), false, ctx);
   if (!c.image) {
     await deps.finish(ws, id, { status: "failed", fields: { reason: "The photo was not kept, so the card could not be read." }, personId: null, simulated: false });
@@ -318,11 +341,10 @@ export async function processCapture(deps: ProcessDeps, ws: string, id: string, 
     return "failed";
   }
   const simulated = reading.simulated;
-  if (reading.unreadable) {
-    await deps.finish(ws, id, { status: "unreadable", fields: {}, personId: null, simulated });
-    return "unreadable";
-  }
+  if (reading.unreadable) return keepForReview(deps, ws, c, "unreadable", null, null, simulated);
   const out = await extractCard(deps.gateway as Gateway, { cardId: id, regions: reading.regions }, ctx);
+  // A photo with nothing readable on it (a blurry card) is a capture with no readable name: kept for review (CR2-R12.5).
+  if (out.status === "unreadable") return keepForReview(deps, ws, c, "unreadable", null, null, simulated);
   if (out.status !== "extracted") {
     const status = out.status === "failed" ? "failed" : out.status;
     await deps.finish(ws, id, { status, fields: out.status === "failed" ? { reason: `The card could not be read (${out.code}).` } : {}, personId: null, simulated });
@@ -335,36 +357,113 @@ export async function processCapture(deps: ProcessDeps, ws: string, id: string, 
 async function storeCard(deps: ProcessDeps, ws: string, c: StoredCapture, card: ExtractedCard, simulated: boolean, ctx: WorkspaceContext): Promise<string> {
   const id = c.id;
   const f = cardFields(card);
+  // CR2-R12.5: no readable name, so no person yet: kept for review (a minor's card itself is not kept, only the photo).
+  if (!f.name) return keepForReview(deps, ws, c, "done", c.adult === false ? null : card, c.adult === false ? null : f, simulated);
   if (c.adult === false) return processMinor(deps, ws, c, f.name, simulated, ctx);
   const fields: Record<string, unknown> = { ...f };
-  let personId: string | null = null;
-  // People are matched on the normalised forms (E.164 phone, lowercase email), as the Visitor_Form and the Identity_Resolver do;
-  // a card's "+91 99999 01106" stored as written could not be matched or handed over to WhatsApp.
-  const email = normaliseEmail(f.email);
-  const phone = normalisePhone(f.phone);
-  if (f.name && (email || phone)) {
-    personId = await deps.ensurePerson(ws, { name: f.name, organisation: f.organisation, email, phone }, { actor: c.capturedBy ?? "system", ctx });
-    if (c.agreement !== "not_asked" && c.capturedBy) {
-      const channel: Channel = email ? "email" : "whatsapp";
-      const personal: Record<string, string> = { name: f.name };
-      if (email) personal.email = email;
-      if (phone) personal.phone = phone;
-      await deps.recordBasis(ws, { personId, agreement: c.agreement, channel, capturedBy: c.capturedBy, noticeVersion: c.noticeVersion, personal }, ctx);
-      if (deps.followUp) fields.followUp = await deps.followUp(ws, { personId, channel, name: f.name, organisation: f.organisation, eventName: c.eventName, simulated }, ctx);
-    }
-  }
+  const personId = await addPerson(deps, ws, c, { name: f.name, organisation: f.organisation, email: f.email, phone: f.phone }, fields, simulated, ctx);
   await deps.finish(ws, id, { status: "done", fields, personId, simulated, card });
   return "done";
 }
+
+/** The channels a card's details give, each with its own receipt (CR1-R50.9): email first, then WhatsApp on the phone. */
+export function basisChannels(email: string | null, phone: string | null): { channel: Channel; personal: Record<string, string> }[] {
+  const out: { channel: Channel; personal: Record<string, string> }[] = [];
+  if (email) out.push({ channel: "email", personal: { email } });
+  if (phone) out.push({ channel: "whatsapp", personal: { phone } });
+  return out;
+}
+
+/**
+ * Finds or creates the person of an adult's card, records the basis on each channel the card gives (CR2-R12.5) and asks for
+ * the follow-up on the first of them. Writes the follow-up's words into `fields`. Null when there is no phone or email to
+ * reach the person by, as before.
+ */
+async function addPerson(
+  deps: ProcessDeps,
+  ws: string,
+  c: StoredCapture,
+  p: { name: string; organisation: string | null; email: string | null; phone: string | null },
+  fields: Record<string, unknown>,
+  simulated: boolean,
+  ctx: WorkspaceContext,
+): Promise<string | null> {
+  // People are matched on the normalised forms (E.164 phone, lowercase email), as the Visitor_Form and the Identity_Resolver do;
+  // a card's "+91 99999 01106" stored as written could not be matched or handed over to WhatsApp.
+  const email = normaliseEmail(p.email);
+  const phone = normalisePhone(p.phone);
+  if (!email && !phone) return null;
+  const personId = await deps.ensurePerson(ws, { name: p.name, organisation: p.organisation, email, phone }, { actor: c.capturedBy ?? "system", ctx });
+  if (c.agreement !== "not_asked" && c.capturedBy) {
+    const channels = basisChannels(email, phone);
+    for (const ch of channels) {
+      await deps.recordBasis(ws, { personId, agreement: c.agreement, channel: ch.channel, capturedBy: c.capturedBy, noticeVersion: c.noticeVersion, personal: { name: p.name, ...ch.personal } }, ctx);
+    }
+    // One follow-up for one conversation: on the first channel (email when the card has one), as before CR-02.
+    const first = channels[0];
+    if (deps.followUp && first) fields.followUp = await deps.followUp(ws, { personId, channel: first.channel, name: p.name, organisation: p.organisation, eventName: c.eventName, simulated }, ctx);
+  }
+  return personId;
+}
+
+/**
+ * CR2-R12.5: a capture with no readable name is kept for review, with its photo. An adult's card and its details stay with it
+ * (the review shows them next to the name field); a minor's capture keeps no contact field at all, only the photo.
+ */
+async function keepForReview(
+  deps: ProcessDeps,
+  ws: string,
+  c: StoredCapture,
+  status: "done" | "unreadable",
+  card: ExtractedCard | null,
+  read: CardFields | null,
+  simulated: boolean,
+): Promise<string> {
+  const minor = c.adult === false;
+  const fields: Record<string, unknown> = minor
+    ? { minor: true, review: "no_name", guardian: MINOR_CAPTURE_WORDS.no_name }
+    : { ...(read ?? {}), review: "no_name", reason: NO_NAME_WORDS };
+  await deps.finish(ws, c.id, { status, fields, personId: null, simulated, card: minor ? null : card, keepPhoto: true });
+  return status;
+}
+
+/**
+ * CR2-R12.5: the member typed the name on the review (fields.review "naming", the photo already deleted). An adult becomes a
+ * person as the card would have made them, with a basis per channel; a minor gets the name-only person and the guardian
+ * request. The outcome is stored with fields.review "named", so a retried job does nothing.
+ */
+async function completeReview(deps: ProcessDeps, ws: string, c: StoredCapture, ctx: WorkspaceContext): Promise<string> {
+  const typed = reviewedDetailsOf(c.fields);
+  const before = c.fields ?? {};
+  const simulated = false;
+  if (!typed) {
+    await deps.finish(ws, c.id, { status: "done", fields: { ...omit(before, "reviewed"), review: "no_name" }, personId: null, simulated, card: null });
+    return "review";
+  }
+  if (c.adult === false) {
+    if (!deps.recordMinor) return "skipped";
+    const contact = c.guardianContact ? parseGuardianContact(c.guardianContact) : null;
+    const fields = { name: typed.name, minor: true, review: "named", guardian: contact ? MINOR_CAPTURE_WORDS.link : MINOR_CAPTURE_WORDS.no_contact };
+    await deps.recordMinor(ws, { captureId: c.id, name: typed.name, eventId: c.eventId ?? null, contact, fields, simulated }, { actor: c.capturedBy ?? "system", ctx });
+    return "done";
+  }
+  const organisation = typeof before.organisation === "string" && before.organisation.trim() !== "" ? before.organisation.trim() : null;
+  const fields: Record<string, unknown> = { ...omit(before, "reviewed", "reason"), name: typed.name, phone: typed.phone, email: typed.email, review: "named" };
+  const personId = await addPerson(deps, ws, c, { name: typed.name, organisation, email: typed.email, phone: typed.phone }, fields, simulated, ctx);
+  await deps.finish(ws, c.id, { status: "done", fields, personId, simulated, card: null });
+  return "done";
+}
+
+const omit = (o: Record<string, unknown>, ...keys: string[]): Record<string, unknown> => Object.fromEntries(Object.entries(o).filter(([k]) => !keys.includes(k)));
 
 /**
  * AC-R38.2, AC-R38.6: a college fair capture of someone under 18. Only the name is kept: no contact, organisation, title,
  * note, basis or follow-up, and the photo is dropped (no card is kept for review). The person is marked as under 18, and the
  * Guardian_Request is made when staff typed the guardian's contact.
  */
-async function processMinor(deps: ProcessDeps, ws: string, c: StoredCapture, name: string | null, simulated: boolean, ctx: WorkspaceContext): Promise<string> {
-  if (!name || !deps.recordMinor) {
-    await deps.finish(ws, c.id, { status: "done", fields: { minor: true, guardian: MINOR_CAPTURE_WORDS.no_name }, personId: null, simulated, card: null });
+async function processMinor(deps: ProcessDeps, ws: string, c: StoredCapture, name: string, simulated: boolean, ctx: WorkspaceContext): Promise<string> {
+  if (!deps.recordMinor) {
+    await deps.finish(ws, c.id, { status: "done", fields: { minor: true }, personId: null, simulated, card: null });
     return "done";
   }
   const contact = c.guardianContact ? parseGuardianContact(c.guardianContact) : null;

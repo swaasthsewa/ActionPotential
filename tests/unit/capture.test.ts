@@ -114,8 +114,8 @@ test("card given records card_given and verbal records staff_verbal, each with t
   for (const [agreement, expected] of [["card_given", "card_given"], ["staff_verbal", "staff_verbal"]] as const) {
     const { deps, calls } = await processFakes(agreement);
     await processCapture(deps, WS, "c1", { workspaceId: WS, clockOffsetDays: 0 });
-    assert.equal(calls.basis.length, 1);
-    assert.match(calls.basis[0], new RegExp(`^${expected}:(email|whatsapp):member-1$`));
+    // CR2-R12.5 (CR1-R50.9): the card has a phone and an email, so one basis per channel, each with the staff member.
+    assert.deepEqual(calls.basis, [`${expected}:email:member-1`, `${expected}:whatsapp:member-1`]);
     // Task 21.5: the follow-up step runs after the basis, and its outcome is kept on the capture.
     assert.equal(calls.followUps.length, 1);
     assert.match(calls.followUps[0], /@Delhi Stationery Expo:/);
@@ -128,10 +128,12 @@ test("processing runs once: a capture already read is skipped, and an unreadable
   const { deps, calls } = await processFakes("card_given");
   await processCapture(deps, WS, "c1", { workspaceId: WS, clockOffsetDays: 0 });
   assert.equal(await processCapture(deps, WS, "c1", { workspaceId: WS, clockOffsetDays: 0 }), "skipped");
-  assert.equal(calls.basis.length, 1);
+  assert.equal(calls.basis.length, 2, "one per channel, recorded once");
   const blank = await processFakes("card_given", []);
   assert.equal(await processCapture(blank.deps, WS, "c1", { workspaceId: WS, clockOffsetDays: 0 }), "unreadable");
   assert.equal(blank.calls.people, 0);
+  // CR2-R12.5: a photo too blurry to read is kept for review with its photo, not dropped.
+  assert.deepEqual(blank.calls.finished.map((f) => [f.status, f.fields.review]), [["unreadable", "no_name"]]);
   const none = await processFakes("card_given");
   none.deps.readCard = async () => ({ ok: false, code: "not_set_up", message: "Card reading is not set up on this site yet." });
   assert.equal(await processCapture(none.deps, WS, "c1", { workspaceId: WS, clockOffsetDays: 0 }), "failed");
@@ -149,7 +151,13 @@ test("the Event summary counts tags and names the consent gaps (AC-R3.9)", () =>
   const c = (tag: string, agreement: StoredCapture["agreement"], status = "done") => ({ id: tag + agreement + status, tag, agreement, note: null, status, fields: { name: "A" }, simulated: true, capturedAt: NOW, personId: null });
   const v = eventCapturesView([c("hot", "card_given"), c("hot", "card_given"), c("warm", "not_asked"), c("cold", "staff_verbal", "synced")]);
   assert.equal(v.sentence, "4 cards captured: 2 hot, 1 warm, 1 cold. 1 still being read.");
-  assert.deepEqual(v.gaps, ["2 people agreed only to a follow-up; ask before adding them to updates.", "1 person was not asked, so there is no basis to contact them yet."]);
+  assert.deepEqual(v.gaps, ["2 people agreed only to a follow-up; ask before adding them to updates."]);
+  // CR2-R12.1: the not-asked captures are counted on their own line with the "Ask via QR" action.
+  assert.deepEqual(v.notAsked, {
+    count: 1,
+    sentence: "1 card was saved as not asked, so no follow-up will be drafted for that visitor. Show the visitor QR so they can choose for themselves.",
+    action: { label: "Ask via QR", href: "#visitor-qr" },
+  });
   assert.equal(eventCapturesView([]).sentence, "No cards captured yet. Open Expo Mode at your booth to start.");
 });
 

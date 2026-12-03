@@ -3,8 +3,13 @@
 // Used by /captures/[id] (app/captures/[id]/page.tsx and components/card-review-screen.tsx). UNVERIFIED in a browser.
 // A Badge QR capture (CR-01 task 50.2, AC-R3.6) has no photo: its card was read from the badge's code, so the review draws the
 // card and marks each detail "From the badge QR" instead of a confidence; it is never Simulated.
+// CR-02 W1-E5 (CR2-R12.5, CR2-P5): a capture kept because no name could be read (fields.review "no_name") is reviewed by typing
+// the name: an adult's form also offers the phone and email that were read; a minor's form takes the name only and shows only
+// the photo. "Remove this card" keeps nothing. Either way the photo is deleted (src/modules/capture/pg-store.ts).
 import type { CardField, CardOutcome, ExtractedCard, RegionBox } from "../modules/cards/index.ts";
 import type { CaptureSource } from "../modules/capture/index.ts";
+import { reviewStateOf, type ReviewedDetails } from "../modules/capture/review-state.ts";
+import { normaliseEmail, normalisePhone } from "../modules/identity/index.ts";
 
 /** A field below this confidence is marked for a closer look. */
 export const LOW_CONFIDENCE = 0.7;
@@ -151,7 +156,12 @@ export type CaptureReviewPage =
   | { state: "waiting" | "problem"; sentence: string; backHref: string }
   | { state: "confirmed"; sentence: string; backHref: string; lines: { label: string; value: string }[] }
   /** imageSrc is null once the photo is gone (the seven-day purge, CR1-R34.4): the X-ray then draws the card from the reading. */
-  | { state: "ready"; sentence: string; backHref: string; card: ExtractedCard; imageSrc: string | null; simulated: boolean; source: CaptureSource };
+  | { state: "ready"; sentence: string; backHref: string; card: ExtractedCard; imageSrc: string | null; simulated: boolean; source: CaptureSource }
+  /**
+   * CR2-R12.5: no name could be read. The member types it (a minor: the name only, no contact field) or removes the card.
+   * `read` holds the adult's details that were read, to prefill the form; always null for a minor.
+   */
+  | { state: "name"; sentence: string; backHref: string; imageSrc: string | null; minor: boolean; read: { phone: string; email: string; organisation: string } | null; action: string };
 
 const STATUS_SENTENCES: Record<string, string> = {
   synced: "This card is still being read. Check back in a minute.",
@@ -174,6 +184,25 @@ export function captureReviewPage(load: { ok: true; capture: CaptureReviewInput 
   if (!load.ok) return { state: "error", sentence: "This card could not be loaded right now. Nothing was changed.", backHref: null };
   const c = load.capture;
   const backHref = `/events/${encodeURIComponent(c.eventId)}`;
+  const review = reviewStateOf(c.fields);
+  const minor = c.fields.minor === true;
+  if (review === "no_name" && c.reviewedAt === null) {
+    const text = (k: string) => (typeof c.fields[k] === "string" ? String(c.fields[k]).slice(0, MAX_FIELD_CHARS) : "");
+    const imageSrc = c.hasImage ? `/api/captures/${encodeURIComponent(c.id)}/image` : null;
+    return {
+      state: "name",
+      sentence: minor
+        ? `${NAMELESS_SENTENCES.minor}${imageSrc ? "" : ` ${NAMELESS_SENTENCES.purged}`}`
+        : `${NAMELESS_SENTENCES.adult}${imageSrc ? "" : ` ${NAMELESS_SENTENCES.purged}`}`,
+      backHref,
+      imageSrc,
+      minor,
+      read: minor ? null : { phone: text("phone"), email: text("email"), organisation: text("organisation") },
+      action: `/api/captures/${encodeURIComponent(c.id)}/review`,
+    };
+  }
+  if (review === "naming") return { state: "waiting", sentence: NAMELESS_SENTENCES.naming, backHref };
+  if (review === "discarded") return { state: "confirmed", sentence: NAMELESS_SENTENCES.removed, backHref, lines: [] };
   if (c.reviewedAt !== null) {
     const lines = SAVED_LABELS.map(([k, label]) => ({ label, value: typeof c.fields[k] === "string" ? String(c.fields[k]).slice(0, 300) : "" })).filter((l) => l.value.trim() !== "");
     return { state: "confirmed", sentence: c.source === "badge_qr" ? "This card is confirmed. Its details came from the badge QR, so no photo was kept." : "This card is confirmed. Its photo has been deleted.", backHref, lines };
@@ -217,11 +246,24 @@ export function captureReviewPage(load: { ok: true; capture: CaptureReviewInput 
   return { state: c.status === "synced" ? "waiting" : "problem", sentence: STATUS_SENTENCES[c.status] ?? PROBLEMS.failed, backHref };
 }
 
+/** The words of a capture kept for review because no name could be read (CR2-R12.5). */
+export const NAMELESS_SENTENCES = {
+  adult: "No name could be read from this card, so no person was added yet. Type the name as it is on the photo, check the phone or email, then save. The photo is deleted when you save.",
+  minor: "No name could be read from this card of a visitor under 18. Type the name only: no contact details are kept for an under-18 visitor. The photo is deleted when you save.",
+  purged: "The photo was deleted after 7 days, so type the name only if you know it.",
+  naming: "The name was saved and the photo deleted. The person is being added; check back in a minute.",
+  removed: "This card was removed on review. Nothing was kept, and its photo was deleted.",
+} as const;
+
 export const CARD_REVIEW_ERRORS = {
   badForm: "Something was missing from the form. Nothing was changed.",
   tooLong: "Keep each detail under 300 characters.",
   gone: "This card is not ready for review. Nothing was changed.",
   reviewed: "This card was already confirmed.",
+  name: "Type the name as it is on the card, up to 300 characters.",
+  contact: "Add a phone number with its country code or an email address, so the person can be reached.",
+  phone: "This phone number could not be read. Use the country code, for example +91 99999 01234.",
+  email: "This email address could not be read. Check it and try again.",
   unavailable: "This could not be done right now. Nothing was changed. Try again later.",
 } as const;
 export type CardReviewErrorCode = keyof typeof CARD_REVIEW_ERRORS;
@@ -264,4 +306,30 @@ export function parseCardCorrections(card: ExtractedCard, form: (name: string) =
       changed,
     },
   };
+}
+
+export type NamelessReviewInput = { action: "name"; details: ReviewedDetails } | { action: "remove" };
+
+/**
+ * Reads the posted review of a capture with no readable name (CR2-R12.5). `action` is "remove" or "name". For an adult the
+ * name and a phone or an email are needed (a person is reached by one of them); for a minor only the name is read, and any
+ * phone or email in the form is ignored (CR2-P5). The phone and email are checked by the Identity_Resolver's own rules.
+ */
+export function parseNamelessReview(minor: boolean, form: (name: string) => string | undefined): { ok: true; value: NamelessReviewInput } | { ok: false; code: CardReviewErrorCode } {
+  const action = form("action");
+  if (action === "remove") return { ok: true, value: { action: "remove" } };
+  if (action !== "name") return { ok: false, code: "badForm" };
+  const clean = (k: string) => (form(k) ?? "").replace(/\s+/g, " ").trim();
+  const name = clean("name");
+  if (name === "" || name.length > MAX_FIELD_CHARS) return { ok: false, code: "name" };
+  if (minor) return { ok: true, value: { action: "name", details: { name, phone: null, email: null } } };
+  const phoneRaw = clean("phone");
+  const emailRaw = clean("email");
+  if (phoneRaw.length > MAX_FIELD_CHARS || emailRaw.length > MAX_FIELD_CHARS) return { ok: false, code: "tooLong" };
+  const phone = phoneRaw === "" ? null : normalisePhone(phoneRaw);
+  const email = emailRaw === "" ? null : normaliseEmail(emailRaw);
+  if (phoneRaw !== "" && !phone) return { ok: false, code: "phone" };
+  if (emailRaw !== "" && !email) return { ok: false, code: "email" };
+  if (!phone && !email) return { ok: false, code: "contact" };
+  return { ok: true, value: { action: "name", details: { name, phone: phone ? phoneRaw : null, email } } };
 }
