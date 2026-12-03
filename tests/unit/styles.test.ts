@@ -360,3 +360,9 @@ test("the fonts are listed with their licence (CR1-R17.5)", () => {
   assert.equal(shipped.length, FONT_FILES.length * 2, "only the files the @font-face rules use are shipped");
   assert.ok(!tokensCss.includes("fonts.googleapis") && !tokensCss.includes("fonts.gstatic"));
 });
+
+test("a button-styled link inside a status keeps its own colours (Wave 1 gate, axe color-contrast)", () => {
+  const css = readFileSync("app/auth.css", "utf8");
+  assert.match(css, /\.app-status a:not\(\.app-button\):not\(\.btn\) \{\s*color: inherit;/);
+  assert.doesNotMatch(css, /\.app-status a \{\s*color: inherit;/);
+});

@@ -162,7 +162,8 @@ ol.app-list,
   font-weight: 800;
   line-height: 1.35;
 }
-.app-status a {
+/* A plain link inside a status takes the status colour; a button-styled link keeps its own (found at the Wave 1 e2e gate). */
+.app-status a:not(.app-button):not(.btn) {
   color: inherit;
 }
 /* A status that holds a StatusBadge is the badge itself: no second pill around it. */

@@ -305,6 +305,9 @@ export function ExpoCapture({ eventId, eventName, demo, workspaceMedianSeconds, 
   const [note, setNote] = useState("");
   const [saved, setSaved] = useState("");
   const [problem, setProblem] = useState("");
+  // Set once the island has hydrated, so a test can wait for the handlers before it picks a file (data-ready on the root).
+  const [ready, setReady] = useState(false);
+  useEffect(() => setReady(true), []);
   const [notice, setNotice] = useState("");
   const [working, setWorking] = useState("");
   const [sent, setSent] = useState(0);
@@ -707,7 +710,7 @@ export function ExpoCapture({ eventId, eventName, demo, workspaceMedianSeconds, 
   const badgeShot = shot?.kind === "badge" ? shot.contact : null;
 
   return (
-    <div className="expo">
+    <div className="expo" data-ready={ready ? "true" : undefined}>
       <div className="expo-top">
         <h1 className="expo-title">Expo Mode · {eventName}</h1>
         {demo ? (

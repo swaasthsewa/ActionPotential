@@ -167,14 +167,14 @@ test("an operator prices, limits, publishes and versions a plan, assigns it with
     const row = main(page).locator(`tr[data-workspace="${ws}"]`);
     await expect(row).toContainText("Not assigned");
     await row.locator("summary", { hasText: "Assign plan" }).click();
-    await row.locator('select[name="planId"]').selectOption({ label: `${planName}, version 1 (₹1,999 a month)` });
+    await row.locator('select[name="planId"]').selectOption({ label: `${planName}, version 1 (₹1,999 a month or ₹14,990 a year)` });
     await row.getByRole("button", { name: "Assign", exact: true }).click();
     await page.waitForURL((u) => u.pathname === "/ops/workspaces" && u.searchParams.get("notice") === "plan_assigned" && u.searchParams.get("q") === wsName);
     await settled(page);
     await expect(notice(page)).toHaveText(WORKSPACE_NOTICES.plan_assigned);
     await oneMoreWrite();
     await expect(row.locator('[data-cell="plan"]')).toContainText(`${planName}, version 1`);
-    await expect(row.locator('[data-cell="price"]')).toHaveText("₹1,999 a month");
+    await expect(row.locator('[data-cell="price"]')).toHaveText("₹1,999 a month or ₹14,990 a year");
 
     // ── Add the service charge ──
     await row.locator("summary", { hasText: "Add service charge" }).click();

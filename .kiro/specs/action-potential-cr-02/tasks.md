@@ -111,7 +111,8 @@ It adds to the original and CR-01 plans and does not change them, except that CR
 
 ### Wave 1. Priority 1: bugs and loop breaks (parallel)
 
-- [ ] W1-A1 Rate limit answers 429, not "session ended"
+- [x] W1-A1 Rate limit answers 429, not "session ended"
+  - Verified 2026-12-03, Wave 1 gate on cr2/integration: unit 2435 of 2435 with Postgres; local e2e desktop-1440 (10 failures fixed, failed specs rerun green), mobile-360 235 passed, narrow-320 235 passed; lint, typecheck, build and every check script.
   - Zone: ZA · Size: S · Source: Loop D BREAK 3; LM-01; ACT-01
   - Files: `app/api/palette/route.ts`
   - _Requirements: CR2-R8.1_
@@ -119,7 +120,8 @@ It adds to the original and CR-01 plans and does not change them, except that CR
   - Zone check: `node --experimental-strip-types --test tests/unit/palette*.test.ts`; e2e `palette.spec.ts`
   - Done when a limited `requireSession` makes the route return `apiLimitResponse` (429 and `Retry-After`), and signed
     out still returns 401.
-- [ ] W1-A2 One sign-up rule everywhere
+- [x] W1-A2 One sign-up rule everywhere
+  - Verified 2026-12-03, Wave 1 gate on cr2/integration: unit 2435 of 2435 with Postgres; local e2e desktop-1440 (10 failures fixed, failed specs rerun green), mobile-360 235 passed, narrow-320 235 passed; lint, typecheck, build and every check script.
   - Zone: ZA · Size: S · Source: Loop D BREAK 1; persona 6; CR1-R50.5; B3 · Decision: D5
   - Files: `src/views/pricing.ts`, `app/signup/**`, `app/api/auth/signup/route.ts`, `app/signin/page.tsx`
   - _Requirements: CR2-R8.2_
@@ -127,7 +129,8 @@ It adds to the original and CR-01 plans and does not change them, except that CR
   - Zone check: unit auth handlers; e2e `auth.spec.ts`
   - Done when, with `SIGNUP_OPEN` off, `/signup` shows a closed notice, the API refuses and `/signin` hides "Create an
     account"; with it on, all three agree.
-- [ ] W1-A3 Public pages render without JavaScript
+- [x] W1-A3 Public pages render without JavaScript
+  - Verified 2026-12-03, Wave 1 gate on cr2/integration: unit 2435 of 2435 with Postgres; local e2e desktop-1440 (10 failures fixed, failed specs rerun green), mobile-360 235 passed, narrow-320 235 passed; lint, typecheck, build and every check script.
   - Zone: ZA · Size: S · Source: persona 6; LM-05; B7
   - Files: `app/loading.tsx` (removed), NEW `loading.tsx` in signed-in route folders that lack one
   - _Requirements: CR2-R8.3_
@@ -135,14 +138,16 @@ It adds to the original and CR-01 plans and does not change them, except that CR
   - Zone check: e2e `showcase.spec.ts` with `javaScriptEnabled: false`
   - Done when `/` and `/pricing` with JavaScript off show real content, not "Loading…", and signed-in routes still
     show skeletons.
-- [ ] W1-A4 Rate-limited form posts return to the page they came from
+- [x] W1-A4 Rate-limited form posts return to the page they came from
+  - Verified 2026-12-03, Wave 1 gate on cr2/integration: unit 2435 of 2435 with Postgres; local e2e desktop-1440 (10 failures fixed, failed specs rerun green), mobile-360 235 passed, narrow-320 235 passed; lint, typecheck, build and every check script.
   - Zone: ZA · Size: S · Source: LM-08
   - Files: `src/api-limit.ts`
   - _Requirements: CR2-R8.4_
   - _Depends on: G0_
   - Zone check: `node --experimental-strip-types --test tests/unit/api-limit*.test.ts`
   - Done when the redirect uses the request's own path (`x-ap-path`) with `?error=`, never `/`.
-- [ ] W1-A5 CSRF: accept `Sec-Fetch-Site: same-origin` when Origin is null
+- [x] W1-A5 CSRF: accept `Sec-Fetch-Site: same-origin` when Origin is null
+  - Verified 2026-12-03, Wave 1 gate on cr2/integration: unit 2435 of 2435 with Postgres; local e2e desktop-1440 (10 failures fixed, failed specs rerun green), mobile-360 235 passed, narrow-320 235 passed; lint, typecheck, build and every check script.
   - Zone: ZA · Size: S · Source: CR1-R50.3 (CSRF half)
   - Files: `src/platform/auth/handlers.ts` (`isSameOrigin`)
   - _Requirements: CR2-R8.5_
@@ -150,7 +155,8 @@ It adds to the original and CR-01 plans and does not change them, except that CR
   - Zone check: unit handlers
   - Done when a same-origin POST with `Origin: null` and `Sec-Fetch-Site: same-origin` passes and a cross-site one
     still fails.
-- [ ] W1-B1 Split "Open in WhatsApp or mail" from "I sent it" ▶ video
+- [x] W1-B1 Split "Open in WhatsApp or mail" from "I sent it" ▶ video
+  - Verified 2026-12-03, Wave 1 gate on cr2/integration: unit 2435 of 2435 with Postgres; local e2e desktop-1440 (10 failures fixed, failed specs rerun green), mobile-360 235 passed, narrow-320 235 passed; lint, typecheck, build and every check script.
   - Zone: ZB · Size: M · Source: Loop A BREAK 3; ACT-09 (part) · Decision: D6
   - Files: `src/modules/drafts/index.ts`, `src/modules/outcomes/**`, `app/approvals/page.tsx`, `src/views/approvals.ts`,
     `0038_draft_origin_sent.sql`
@@ -159,7 +165,8 @@ It adds to the original and CR-01 plans and does not change them, except that CR
   - Zone check: unit drafts and outcomes; e2e `approvals-outcomes.spec.ts`
   - Done when Open keeps the consent check and records `handed_over`, and reminders, Today counts and Outcomes treat a
     draft as sent only after "I sent it" (`sent_confirmed_at`).
-- [ ] W1-B2 Number check accepts the business's own numbers and matches whole numbers
+- [x] W1-B2 Number check accepts the business's own numbers and matches whole numbers
+  - Verified 2026-12-03, Wave 1 gate on cr2/integration: unit 2435 of 2435 with Postgres; local e2e desktop-1440 (10 failures fixed, failed specs rerun green), mobile-360 235 passed, narrow-320 235 passed; lint, typecheck, build and every check script.
   - Zone: ZB · Size: M · Source: Loop A BREAK 2; persona 1; CR1-R50.11 (CR-A04)
   - Files: `src/modules/drafts/index.ts` (`checkNumbers`), `src/platform/ai-gateway/draft-guard.ts`,
     `components/approvals/number-check.tsx`
@@ -168,7 +175,8 @@ It adds to the original and CR-01 plans and does not change them, except that CR
   - Zone check: unit draft-guard and drafts; property test for whole-number matching
   - Done when numbers in `ownIdentifiers` pass (the stub returns empty lists until W2-J6), "500" no longer matches
     inside "15000", Indian digits are normalised, and everything else still fails closed with the same message.
-- [ ] W1-B3 Implement `composeDraft` for all five purposes
+- [x] W1-B3 Implement `composeDraft` for all five purposes
+  - Verified 2026-12-03, Wave 1 gate on cr2/integration: unit 2435 of 2435 with Postgres; local e2e desktop-1440 (10 failures fixed, failed specs rerun green), mobile-360 235 passed, narrow-320 235 passed; lint, typecheck, build and every check script.
   - Zone: ZB · Size: M · Source: Loop B BREAK 1; persona 2 (foundation)
   - Files: `src/modules/drafts/**` behind `src/modules/drafts/contracts.ts`; caller changes as requests to ZE, ZC, ZK
   - _Requirements: CR2-R9.4, CR2-R9.5, CR2-P1, CR2-P2_
@@ -176,7 +184,8 @@ It adds to the original and CR-01 plans and does not change them, except that CR
   - Zone check: unit drafts (one test per purpose, allowed and blocked)
   - Done when `composeDraft` works for `follow_up`, `marketing_email`, `marketing_whatsapp`, `event_updates` and
     `admissions_updates`, each runs the gate for its own purpose, and existing callers keep working.
-- [ ] W1-C1 One stage vocabulary
+- [x] W1-C1 One stage vocabulary
+  - Verified 2026-12-03, Wave 1 gate on cr2/integration: unit 2435 of 2435 with Postgres; local e2e desktop-1440 (10 failures fixed, failed specs rerun green), mobile-360 235 passed, narrow-320 235 passed; lint, typecheck, build and every check script.
   - Zone: ZC · Size: S · Source: UX-2
   - Files: `src/modules/pipeline/board.ts`, `src/views/people.ts`
   - _Requirements: CR2-R10.1_
@@ -184,7 +193,8 @@ It adds to the original and CR-01 plans and does not change them, except that CR
   - Zone check: unit board and people; e2e `people-pipeline.spec.ts`
   - Done when People and Pipeline read one label map, "Handed over or Won" reads "Won", and Negotiating shows as its
     own label in both places (the column may still group it under Quoted, with the badge visible).
-- [ ] W1-C2 Revival naming and breadcrumb
+- [x] W1-C2 Revival naming and breadcrumb
+  - Verified 2026-12-03, Wave 1 gate on cr2/integration: unit 2435 of 2435 with Postgres; local e2e desktop-1440 (10 failures fixed, failed specs rerun green), mobile-360 235 passed, narrow-320 235 passed; lint, typecheck, build and every check script.
   - Zone: ZC · Size: S · Source: UX-3
   - Files: `src/views/deal-autopsy.ts`, `app/revival/**`
   - _Requirements: CR2-R10.2_
@@ -192,14 +202,16 @@ It adds to the original and CR-01 plans and does not change them, except that CR
   - Zone check: unit deal-autopsy
   - Done when nav and headings say Revival and the autopsy reads "Revival › Deal autopsy", with "Resurrection" kept
     only as a Kiroween kicker.
-- [ ] W1-C3 Revival says which AI budget ran out and when it resets
+- [x] W1-C3 Revival says which AI budget ran out and when it resets
+  - Verified 2026-12-03, Wave 1 gate on cr2/integration: unit 2435 of 2435 with Postgres; local e2e desktop-1440 (10 failures fixed, failed specs rerun green), mobile-360 235 passed, narrow-320 235 passed; lint, typecheck, build and every check script.
   - Zone: ZC · Size: S · Source: LM-03 (UI half)
   - Files: `src/views/revival.ts`
   - _Requirements: CR2-R10.3_
   - _Depends on: W0-03 (`BudgetRefusal`), W1-J3_
   - Zone check: unit revival view
   - Done when the daily, plan-day and plan-month limits each get their own sentence with the reset date.
-- [ ] W1-D1 Reminders: many per person (data and service)
+- [x] W1-D1 Reminders: many per person (data and service)
+  - Verified 2026-12-03, Wave 1 gate on cr2/integration: unit 2435 of 2435 with Postgres; local e2e desktop-1440 (10 failures fixed, failed specs rerun green), mobile-360 235 passed, narrow-320 235 passed; lint, typecheck, build and every check script.
   - Zone: ZD · Size: M · Source: Loop B BREAK 2; persona 1
   - Files: `0037_reminders.sql`, `src/modules/next-action/**`
   - _Requirements: CR2-R11.1, CR2-R11.2, CR2-P13_
@@ -207,7 +219,8 @@ It adds to the original and CR-01 plans and does not change them, except that CR
   - Zone check: `npm run check:migrations`; unit and Postgres tests for reminders
   - Done when a person can hold several open reminders, the engine's single next action is unchanged, and the new
     table has RLS.
-- [ ] W1-E1 Expo Mode: no silent "Not asked" saves ▶ video
+- [x] W1-E1 Expo Mode: no silent "Not asked" saves ▶ video
+  - Verified 2026-12-03, Wave 1 gate on cr2/integration: unit 2435 of 2435 with Postgres; local e2e desktop-1440 (10 failures fixed, failed specs rerun green), mobile-360 235 passed, narrow-320 235 passed; lint, typecheck, build and every check script.
   - Zone: ZE · Size: M · Source: persona 3; Loop A; B5
   - Files: `components/expo-capture.tsx`, `src/views/event*.ts`, `app/events/[id]/page.tsx`
   - _Requirements: CR2-R12.1_
@@ -215,7 +228,8 @@ It adds to the original and CR-01 plans and does not change them, except that CR
   - Zone check: e2e `expo.spec.ts`, `capture-modes.spec.ts`
   - Done when saving needs a consent choice or shows "No follow-up will be drafted. Ask now" with the visitor QR one tap
     away, and the event page counts not-asked captures with an "Ask via QR" action.
-- [ ] W1-E2 Installed app opens offline
+- [x] W1-E2 Installed app opens offline
+  - Verified 2026-12-03, Wave 1 gate on cr2/integration: unit 2435 of 2435 with Postgres; local e2e desktop-1440 (10 failures fixed, failed specs rerun green), mobile-360 235 passed, narrow-320 235 passed; lint, typecheck, build and every check script.
   - Zone: ZE · Size: S · Source: Loop E BREAK 1; persona 3
   - Files: `src/platform/expo/sw.ts`
   - _Requirements: CR2-R12.2_
@@ -223,7 +237,8 @@ It adds to the original and CR-01 plans and does not change them, except that CR
   - Zone check: e2e `expo.spec.ts` offline case
   - Done when `start_url` `/events` and the event list are cached, and an offline launch shows the list and links into
     cached capture screens.
-- [ ] W1-E3 Visible banner when sync is signed out or the server is busy
+- [x] W1-E3 Visible banner when sync is signed out or the server is busy
+  - Verified 2026-12-03, Wave 1 gate on cr2/integration: unit 2435 of 2435 with Postgres; local e2e desktop-1440 (10 failures fixed, failed specs rerun green), mobile-360 235 passed, narrow-320 235 passed; lint, typecheck, build and every check script.
   - Zone: ZE · Size: S · Source: persona 3
   - Files: `components/expo-capture.tsx`
   - _Requirements: CR2-R12.3_
@@ -231,7 +246,8 @@ It adds to the original and CR-01 plans and does not change them, except that CR
   - Zone check: e2e `expo.spec.ts`
   - Done when 401 shows "Sign in again to sync N cards" with a sign-in link that returns to the capture page, 503 shows
     "Will retry", and nothing is lost.
-- [ ] W1-E4 Voice audio survives a failed transcription
+- [x] W1-E4 Voice audio survives a failed transcription
+  - Verified 2026-12-03, Wave 1 gate on cr2/integration: unit 2435 of 2435 with Postgres; local e2e desktop-1440 (10 failures fixed, failed specs rerun green), mobile-360 235 passed, narrow-320 235 passed; lint, typecheck, build and every check script.
   - Zone: ZE · Size: S · Source: Loop E BREAK 2; LM-04; ACT-04
   - Files: `src/modules/capture/voice.ts`, `src/modules/capture/voice-pg-store.ts`
   - _Requirements: CR2-R12.4_
@@ -239,7 +255,8 @@ It adds to the original and CR-01 plans and does not change them, except that CR
   - Zone check: unit voice with a throwing save
   - Done when audio is deleted only after the outcome is saved and committed, and a thrown error leaves the audio for a
     retry (an autocommit client, if needed, is a request to ZL).
-- [ ] W1-E5 Nameless cards and blurry minors go to review instead of vanishing
+- [x] W1-E5 Nameless cards and blurry minors go to review instead of vanishing
+  - Verified 2026-12-03, Wave 1 gate on cr2/integration: unit 2435 of 2435 with Postgres; local e2e desktop-1440 (10 failures fixed, failed specs rerun green), mobile-360 235 passed, narrow-320 235 passed; lint, typecheck, build and every check script.
   - Zone: ZE · Size: M · Source: Loop C BREAK 1; persona 5; CR1-R50.9 (one receipt per channel, nameless cards)
   - Files: `src/modules/capture/index.ts`
   - _Requirements: CR2-R12.5, CR2-P5_
@@ -247,7 +264,8 @@ It adds to the original and CR-01 plans and does not change them, except that CR
   - Zone check: unit capture
   - Done when a capture with no readable name is kept for review (a minor keeps no contact field, only the photo until
     reviewed, then deleted), and a card with phone and email records a basis per channel.
-- [ ] W1-F1 Visitor QR submissions create drafts ▶ video
+- [x] W1-F1 Visitor QR submissions create drafts ▶ video
+  - Verified 2026-12-03, Wave 1 gate on cr2/integration: unit 2435 of 2435 with Postgres; local e2e desktop-1440 (10 failures fixed, failed specs rerun green), mobile-360 235 passed, narrow-320 235 passed; lint, typecheck, build and every check script.
   - Zone: ZF · Size: M · Source: Loop A BREAK 1; PLUG-02 (part)
   - Files: `src/views/public-consent.ts` (`submitVisitor`)
   - _Requirements: CR2-R13.1_
@@ -255,7 +273,8 @@ It adds to the original and CR-01 plans and does not change them, except that CR
   - Zone check: unit public-consent; e2e `public-consent.spec.ts`
   - Done when each purpose the visitor ticked yields at most one waiting draft through `composeDraft` (`follow_up`
     first) and nothing is sent.
-- [ ] W1-F2 Guardian link share buttons
+- [x] W1-F2 Guardian link share buttons
+  - Verified 2026-12-03, Wave 1 gate on cr2/integration: unit 2435 of 2435 with Postgres; local e2e desktop-1440 (10 failures fixed, failed specs rerun green), mobile-360 235 passed, narrow-320 235 passed; lint, typecheck, build and every check script.
   - Zone: ZF · Size: S · Source: Loop C BREAK 2; persona 5
   - Files: `app/c/g/[token]/page.tsx`, `components/guardian/**`
   - _Requirements: CR2-R13.2_
@@ -263,7 +282,8 @@ It adds to the original and CR-01 plans and does not change them, except that CR
   - Zone check: e2e `minors.spec.ts`
   - Done when a WhatsApp share button (`wa.me` with prefilled text) and a QR of the link sit beside Copy, and the App
     still sends nothing.
-- [ ] W1-G1 WhatsApp times use the workspace time zone
+- [x] W1-G1 WhatsApp times use the workspace time zone
+  - Verified 2026-12-03, Wave 1 gate on cr2/integration: unit 2435 of 2435 with Postgres; local e2e desktop-1440 (10 failures fixed, failed specs rerun green), mobile-360 235 passed, narrow-320 235 passed; lint, typecheck, build and every check script.
   - Zone: ZG · Size: S · Source: persona 4; CR1-R50.9; B6
   - Files: `src/modules/imports/index.ts`
   - _Requirements: CR2-R14.1_
@@ -271,7 +291,8 @@ It adds to the original and CR-01 plans and does not change them, except that CR
   - Zone check: unit imports with an IST fixture
   - Done when times are read in the workspace time zone (default Asia/Kolkata), stored instants are correct UTC, and
     existing imports are shown correctly.
-- [ ] W1-G2 Saved-name chats ask for the phone number
+- [x] W1-G2 Saved-name chats ask for the phone number
+  - Verified 2026-12-03, Wave 1 gate on cr2/integration: unit 2435 of 2435 with Postgres; local e2e desktop-1440 (10 failures fixed, failed specs rerun green), mobile-360 235 passed, narrow-320 235 passed; lint, typecheck, build and every check script.
   - Zone: ZG · Size: M · Source: persona 4
   - Files: `src/modules/imports/conversation.ts`, `src/views/import-flows.ts`, `app/imports/[id]/page.tsx`
   - _Requirements: CR2-R14.2_
@@ -279,7 +300,8 @@ It adds to the original and CR-01 plans and does not change them, except that CR
   - Zone check: unit conversation; e2e `imports.spec.ts`
   - Done when, for another person with no phone or email, the result asks for one inline, and entering it records the
     contact and unblocks the follow-up.
-- [ ] W1-G3 Import status refreshes by itself
+- [x] W1-G3 Import status refreshes by itself
+  - Verified 2026-12-03, Wave 1 gate on cr2/integration: unit 2435 of 2435 with Postgres; local e2e desktop-1440 (10 failures fixed, failed specs rerun green), mobile-360 235 passed, narrow-320 235 passed; lint, typecheck, build and every check script.
   - Zone: ZG · Size: S · Source: persona 4
   - Files: `app/imports/[id]/page.tsx`
   - _Requirements: CR2-R14.3_
@@ -287,7 +309,8 @@ It adds to the original and CR-01 plans and does not change them, except that CR
   - Zone check: e2e `imports.spec.ts`
   - Done when the page refreshes every 3 seconds while in progress (meta refresh with JavaScript off) and "Check again"
     stays.
-- [ ] W1-G4 Literal "You" sender handled the same in parser and prompt
+- [x] W1-G4 Literal "You" sender handled the same in parser and prompt
+  - Verified 2026-12-03, Wave 1 gate on cr2/integration: unit 2435 of 2435 with Postgres; local e2e desktop-1440 (10 failures fixed, failed specs rerun green), mobile-360 235 passed, narrow-320 235 passed; lint, typecheck, build and every check script.
   - Zone: ZG · Size: S · Source: CR1-R50.2 (CR-S08); CR-A04 (prompt wording)
   - Files: `src/modules/imports/index.ts`, `src/modules/imports/conversation.ts`, `prompts/chat_extract/prompt.md`
   - _Requirements: CR2-R14.4_
@@ -295,7 +318,8 @@ It adds to the original and CR-01 plans and does not change them, except that CR
   - Zone check: unit conversation; `npm run redteam`
   - Done when "You" and "me" are treated the same, a contact's line or name "You" cannot pose as the user, and the
     red-team set passes.
-- [ ] W1-I1 Passport wallet on `/consent` (fixes tour step 8) ▶ video
+- [x] W1-I1 Passport wallet on `/consent` (fixes tour step 8) ▶ video
+  - Verified 2026-12-03, Wave 1 gate on cr2/integration: unit 2435 of 2435 with Postgres; local e2e desktop-1440 (10 failures fixed, failed specs rerun green), mobile-360 235 passed, narrow-320 235 passed; lint, typecheck, build and every check script.
   - Zone: ZI · Size: S · Source: persona 6; LM-07; B2
   - Files: `app/consent/page.tsx`, `components/trust/passport.tsx`
   - _Requirements: CR2-R15.1_
@@ -303,7 +327,8 @@ It adds to the original and CR-01 plans and does not change them, except that CR
   - Zone check: e2e `consent.spec.ts`, `trust.spec.ts`
   - Done when `/consent` renders the wallet with id `passport-wallet` for the signed-in workspace and tour step 8
     lands on it.
-- [ ] W1-J1 Rupee sign and Phase M audit labels
+- [x] W1-J1 Rupee sign and Phase M audit labels
+  - Verified 2026-12-03, Wave 1 gate on cr2/integration: unit 2435 of 2435 with Postgres; local e2e desktop-1440 (10 failures fixed, failed specs rerun green), mobile-360 235 passed, narrow-320 235 passed; lint, typecheck, build and every check script.
   - Zone: ZJ · Size: S · Source: UX-4; LM-09
   - Files: `src/views/ops-flags.ts`, `src/views/admin-ai-usage.ts`, `src/views/ops-audit.ts`, `app/ops/audit/page.tsx`
   - _Requirements: CR2-R16.1_
@@ -311,28 +336,32 @@ It adds to the original and CR-01 plans and does not change them, except that CR
   - Zone check: unit ops and admin views
   - Done when "Rs " becomes "₹", `plan.*`, `limit.*`, `charge.*`, `unit_cost.*` and `plan_request.*` have labels and
     targets, costing dead code is removed and the yearly price is honoured.
-- [ ] W1-J2 Admin plan copy matches the sign-up rule
+- [x] W1-J2 Admin plan copy matches the sign-up rule
+  - Verified 2026-12-03, Wave 1 gate on cr2/integration: unit 2435 of 2435 with Postgres; local e2e desktop-1440 (10 failures fixed, failed specs rerun green), mobile-360 235 passed, narrow-320 235 passed; lint, typecheck, build and every check script.
   - Zone: ZJ · Size: S · Source: Loop D BREAK 1 (copy)
   - Files: `src/views/admin-plan.ts`
   - _Requirements: CR2-R16.2_
   - _Depends on: W0-03 (`SIGNUP_OPEN`), W1-A2_
   - Zone check: unit admin-plan
   - Done when the copy follows `SIGNUP_OPEN` (no "sign up" prompt when sign-up is closed).
-- [ ] W1-J3 Typed AI budget refusals
+- [x] W1-J3 Typed AI budget refusals
+  - Verified 2026-12-03, Wave 1 gate on cr2/integration: unit 2435 of 2435 with Postgres; local e2e desktop-1440 (10 failures fixed, failed specs rerun green), mobile-360 235 passed, narrow-320 235 passed; lint, typecheck, build and every check script.
   - Zone: ZJ · Size: S · Source: LM-03 (data half)
   - Files: `src/platform/ai-gateway/budget-store.ts`
   - _Requirements: CR2-R16.3_
   - _Depends on: W0-03 (`BudgetRefusal`)_
   - Zone check: unit budget-store
   - Done when `reserve()` returns which limit refused and when it resets, instead of `false`.
-- [ ] W1-K1 One tap count in all copy
+- [x] W1-K1 One tap count in all copy
+  - Verified 2026-12-03, Wave 1 gate on cr2/integration: unit 2435 of 2435 with Postgres; local e2e desktop-1440 (10 failures fixed, failed specs rerun green), mobile-360 235 passed, narrow-320 235 passed; lint, typecheck, build and every check script.
   - Zone: ZK · Size: S · Source: UX-4
   - Files: `src/views/marketing.ts`, `src/views/showcase.ts`
   - _Requirements: CR2-R17.1_
   - _Depends on: G0_
   - Zone check: `npm run check:copy`; unit marketing
   - Done when the real taps on the capture screen are counted and that number is used everywhere (the limit is three).
-- [ ] W1-K2 Showcase curtain slider usable on phones and with motion off
+- [x] W1-K2 Showcase curtain slider usable on phones and with motion off
+  - Verified 2026-12-03, Wave 1 gate on cr2/integration: unit 2435 of 2435 with Postgres; local e2e desktop-1440 (10 failures fixed, failed specs rerun green), mobile-360 235 passed, narrow-320 235 passed; lint, typecheck, build and every check script.
   - Zone: ZK · Size: S · Source: persona 6; LM-06; CR1-R27.3
   - Files: `styles/pages/showcase-islands.css`, `components/showcase/xray-curtain.tsx`
   - _Requirements: CR2-R17.2_

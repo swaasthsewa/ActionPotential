@@ -18,8 +18,9 @@ test("CR2-R8.4: a form post goes back to its page (the same-origin Referer), wit
   assert.equal(limitedFormRedirect({ path: "/api/admin/members", referer: "https://app.test/admin?tab=workspace&saved=1&error=x&done=y&notice=z", host: HOST }), `/admin?tab=workspace&${CODE}`);
 });
 
-test("CR2-R8.4: without a usable Referer, the request's own path (x-ap-path); never /", () => {
-  const own = `/api/events?${CODE}`;
+test("CR2-R8.4: without a usable Referer, the request's own page; an /api path goes to Today, never back to the route", () => {
+  const own = `/?${CODE}`;
+  assert.equal(limitedFormRedirect({ path: "/events/new", referer: null, host: HOST }), `/events/new?${CODE}`, "a page path is kept");
   for (const referer of [null, "", "not a url", "https://evil.test/people", "https://app.test.evil.test/people", "javascript:alert(1)", "https://app.test/api/events", "https://app.test/api", "https://app.test//evil.test/x", "https://app.test/\\evil.test"]) {
     assert.equal(limitedFormRedirect({ path: "/api/events", referer, host: HOST }), own, String(referer));
   }
@@ -30,7 +31,7 @@ test("CR2-R8.4: without a usable Referer, the request's own path (x-ap-path); ne
       const to = limitedFormRedirect({ path, referer, host: HOST });
       assert.ok(to.startsWith("/") && !to.startsWith("//") && !to.startsWith("/\\"), `${path} ${referer} -> ${to}: a path on this site`);
       assert.ok(to.endsWith(CODE), to);
-      assert.notEqual(to.split("?")[0], "/", `${path} ${referer}: never Today`);
+      assert.ok(!to.startsWith("/api"), `${path} ${referer}: never back to an /api route`);
     }
   }
 });

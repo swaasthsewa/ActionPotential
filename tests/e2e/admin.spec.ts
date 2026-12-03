@@ -67,9 +67,13 @@ test("the owner opens /admin, edits a workspace field, and the tabs are links wi
   await expect(page.locator('.admin-panel[data-tab="plan"]').getByRole("heading", { level: 2, name: "Demo" })).toBeVisible();
   await expect(page.locator("main.admin-page")).toContainText("Estimate. You will receive an invoice separately.");
   await expect(page.locator("main.admin-page")).toContainText("A demo copy cannot request a plan change.");
-  // CR2-R16.2: SIGNUP_OPEN is false by default, so the tab names the pricing page and never invites sign-up.
-  await expect(page.locator("main.admin-page")).toContainText("To use ActionPotential for your own business, ask us through the pricing page.");
-  await expect(page.locator('.admin-panel[data-tab="plan"]')).not.toContainText(/sign[ -]?up/i);
+  // CR2-R16.2: the copy follows the server's SIGNUP_OPEN (the e2e env sets it to true; the product default is false).
+  if (process.env.SIGNUP_OPEN === "true") {
+    await expect(page.locator("main.admin-page")).toContainText("Sign up for your own workspace to choose a plan.");
+  } else {
+    await expect(page.locator("main.admin-page")).toContainText("To use ActionPotential for your own business, ask us through the pricing page.");
+    await expect(page.locator('.admin-panel[data-tab="plan"]')).not.toContainText(/sign[ -]?up/i);
+  }
   await expect(tabs(page).getByRole("link", { name: "Plan and usage" })).toHaveAttribute("aria-current", "page");
 });
 

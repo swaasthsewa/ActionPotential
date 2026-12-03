@@ -192,8 +192,9 @@ ZA. **Wave:** W1. **Decision:** D5.
    three SHALL offer sign-up.
 3. **CR2-R8.3** (W1-A3) WITH JavaScript off, `/` and `/pricing` SHALL render their content, not "Loading…"; signed-in
    routes SHALL still show their own loading skeletons.
-4. **CR2-R8.4** (W1-A4) WHEN a form post is rate limited, THE answer SHALL redirect to the request's own path with
-   `?error=`, never to `/`.
+4. **CR2-R8.4** (W1-A4) WHEN a form post is rate limited, THE answer SHALL redirect with `?error=` to the page the form
+   was on (the same-origin Referer), else to the request's own path when it is a page, else to Today; never to an `/api`
+   route.
 5. **CR2-R8.5** (W1-A5) A same-origin POST with `Origin: null` and `Sec-Fetch-Site: same-origin` SHALL pass the CSRF
    check; a cross-site request SHALL fail it.
 

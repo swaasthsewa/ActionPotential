@@ -41,8 +41,10 @@ function withCode(pathname: string, search: URLSearchParams): string {
  * route, not the page; the page is the Referer, which a browser sends on a same-origin post (Referrer-Policy is
  * strict-origin-when-cross-origin, src/platform/security/headers.ts). So:
  *   1. the Referer's path and query, when its host is this request's Host and it is a page (not /api/…);
- *   2. otherwise the request's own path (x-ap-path).
- * Never "/": the code goes back where the person was. Only a path is returned, so the redirect cannot leave the site.
+ *   2. otherwise the request's own path (x-ap-path), when it is a page;
+ *   3. otherwise Today ("/"), which shows every limit notice: a redirect to an /api route would answer a GET it does not
+ *      take (found at the Wave 1 e2e gate, a post with no Referer).
+ * Only a path is returned, so the redirect cannot leave the site.
  */
 export function limitedFormRedirect(req: RefusedRequest): string {
   if (req.referer && req.host) {
@@ -57,7 +59,8 @@ export function limitedFormRedirect(req: RefusedRequest): string {
     }
   }
   // One leading slash whatever the header held, so even a malformed path stays on this site.
-  return withCode(`/${req.path.replace(/^[/\\]+/, "")}`, new URLSearchParams());
+  const own = `/${req.path.replace(/^[/\\]+/, "")}`;
+  return withCode(own === "/api" || own.startsWith("/api/") ? "/" : own, new URLSearchParams());
 }
 
 /** The JSON answer of a refused request, for the routes that answer JSON (the Expo sync, the palette, the key island). */

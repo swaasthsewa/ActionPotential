@@ -47,7 +47,7 @@ test("a waiting draft shows the person, purpose, channel, gate result, evidence 
   const approved = page.locator("main li.app-card").filter({ hasText: "Kabir Mehta" });
   await expect(approved.locator(".app-status")).toHaveText("Approved");
   await expect(page.locator(".app-lede")).toHaveText("1 is approved and ready to open");
-  await expect(approved).toContainText("This opens your own email app with the message filled in, for you to send. Nothing is sent by ActionPotential.");
+  await expect(approved).toContainText("This opens your own email app with the message filled in, for you to send. Once you have sent it, choose I sent it below. Nothing is sent by ActionPotential.");
 
   const location = await handOverLink(page, approved.getByRole("button", { name: "Open in email" }));
   expect(location).toMatch(/^mailto:kabir@mehta-stationers\.example\.com\?subject=/);
@@ -105,7 +105,7 @@ test("a WhatsApp draft carries the policy reminder and hands over as a wa.me lin
   await page.waitForURL((u) => u.pathname === "/approvals");
   await settled(page);
   const approved = page.locator("main li.app-card").filter({ hasText: "Suresh Pillai" });
-  await expect(approved).toContainText("This opens your own WhatsApp with the message filled in, for you to send. Nothing is sent by ActionPotential.");
+  await expect(approved).toContainText("This opens your own WhatsApp with the message filled in, for you to send. Once you have sent it, choose I sent it below. Nothing is sent by ActionPotential.");
 
   expect(await handOverLink(page, approved.getByRole("button", { name: "Open in WhatsApp" }))).toMatch(/^https:\/\/wa\.me\/919999901106\?text=/);
   // The browser follows the link out of the App (wa.me, then api.whatsapp.com; an error page when there is no network). The

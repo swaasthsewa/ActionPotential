@@ -13,7 +13,7 @@ Source: `.kiro/specs/action-potential-cr-02/tasks.md`.
 
 | Checkboxes | Ticked | Open | Total |
 |---|---|---|---|
-| Parent tasks | 8 | 78 | 86 |
+| Parent tasks | 37 | 49 | 86 |
 | Sub-tasks | 0 | 0 | 0 |
 
 | Task | Title | Status | Note |
@@ -26,35 +26,35 @@ Source: `.kiro/specs/action-potential-cr-02/tasks.md`.
 | W0-06 | Navigation, deep links and the judge tour | Done | Verified 2026-12-03 on branch cr2/w0-build: `CAMPAIGNS_IN_NAV` hides /campaigns; two deep links allowed; step 8 pinned; tests in shell-chrome, demo-next and judge-tour. |
 | W0-07 | V1 page wrapper for the shell migration | Done | Verified 2026-12-03 on branch cr2/w0-build: `AppPage` and `styles/shell.css`; a scratch /review conversion (reverted) matched the /pipeline head and passed axe in four themes at three widths. |
 | W0-08 | Agent brief and branch rules | Done | Verified 2026-12-03 on branch cr2/w0: design.md "Agent brief" holds the principles, working rules, JSON report shape, the zone prompt template and Z0 duties; branches `cr2/w<wave>-z<letter>`. |
-| W1-A1 | Rate limit answers 429, not "session ended" | Open |  |
-| W1-A2 | One sign-up rule everywhere | Open |  |
-| W1-A3 | Public pages render without JavaScript | Open |  |
-| W1-A4 | Rate-limited form posts return to the page they came from | Open |  |
-| W1-A5 | CSRF: accept `Sec-Fetch-Site: same-origin` when Origin is null | Open |  |
-| W1-B1 | Split "Open in WhatsApp or mail" from "I sent it" ▶ video | Open |  |
-| W1-B2 | Number check accepts the business's own numbers and matches whole numbers | Open |  |
-| W1-B3 | Implement `composeDraft` for all five purposes | Open |  |
-| W1-C1 | One stage vocabulary | Open |  |
-| W1-C2 | Revival naming and breadcrumb | Open |  |
-| W1-C3 | Revival says which AI budget ran out and when it resets | Open |  |
-| W1-D1 | Reminders: many per person (data and service) | Open |  |
-| W1-E1 | Expo Mode: no silent "Not asked" saves ▶ video | Open |  |
-| W1-E2 | Installed app opens offline | Open |  |
-| W1-E3 | Visible banner when sync is signed out or the server is busy | Open |  |
-| W1-E4 | Voice audio survives a failed transcription | Open |  |
-| W1-E5 | Nameless cards and blurry minors go to review instead of vanishing | Open |  |
-| W1-F1 | Visitor QR submissions create drafts ▶ video | Open |  |
-| W1-F2 | Guardian link share buttons | Open |  |
-| W1-G1 | WhatsApp times use the workspace time zone | Open |  |
-| W1-G2 | Saved-name chats ask for the phone number | Open |  |
-| W1-G3 | Import status refreshes by itself | Open |  |
-| W1-G4 | Literal "You" sender handled the same in parser and prompt | Open |  |
-| W1-I1 | Passport wallet on `/consent` (fixes tour step 8) ▶ video | Open |  |
-| W1-J1 | Rupee sign and Phase M audit labels | Open |  |
-| W1-J2 | Admin plan copy matches the sign-up rule | Open |  |
-| W1-J3 | Typed AI budget refusals | Open |  |
-| W1-K1 | One tap count in all copy | Open |  |
-| W1-K2 | Showcase curtain slider usable on phones and with motion off | Open |  |
+| W1-A1 | Rate limit answers 429, not "session ended" | Done | Verified 2026-12-03, Wave 1 gate on cr2/integration: unit 2435 of 2435 with Postgres; local e2e desktop-1440 (10 failures fixed, failed specs rerun green), mobile-360 235 passed, narrow-320 235 passed; lint, typecheck,… |
+| W1-A2 | One sign-up rule everywhere | Done | Verified 2026-12-03, Wave 1 gate on cr2/integration: unit 2435 of 2435 with Postgres; local e2e desktop-1440 (10 failures fixed, failed specs rerun green), mobile-360 235 passed, narrow-320 235 passed; lint, typecheck,… |
+| W1-A3 | Public pages render without JavaScript | Done | Verified 2026-12-03, Wave 1 gate on cr2/integration: unit 2435 of 2435 with Postgres; local e2e desktop-1440 (10 failures fixed, failed specs rerun green), mobile-360 235 passed, narrow-320 235 passed; lint, typecheck,… |
+| W1-A4 | Rate-limited form posts return to the page they came from | Done | Verified 2026-12-03, Wave 1 gate on cr2/integration: unit 2435 of 2435 with Postgres; local e2e desktop-1440 (10 failures fixed, failed specs rerun green), mobile-360 235 passed, narrow-320 235 passed; lint, typecheck,… |
+| W1-A5 | CSRF: accept `Sec-Fetch-Site: same-origin` when Origin is null | Done | Verified 2026-12-03, Wave 1 gate on cr2/integration: unit 2435 of 2435 with Postgres; local e2e desktop-1440 (10 failures fixed, failed specs rerun green), mobile-360 235 passed, narrow-320 235 passed; lint, typecheck,… |
+| W1-B1 | Split "Open in WhatsApp or mail" from "I sent it" ▶ video | Done | Verified 2026-12-03, Wave 1 gate on cr2/integration: unit 2435 of 2435 with Postgres; local e2e desktop-1440 (10 failures fixed, failed specs rerun green), mobile-360 235 passed, narrow-320 235 passed; lint, typecheck,… |
+| W1-B2 | Number check accepts the business's own numbers and matches whole numbers | Done | Verified 2026-12-03, Wave 1 gate on cr2/integration: unit 2435 of 2435 with Postgres; local e2e desktop-1440 (10 failures fixed, failed specs rerun green), mobile-360 235 passed, narrow-320 235 passed; lint, typecheck,… |
+| W1-B3 | Implement `composeDraft` for all five purposes | Done | Verified 2026-12-03, Wave 1 gate on cr2/integration: unit 2435 of 2435 with Postgres; local e2e desktop-1440 (10 failures fixed, failed specs rerun green), mobile-360 235 passed, narrow-320 235 passed; lint, typecheck,… |
+| W1-C1 | One stage vocabulary | Done | Verified 2026-12-03, Wave 1 gate on cr2/integration: unit 2435 of 2435 with Postgres; local e2e desktop-1440 (10 failures fixed, failed specs rerun green), mobile-360 235 passed, narrow-320 235 passed; lint, typecheck,… |
+| W1-C2 | Revival naming and breadcrumb | Done | Verified 2026-12-03, Wave 1 gate on cr2/integration: unit 2435 of 2435 with Postgres; local e2e desktop-1440 (10 failures fixed, failed specs rerun green), mobile-360 235 passed, narrow-320 235 passed; lint, typecheck,… |
+| W1-C3 | Revival says which AI budget ran out and when it resets | Done | Verified 2026-12-03, Wave 1 gate on cr2/integration: unit 2435 of 2435 with Postgres; local e2e desktop-1440 (10 failures fixed, failed specs rerun green), mobile-360 235 passed, narrow-320 235 passed; lint, typecheck,… |
+| W1-D1 | Reminders: many per person (data and service) | Done | Verified 2026-12-03, Wave 1 gate on cr2/integration: unit 2435 of 2435 with Postgres; local e2e desktop-1440 (10 failures fixed, failed specs rerun green), mobile-360 235 passed, narrow-320 235 passed; lint, typecheck,… |
+| W1-E1 | Expo Mode: no silent "Not asked" saves ▶ video | Done | Verified 2026-12-03, Wave 1 gate on cr2/integration: unit 2435 of 2435 with Postgres; local e2e desktop-1440 (10 failures fixed, failed specs rerun green), mobile-360 235 passed, narrow-320 235 passed; lint, typecheck,… |
+| W1-E2 | Installed app opens offline | Done | Verified 2026-12-03, Wave 1 gate on cr2/integration: unit 2435 of 2435 with Postgres; local e2e desktop-1440 (10 failures fixed, failed specs rerun green), mobile-360 235 passed, narrow-320 235 passed; lint, typecheck,… |
+| W1-E3 | Visible banner when sync is signed out or the server is busy | Done | Verified 2026-12-03, Wave 1 gate on cr2/integration: unit 2435 of 2435 with Postgres; local e2e desktop-1440 (10 failures fixed, failed specs rerun green), mobile-360 235 passed, narrow-320 235 passed; lint, typecheck,… |
+| W1-E4 | Voice audio survives a failed transcription | Done | Verified 2026-12-03, Wave 1 gate on cr2/integration: unit 2435 of 2435 with Postgres; local e2e desktop-1440 (10 failures fixed, failed specs rerun green), mobile-360 235 passed, narrow-320 235 passed; lint, typecheck,… |
+| W1-E5 | Nameless cards and blurry minors go to review instead of vanishing | Done | Verified 2026-12-03, Wave 1 gate on cr2/integration: unit 2435 of 2435 with Postgres; local e2e desktop-1440 (10 failures fixed, failed specs rerun green), mobile-360 235 passed, narrow-320 235 passed; lint, typecheck,… |
+| W1-F1 | Visitor QR submissions create drafts ▶ video | Done | Verified 2026-12-03, Wave 1 gate on cr2/integration: unit 2435 of 2435 with Postgres; local e2e desktop-1440 (10 failures fixed, failed specs rerun green), mobile-360 235 passed, narrow-320 235 passed; lint, typecheck,… |
+| W1-F2 | Guardian link share buttons | Done | Verified 2026-12-03, Wave 1 gate on cr2/integration: unit 2435 of 2435 with Postgres; local e2e desktop-1440 (10 failures fixed, failed specs rerun green), mobile-360 235 passed, narrow-320 235 passed; lint, typecheck,… |
+| W1-G1 | WhatsApp times use the workspace time zone | Done | Verified 2026-12-03, Wave 1 gate on cr2/integration: unit 2435 of 2435 with Postgres; local e2e desktop-1440 (10 failures fixed, failed specs rerun green), mobile-360 235 passed, narrow-320 235 passed; lint, typecheck,… |
+| W1-G2 | Saved-name chats ask for the phone number | Done | Verified 2026-12-03, Wave 1 gate on cr2/integration: unit 2435 of 2435 with Postgres; local e2e desktop-1440 (10 failures fixed, failed specs rerun green), mobile-360 235 passed, narrow-320 235 passed; lint, typecheck,… |
+| W1-G3 | Import status refreshes by itself | Done | Verified 2026-12-03, Wave 1 gate on cr2/integration: unit 2435 of 2435 with Postgres; local e2e desktop-1440 (10 failures fixed, failed specs rerun green), mobile-360 235 passed, narrow-320 235 passed; lint, typecheck,… |
+| W1-G4 | Literal "You" sender handled the same in parser and prompt | Done | Verified 2026-12-03, Wave 1 gate on cr2/integration: unit 2435 of 2435 with Postgres; local e2e desktop-1440 (10 failures fixed, failed specs rerun green), mobile-360 235 passed, narrow-320 235 passed; lint, typecheck,… |
+| W1-I1 | Passport wallet on `/consent` (fixes tour step 8) ▶ video | Done | Verified 2026-12-03, Wave 1 gate on cr2/integration: unit 2435 of 2435 with Postgres; local e2e desktop-1440 (10 failures fixed, failed specs rerun green), mobile-360 235 passed, narrow-320 235 passed; lint, typecheck,… |
+| W1-J1 | Rupee sign and Phase M audit labels | Done | Verified 2026-12-03, Wave 1 gate on cr2/integration: unit 2435 of 2435 with Postgres; local e2e desktop-1440 (10 failures fixed, failed specs rerun green), mobile-360 235 passed, narrow-320 235 passed; lint, typecheck,… |
+| W1-J2 | Admin plan copy matches the sign-up rule | Done | Verified 2026-12-03, Wave 1 gate on cr2/integration: unit 2435 of 2435 with Postgres; local e2e desktop-1440 (10 failures fixed, failed specs rerun green), mobile-360 235 passed, narrow-320 235 passed; lint, typecheck,… |
+| W1-J3 | Typed AI budget refusals | Done | Verified 2026-12-03, Wave 1 gate on cr2/integration: unit 2435 of 2435 with Postgres; local e2e desktop-1440 (10 failures fixed, failed specs rerun green), mobile-360 235 passed, narrow-320 235 passed; lint, typecheck,… |
+| W1-K1 | One tap count in all copy | Done | Verified 2026-12-03, Wave 1 gate on cr2/integration: unit 2435 of 2435 with Postgres; local e2e desktop-1440 (10 failures fixed, failed specs rerun green), mobile-360 235 passed, narrow-320 235 passed; lint, typecheck,… |
+| W1-K2 | Showcase curtain slider usable on phones and with motion off | Done | Verified 2026-12-03, Wave 1 gate on cr2/integration: unit 2435 of 2435 with Postgres; local e2e desktop-1440 (10 failures fixed, failed specs rerun green), mobile-360 235 passed, narrow-320 235 passed; lint, typecheck,… |
 | W2-A6 | Password reset | Open |  |
 | W2-B4 | Manual draft composer component ▶ video | Open |  |
 | W2-B5 | "I sent it · remind me on …" with a date picker | Open |  |

@@ -26,6 +26,7 @@ async function openExpo(page: Page): Promise<string> {
   await page.getByRole("link", { name: "Open Expo Mode" }).click();
   await page.waitForURL(/\/capture\/[0-9a-f-]{36}$/);
   await expect(page.getByRole("heading", { level: 1, name: "Expo Mode" })).toBeVisible();
+  await expect(page.locator(".expo[data-ready=true]")).toBeVisible();
   return eventPath;
 }
 
@@ -223,6 +224,8 @@ test("a HEIC photo is converted to JPEG on the phone, or refused with a request 
   for (const brand of ["heic", "msf1"]) {
     await page.reload();
     await expect(page.getByRole("heading", { level: 1, name: "Expo Mode" })).toBeVisible();
+    // The file input works only once the island has hydrated; a file set before that is never read.
+    await expect(page.locator(".expo[data-ready=true]")).toBeVisible();
     const heic = Buffer.concat([Buffer.from([0, 0, 0, 0x18]), Buffer.from(`ftyp${brand}`), randomBytes(64)]);
     await page.locator(".expo-shutter input[type=file]").setInputFiles({ name: "IMG_0001.HEIC", mimeType: "image/heic", buffer: heic });
     const refused = page.locator("main [role=alert]").filter({ hasText: "Use a JPEG photo" });
