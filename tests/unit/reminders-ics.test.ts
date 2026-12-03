@@ -14,6 +14,7 @@ import {
   reminderEvent,
   reminderSummary,
   scrubNote,
+  isCalendarDate,
   uidHost,
   weekCalendar,
   weekReminders,
@@ -250,7 +251,9 @@ test("property: a scrubbed note keeps no run of 7 or more digits and no email (s
     const email = `p${run}.x@example.com`;
     const note = `Ring ${phone} today; or write to ${email}. Price ₹1,20,000`;
     const out = scrubNote(note) ?? "";
-    assert.ok(!/\d[\d\s().-]{5,}\d/.test(out.replace(/₹1,20,000/, "")), `seed ${seed} run ${run}: ${out}`);
+    // A run that happens to be a real calendar date is kept on purpose (isCalendarDate); every other run is removed.
+    const kept = out.replace(/₹1,20,000/, "").match(/\d[\d\s().-]{5,}\d/g) ?? [];
+    assert.ok(kept.every((k) => isCalendarDate(k.trim())), `seed ${seed} run ${run}: ${out}`);
     assert.ok(!out.includes("@"), `seed ${seed} run ${run}: ${out}`);
     assert.ok(out.includes("₹1,20,000"));
   }
@@ -262,4 +265,14 @@ test("reminderEvent uses the reminder id for the UID, so the same reminder keeps
   const a = reminderEvent(cr(), { today: "2026-12-04", at: AT, host: "app.example.com" });
   const b = reminderEvent(cr({ note: "changed" }), { today: "2026-12-05", at: new Date(AT.getTime() + 86_400_000), host: "app.example.com" });
   assert.equal(a.uid, b.uid);
+});
+
+test("scrubNote keeps real dates and removes numbers that only look like one (the CI seed 4253422800 case)", () => {
+  assert.equal(scrubNote("Ring 77.99-805 today"), "Ring [removed] today");
+  assert.equal(scrubNote("Ring 12.40.2026 today"), "Ring [removed] today", "no month 40");
+  assert.equal(scrubNote("Ring 12-12.2026 today"), "Ring [removed] today", "two different separators");
+  assert.equal(scrubNote("Ring 2026-13-01 today"), "Ring [removed] today", "no month 13");
+  assert.equal(scrubNote("Ring 3647-8-19 today"), "Ring [removed] today", "no year 3647");
+  assert.equal(scrubNote("Ring 4.01.2418 today"), "Ring [removed] today", "no year 2418");
+  for (const date of ["2026-12-12", "12.12.2026", "04-12-2026", "12-31-2026"]) assert.equal(scrubNote(`Visit on ${date}`), `Visit on ${date}`, date);
 });

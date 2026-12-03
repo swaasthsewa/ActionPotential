@@ -16,9 +16,27 @@ export const REMOVED = "[removed]";
 const NAME_WORD = /^\p{L}[\p{L}\p{M}'’.-]*$/u;
 const EMAIL = /[^\s@<>()[\]"',;:]+@(?:[\p{L}\p{N}-]+\.)+\p{L}{2,}/gu;
 // A run of digits with the separators phone numbers use; replaced when it holds 7 digits or more. Commas are not separators,
-// so an amount in Indian grouping ("15,00,000") stays, and a run shaped exactly like a date ("2026-12-12", "12.12.2026") stays.
+// so an amount in Indian grouping ("15,00,000") stays, and a run that is a real date ("2026-12-12", "12.12.2026") stays: one
+// separator used twice, a month from 1 to 12, a day from 1 to 31 and a year of two digits or from 1900 to 2099. "77.99-805" is not a date and is removed (a seeded
+// property test found it in CI, CR-02 Wave 3).
 const PHONE_LIKE = /\+?\d[\d\s().-]*\d/g;
-const DATE_SHAPE = /^(\d{4}-\d{1,2}-\d{1,2}|\d{1,2}[-.]\d{1,2}[-.]\d{2,4})$/;
+const ISO_DATE = /^(\d{4})-(\d{1,2})-(\d{1,2})$/;
+const DAY_MONTH_DATE = /^(\d{1,2})([-.])(\d{1,2})\2(\d{2}|\d{4})$/;
+const inRange = (n: number, max: number): boolean => n >= 1 && n <= max;
+
+const yearOk = (y: string): boolean => y.length === 2 || (Number(y) >= 1900 && Number(y) <= 2099);
+
+/** True when a digit run is a calendar date that a note may keep (scrubNote leaves it). */
+export function isCalendarDate(m: string): boolean {
+  const iso = ISO_DATE.exec(m);
+  if (iso) return yearOk(iso[1] ?? "") && inRange(Number(iso[2]), 12) && inRange(Number(iso[3]), 31);
+  const dm = DAY_MONTH_DATE.exec(m);
+  if (!dm) return false;
+  const a = Number(dm[1]);
+  const b = Number(dm[3]);
+  // Day then month (India) or month then day: either way both are days and one is a month.
+  return yearOk(dm[4] ?? "") && inRange(a, 31) && inRange(b, 31) && (inRange(a, 12) || inRange(b, 12));
+}
 export const PHONE_MIN_DIGITS = 7;
 
 /** The first word of a display name when it is a plain name (letters, marks, apostrophes, dots, hyphens), else null. */
@@ -36,7 +54,7 @@ export function scrubNote(note: string | null | undefined): string | null {
     .replace(EMAIL, REMOVED)
     // Anything else with an "@" between two characters (an address without a dotted domain) goes too.
     .replace(/[^\s@]+@[^\s@]+/gu, REMOVED)
-    .replace(PHONE_LIKE, (m) => (!DATE_SHAPE.test(m) && (m.match(/\d/g)?.length ?? 0) >= PHONE_MIN_DIGITS ? REMOVED : m))
+    .replace(PHONE_LIKE, (m) => (!isCalendarDate(m) && (m.match(/\d/g)?.length ?? 0) >= PHONE_MIN_DIGITS ? REMOVED : m))
     .trim();
   return out === "" ? null : out;
 }
