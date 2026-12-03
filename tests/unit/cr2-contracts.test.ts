@@ -1,6 +1,6 @@
 // CR-02 Wave 0 contracts (CR2-R2.1 to CR2-R2.11): each contract file exists, names its implementing zone in its first comment
 // line, and its stubs throw NotBuilt until that zone builds them (built: reminders W1-D1, composeDraft W1-B3, sendAccountMail W2-A6,
-// importSnippet W2-G5, eligibleAudience in Wave 2 by ZF, CR2-R2.3). ownIdentifiers and goLiveStatus are built (W2-J5, W2-J6, CR2-R30): they read the store a process wires with
+// importSnippet W2-G5, eligibleAudience by ZF (CR2-R2.3), createPersonManual W2-C4). ownIdentifiers and goLiveStatus are built (W2-J5, W2-J6, CR2-R30): they read the store a process wires with
 // configureOwnWorkspace.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -13,6 +13,7 @@ import { RemindersNotConfigured } from "../../src/modules/next-action/reminders.
 import { eligibleAudience, EXCLUSION_REASONS } from "../../src/modules/consent/contracts.ts";
 import { AudienceNotConfigured, configureAudience } from "../../src/modules/consent/audience.ts";
 import { createPersonManual } from "../../src/modules/people/contracts.ts";
+import { configureManualPeople, enteredBy, entererOf, ManualPeopleNotConfigured } from "../../src/modules/people/manual.ts";
 import { goLiveStatus, ownIdentifiers } from "../../src/ops/contracts.ts";
 import { configureOwnWorkspace, OwnWorkspaceNotConfigured } from "../../src/ops/workspace-reads.ts";
 import { verificationKeyBundle } from "../../src/modules/consent/ledger/contracts.ts";
@@ -37,13 +38,9 @@ test("every contract file names its implementing zone in its first comment line"
   }
 });
 
-test("each stub throws NotBuilt with its zone", async () => {
-  const calls: [string, () => Promise<unknown>, string][] = [
-    ["createPersonManual", () => createPersonManual({ name: "Asha Test", consentMethod: "ask_via_qr" }, ctx), "ZC"],
-  ];
-  for (const [name, call, zone] of calls) {
-    await assert.rejects(call, (e: unknown) => e instanceof NotBuilt && e.contract === name && e.zone === zone, name);
-  }
+test("every contract is built: no contract file still throws NotBuilt (end of Wave 2 batch 2)", () => {
+  for (const c of CONTRACTS) assert.doesNotMatch(readFileSync(c.file, "utf8"), /throw new NotBuilt\(/, `${c.file} is still a stub`);
+  assert.equal(new NotBuilt("x", "ZA").zone, "ZA", "the class stays for later contracts");
 });
 
 test("composeDraft is built (W1-B3): it calls the composer bound for the process", async () => {
@@ -190,4 +187,23 @@ test("sendAccountMail is built (W2-A6): unwired it sends through the placeholder
 test("AppPage keeps the V1 wrap and the legacy flow class (CR2-R6.1)", () => {
   assert.equal(appPageClass(), "ap-wrap app-page ap-page");
   assert.equal(appPageClass("review-page"), "ap-wrap app-page ap-page review-page");
+});
+
+test("createPersonManual is built (W2-C4): unwired it asks for configureManualPeople; wired it calls the service with the member enteredBy names", async () => {
+  await assert.rejects(createPersonManual({ name: "Asha Test", consentMethod: "ask_via_qr" }, ctx), ManualPeopleNotConfigured);
+  const member = "44444444-4444-4444-8444-444444444444";
+  const seen: unknown[] = [];
+  configureManualPeople(() => async (input, c) => {
+    seen.push([input.name, input.consentMethod, c.workspaceId, entererOf(c)]);
+    return { personId: "00000000-0000-7000-8000-000000000010", matched: { id: "00000000-0000-7000-8000-000000000011", name: "Asha Rao" } };
+  });
+  try {
+    const r = await createPersonManual({ name: "Asha Test", phone: "+91 99999 01234", consentMethod: "card_given" }, enteredBy(ctx, member));
+    assert.equal(r.personId, "00000000-0000-7000-8000-000000000010");
+    assert.deepEqual(r.matched, { id: "00000000-0000-7000-8000-000000000011", name: "Asha Rao" });
+    assert.deepEqual(seen, [["Asha Test", "card_given", ctx.workspaceId, member]]);
+    assert.equal(entererOf(enteredBy(ctx, "not a member id")), null, "only a member id is carried");
+  } finally {
+    configureManualPeople(null);
+  }
 });

@@ -1,0 +1,117 @@
+/* quick-lead.css: the quick lead drawer and its form (CR-02 W2-C4; CR2-R20.1, CR2-R20.3). Imported by quick-lead.tsx and
+   app/people/new/page.tsx. On top of .ap-modal (styles/chrome.css), .field, .btn and .card (styles/components.css). Tokens
+   only, no raw colours, no transitions (styles/motion.css owns motion). The drawer sits on the right of a wide screen at its
+   full height and takes the whole width of a phone; nothing scrolls sideways at 320 px. Every target is at least 44 px. */
+
+.quick-lead-drawer {
+  width: min(480px, 100vw);
+  max-width: 100vw;
+  height: 100vh;
+  max-height: 100vh;
+  margin: 0 0 0 auto;
+  border-radius: var(--r-xl) 0 0 var(--r-xl);
+}
+.quick-lead-drawer .ap-modal-panel {
+  max-height: 100vh;
+  height: 100%;
+}
+@media (max-width: 520px) {
+  .quick-lead-drawer {
+    width: 100vw;
+    border-radius: 0;
+  }
+}
+
+.quick-lead-lede {
+  margin: 0 0 var(--space-3);
+}
+
+.quick-lead-form {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+.quick-lead-form input:not([type="radio"]):not([type="checkbox"]),
+.quick-lead-form textarea {
+  width: 100%;
+  min-width: 0;
+  min-height: var(--layout-target);
+}
+.quick-lead-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+@media (max-width: 420px) {
+  .quick-lead-pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.quick-lead-hint {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.quick-lead-consent {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+  margin: 0;
+  padding: var(--space-3);
+  border: 1.5px solid var(--line-2);
+  border-radius: var(--r-xl);
+}
+.quick-lead-consent legend {
+  padding: 0 var(--space-1);
+  font-weight: 800;
+}
+.quick-lead-radio,
+.quick-lead-check {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  column-gap: var(--space-2);
+}
+.quick-lead-radio input,
+.quick-lead-check input {
+  width: 22px;
+  height: 22px;
+  margin: 11px;
+}
+.quick-lead-radio label,
+.quick-lead-check label {
+  display: flex;
+  align-items: center;
+  min-height: var(--layout-target);
+  font-weight: 700;
+}
+.quick-lead-radio .quick-lead-hint,
+.quick-lead-check .quick-lead-hint {
+  grid-column: 2;
+}
+.quick-lead-submit {
+  justify-self: start;
+  min-height: var(--layout-target);
+}
+
+/* The result on /people/new */
+.quick-lead-done > * + * {
+  margin-block-start: var(--space-3);
+}
+.quick-lead-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+.quick-lead-qr {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-2);
+  margin: 0;
+}
+/* Dark on light in every theme: the fills are the poster's (.poster-qr-light, .poster-qr-dark in components/public.css). */
+.quick-lead-qr-img {
+  display: block;
+  width: min(240px, 100%);
+  height: auto;
+  border-radius: var(--r-sm);
+}

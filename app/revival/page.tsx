@@ -3,6 +3,8 @@
 // here. The logic is in src/views/deal-autopsy.ts (cards, preflight, protected people) and src/views/revival.ts (candidates,
 // the h1 sentence, the Revive action and its refusals); the reads are in src/views/revival-store.ts. The lens is a GET value
 // (`?lens=sales|audit`), so the switch is two links.
+// CR-02 W2-C6 (CR2-R32.6): on AppPage. The h1 still reads "Revival › Deal autopsy: <sentence>"; the lens switch sits in the
+// actions, and the Kiroween kicker "Resurrection" (aria-hidden, shown in that theme only) and the demo's Simulated line in the lede.
 import "../../styles/pages/revival.css";
 import { logFailure } from "../../src/web-log.ts";
 import { isDemoCopy, sessionOrRedirect, workspaceClient } from "../../src/web-data.ts";
@@ -13,6 +15,7 @@ import { Simulated } from "../../components/shell.tsx";
 import { ArrowMarkerDefs } from "../../components/revival/seismograph.tsx";
 import { AutopsyCard } from "../../components/revival/autopsy-card.tsx";
 import { ProtectedPeople } from "../../components/revival/protected-people.tsx";
+import { AppPage } from "../../components/shell/app-page.tsx";
 
 export const dynamic = "force-dynamic";
 
@@ -49,27 +52,25 @@ export default async function RevivalPage({ searchParams }: { searchParams?: Pro
     view = dealAutopsyPageView({ ok: false }, viewer);
   }
   return (
-    <main className="ap-wrap revival-page">
-      <ArrowMarkerDefs />
-      <header className="revival-head">
-        <div className="revival-head-text">
+    <AppPage
+      kicker={view.kicker}
+      title={view.sentence}
+      className="revival-page"
+      lede={
+        <>
           {/* CR2-R10.2: "Resurrection" is a decorative kicker shown only in the Kiroween theme (styles/pages/revival.css), so the
-              server renders one h1 in every theme and the heading always reads "Revival › Deal autopsy". */}
-          <p className="kicker revival-theme-kicker" aria-hidden="true">
+              h1 reads "Revival › Deal autopsy" in every theme. */}
+          <span className="kicker revival-theme-kicker" aria-hidden="true">
             {view.themeKicker}
-          </p>
-          {/* The kicker sits inside the h1 so the heading names the page before the sentence; the hidden colon keeps them apart. */}
-          <h1 className="revival-title">
-            <span className="kicker">{view.kicker}</span>
-            <span className="visually-hidden">: </span>
-            <span className="revival-sentence">{view.sentence}</span>
-          </h1>
+          </span>
           {demo ? (
-            <p className="revival-sim">
+            <span className="revival-sim">
               <Simulated /> <span className="small muted">drafts in this demo copy</span>
-            </p>
+            </span>
           ) : null}
-        </div>
+        </>
+      }
+      actions={
         <nav className="ap-seg lens-switch" aria-label="Lens">
           {view.lens.map((l) => (
             <a key={l.id} className="ap-seg-btn" href={l.href} aria-current={l.current ? "true" : undefined}>
@@ -77,8 +78,9 @@ export default async function RevivalPage({ searchParams }: { searchParams?: Pro
             </a>
           ))}
         </nav>
-      </header>
-
+      }
+    >
+      <ArrowMarkerDefs />
       {flash ? (
         <p className="card pad tint-coral revival-notice" role="alert">
           {flash}
@@ -108,6 +110,6 @@ export default async function RevivalPage({ searchParams }: { searchParams?: Pro
       ) : null}
 
       {view.protected.count > 0 ? <ProtectedPeople view={view.protected} /> : null}
-    </main>
+    </AppPage>
   );
 }

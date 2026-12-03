@@ -2,11 +2,16 @@
 // buttons post to /api/review, which answers with a fixed ?done= or ?error= code mapped to fixed text here.
 // CR-01 task 24.1 (CR1-R34a.2): the "Merged" history lists applied merges, each with "Undo stitch / split source", which posts
 // to /api/people/[id]/unstitch and comes back with ?unstitched=1 or an unstitch ?error= code.
+// CR-02 W2-C6 (CR2-R20.5, CR2-R32.6): on AppPage (h1 "Review: <sentence>"); the empty state offers "Add a person" (the quick
+// lead) beside "See your imports". W2-C4 (CR2-R20.2, CR2-P8): "Added by hand" lists a quick lead's possible match, which only
+// a reviewer resolves: "Same person" (an undoable merge) or "Keep as two people" (action match_same or match_keep).
 import "../../components/review-screens.css";
 import { logFailure } from "../../src/web-log.ts";
 import { dataPool, sessionOrRedirect } from "../../src/web-data.ts";
 import { createPgTx } from "../../src/platform/tenancy/pg-tx.ts";
-import { loadAcceptAllRecords, loadDuplicateRecords, loadReviewRecords } from "../../src/views/review-store.ts";
+import { loadAcceptAllRecords, loadDuplicateRecords, loadPendingMatches, loadReviewRecords } from "../../src/views/review-store.ts";
+import { AppPage } from "../../components/shell/app-page.tsx";
+import { QuickLead } from "../../components/quick-lead/quick-lead.tsx";
 import { MAX_VALUE_CHARS, reviewDoneMessage, reviewErrorMessage, reviewPageView } from "../../src/views/review.ts";
 import { Simulated, StatusBadge } from "../../components/shell.tsx";
 import { loadMerges } from "../../src/views/unstitch-store.ts";
@@ -26,22 +31,21 @@ export default async function ReviewPage({ searchParams }: { searchParams?: Prom
   try {
     // One connection per workspace transaction: the autocommitting dataClient could run set_config and the query on two connections.
     const client = createPgTx(await dataPool()).client;
-    const [records, duplicates, acceptAll, merges] = await Promise.all([
+    const [records, duplicates, matches, acceptAll, merges] = await Promise.all([
       loadReviewRecords(client, session.workspaceId),
       loadDuplicateRecords(client, session.workspaceId),
+      loadPendingMatches(client, session.workspaceId),
       loadAcceptAllRecords(client, session.workspaceId),
       loadMerges(client, session.workspaceId),
     ]);
     merged = mergeHistoryRows(merges);
-    view = reviewPageView({ ok: true, records, duplicates, acceptAll });
+    view = reviewPageView({ ok: true, records, duplicates, matches, acceptAll });
   } catch (e) {
     logFailure("/review", e);
     view = reviewPageView({ ok: false });
   }
   return (
-    <main className="app-page">
-      <h1>Review</h1>
-      <p className="app-lede">{view.sentence}</p>
+    <AppPage kicker="Review" title={view.sentence} className="review-page">
       {flash ? (
         <p className="app-error" role="alert">
           {flash}
@@ -57,10 +61,15 @@ export default async function ReviewPage({ searchParams }: { searchParams?: Prom
           Something went wrong on our side, and nothing was changed.
         </p>
       ) : null}
-      {view.action ? (
-        <a className="app-button" href={view.action.href}>
-          {view.action.label}
-        </a>
+      {view.action || view.addPerson ? (
+        <div className="review-empty-actions">
+          {view.action ? (
+            <a className="app-button" href={view.action.href}>
+              {view.action.label}
+            </a>
+          ) : null}
+          {view.addPerson ? <QuickLead label={view.addPerson.label} className="btn line" /> : null}
+        </div>
       ) : null}
       {view.acceptAll.length > 0 ? (
         <section aria-labelledby="accept-h">
@@ -188,6 +197,54 @@ export default async function ReviewPage({ searchParams }: { searchParams?: Prom
           </ul>
         </section>
       ) : null}
+      {view.matches.length > 0 ? (
+        <section aria-labelledby="matches-h">
+          <h2 id="matches-h">Added by hand</h2>
+          <ul className="app-list">
+            {view.matches.map((m) => (
+              <li key={m.itemId} className="app-card">
+                <h3>{m.reasonLabel}</h3>
+                <p>
+                  <StatusBadge kind={m.badge} />
+                </p>
+                <p>{m.detail}</p>
+                <p className="app-muted">{m.held}</p>
+                <div className="review-pair seam-rail seam">
+                  {m.people.map((p, i) => (
+                    <div key={i}>
+                      <p className="app-muted">{p.role}</p>
+                      <p>
+                        <strong>{p.href ? <a href={p.href}>{p.name}</a> : p.name}</strong>
+                      </p>
+                      {p.lines.length > 0 ? (
+                        <ul>
+                          {p.lines.map((l) => (
+                            <li key={l}>{l}</li>
+                          ))}
+                        </ul>
+                      ) : null}
+                    </div>
+                  ))}
+                </div>
+                <div className="review-actions">
+                  <form method="post" action="/api/review" className="auth-form">
+                    <input type="hidden" name="itemId" value={m.itemId} />
+                    <button type="submit" name="action" value="match_same">
+                      {m.sameLabel}
+                    </button>
+                  </form>
+                  <form method="post" action="/api/review" className="auth-form">
+                    <input type="hidden" name="itemId" value={m.itemId} />
+                    <button type="submit" name="action" value="match_keep">
+                      {m.keepLabel}
+                    </button>
+                  </form>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
       {merged.length > 0 ? (
         <section aria-labelledby="merged-h">
           <h2 id="merged-h">Merged</h2>
@@ -216,6 +273,6 @@ export default async function ReviewPage({ searchParams }: { searchParams?: Prom
           </ul>
         </section>
       ) : null}
-    </main>
+    </AppPage>
   );
 }

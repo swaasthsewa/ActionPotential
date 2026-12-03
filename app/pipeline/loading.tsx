@@ -1,15 +1,12 @@
-// Loading state for /pipeline (ui.md rule 8). UNVERIFIED under Next.js.
+// Loading state for /pipeline (ui.md rule 8): the AppPage head ("Pipeline: <sentence>") and skeletons shaped like the funnel and
+// the board's columns. UNVERIFIED under Next.js.
+import { AppPage } from "../../components/shell/app-page.tsx";
+import { Skeleton } from "../../components/shell.tsx";
+
 export default function Loading() {
   return (
-    <main className="app-page" aria-busy="true">
-      <h1>Pipeline</h1>
-      <p className="app-lede" role="status">
-        Loading your pipeline
-      </p>
-      <ul className="app-list">
-        <li className="app-card app-skeleton" />
-        <li className="app-card app-skeleton" />
-      </ul>
-    </main>
+    <AppPage kicker="Pipeline" title="Loading your pipeline" className="pipeline-page">
+      <Skeleton label="Loading your pipeline" rows={4} />
+    </AppPage>
   );
 }

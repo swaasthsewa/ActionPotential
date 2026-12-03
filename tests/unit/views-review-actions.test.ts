@@ -99,6 +99,8 @@ function fakeStore(result: ReviewOutcome = "done", accepted = 2) {
     merge: rec("merge"),
     rejectDuplicate: rec("rejectDuplicate"),
     acceptAll: async (imp) => (calls.push(["acceptAll", imp]), accepted),
+    sameMatch: rec("sameMatch"),
+    keepMatch: rec("keepMatch"),
   };
   return { store, calls };
 }
