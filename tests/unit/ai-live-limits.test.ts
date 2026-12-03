@@ -5,9 +5,10 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { MAX_OUTPUT_TOKENS, outputLimitFor, parseBudgetFile, readBudgetFiles, readOutputLimits } from "../../src/platform/ai-live/output-limits.ts";
 
-const ROOT = new URL("../../prompts/", import.meta.url).pathname;
+const ROOT = fileURLToPath(new URL("../../prompts/", import.meta.url));
 const purposes = readdirSync(ROOT, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name).sort();
 
 test("every purpose's budget.json has a whole-number maxOutputTokens within the ceiling", () => {

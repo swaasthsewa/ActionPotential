@@ -7,8 +7,11 @@ import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 
-const ROOT = new URL("../../", import.meta.url).pathname;
+const ROOT = fileURLToPath(new URL("../../", import.meta.url));
+// The deploy script runs under bash on Linux or macOS (the owner's machine or CI), with fake commands on PATH; Windows has neither.
+const skip = process.platform === "win32" ? "bash script with fake commands on PATH; not run on Windows" : false;
 const SCRIPT = join(ROOT, "scripts/deploy/push-and-deploy.sh");
 
 /** Runs the script with a fake `aws` whose get-command-invocation answers `status`, and returns the exit code and output. */
@@ -47,7 +50,7 @@ function run(status: string, env: Record<string, string> = {}) {
   }
 }
 
-test("a status that never settles stops after DEPLOY_WAIT_SECONDS with exit code 2 and the way to check it", () => {
+test("a status that never settles stops after DEPLOY_WAIT_SECONDS with exit code 2 and the way to check it", { skip }, () => {
   const r = run("InProgress", { DEPLOY_WAIT_SECONDS: "2" });
   assert.equal(r.code, 2, r.out);
   assert.match(r.out, /no result after 2 seconds \(last status: InProgress\)/);
@@ -56,7 +59,7 @@ test("a status that never settles stops after DEPLOY_WAIT_SECONDS with exit code
   assert.equal(r.calls.filter((c) => c.includes("ssm send-command")).length, 1, "sent once");
 });
 
-test("Success prints the host output and exits 0; Failed prints the tail and exits 1", () => {
+test("Success prints the host output and exits 0; Failed prints the tail and exits 1", { skip }, () => {
   const ok = run("Success", { DEPLOY_WAIT_SECONDS: "5" });
   assert.equal(ok.code, 0, ok.out);
   assert.match(ok.out, /line from the host/);
@@ -65,7 +68,7 @@ test("Success prints the host output and exits 0; Failed prints the tail and exi
   assert.match(failed.out, /deploy Failed/);
 });
 
-test("a wait or poll time that is not a whole number is refused before anything is sent", () => {
+test("a wait or poll time that is not a whole number is refused before anything is sent", { skip }, () => {
   const cases: Record<string, string>[] = [{ DEPLOY_WAIT_SECONDS: "soon" }, { DEPLOY_WAIT_SECONDS: "-5" }, { DEPLOY_POLL_SECONDS: "0" }, { DEPLOY_POLL_SECONDS: "1.5" }];
   for (const env of cases) {
     const r = run("Success", env);
