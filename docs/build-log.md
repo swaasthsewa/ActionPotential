@@ -642,3 +642,14 @@ Written on 2026-12-01 during the task status audit. The deploy itself happened o
 - **Wave checks during building:** lint, typecheck and unit tests only, no Playwright (owner rule).
 - **End-of-Wave-1 local e2e (the first of three allowed):** desktop-1440 228 passed, 10 failed, 3 skipped. All 10 fixed (see `docs/decisions.md`), and only the failed spec files were rerun: 42 passed, then 19 passed. mobile-360 235 passed, 6 skipped; narrow-320 235 passed, 6 skipped.
 - **Final:** unit 2435 of 2435 with Postgres; lint, typecheck, build and every check script pass.
+
+### 2026-12-03 | CR-02 Wave 2 (cr2/integration)
+
+- **Built:** all 31 Wave 2 tasks by eleven zones in two batches (worktrees `/projects/sandbox/wt/z*`, branches
+  `cr2/w2-z*`), merged in contract order. Z0 applied every cross-zone request and did W2-Z1 (nav, tour, `/lab`, four new
+  docs pages and CR-02 sections in five more, README).
+- **Wave checks during building:** lint, typecheck and unit tests only, no Playwright (owner rule).
+- **End-of-Wave-2 local e2e (the second of three allowed):** desktop-1440 276 passed, 26 failed, 3 skipped. All 26 fixed
+  (see `docs/decisions.md`). The failed spec files were rerun until green, then each width ran in full: desktop-1440 302
+  passed (3 skipped), mobile-360 299 passed and narrow-320 299 passed (6 skipped each).
+- **Final:** unit 2730 of 2730 with Postgres; lint, typecheck, build and every check script pass.

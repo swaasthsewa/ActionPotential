@@ -372,7 +372,8 @@ It adds to the original and CR-01 plans and does not change them, except that CR
 
 ### Wave 2. Priority 2 and 3: features, journeys, one shell (parallel)
 
-- [ ] W2-A6 Password reset
+- [x] W2-A6 Password reset
+  - Verified 2026-12-03, Wave 2 gate on cr2/integration: unit 2730 of 2730 with Postgres; local e2e desktop-1440 (26 failures fixed, full rerun 302 passed, 3 skipped), mobile-360 299 passed, narrow-320 299 passed (6 skipped each); lint, typecheck, build and every check script.
   - Zone: ZA · Size: M · Source: persona 1 · Decision: D1 (owner: email, with placeholders)
   - Files: `app/signin/**`, NEW `app/reset/**`, `src/platform/auth/**`, `src/platform/account-mail/**`,
     `0043_password_reset.sql`; the `/admin` and `/ops` buttons as requests to ZJ
@@ -382,7 +383,8 @@ It adds to the original and CR-01 plans and does not change them, except that CR
   - Done when "Forgot password" mails a one-time link through the account mail port (the placeholder sender's refusal
     shows the "not set up" words; the Simulator outbox carries it in tests and demo copies), owner-issued and
     operator-issued links work, and links are single use, hashed, expire after 30 minutes and are audited.
-- [ ] W2-B4 Manual draft composer component ▶ video
+- [x] W2-B4 Manual draft composer component ▶ video
+  - Verified 2026-12-03, Wave 2 gate on cr2/integration: unit 2730 of 2730 with Postgres; local e2e desktop-1440 (26 failures fixed, full rerun 302 passed, 3 skipped), mobile-360 299 passed, narrow-320 299 passed (6 skipped each); lint, typecheck, build and every check script.
   - Zone: ZB · Size: M · Source: PLUG-01; persona 1
   - Files: NEW `components/approvals/composer.tsx`, `src/modules/drafts/**`
   - _Requirements: CR2-R19.1_
@@ -390,7 +392,8 @@ It adds to the original and CR-01 plans and does not change them, except that CR
   - Zone check: unit composer view; e2e `approvals.spec.ts`
   - Done when the composer offers purpose (only consented purposes enabled, with the reason for the others), channel and
     text, checks numbers live, and saves a waiting draft; ZC mounts it on the person page.
-- [ ] W2-B5 "I sent it · remind me on …" with a date picker
+- [x] W2-B5 "I sent it · remind me on …" with a date picker
+  - Verified 2026-12-03, Wave 2 gate on cr2/integration: unit 2730 of 2730 with Postgres; local e2e desktop-1440 (26 failures fixed, full rerun 302 passed, 3 skipped), mobile-360 299 passed, narrow-320 299 passed (6 skipped each); lint, typecheck, build and every check script.
   - Zone: ZB · Size: S · Source: persona 1; PLUG-03 (part)
   - Files: `src/modules/outcomes/pg-store.ts`, `app/approvals/**`
   - _Requirements: CR2-R19.2_
@@ -398,7 +401,8 @@ It adds to the original and CR-01 plans and does not change them, except that CR
   - Zone check: e2e `approvals-outcomes.spec.ts`
   - Done when the fixed 3 days is replaced by 1, 3 or 7 days or a date, and a reminder is created through
     `scheduleReminder`.
-- [ ] W2-B6 Approval desk on the V1 shell, with keyboard shortcuts ▶ video
+- [x] W2-B6 Approval desk on the V1 shell, with keyboard shortcuts ▶ video
+  - Verified 2026-12-03, Wave 2 gate on cr2/integration: unit 2730 of 2730 with Postgres; local e2e desktop-1440 (26 failures fixed, full rerun 302 passed, 3 skipped), mobile-360 299 passed, narrow-320 299 passed (6 skipped each); lint, typecheck, build and every check script.
   - Zone: ZB · Size: M · Source: UX-1; WIN-05 (part); PRD F8 P1
   - Files: `app/approvals/**`, `components/approvals/**`
   - _Requirements: CR2-R19.3, CR2-R32.6_
@@ -406,7 +410,8 @@ It adds to the original and CR-01 plans and does not change them, except that CR
   - Zone check: `a11y.spec.ts`; `approvals.spec.ts`
   - Done when the desk uses `AppPage`, and J and K move, A approves, E edits and S skips, with a visible shortcut hint
     and no conflict with screen readers.
-- [ ] W2-C4 Quick lead drawer everywhere (and from the palette) ▶ video
+- [x] W2-C4 Quick lead drawer everywhere (and from the palette) ▶ video
+  - Verified 2026-12-03, Wave 2 gate on cr2/integration: unit 2730 of 2730 with Postgres; local e2e desktop-1440 (26 failures fixed, full rerun 302 passed, 3 skipped), mobile-360 299 passed, narrow-320 299 passed (6 skipped each); lint, typecheck, build and every check script.
   - Zone: ZC · Size: L · Source: PLUG-01; persona 1; ACT-07
   - Files: NEW `components/quick-lead/**`, NEW `app/api/people/new/**`, `src/modules/people/**`; mounts on Today (request
     to ZD) and in the palette (request to ZA)
@@ -415,7 +420,8 @@ It adds to the original and CR-01 plans and does not change them, except that CR
   - Zone check: unit people and identity; e2e NEW `quick-lead.spec.ts` (three widths, axe)
   - Done when the drawer takes name, phone or email, organisation, quote in ₹, note, consent method and an optional
     "draft a follow-up now", possible duplicates go to `/review`, and a lead takes under 20 seconds by keyboard.
-- [ ] W2-C5 Person page actions ▶ video
+- [x] W2-C5 Person page actions ▶ video
+  - Verified 2026-12-03, Wave 2 gate on cr2/integration: unit 2730 of 2730 with Postgres; local e2e desktop-1440 (26 failures fixed, full rerun 302 passed, 3 skipped), mobile-360 299 passed, narrow-320 299 passed (6 skipped each); lint, typecheck, build and every check script.
   - Zone: ZC · Size: M · Source: PLUG-01; personas 1 and 5
   - Files: `app/people/[id]/**`
   - _Requirements: CR2-R20.4_
@@ -423,14 +429,16 @@ It adds to the original and CR-01 plans and does not change them, except that CR
   - Zone check: e2e `people-pipeline.spec.ts`
   - Done when the person page offers Draft message (the composer), Add reminder (ZD's form), Edit deal value, and for a
     guardian-confirmed minor "Draft admissions update".
-- [ ] W2-C6 People, person, review and revival pages on the V1 shell
+- [x] W2-C6 People, person, review and revival pages on the V1 shell
+  - Verified 2026-12-03, Wave 2 gate on cr2/integration: unit 2730 of 2730 with Postgres; local e2e desktop-1440 (26 failures fixed, full rerun 302 passed, 3 skipped), mobile-360 299 passed, narrow-320 299 passed (6 skipped each); lint, typecheck, build and every check script.
   - Zone: ZC · Size: M · Source: UX-1; WIN-05
   - Files: `app/people/**`, `app/review/**`, `app/revival/**`
   - _Requirements: CR2-R20.5, CR2-R32.6_
   - _Depends on: W0-07, W2-C4_
   - Zone check: `a11y.spec.ts`
   - Done when every page in the zone uses `AppPage`, and empty states offer "Add a person" as well as import.
-- [ ] W2-D2 Reminders on Today and the person page ▶ video
+- [x] W2-D2 Reminders on Today and the person page ▶ video
+  - Verified 2026-12-03, Wave 2 gate on cr2/integration: unit 2730 of 2730 with Postgres; local e2e desktop-1440 (26 failures fixed, full rerun 302 passed, 3 skipped), mobile-360 299 passed, narrow-320 299 passed (6 skipped each); lint, typecheck, build and every check script.
   - Zone: ZD · Size: M · Source: persona 1; PLUG-03
   - Files: `src/views/today.ts`, `components/today/**`, NEW `components/today/reminder-form.tsx`
   - _Requirements: CR2-R21.1_
@@ -438,7 +446,8 @@ It adds to the original and CR-01 plans and does not change them, except that CR
   - Zone check: unit today; e2e `today.spec.ts`
   - Done when Today lists every due reminder with Done and Snooze (1 day, 3 days, a date), overdue first, and the form
     component is exported for ZC.
-- [ ] W2-D3 Calendar files
+- [x] W2-D3 Calendar files
+  - Verified 2026-12-03, Wave 2 gate on cr2/integration: unit 2730 of 2730 with Postgres; local e2e desktop-1440 (26 failures fixed, full rerun 302 passed, 3 skipped), mobile-360 299 passed, narrow-320 299 passed (6 skipped each); lint, typecheck, build and every check script.
   - Zone: ZD · Size: S · Source: PLUG-03 (a)
   - Files: NEW `app/api/reminders/[id]/ics/route.ts`, NEW `app/api/reminders/week.ics/route.ts`
   - _Requirements: CR2-R21.2_
@@ -446,7 +455,8 @@ It adds to the original and CR-01 plans and does not change them, except that CR
   - Zone check: unit ics generator (validated by parsing the output)
   - Done when valid RFC 5545 files are served for one reminder or the next 7 days, with names only and no phone or
     email.
-- [ ] W2-D4 Opt-in morning brief
+- [x] W2-D4 Opt-in morning brief
+  - Verified 2026-12-03, Wave 2 gate on cr2/integration: unit 2730 of 2730 with Postgres; local e2e desktop-1440 (26 failures fixed, full rerun 302 passed, 3 skipped), mobile-360 299 passed, narrow-320 299 passed (6 skipped each); lint, typecheck, build and every check script.
   - Zone: ZD · Size: M · Source: PLUG-03 (b) · Decision: D3
   - Files: `src/modules/scheduler-jobs/**`, `app/api/reminders/**`; the settings field as a request to ZJ
   - _Requirements: CR2-R21.3, CR2-R21.4, CR2-P12_
@@ -455,7 +465,8 @@ It adds to the original and CR-01 plans and does not change them, except that CR
   - Done when the owner turns it on with an HTTPS webhook (Slack, Discord or Zapier format) and a time, the brief lists
     counts and first names only, the SSRF guard refuses private addresses, and failures are logged and retried at most 3
     times.
-- [ ] W2-E6 Card batch upload (PRD P0, AC-R4) ▶ video
+- [x] W2-E6 Card batch upload (PRD P0, AC-R4) ▶ video
+  - Verified 2026-12-03, Wave 2 gate on cr2/integration: unit 2730 of 2730 with Postgres; local e2e desktop-1440 (26 failures fixed, full rerun 302 passed, 3 skipped), mobile-360 299 passed, narrow-320 299 passed (6 skipped each); lint, typecheck, build and every check script.
   - Zone: ZE · Size: L · Source: PRD task 5.2; original task 37
   - Files: NEW `app/events/[id]/cards/**`, `src/modules/cards/**`, `0044_card_batches.sql`; the demo action as a request
     to ZK
@@ -465,7 +476,8 @@ It adds to the original and CR-01 plans and does not change them, except that CR
   - Done when up to 200 images upload, the estimated AI cost is shown and confirmed first (zero in Sandbox_Mode), each
     card goes to the existing review, `card_given` is recorded only when the user confirms, and "Upload 12 sample cards"
     works in a demo copy.
-- [ ] W2-E7 Booth handshake QR (WIN-01) ▶ video
+- [x] W2-E7 Booth handshake QR (WIN-01) ▶ video
+  - Verified 2026-12-03, Wave 2 gate on cr2/integration: unit 2730 of 2730 with Postgres; local e2e desktop-1440 (26 failures fixed, full rerun 302 passed, 3 skipped), mobile-360 299 passed, narrow-320 299 passed (6 skipped each); lint, typecheck, build and every check script.
   - Zone: ZE · Size: M · Source: WIN-01; persona 3
   - Files: `components/expo-capture.tsx`, NEW `components/expo/handshake-qr.tsx`, NEW
     `app/api/captures/[id]/handshake/route.ts` (ZE) and `app/c/e/[eventToken]/contact/route.ts` (public vCard, ZF path)
@@ -474,7 +486,8 @@ It adds to the original and CR-01 plans and does not change them, except that CR
   - Zone check: e2e `expo.spec.ts` at 360 with two browser contexts
   - Done when, after a not-asked capture, a full-screen QR opens `/c/e/<event>?capture=<token>`, the visitor gets the
     rep's vCard and a one-tap consent form, and on submit the capture gains a signed receipt and a draft.
-- [ ] W2-E8 Event recap with staff attribution
+- [x] W2-E8 Event recap with staff attribution
+  - Verified 2026-12-03, Wave 2 gate on cr2/integration: unit 2730 of 2730 with Postgres; local e2e desktop-1440 (26 failures fixed, full rerun 302 passed, 3 skipped), mobile-360 299 passed, narrow-320 299 passed (6 skipped each); lint, typecheck, build and every check script.
   - Zone: ZE · Size: M · Source: persona 2; original task 54
   - Files: `src/views/event-recap.ts`, `app/events/[id]/**`
   - _Requirements: CR2-R24.1_
@@ -482,14 +495,16 @@ It adds to the original and CR-01 plans and does not change them, except that CR
   - Zone check: unit event-recap; e2e `expo-recap.spec.ts`
   - Done when the recap shows, per staff member, captures, consent rate and drafts approved, plus the event's quoted
     pipeline, to the owner only.
-- [ ] W2-E9 Events, capture and card pages on the V1 shell
+- [x] W2-E9 Events, capture and card pages on the V1 shell
+  - Verified 2026-12-03, Wave 2 gate on cr2/integration: unit 2730 of 2730 with Postgres; local e2e desktop-1440 (26 failures fixed, full rerun 302 passed, 3 skipped), mobile-360 299 passed, narrow-320 299 passed (6 skipped each); lint, typecheck, build and every check script.
   - Zone: ZE · Size: M · Source: UX-1; WIN-05
   - Files: `app/events/**`, `app/capture/**`, `app/captures/**`
   - _Requirements: CR2-R32.1, CR2-R32.6_
   - _Depends on: W0-07_
   - Zone check: `a11y.spec.ts` at three widths
   - Done when every page in the zone uses `AppPage` and the capture screen keeps its phone-first layout.
-- [ ] W2-F3 Guardian confirmation ends in a deliverable draft ▶ video
+- [x] W2-F3 Guardian confirmation ends in a deliverable draft ▶ video
+  - Verified 2026-12-03, Wave 2 gate on cr2/integration: unit 2730 of 2730 with Postgres; local e2e desktop-1440 (26 failures fixed, full rerun 302 passed, 3 skipped), mobile-360 299 passed, narrow-320 299 passed (6 skipped each); lint, typecheck, build and every check script.
   - Zone: ZF · Size: M · Source: Loop C BREAK 3; PLUG-02; parked H/44.1 · Decision: D4
   - Files: `src/modules/guardian/**`, `0041_guardian_handover.sql`
   - _Requirements: CR2-R25.1, CR2-R25.2, CR2-P5_
@@ -497,7 +512,8 @@ It adds to the original and CR-01 plans and does not change them, except that CR
   - Zone check: unit guardian; e2e `minors.spec.ts`
   - Done when, after a guardian confirms, an `admissions_updates` draft addressed to the guardian's contact waits on the
     desk, hand-over opens WhatsApp or mail to the guardian, and revival stays blocked.
-- [ ] W2-F4 Capture-linked consent from the handshake QR ▶ video
+- [x] W2-F4 Capture-linked consent from the handshake QR ▶ video
+  - Verified 2026-12-03, Wave 2 gate on cr2/integration: unit 2730 of 2730 with Postgres; local e2e desktop-1440 (26 failures fixed, full rerun 302 passed, 3 skipped), mobile-360 299 passed, narrow-320 299 passed (6 skipped each); lint, typecheck, build and every check script.
   - Zone: ZF · Size: M · Source: WIN-01 (consent side)
   - Files: `src/views/public-consent.ts`, `app/c/e/**`
   - _Requirements: CR2-R23.2, CR2-R23.3, CR2-P6_
@@ -505,14 +521,16 @@ It adds to the original and CR-01 plans and does not change them, except that CR
   - Zone check: unit public-consent
   - Done when `?capture=<token>` links the form to the capture, submitting records the visitor's own basis on that
     person and calls `composeDraft`, and a used or expired token falls back to the plain booth form.
-- [ ] W2-F5 Public consent and guardian pages on the V1 public style
+- [x] W2-F5 Public consent and guardian pages on the V1 public style
+  - Verified 2026-12-03, Wave 2 gate on cr2/integration: unit 2730 of 2730 with Postgres; local e2e desktop-1440 (26 failures fixed, full rerun 302 passed, 3 skipped), mobile-360 299 passed, narrow-320 299 passed (6 skipped each); lint, typecheck, build and every check script.
   - Zone: ZF · Size: S · Source: UX-1
   - Files: `app/c/e/**`, `app/c/g/**`
   - _Requirements: CR2-R32.2, CR2-R32.6_
   - _Depends on: W0-07_
   - Zone check: `a11y.spec.ts`
   - Done when the pages use the same tokens and type as `/trust`, are readable at 320 px and are axe clean.
-- [ ] W2-G5 Paste-and-stitch backend (WIN-02) ▶ video
+- [x] W2-G5 Paste-and-stitch backend (WIN-02) ▶ video
+  - Verified 2026-12-03, Wave 2 gate on cr2/integration: unit 2730 of 2730 with Postgres; local e2e desktop-1440 (26 failures fixed, full rerun 302 passed, 3 skipped), mobile-360 299 passed, narrow-320 299 passed (6 skipped each); lint, typecheck, build and every check script.
   - Zone: ZG · Size: M · Source: WIN-02; CR1-R50.9 (store and quote the matched line)
   - Files: `src/modules/imports/**` (`importSnippet`)
   - _Requirements: CR2-R26.1, CR2-R26.2_
@@ -520,14 +538,16 @@ It adds to the original and CR-01 plans and does not change them, except that CR
   - Zone check: unit imports; `npm run redteam`
   - Done when pasted text (up to 20 kB) runs the normal pipeline with each fact quoting its matched line, and the result
     links to the stitched person and any draft.
-- [ ] W2-G6 Imports pages on the V1 shell
+- [x] W2-G6 Imports pages on the V1 shell
+  - Verified 2026-12-03, Wave 2 gate on cr2/integration: unit 2730 of 2730 with Postgres; local e2e desktop-1440 (26 failures fixed, full rerun 302 passed, 3 skipped), mobile-360 299 passed, narrow-320 299 passed (6 skipped each); lint, typecheck, build and every check script.
   - Zone: ZG · Size: M · Source: UX-1; WIN-05
   - Files: `app/imports/**`
   - _Requirements: CR2-R32.3, CR2-R32.6_
   - _Depends on: W0-07_
   - Zone check: `a11y.spec.ts`
   - Done when the list, new and result pages use `AppPage`.
-- [ ] W2-H1 Audience builder (`/campaigns`) ▶ video
+- [x] W2-H1 Audience builder (`/campaigns`) ▶ video
+  - Verified 2026-12-03, Wave 2 gate on cr2/integration: unit 2730 of 2730 with Postgres; local e2e desktop-1440 (26 failures fixed, full rerun 302 passed, 3 skipped), mobile-360 299 passed, narrow-320 299 passed (6 skipped each); lint, typecheck, build and every check script.
   - Zone: ZH · Size: L · Source: PLUG-04; persona 2; Loop B BREAK 3
   - Files: NEW `app/campaigns/**`, NEW `src/modules/campaigns/**`, `0039_campaigns.sql`
   - _Requirements: CR2-R27.1, CR2-P4_
@@ -535,7 +555,8 @@ It adds to the original and CR-01 plans and does not change them, except that CR
   - Zone check: unit campaigns; Postgres tests; e2e NEW `campaigns.spec.ts`
   - Done when the owner filters by event, tag, stage, purpose and channel and sees live counts such as "28 eligible · 4
     no marketing opt-in · 2 withdrawn" from `eligibleAudience`.
-- [ ] W2-H2 Wave composer and launch queue ▶ video
+- [x] W2-H2 Wave composer and launch queue ▶ video
+  - Verified 2026-12-03, Wave 2 gate on cr2/integration: unit 2730 of 2730 with Postgres; local e2e desktop-1440 (26 failures fixed, full rerun 302 passed, 3 skipped), mobile-360 299 passed, narrow-320 299 passed (6 skipped each); lint, typecheck, build and every check script.
   - Zone: ZH · Size: L · Source: PLUG-04
   - Files: `src/modules/campaigns/**`, NEW `app/campaigns/[id]/**`
   - _Requirements: CR2-R27.2, CR2-R27.3_
@@ -543,7 +564,8 @@ It adds to the original and CR-01 plans and does not change them, except that CR
   - Zone check: unit and e2e `campaigns.spec.ts`
   - Done when one template becomes one waiting draft per eligible person through `composeDraft` (with a withdraw link),
     drafts appear on the desk filtered by campaign, and progress shows per wave.
-- [ ] W2-H3 CSV exports
+- [x] W2-H3 CSV exports
+  - Verified 2026-12-03, Wave 2 gate on cr2/integration: unit 2730 of 2730 with Postgres; local e2e desktop-1440 (26 failures fixed, full rerun 302 passed, 3 skipped), mobile-360 299 passed, narrow-320 299 passed (6 skipped each); lint, typecheck, build and every check script.
   - Zone: ZH · Size: M · Source: persona 2; original task 49
   - Files: NEW `app/api/exports/**`, NEW `src/views/export*.ts`
   - _Requirements: CR2-R28.1, CR2-P10_
@@ -551,7 +573,8 @@ It adds to the original and CR-01 plans and does not change them, except that CR
   - Zone check: unit export (formula-injection cases)
   - Done when people, pipeline and an audience export as CSV (UTF-8 BOM, formula-injection safe), owner only, each
     export audited.
-- [ ] W2-H4 Printable receipt and event packet
+- [x] W2-H4 Printable receipt and event packet
+  - Verified 2026-12-03, Wave 2 gate on cr2/integration: unit 2730 of 2730 with Postgres; local e2e desktop-1440 (26 failures fixed, full rerun 302 passed, 3 skipped), mobile-360 299 passed, narrow-320 299 passed (6 skipped each); lint, typecheck, build and every check script.
   - Zone: ZH · Size: M · Source: persona 2; original task 45; WIN-05 (export)
   - Files: NEW `app/exports/receipt/[id]/**`, NEW `app/exports/event/[id]/**`
   - _Requirements: CR2-R28.2_
@@ -559,7 +582,8 @@ It adds to the original and CR-01 plans and does not change them, except that CR
   - Zone check: e2e print media screenshot
   - Done when print-styled pages exist (the browser's Save as PDF; no PDF library), the receipt shows hashes and the
     verify QR, and the packet shows recap and pipeline.
-- [ ] W2-I2 Verify real workspace exports inside the workspace (WIN-03) ▶ video
+- [x] W2-I2 Verify real workspace exports inside the workspace (WIN-03) ▶ video
+  - Verified 2026-12-03, Wave 2 gate on cr2/integration: unit 2730 of 2730 with Postgres; local e2e desktop-1440 (26 failures fixed, full rerun 302 passed, 3 skipped), mobile-360 299 passed, narrow-320 299 passed (6 skipped each); lint, typecheck, build and every check script.
   - Zone: ZI · Size: L · Source: Loop E BREAK 3; WIN-03 · Decision: D2 (owner: nothing public)
   - Files: `app/verify/**`, `app/consent/**`, `components/trust/**`, `src/modules/consent/ledger/**`, NEW `src/views/verify*.ts`
   - _Requirements: CR2-R29.1, CR2-R29.2, CR2-R29.3_
@@ -568,14 +592,16 @@ It adds to the original and CR-01 plans and does not change them, except that CR
   - Done when a signed-in user verifies an export of their own workspace on `/verify` (a changed line is named), the
     Trust panel on `/consent` carries the Judge Mode highlight in a demo copy, and no route serves a key or result to
     anyone outside that workspace.
-- [ ] W2-I3 Consent page on the V1 shell
+- [x] W2-I3 Consent page on the V1 shell
+  - Verified 2026-12-03, Wave 2 gate on cr2/integration: unit 2730 of 2730 with Postgres; local e2e desktop-1440 (26 failures fixed, full rerun 302 passed, 3 skipped), mobile-360 299 passed, narrow-320 299 passed (6 skipped each); lint, typecheck, build and every check script.
   - Zone: ZI · Size: S · Source: UX-1
   - Files: `app/consent/**`
   - _Requirements: CR2-R32.4, CR2-R32.6_
   - _Depends on: W0-07, W1-I1_
   - Zone check: `a11y.spec.ts`
   - Done when `/consent` uses `AppPage` and keeps the wallet from W1-I1.
-- [ ] W2-J5 Sandbox graduation ("Go live")
+- [x] W2-J5 Sandbox graduation ("Go live")
+  - Verified 2026-12-03, Wave 2 gate on cr2/integration: unit 2730 of 2730 with Postgres; local e2e desktop-1440 (26 failures fixed, full rerun 302 passed, 3 skipped), mobile-360 299 passed, narrow-320 299 passed (6 skipped each); lint, typecheck, build and every check script.
   - Zone: ZJ · Size: M · Source: Loop D BREAK 2; PLUG-05; persona 1
   - Files: `app/ops/workspaces/**`, `app/admin/**`, `src/ops/**`, `0040_workspace_go_live.sql`
   - _Requirements: CR2-R30.1, CR2-R30.2_
@@ -583,7 +609,8 @@ It adds to the original and CR-01 plans and does not change them, except that CR
   - Zone check: unit and Postgres ops tests; e2e `ops-console.spec.ts`
   - Done when the operator sees preflight checks (grievance contact, plan, owner MFA, domain if required) and a Go live
     action with a reason, the owner sees the status, and both directions are audited and reversible by an operator.
-- [ ] W2-J6 Own numbers settings
+- [x] W2-J6 Own numbers settings
+  - Verified 2026-12-03, Wave 2 gate on cr2/integration: unit 2730 of 2730 with Postgres; local e2e desktop-1440 (26 failures fixed, full rerun 302 passed, 3 skipped), mobile-360 299 passed, narrow-320 299 passed (6 skipped each); lint, typecheck, build and every check script.
   - Zone: ZJ · Size: S · Source: PLUG-05 (allow-list); CR1-R50.13 (CR-U07, the MCP key page)
   - Files: `app/admin/**` (Business details tab), `src/ops/contracts.ts` implementation, `app/api/settings/mcp-key/**`
   - _Requirements: CR2-R30.3, CR2-R30.4_
@@ -591,7 +618,8 @@ It adds to the original and CR-01 plans and does not change them, except that CR
   - Zone check: unit settings; e2e `admin-tabs.spec.ts`
   - Done when the owner lists business phones, emails, GSTIN and SKU codes, `ownIdentifiers` returns them, the number
     check uses them, and the MCP key shows inside `/admin` instead of bare HTML.
-- [ ] W2-K4 Time travel in demo copies (WIN-04) ▶ video
+- [x] W2-K4 Time travel in demo copies (WIN-04) ▶ video
+  - Verified 2026-12-03, Wave 2 gate on cr2/integration: unit 2730 of 2730 with Postgres; local e2e desktop-1440 (26 failures fixed, full rerun 302 passed, 3 skipped), mobile-360 299 passed, narrow-320 299 passed (6 skipped each); lint, typecheck, build and every check script.
   - Zone: ZK · Size: M · Source: WIN-04; original task 43
   - Files: `src/modules/demo/**`, `app/demo/**`, NEW `app/api/demo/clock/**`
   - _Requirements: CR2-R31.1, CR2-R31.2, CR2-P11_
@@ -599,7 +627,8 @@ It adds to the original and CR-01 plans and does not change them, except that CR
   - Zone check: unit demo; e2e `demo.spec.ts`
   - Done when +14 days and +30 days set `clock_offset_days` on demo copies only, with Reset, Today, Revival and
     reminders move, and the action is refused outside demo copies.
-- [ ] W2-K5 Paste-and-stitch UI on `/demo` (WIN-02) ▶ video
+- [x] W2-K5 Paste-and-stitch UI on `/demo` (WIN-02) ▶ video
+  - Verified 2026-12-03, Wave 2 gate on cr2/integration: unit 2730 of 2730 with Postgres; local e2e desktop-1440 (26 failures fixed, full rerun 302 passed, 3 skipped), mobile-360 299 passed, narrow-320 299 passed (6 skipped each); lint, typecheck, build and every check script.
   - Zone: ZK · Size: M · Source: WIN-02
   - Files: `app/demo/**`, `components/stitch/**`
   - _Requirements: CR2-R26.3_
@@ -607,14 +636,16 @@ It adds to the original and CR-01 plans and does not change them, except that CR
   - Zone check: e2e `demo.spec.ts`; `motion.spec.ts`
   - Done when a paste box with a sample Hinglish snippet shows sources joining one person and a draft appearing, and
     motion off shows the end state.
-- [ ] W2-K6 Demo page on the V1 shell
+- [x] W2-K6 Demo page on the V1 shell
+  - Verified 2026-12-03, Wave 2 gate on cr2/integration: unit 2730 of 2730 with Postgres; local e2e desktop-1440 (26 failures fixed, full rerun 302 passed, 3 skipped), mobile-360 299 passed, narrow-320 299 passed (6 skipped each); lint, typecheck, build and every check script.
   - Zone: ZK · Size: S · Source: UX-1
   - Files: `app/demo/**`
   - _Requirements: CR2-R32.5, CR2-R32.6_
   - _Depends on: W0-07_
   - Zone check: `a11y.spec.ts`
   - Done when `/demo` uses `AppPage` with the persona buttons unchanged.
-- [ ] W2-Z1 Wire new features into nav, tour, `/lab` and docs
+- [x] W2-Z1 Wire new features into nav, tour, `/lab` and docs
+  - Verified 2026-12-03, Wave 2 gate on cr2/integration: unit 2730 of 2730 with Postgres; local e2e desktop-1440 (26 failures fixed, full rerun 302 passed, 3 skipped), mobile-360 299 passed, narrow-320 299 passed (6 skipped each); lint, typecheck, build and every check script.
   - Zone: Z0 · Size: M · Source: integration
   - Files: `components/nav-model.ts`, `src/platform/judge-tour.ts`, `docs/*.md`, `README.md`; the `/lab` spec list as a
     request to ZK

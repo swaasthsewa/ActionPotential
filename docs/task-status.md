@@ -13,7 +13,7 @@ Source: `.kiro/specs/action-potential-cr-02/tasks.md`.
 
 | Checkboxes | Ticked | Open | Total |
 |---|---|---|---|
-| Parent tasks | 37 | 49 | 86 |
+| Parent tasks | 68 | 18 | 86 |
 | Sub-tasks | 0 | 0 | 0 |
 
 | Task | Title | Status | Note |
@@ -55,37 +55,37 @@ Source: `.kiro/specs/action-potential-cr-02/tasks.md`.
 | W1-J3 | Typed AI budget refusals | Done | Verified 2026-12-03, Wave 1 gate on cr2/integration: unit 2435 of 2435 with Postgres; local e2e desktop-1440 (10 failures fixed, failed specs rerun green), mobile-360 235 passed, narrow-320 235 passed; lint, typecheck,… |
 | W1-K1 | One tap count in all copy | Done | Verified 2026-12-03, Wave 1 gate on cr2/integration: unit 2435 of 2435 with Postgres; local e2e desktop-1440 (10 failures fixed, failed specs rerun green), mobile-360 235 passed, narrow-320 235 passed; lint, typecheck,… |
 | W1-K2 | Showcase curtain slider usable on phones and with motion off | Done | Verified 2026-12-03, Wave 1 gate on cr2/integration: unit 2435 of 2435 with Postgres; local e2e desktop-1440 (10 failures fixed, failed specs rerun green), mobile-360 235 passed, narrow-320 235 passed; lint, typecheck,… |
-| W2-A6 | Password reset | Open |  |
-| W2-B4 | Manual draft composer component ▶ video | Open |  |
-| W2-B5 | "I sent it · remind me on …" with a date picker | Open |  |
-| W2-B6 | Approval desk on the V1 shell, with keyboard shortcuts ▶ video | Open |  |
-| W2-C4 | Quick lead drawer everywhere (and from the palette) ▶ video | Open |  |
-| W2-C5 | Person page actions ▶ video | Open |  |
-| W2-C6 | People, person, review and revival pages on the V1 shell | Open |  |
-| W2-D2 | Reminders on Today and the person page ▶ video | Open |  |
-| W2-D3 | Calendar files | Open |  |
-| W2-D4 | Opt-in morning brief | Open |  |
-| W2-E6 | Card batch upload (PRD P0, AC-R4) ▶ video | Open |  |
-| W2-E7 | Booth handshake QR (WIN-01) ▶ video | Open |  |
-| W2-E8 | Event recap with staff attribution | Open |  |
-| W2-E9 | Events, capture and card pages on the V1 shell | Open |  |
-| W2-F3 | Guardian confirmation ends in a deliverable draft ▶ video | Open |  |
-| W2-F4 | Capture-linked consent from the handshake QR ▶ video | Open |  |
-| W2-F5 | Public consent and guardian pages on the V1 public style | Open |  |
-| W2-G5 | Paste-and-stitch backend (WIN-02) ▶ video | Open |  |
-| W2-G6 | Imports pages on the V1 shell | Open |  |
-| W2-H1 | Audience builder (`/campaigns`) ▶ video | Open |  |
-| W2-H2 | Wave composer and launch queue ▶ video | Open |  |
-| W2-H3 | CSV exports | Open |  |
-| W2-H4 | Printable receipt and event packet | Open |  |
-| W2-I2 | Verify real workspace exports inside the workspace (WIN-03) ▶ video | Open |  |
-| W2-I3 | Consent page on the V1 shell | Open |  |
-| W2-J5 | Sandbox graduation ("Go live") | Open |  |
-| W2-J6 | Own numbers settings | Open |  |
-| W2-K4 | Time travel in demo copies (WIN-04) ▶ video | Open |  |
-| W2-K5 | Paste-and-stitch UI on `/demo` (WIN-02) ▶ video | Open |  |
-| W2-K6 | Demo page on the V1 shell | Open |  |
-| W2-Z1 | Wire new features into nav, tour, `/lab` and docs | Open |  |
+| W2-A6 | Password reset | Done | Verified 2026-12-03, Wave 2 gate on cr2/integration: unit 2730 of 2730 with Postgres; local e2e desktop-1440 (26 failures fixed, full rerun 302 passed, 3 skipped), mobile-360 299 passed, narrow-320 299 passed (6 skipped… |
+| W2-B4 | Manual draft composer component ▶ video | Done | Verified 2026-12-03, Wave 2 gate on cr2/integration: unit 2730 of 2730 with Postgres; local e2e desktop-1440 (26 failures fixed, full rerun 302 passed, 3 skipped), mobile-360 299 passed, narrow-320 299 passed (6 skipped… |
+| W2-B5 | "I sent it · remind me on …" with a date picker | Done | Verified 2026-12-03, Wave 2 gate on cr2/integration: unit 2730 of 2730 with Postgres; local e2e desktop-1440 (26 failures fixed, full rerun 302 passed, 3 skipped), mobile-360 299 passed, narrow-320 299 passed (6 skipped… |
+| W2-B6 | Approval desk on the V1 shell, with keyboard shortcuts ▶ video | Done | Verified 2026-12-03, Wave 2 gate on cr2/integration: unit 2730 of 2730 with Postgres; local e2e desktop-1440 (26 failures fixed, full rerun 302 passed, 3 skipped), mobile-360 299 passed, narrow-320 299 passed (6 skipped… |
+| W2-C4 | Quick lead drawer everywhere (and from the palette) ▶ video | Done | Verified 2026-12-03, Wave 2 gate on cr2/integration: unit 2730 of 2730 with Postgres; local e2e desktop-1440 (26 failures fixed, full rerun 302 passed, 3 skipped), mobile-360 299 passed, narrow-320 299 passed (6 skipped… |
+| W2-C5 | Person page actions ▶ video | Done | Verified 2026-12-03, Wave 2 gate on cr2/integration: unit 2730 of 2730 with Postgres; local e2e desktop-1440 (26 failures fixed, full rerun 302 passed, 3 skipped), mobile-360 299 passed, narrow-320 299 passed (6 skipped… |
+| W2-C6 | People, person, review and revival pages on the V1 shell | Done | Verified 2026-12-03, Wave 2 gate on cr2/integration: unit 2730 of 2730 with Postgres; local e2e desktop-1440 (26 failures fixed, full rerun 302 passed, 3 skipped), mobile-360 299 passed, narrow-320 299 passed (6 skipped… |
+| W2-D2 | Reminders on Today and the person page ▶ video | Done | Verified 2026-12-03, Wave 2 gate on cr2/integration: unit 2730 of 2730 with Postgres; local e2e desktop-1440 (26 failures fixed, full rerun 302 passed, 3 skipped), mobile-360 299 passed, narrow-320 299 passed (6 skipped… |
+| W2-D3 | Calendar files | Done | Verified 2026-12-03, Wave 2 gate on cr2/integration: unit 2730 of 2730 with Postgres; local e2e desktop-1440 (26 failures fixed, full rerun 302 passed, 3 skipped), mobile-360 299 passed, narrow-320 299 passed (6 skipped… |
+| W2-D4 | Opt-in morning brief | Done | Verified 2026-12-03, Wave 2 gate on cr2/integration: unit 2730 of 2730 with Postgres; local e2e desktop-1440 (26 failures fixed, full rerun 302 passed, 3 skipped), mobile-360 299 passed, narrow-320 299 passed (6 skipped… |
+| W2-E6 | Card batch upload (PRD P0, AC-R4) ▶ video | Done | Verified 2026-12-03, Wave 2 gate on cr2/integration: unit 2730 of 2730 with Postgres; local e2e desktop-1440 (26 failures fixed, full rerun 302 passed, 3 skipped), mobile-360 299 passed, narrow-320 299 passed (6 skipped… |
+| W2-E7 | Booth handshake QR (WIN-01) ▶ video | Done | Verified 2026-12-03, Wave 2 gate on cr2/integration: unit 2730 of 2730 with Postgres; local e2e desktop-1440 (26 failures fixed, full rerun 302 passed, 3 skipped), mobile-360 299 passed, narrow-320 299 passed (6 skipped… |
+| W2-E8 | Event recap with staff attribution | Done | Verified 2026-12-03, Wave 2 gate on cr2/integration: unit 2730 of 2730 with Postgres; local e2e desktop-1440 (26 failures fixed, full rerun 302 passed, 3 skipped), mobile-360 299 passed, narrow-320 299 passed (6 skipped… |
+| W2-E9 | Events, capture and card pages on the V1 shell | Done | Verified 2026-12-03, Wave 2 gate on cr2/integration: unit 2730 of 2730 with Postgres; local e2e desktop-1440 (26 failures fixed, full rerun 302 passed, 3 skipped), mobile-360 299 passed, narrow-320 299 passed (6 skipped… |
+| W2-F3 | Guardian confirmation ends in a deliverable draft ▶ video | Done | Verified 2026-12-03, Wave 2 gate on cr2/integration: unit 2730 of 2730 with Postgres; local e2e desktop-1440 (26 failures fixed, full rerun 302 passed, 3 skipped), mobile-360 299 passed, narrow-320 299 passed (6 skipped… |
+| W2-F4 | Capture-linked consent from the handshake QR ▶ video | Done | Verified 2026-12-03, Wave 2 gate on cr2/integration: unit 2730 of 2730 with Postgres; local e2e desktop-1440 (26 failures fixed, full rerun 302 passed, 3 skipped), mobile-360 299 passed, narrow-320 299 passed (6 skipped… |
+| W2-F5 | Public consent and guardian pages on the V1 public style | Done | Verified 2026-12-03, Wave 2 gate on cr2/integration: unit 2730 of 2730 with Postgres; local e2e desktop-1440 (26 failures fixed, full rerun 302 passed, 3 skipped), mobile-360 299 passed, narrow-320 299 passed (6 skipped… |
+| W2-G5 | Paste-and-stitch backend (WIN-02) ▶ video | Done | Verified 2026-12-03, Wave 2 gate on cr2/integration: unit 2730 of 2730 with Postgres; local e2e desktop-1440 (26 failures fixed, full rerun 302 passed, 3 skipped), mobile-360 299 passed, narrow-320 299 passed (6 skipped… |
+| W2-G6 | Imports pages on the V1 shell | Done | Verified 2026-12-03, Wave 2 gate on cr2/integration: unit 2730 of 2730 with Postgres; local e2e desktop-1440 (26 failures fixed, full rerun 302 passed, 3 skipped), mobile-360 299 passed, narrow-320 299 passed (6 skipped… |
+| W2-H1 | Audience builder (`/campaigns`) ▶ video | Done | Verified 2026-12-03, Wave 2 gate on cr2/integration: unit 2730 of 2730 with Postgres; local e2e desktop-1440 (26 failures fixed, full rerun 302 passed, 3 skipped), mobile-360 299 passed, narrow-320 299 passed (6 skipped… |
+| W2-H2 | Wave composer and launch queue ▶ video | Done | Verified 2026-12-03, Wave 2 gate on cr2/integration: unit 2730 of 2730 with Postgres; local e2e desktop-1440 (26 failures fixed, full rerun 302 passed, 3 skipped), mobile-360 299 passed, narrow-320 299 passed (6 skipped… |
+| W2-H3 | CSV exports | Done | Verified 2026-12-03, Wave 2 gate on cr2/integration: unit 2730 of 2730 with Postgres; local e2e desktop-1440 (26 failures fixed, full rerun 302 passed, 3 skipped), mobile-360 299 passed, narrow-320 299 passed (6 skipped… |
+| W2-H4 | Printable receipt and event packet | Done | Verified 2026-12-03, Wave 2 gate on cr2/integration: unit 2730 of 2730 with Postgres; local e2e desktop-1440 (26 failures fixed, full rerun 302 passed, 3 skipped), mobile-360 299 passed, narrow-320 299 passed (6 skipped… |
+| W2-I2 | Verify real workspace exports inside the workspace (WIN-03) ▶ video | Done | Verified 2026-12-03, Wave 2 gate on cr2/integration: unit 2730 of 2730 with Postgres; local e2e desktop-1440 (26 failures fixed, full rerun 302 passed, 3 skipped), mobile-360 299 passed, narrow-320 299 passed (6 skipped… |
+| W2-I3 | Consent page on the V1 shell | Done | Verified 2026-12-03, Wave 2 gate on cr2/integration: unit 2730 of 2730 with Postgres; local e2e desktop-1440 (26 failures fixed, full rerun 302 passed, 3 skipped), mobile-360 299 passed, narrow-320 299 passed (6 skipped… |
+| W2-J5 | Sandbox graduation ("Go live") | Done | Verified 2026-12-03, Wave 2 gate on cr2/integration: unit 2730 of 2730 with Postgres; local e2e desktop-1440 (26 failures fixed, full rerun 302 passed, 3 skipped), mobile-360 299 passed, narrow-320 299 passed (6 skipped… |
+| W2-J6 | Own numbers settings | Done | Verified 2026-12-03, Wave 2 gate on cr2/integration: unit 2730 of 2730 with Postgres; local e2e desktop-1440 (26 failures fixed, full rerun 302 passed, 3 skipped), mobile-360 299 passed, narrow-320 299 passed (6 skipped… |
+| W2-K4 | Time travel in demo copies (WIN-04) ▶ video | Done | Verified 2026-12-03, Wave 2 gate on cr2/integration: unit 2730 of 2730 with Postgres; local e2e desktop-1440 (26 failures fixed, full rerun 302 passed, 3 skipped), mobile-360 299 passed, narrow-320 299 passed (6 skipped… |
+| W2-K5 | Paste-and-stitch UI on `/demo` (WIN-02) ▶ video | Done | Verified 2026-12-03, Wave 2 gate on cr2/integration: unit 2730 of 2730 with Postgres; local e2e desktop-1440 (26 failures fixed, full rerun 302 passed, 3 skipped), mobile-360 299 passed, narrow-320 299 passed (6 skipped… |
+| W2-K6 | Demo page on the V1 shell | Done | Verified 2026-12-03, Wave 2 gate on cr2/integration: unit 2730 of 2730 with Postgres; local e2e desktop-1440 (26 failures fixed, full rerun 302 passed, 3 skipped), mobile-360 299 passed, narrow-320 299 passed (6 skipped… |
+| W2-Z1 | Wire new features into nav, tour, `/lab` and docs | Done | Verified 2026-12-03, Wave 2 gate on cr2/integration: unit 2730 of 2730 with Postgres; local e2e desktop-1440 (26 failures fixed, full rerun 302 passed, 3 skipped), mobile-360 299 passed, narrow-320 299 passed (6 skipped… |
 | W3-C8 | Pending identity matches go to review, never auto-merge | Open |  |
 | W3-A7 | Cap concurrent password hashing at 2 | Open |  |
 | W3-L1 | AI calls run outside the job's database transaction | Open |  |

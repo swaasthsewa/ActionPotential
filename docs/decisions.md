@@ -1489,3 +1489,79 @@ Built by ten zones in parallel, each in its own git worktree and branch (`cr2/w1
 - Fragment links to streamed pages did not land (tour step 8, `/consent#passport-wallet`): a new shell island `HashTarget` puts the element at the top of the view while the page streams, for 5 seconds or until the person scrolls, clicks, touches or types.
 - The HEIC test set its file before the Expo island had hydrated; the island now marks its root `data-ready` and the tests wait for it.
 - Four specs still asserted copy that Wave 1 changed on purpose (hand-over words, the admin plan sentence, plan prices with the yearly price).
+
+## CR-02 Wave 2 (cr2/integration, 2026-12-03)
+
+Built by eleven zones in their own git worktrees and branches (`cr2/w2-z<letter>`), in two batches (ZJ, ZA, ZB, ZD, ZE, ZG,
+ZI; then ZF, ZC, ZH, ZK, then ZE's W2-E7). Z0 merged them and applied every cross-zone request. Each zone's main design
+choices:
+
+- **ZA, password reset (D1 = owner):** reset links are hashed, single use and valid for 30 minutes (migration 0043).
+  `sendAccountMail` has two senders: the Simulator outbox (`account_mail_outbox`, used outside production or with
+  `SANDBOX_MODE`) and the live placeholder, which refuses with "Email is not set up for this site yet." until the owner
+  arranges a sender. Owners (in `/admin`) and operators (in `/ops`) can still issue a link by hand.
+- **ZB, drafts:** the manual composer builds every draft through `composeDraft`. "I sent it · remind me on" offers 1, 3 or
+  7 days or a date and schedules through `scheduleReminder`. The desk is on AppPage, and the J, K, A, E and S keys act only
+  when focus is on the desk, never while typing or with a modifier key.
+- **ZC, people:** the quick lead goes through identity resolution (`createPersonManual`). A possible match goes to `/review`
+  with Same person or Keep, and is never merged without a person deciding. People, a person, Pipeline, Review and Revival
+  are on AppPage.
+- **ZD, reminders (D3 = A):** Today lists due reminders with Done and Snooze as plain form posts. Calendar files follow RFC
+  5545 and carry first names and notes only, with phones and emails replaced. The morning brief URL is sealed with
+  AES-256-GCM and only its host is shown. Delivery has an SSRF guard: every DNS address must be public, the connection goes
+  to the vetted IP, no redirects, a 5 s timeout and 3 attempts.
+- **ZE, capture:** a card batch shows its estimate first and reads nothing before the confirm. It takes one photo per
+  request and records `card_given` only when ticked. The owner's event recap attributes captures to staff and shows the
+  quoted pipeline. The handshake QR (W2-E7) is single use, valid for 30 minutes, issued once per capture to the capturing
+  member, and refused for minors and for cards that were asked.
+- **ZF, consent:** `eligibleAudience` checks CR2-P4 on Postgres. The guardian's admissions update goes to the guardian's
+  sealed hand-over contact (0041) through `composeDraft` with origin guardian (D4 = A). Handshake consent uses
+  `capture_handshake_tokens` and `resolve_capture_handshake` (CR2-P6). `/c/e` and `/c/g` are on the V1 public style.
+- **ZG, imports:** paste and stitch goes through `importSnippet`. Chat facts keep the matched line as evidence. The result
+  page shows who the paste joined. Three red-team cases cover pastes.
+- **ZH, campaigns:** `campaigns`, `campaign_waves` and `campaign_members` have forced RLS (0039). The audience is
+  recomputed at launch, every member's eligibility and reason is stored, and a launch is idempotent. CSV exports use a BOM,
+  RFC 4180 quoting and a formula prefix, are owner only, and write one audit row with the kind and the count. The printable
+  receipt and the event packet use print styles, with no PDF library.
+- **ZI, trust (D2 = owner):** `verificationKeyBundle(ctx)` serves only the signed-in workspace. `/verify` needs sign-in
+  and names the first broken line. The Trust panel on `/consent` carries the Judge Mode highlight in demo copies.
+- **ZJ, go live:** `ops_set_live` and the `/ops` Workspaces action (0040, with `go_live_events` append-only). Own
+  identifiers are edited in the `/admin` Business details tab. The MCP key is shown only inside `/admin`.
+- **ZK, demo:** `setDemoClockOffset` is the only writer of `clock_offset_days`. Pills offer +14 days, +30 days and Reset,
+  up to 120 days ahead (CR2-P11). Demo copies get a 30-day stall window. Paste and stitch on `/demo` draws an SVG board
+  that follows the motion level.
+
+**Integration choices (Z0):**
+- 0040 and 0044 each replace `purge_demo_workspace` and `ops_storage_bytes`. 0044 is the last one, so both of its table
+  arrays list every tenant table, including `go_live_events`, `workspace_own_identifiers`, the three campaign tables and
+  `capture_handshake_tokens`. 0044 also restates the `go_live_events_no_update_delete` trigger.
+- The "no gaps" migration rule allows empty slots inside 0037 to 0049, because slot 0042 was released (D2).
+- Today shows an "I sent it" reminder once: the older "Check for a reply" line is left out when an open reminder with the
+  sent note exists.
+- The tour keeps 9 steps. Step 6 is "Move the clock 30 days, then the deal autopsy, Revive, and record what happened",
+  step 7 lands on `/consent#trust-panel`, and step 9 names the visitor handshake QR.
+- Not done: `OWNER_PAGES` keeps `/campaigns` and `/exports` out (adding them broke `error-pages.test`); `erase_person` does
+  not touch `campaign_members` (the rows hold ids only, and `draft_id` is ON DELETE SET NULL); ZE's optional 12 distinct
+  Simulator cards.
+
+**Fixed at the Wave 2 e2e gate (Z0):** desktop-1440 first ran 276 passed, 26 failed, 3 skipped.
+- Hidden text after visible words. `.visually-hidden` is absolutely positioned, and an out-of-flow box puts a space into
+  the accessible name ("Imports : Add an import", "Snooze : Meeting with Kabir Mehta"). A new `.sr-suffix` class
+  (`styles/base.css`) keeps the text in the line at zero size. It is used for the AppPage kicker colon (inside the kicker),
+  the Today, Admin and imports-loading headings, and the reminder, erasure, member and pricing buttons. A `.btn` is an
+  inline flex box, which also splits the name, so each of those labels sits in one span.
+  - Options considered: (a) `.sr-suffix`, which keeps names built from the content; (b) an `aria-label` on each control,
+    which duplicates the words and drifts from the visible text; (c) changing `.visually-hidden` everywhere, which would
+    change the layout of skip links and hidden headings. Chose (a).
+- `/campaigns/new` wrapped each field in its label, so a select's name included its chosen option and a field's name
+  included its value. The labels now use `for`/`id`, and the message hint is linked with `aria-describedby`.
+- The admissions update form was mounted outside the guardian card at integration. It now sits inside the card, under
+  `#admissions-update`.
+- The E key put the caret at the start of the draft. It now goes to the end.
+- Three loading states (`/approvals`, `/approvals/compose`, `/demo`) were not marked `aria-busy`, so the tests read the
+  skeleton next to the page.
+- Specs updated to match the product: they now wait for streamed pages (`settled`), use exact link names, read the desk
+  footer line (the desk shows the footer apart from the editable text), follow the new tour step 6, use the Not asked radio
+  (Expo Mode remembers the last answer for an event), and accept the reminder words "Due tomorrow".
+- After the fixes, the failed specs and then the full suites passed at all three widths: desktop-1440 302 passed (3
+  skipped), mobile-360 299 passed and narrow-320 299 passed (6 skipped each).
