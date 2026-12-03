@@ -6,6 +6,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { toPosix } from "./posix-path.ts";
 
 /** Public route folders: they render for a signed-out visitor, so they get no new loading state from this task. */
 const PUBLIC = new Set(["features", "how-it-works", "pricing", "trust", "lab", "c", "signin", "signup", "demo", "docs", "verify", "ops", "invite"]);
@@ -55,7 +56,7 @@ test("CR2-R8.3: every signed-in route folder has its own loading state, for ever
   for (const n of ["admin", "approvals", "capture", "captures", "consent", "events", "imports", "people", "pipeline", "review", "revival"]) assert.ok(folders.includes(n), n);
   for (const n of folders) {
     for (const page of pagesUnder(join("app", n))) {
-      if (NO_SCRIPT_SIGNED_IN.has(page)) assert.equal(loadingFor(page, join("app", n)), null, `${page} renders without script, so it has no loading state`);
+      if (NO_SCRIPT_SIGNED_IN.has(toPosix(page))) assert.equal(loadingFor(page, join("app", n)), null, `${page} renders without script, so it has no loading state`);
       else assert.ok(loadingFor(page, join("app", n)), `${page} has a loading.tsx in its folder or above it`);
     }
   }

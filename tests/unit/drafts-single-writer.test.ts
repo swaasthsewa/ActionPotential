@@ -4,9 +4,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync, statSync } from "node:fs";
-import { join, relative } from "node:path";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { rel as relPosix } from "./posix-path.ts";
 
-const ROOT = new URL("../..", import.meta.url).pathname;
+// fileURLToPath, not URL.pathname: on Windows the pathname is "/D:/…", which no file API opens.
+const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const SCAN = ["src", "app", "components", "mcp", "seed", "scripts", "db/migrations", "prompts", "power", "infra/lib"];
 const SKIP = new Set(["node_modules", ".next", "generated", "cdk.out"]);
 const ALLOWED = "src/modules/drafts/";
@@ -35,7 +38,7 @@ test("only src/modules/drafts writes INSERT INTO drafts (CR2-P2)", () => {
   for (const top of SCAN) {
     for (const f of files(join(ROOT, top))) {
       scanned++;
-      const rel = relative(ROOT, f);
+      const rel = relPosix(ROOT, f);
       const text = readFileSync(f, "utf8");
       if ((INSERT.test(text) || COPY.test(text)) && !rel.startsWith(ALLOWED)) writers.push(rel);
     }
@@ -46,7 +49,7 @@ test("only src/modules/drafts writes INSERT INTO drafts (CR2-P2)", () => {
 
 test("inside src/modules/drafts only the DraftStore's insert writes the table", () => {
   const writers: string[] = [];
-  for (const f of files(join(ROOT, ALLOWED))) if (INSERT.test(readFileSync(f, "utf8"))) writers.push(relative(ROOT, f));
+  for (const f of files(join(ROOT, ALLOWED))) if (INSERT.test(readFileSync(f, "utf8"))) writers.push(relPosix(ROOT, f));
   assert.deepEqual(writers, ["src/modules/drafts/pg-store.ts"]);
 });
 
