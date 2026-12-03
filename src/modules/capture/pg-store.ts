@@ -88,13 +88,15 @@ export async function insertCapture(
   const inserted = rowsOf(
     await tx.query(
       `INSERT INTO captures (workspace_id, event_id, client_capture_id, captured_by, captured_at, tag, agreement, note, image, image_type, started_at, saved_at,
-         adult, guardian_contact, source, badge, audio, audio_type, voice_status, batch_id, image_key, image_bytes, audio_key, audio_bytes)
-       VALUES ($1::uuid, $2::uuid, $3, $4::uuid, $5::timestamptz, $6, $7, $8, $9, $10, $11::timestamptz, $12::timestamptz, $13, $14, $15, $16::jsonb, $17, $18, $19, $20::uuid, $21, $22::integer, $23, $24::integer)
+         adult, guardian_contact, source, badge, audio, audio_type, voice_status, batch_id, image_key, image_bytes, audio_key, audio_bytes, fields)
+       VALUES ($1::uuid, $2::uuid, $3, $4::uuid, $5::timestamptz, $6, $7, $8, $9, $10, $11::timestamptz, $12::timestamptz, $13, $14, $15, $16::jsonb, $17, $18, $19, $20::uuid, $21, $22::integer, $23, $24::integer, $25::jsonb)
        ON CONFLICT (workspace_id, client_capture_id) DO NOTHING RETURNING id`,
       [
         ws, c.eventId, c.clientCaptureId, memberId, c.capturedAt, c.tag, c.agreement, c.note, c.image ? Buffer.from(c.image) : null, c.image || imageKey ? c.imageType : null, c.startedAt, c.savedAt, adult, guardianContact,
         c.source, c.badge ? JSON.stringify(c.badge) : null, audio ? Buffer.from(audio) : null, audio || audioKey ? c.audioType : null, audio || audioKey ? "waiting" : null, batchId,
         imageKey, imageSize, audioKey, audioSize,
+        // CR2-R43.1: a photo with the back under the front; the capture job reads and merges both sides.
+        JSON.stringify(c.sides === 2 && (c.image || imageKey) ? { sides: 2 } : {}),
       ],
     ),
   )[0];
@@ -115,7 +117,7 @@ export async function insertCapture(
     // Kinds only: the badge's details and the recording stay out of the audit row (CR1-R3.3).
     after: {
       tag: c.tag, agreement: c.agreement, event: c.eventId, source: c.source,
-      ...(audio || audioKey ? { voice_note: true } : {}), ...(imageKey || audioKey ? { stored_in: "s3" } : {}), ...(adult === null ? {} : { adult }), ...(batchId === null ? {} : { batch: batchId }),
+      ...(audio || audioKey ? { voice_note: true } : {}), ...(imageKey || audioKey ? { stored_in: "s3" } : {}), ...(c.sides === 2 && (c.image || imageKey) ? { sides: 2 } : {}), ...(adult === null ? {} : { adult }), ...(batchId === null ? {} : { batch: batchId }),
     },
   });
   return { id, created: true };
@@ -190,7 +192,8 @@ export async function finishCapture(tx: TxClient, ws: string, id: string, r: Par
     // The photo stays with a card kept for its review, or with a capture with no readable name (keepPhoto, CR2-R12.5).
     // CR2-R23.2 (W2-E7): a person already on the capture is kept. The booth handshake (src/views/public-store.ts claim) links
     // the visitor's own person when they answer before the card is read, and the job's later finish must not replace it.
-    "UPDATE captures SET status = $3, fields = $4::jsonb, person_id = COALESCE(person_id, $5::uuid), simulated = $6, card = $7::jsonb, " +
+    // CR2-R43.1: fields.sides (set by the sync) outlives every outcome, so the review knows the photo holds both sides.
+    "UPDATE captures SET status = $3, fields = $4::jsonb || CASE WHEN captures.fields ? 'sides' THEN jsonb_build_object('sides', captures.fields -> 'sides') ELSE '{}'::jsonb END, person_id = COALESCE(person_id, $5::uuid), simulated = $6, card = $7::jsonb, " +
       "guardian_contact = CASE WHEN $8::boolean THEN guardian_contact ELSE NULL END, badge = NULL, " +
       "image = CASE WHEN $7::jsonb IS NULL AND NOT $8::boolean THEN NULL ELSE image END, image_type = CASE WHEN $7::jsonb IS NULL AND NOT $8::boolean THEN NULL ELSE image_type END " +
       "WHERE workspace_id = $1::uuid AND id = $2::uuid",

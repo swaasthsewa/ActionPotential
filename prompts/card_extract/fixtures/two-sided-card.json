@@ -1,0 +1,79 @@
+{
+  "name": "two-sided-card",
+  "sources": [
+    {
+      "id": "r1",
+      "text": "Ravi Kumar"
+    },
+    {
+      "id": "r2",
+      "text": "Sales Manager"
+    },
+    {
+      "id": "r3",
+      "text": "+91 99999 01107"
+    },
+    {
+      "id": "r4",
+      "text": "रवि कुमार"
+    },
+    {
+      "id": "r5",
+      "text": "बिक्री प्रमुख"
+    },
+    {
+      "id": "r6",
+      "text": "ravi@sharda.example.com"
+    },
+    {
+      "id": "r7",
+      "text": "+91 99999 01107"
+    }
+  ],
+  "output": {
+    "fields": [
+      {
+        "name": "name",
+        "value": "Ravi Kumar",
+        "confidence": 0.95,
+        "region": "r1"
+      },
+      {
+        "name": "title",
+        "value": "Sales Manager",
+        "confidence": 0.9,
+        "region": "r2"
+      },
+      {
+        "name": "phone",
+        "value": "+91 99999 01107",
+        "confidence": 0.8,
+        "region": "r3"
+      },
+      {
+        "name": "name",
+        "value": "रवि कुमार",
+        "confidence": 0.9,
+        "region": "r4"
+      },
+      {
+        "name": "title",
+        "value": "बिक्री प्रमुख",
+        "confidence": 0.85,
+        "region": "r5"
+      },
+      {
+        "name": "email",
+        "value": "ravi@sharda.example.com",
+        "confidence": 0.95,
+        "region": "r6"
+      },
+      {
+        "name": "phone",
+        "value": "+91 99999 01107",
+        "confidence": 0.92,
+        "region": "r7"
+      }
+    ]
+  }
+}

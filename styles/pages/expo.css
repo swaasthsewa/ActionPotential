@@ -554,3 +554,23 @@ button.expo-net {
 .expo-page .expo-top {
   justify-content: flex-end;
 }
+
+/* CR-02 W3-E11 (CR2-R43.1): "Add the back of the card". The file input covers the button, as on the shutter; the label names it. */
+.expo-back {
+  position: relative;
+  width: 100%;
+  min-height: 44px;
+  cursor: pointer;
+}
+.expo-back input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.expo-back:focus-within {
+  outline: 3px solid var(--accent-deep);
+  outline-offset: 2px;
+}

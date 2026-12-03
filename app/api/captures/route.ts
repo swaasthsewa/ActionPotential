@@ -100,6 +100,8 @@ export async function POST(req: Request): Promise<Response> {
       guardianContact: s("guardianContact"),
       // Badge QR (AC-R3.6): parsed again on the server; a vCard or MECARD replaces the photo.
       badgeText: s("badgeText"),
+      // CR2-R43.1: "2" when the photo holds the back of the card under its front.
+      sides: s("sides"),
       image,
       audio,
       imageRef: imageRef && typeof imageRef === "object" ? imageRef : null,

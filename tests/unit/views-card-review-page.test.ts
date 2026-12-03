@@ -84,6 +84,8 @@ test("corrections: a missing input keeps the read value, an edit or a cleared bo
   if (!r.ok) return;
   assert.deepEqual(r.value.fields, {
     name: "Priya Nair",
+    // CR2-R43.1: a name in Latin letters needs no Latin form.
+    nameLatin: null,
     title: null,
     organisation: "Lakshmi Public School",
     phone: "+91 99999 01234",
