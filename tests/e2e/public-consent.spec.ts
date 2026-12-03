@@ -5,8 +5,12 @@
 // on that capture's person, issues the receipt, uses the token up and composes the visitor_qr draft; a used or expired token
 // gives the plain form with nothing said, and the page names no one. W2-F5 (CR2-R32.2): the V1 public style of /trust, axe clean
 // and no horizontal scroll at every width. WRITTEN, NOT RUN.
+// CR-02 W3-C8 (CR2-R34.1, CR2-P8): the same visitor's second form is never joined to the first person on its own. It is a new
+// person with no matching details and no draft, waiting on /review as a booth form match; "Same person" merges it. WRITTEN, NOT
+// RUN (owner rule: local e2e only at the end of the wave, by Z0).
 import type { Page } from "@playwright/test";
 import { readOnly, seedHandshakeCapture } from "./db.ts";
+import { open, settled } from "./demo-helpers.ts";
 import { HANDSHAKE_LINE, VISITOR_DRAFTS } from "../../src/views/public-consent.ts";
 import { createBoothEvent, createBoothEventAsOwner, expect, expectNoAxeViolationsInAllThemes, expectNoHorizontalScroll, newEmail, signIn, submitVisitorForm, test } from "./fixtures.ts";
 
@@ -105,7 +109,7 @@ const draftsOf = (receiptToken: string) =>
     [receiptToken],
   );
 
-test("a visitor's ticked purposes each make one waiting draft on the Approval desk, follow_up first, and a repeat adds none (CR2-R13.1)", async ({ page }) => {
+test("a visitor's ticked purposes each make one waiting draft on the Approval desk, follow_up first, and a repeat waits on Review (CR2-R13.1, CR2-R34.1)", async ({ page }) => {
   const owner = await createBoothEventAsOwner(page);
   await page.context().clearCookies();
   const email = newEmail();
@@ -118,9 +122,11 @@ test("a visitor's ticked purposes each make one waiting draft on the Approval de
     { purpose: "marketing_email", channel: "email", status: "waiting", origin: "visitor_qr", handed_over_at: null, sent_confirmed_at: null },
   ]);
 
-  // The same visitor sends the form again: their receipts are recorded, the waiting drafts stay one per purpose.
+  // The same email and phone again (CR2-R34.1): a new person whose details stay with the first one, so no draft is made for
+  // it, and the first person's drafts are as they were.
   const second = await submitTicked(page, owner.formPath, email, ["follow_up", "marketing_email"]);
-  expect(await draftsOf(second)).toEqual(made);
+  expect(await draftsOf(second)).toEqual([]);
+  expect(await draftsOf(first)).toEqual(made);
 
   // The owner sees them waiting on the desk. Nothing was sent: no draft is handed over or marked as sent.
   await signIn(page, owner.email, owner.password);
@@ -128,6 +134,20 @@ test("a visitor's ticked purposes each make one waiting draft on the Approval de
   for (const purpose of ["follow_up", "marketing_email"] as const) {
     await expect(page.locator("main pre.app-draft").filter({ hasText: VISITOR_DRAFTS[purpose].body })).toHaveCount(1);
   }
+
+  // /review asks whether the second form is the same person; nothing was merged on its own.
+  await open(page, "/review");
+  const item = page.getByRole("region", { name: "Possible matches" }).locator("li.app-card").filter({ hasText: "Booth form: this may be someone you already have" });
+  await expect(item).toHaveCount(1);
+  await expect(item).toContainText("Asha Visitor sent the booth form with the same email address and the same phone number as Asha Visitor. They were not merged.");
+  await expect(item).toContainText("What they ticked is recorded on the new person only.");
+  await expectNoHorizontalScroll(page);
+  await expectNoAxeViolationsInAllThemes(page);
+  await item.getByRole("button", { name: "Same person: merge into the one you had" }).click();
+  await page.waitForURL(/\/review\?done=match_merged$/);
+  await settled(page);
+  await expect(page.locator("main p[role=status]")).toHaveText(/^Merged into the person you already had\./);
+  await expect(page.getByRole("region", { name: "Possible matches" })).toHaveCount(0);
 });
 
 test("an unticked purpose makes no draft (CR2-R13.1)", async ({ page }) => {

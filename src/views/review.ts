@@ -6,6 +6,7 @@ import type { IdentityPerson, IdentityState } from "../modules/identity/index.ts
 import { sourceLabel, type PageState } from "./imports.ts";
 import { ADD_PERSON } from "./people.ts";
 import type { BadgeKind } from "../../components/shell-model.ts";
+import { pendingViaOf, type PendingVia } from "../modules/identity/pending-match.ts";
 
 export type ReviewReasonCode = "low_confidence" | "flagged_source" | "extraction_refused";
 
@@ -66,7 +67,10 @@ export interface ReviewPageView {
   sentence: string;
   rows: ReviewRowView[];
   duplicates: DuplicateRowView[];
-  /** People added by hand whose details someone already has (CR2-R20.2): one decision each. */
+  /**
+   * New people whose email or phone someone already has: a quick lead (CR2-R20.2), a booth form, a booth handshake answer or a
+   * card (CR2-R34.1). One decision each; nothing is merged or re-activated before it.
+   */
   matches: PendingMatchRowView[];
   acceptAll: AcceptAllView[];
   action: { label: string; href: string } | null;
@@ -179,7 +183,7 @@ export function duplicateRow(d: DuplicateRecord): DuplicateRowView {
   };
 }
 
-// ---- Possible matches of a person added by hand (CR-02 W2-C4; CR2-R20.2, CR2-P8) ----
+// ---- Possible matches of a new person (CR-02 W2-C4 and W3-C8; CR2-R20.2, CR2-R34.1, CR2-P8) ----
 
 export type PendingMatchKind = "email" | "phone" | "name_organisation";
 
@@ -191,9 +195,11 @@ export interface PendingMatchPerson {
   status: "active" | "withdrawn";
   emails: string[];
   phones: string[];
+  /** Marked as under 18 (people.minor_flag). Absent reads as false. */
+  minor?: boolean;
 }
 
-/** An open review item for a quick lead's possible match (review_items reason possible_duplicate, import_ref "manual"). */
+/** An open review item for a new person's possible match (review_items reason possible_duplicate, import_ref "manual"). */
 export interface PendingMatchRecord {
   itemId: string;
   /** ISO time the person was added. */
@@ -201,6 +207,10 @@ export interface PendingMatchRecord {
   kinds: PendingMatchKind[];
   added: PendingMatchPerson;
   existing: PendingMatchPerson;
+  /** Where the new person came from (W3-C8). Absent reads as a quick lead. */
+  via?: PendingVia;
+  /** The new person holds the visitor's own answer (a self_qr receipt from the booth form or the handshake). */
+  selfConsent?: boolean;
 }
 
 export interface PendingMatchRowView {
@@ -211,7 +221,8 @@ export interface PendingMatchRowView {
   /** What was not done while the item waits. */
   held: string;
   people: [DuplicatePersonView & { href: string | null; role: string }, DuplicatePersonView & { href: string | null; role: string }];
-  sameLabel: string;
+  /** Null when "Same person" is not offered: the person who was already there is marked as under 18 (CR2-P5). */
+  sameLabel: string | null;
   keepLabel: string;
 }
 
@@ -225,14 +236,42 @@ export const PENDING_MATCH_HELD = "No consent was recorded and no draft was made
 /** A person who withdrew is not named again (AC-R12.4a): the row says so and shows none of their details. */
 export const WITHDRAWN_MATCH_NAME = "A person who withdrew";
 
+/** The words of each path (W3-C8). The quick lead's are the W2-C4 words above. */
+export const PENDING_MATCH_WORDS: Record<PendingVia, { label: string; role: string; did: string; held: string }> = {
+  quick_lead: { label: PENDING_MATCH_LABEL, role: "Added by hand", did: "was added by hand", held: PENDING_MATCH_HELD },
+  visitor_form: {
+    label: "Booth form: this may be someone you already have",
+    role: "From the booth form",
+    did: "sent the booth form",
+    held: "What they ticked is recorded on the new person only. Nothing was added to the person you already had, and the matching details stay with them.",
+  },
+  handshake: {
+    label: "Booth handshake: this may be someone you already have",
+    role: "From the handshake",
+    did: "answered your handshake code",
+    held: "What they ticked is recorded on the new person only. Nothing was added to the person you already had, and the matching details stay with them.",
+  },
+  card_capture: {
+    label: "Card: this may be someone you already have",
+    role: "From a card",
+    did: "was read from a card",
+    held: "No consent was recorded and no follow-up was drafted for the new person while this waits. Their matching details stay with the person who already had them.",
+  },
+};
+export const WITHDRAWN_MATCH_LINE = "They withdrew their consent. Nothing about them changes whatever you decide.";
+/** A withdrawn person and a new person with their own answer from the form: Same person makes them active again (CR-S05). */
+export const WITHDRAWN_RETURN_LINE = "They withdrew their consent. If you choose Same person, they become active again, because they agreed again on the form.";
+/** "Same person" is not offered for a person under 18: no contact detail may be added to them (CR2-P5). */
+export const MINOR_MATCH_LINE = "Marked as under 18, so they cannot be merged with anyone's contact details. Keep them as two people.";
+
 function joinWords(xs: string[]): string {
   if (xs.length <= 1) return xs[0] ?? "";
   return `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`;
 }
 
-const matchPerson = (p: PendingMatchPerson, role: string): DuplicatePersonView & { href: string | null; role: string } =>
+const matchPerson = (p: PendingMatchPerson, role: string, withdrawnLine: string = WITHDRAWN_MATCH_LINE): DuplicatePersonView & { href: string | null; role: string } =>
   p.status === "withdrawn"
-    ? { name: WITHDRAWN_MATCH_NAME, lines: ["They withdrew their consent. Nothing about them changes whatever you decide."], href: null, role }
+    ? { name: WITHDRAWN_MATCH_NAME, lines: [withdrawnLine], href: null, role }
     : {
         name: clip(p.name || "No name"),
         lines: [p.organisation, ...p.emails, ...p.phones].filter((x): x is string => typeof x === "string" && x.trim() !== "").slice(0, 6).map(clip),
@@ -241,16 +280,21 @@ const matchPerson = (p: PendingMatchPerson, role: string): DuplicatePersonView &
       };
 
 export function pendingMatchRow(r: PendingMatchRecord): PendingMatchRowView {
+  const via = pendingViaOf(r.via);
+  const words = PENDING_MATCH_WORDS[via];
   const kinds = r.kinds.length > 0 ? r.kinds : (["name_organisation"] as PendingMatchKind[]);
   const existingName = r.existing.status === "withdrawn" ? WITHDRAWN_MATCH_NAME.toLowerCase() : clip(r.existing.name || "someone in your people");
+  const minor = r.existing.minor === true;
+  const selfReturn = r.selfConsent === true && via !== "quick_lead" && via !== "card_capture";
+  const existing = matchPerson(r.existing, "Already in your people", selfReturn ? WITHDRAWN_RETURN_LINE : WITHDRAWN_MATCH_LINE);
   return {
     itemId: r.itemId,
-    reasonLabel: PENDING_MATCH_LABEL,
+    reasonLabel: words.label,
     badge: "possible_duplicate",
-    detail: `${clip(r.added.name || "The new person")} was added by hand with ${joinWords(kinds.map((k) => MATCH_KIND_WORDS[k]))} as ${existingName}. They were not merged.`,
-    held: PENDING_MATCH_HELD,
-    people: [matchPerson(r.added, "Added by hand"), matchPerson(r.existing, "Already in your people")],
-    sameLabel: "Same person: merge into the one you had",
+    detail: `${clip(r.added.name || "The new person")} ${words.did} with ${joinWords(kinds.map((k) => MATCH_KIND_WORDS[k]))} as ${existingName}. They were not merged.`,
+    held: words.held,
+    people: [matchPerson(r.added, words.role), minor ? { ...existing, lines: [MINOR_MATCH_LINE] } : existing],
+    sameLabel: minor ? null : "Same person: merge into the one you had",
     keepLabel: "Keep as two people",
   };
 }
@@ -292,8 +336,11 @@ export function reviewPageView(
 
 // ---- Actions: confirm, edit, reject, merge, accept all (AC-R7.2, AC-R7.3) ----
 
-/** What a store call found. "gone": the item or proposal is not there; "decided": someone already decided it. */
-export type ReviewOutcome = "done" | "gone" | "decided" | "no_fact";
+/**
+ * What a store call found. "gone": the item or proposal is not there; "decided": someone already decided it; "minor": "Same
+ * person" was asked for someone marked as under 18, so nothing was merged (CR2-P5).
+ */
+export type ReviewOutcome = "done" | "gone" | "decided" | "no_fact" | "minor";
 
 export interface ReviewActionStore {
   /** Marks the Fact confirmed, so identity resolution uses it (AC-R7.4), and closes the item. */
@@ -308,9 +355,12 @@ export interface ReviewActionStore {
   rejectDuplicate(proposalId: string, memberId: string, ctx: WorkspaceContext): Promise<ReviewOutcome>;
   /** Confirms every high-confidence, still proposed Fact of one Import. Returns how many. */
   acceptAll(importId: string, memberId: string, ctx: WorkspaceContext): Promise<number>;
-  /** A quick lead's possible match is the same person: the new one is merged into the existing one (undoable). */
+  /**
+   * A new person's possible match is the same person: the new one is merged into the existing one (undoable). A withdrawn
+   * existing person becomes active only when the new one holds their own answer from the form (CR-S05).
+   */
   sameMatch(itemId: string, memberId: string, ctx: WorkspaceContext): Promise<ReviewOutcome>;
-  /** A quick lead's possible match is someone else: both stay as they are. */
+  /** A new person's possible match is someone else: both stay as they are. */
   keepMatch(itemId: string, memberId: string, ctx: WorkspaceContext): Promise<ReviewOutcome>;
 }
 
@@ -338,6 +388,7 @@ export const REVIEW_ERRORS = {
   decided: "Someone already decided this item. Nothing was changed.",
   noFact: "This item has no detail to confirm or edit. You can dismiss it.",
   noneToAccept: "That import has no high-confidence details left to accept.",
+  minor: "That person is marked as under 18, so no contact details can be added to them. Nothing was changed. Keep them as two people.",
   unavailable: "This could not be done right now. Nothing was changed. Try again later.",
 } as const;
 export type ReviewErrorCode = keyof typeof REVIEW_ERRORS;
@@ -349,8 +400,8 @@ export const REVIEW_DONE = {
   merged: "Merged into one person. The merge keeps both records, so it can be undone.",
   kept: "Kept as two people.",
   accepted: "The high-confidence details of that import are confirmed.",
-  match_merged: "Merged into the person you already had. Their deal moved with them, and the merge can be undone below. No consent was recorded.",
-  match_kept: "Kept as two people. The matching details stay with the person who already had them, and no consent was recorded for the new person.",
+  match_merged: "Merged into the person you already had. Their deal moved with them, and the merge can be undone below. This decision recorded no consent.",
+  match_kept: "Kept as two people. The matching details stay with the person who already had them.",
 } as const;
 export type ReviewDoneCode = keyof typeof REVIEW_DONE;
 

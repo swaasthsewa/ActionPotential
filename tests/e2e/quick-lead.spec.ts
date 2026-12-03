@@ -116,7 +116,7 @@ test("a lead whose phone someone already has waits on /review and is never merge
   await page.waitForURL(/\/review$/);
   await settled(page);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(/^Review:\s?\d+ (item is|items are) waiting for your review$/);
-  const item = page.getByRole("region", { name: "Added by hand" }).locator("li.app-card").filter({ hasText: "Match Second" });
+  const item = page.getByRole("region", { name: "Possible matches" }).locator("li.app-card").filter({ hasText: "Match Second" });
   await expect(item).toContainText("Match Second was added by hand with the same phone number as Match First. They were not merged.");
   await expect(item).toContainText("No consent was recorded and no draft was made for the new person while this waits.");
   await expectNoHorizontalScroll(page);
@@ -125,7 +125,7 @@ test("a lead whose phone someone already has waits on /review and is never merge
   await page.waitForURL(/\/review\?done=match_kept$/);
   await settled(page);
   await expect(page.locator("main p[role=status]")).toHaveText(/^Kept as two people\./);
-  await expect(page.getByRole("region", { name: "Added by hand" }).locator("li.app-card").filter({ hasText: "Match Second" })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Possible matches" }).locator("li.app-card").filter({ hasText: "Match Second" })).toHaveCount(0);
 });
 
 test("without script, Add a person is a link to /people/new, whose form saves the same way (CR2-R20.1)", async ({ page, browser, clientIp }) => {
