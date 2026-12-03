@@ -33,7 +33,9 @@ college fairs, WhatsApp chats, email threads and old CRM exports.
 
 ## Non-goals
 
-- No bulk marketing. It drafts one-to-one follow-ups that a person approves and sends.
+- No bulk sending. It drafts follow-ups that a person approves and sends. Campaigns (CR-02) prepare one waiting draft
+  per eligible person through the Consent_Gate for that purpose and channel; each is approved and opened in the user's
+  own WhatsApp or mail by a person (Addendum 02 section 2.2).
 - It never reads anyone's WhatsApp or mailbox live. It only reads export files the user uploads.
 - No scraping of websites, search engines or social networks.
 - No buying or enriching contact data from third parties.

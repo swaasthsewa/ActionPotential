@@ -1409,3 +1409,31 @@ Full options, pros, cons and impact are in `PRD/ActionPotential-prd-addendum-01.
 **Plan and usage (CR1-R59):** one open plan request per workspace (a second is refused with fixed words); demo copies cannot request a change. The audit row records whether there was a message, never its text.
 
 **e2e isolation:** each phase M spec makes its own workspace and plan codes. Specs that publish test plans hold a shared lock, and the `/pricing` "nothing published yet" check takes it exclusively, so they never race.
+
+## 2026-12-03 | CR-02 planning (PRD Addendum 02 and spec), branch cr2/w0
+
+Source: the owner's unified build plan CR-02. Addendum: `PRD/ActionPotential-prd-addendum-02.md`. Spec: `.kiro/specs/action-potential-cr-02/`. Every decision below proceeds on its recommended default until the owner answers.
+
+**Owner decisions D1 to D9 (full analysis in Addendum 02 section 9):**
+
+| Id | Question | A (recommended) | B | Impact of A | Blocks |
+|---|---|---|---|---|---|
+| D1 | Password reset without an email sender | Owner-issued and operator-issued one-time links. Pro: the App still sends nothing; no SES set-up. Con: a locked-out owner needs an operator | SES email. Pro: self-service. Con: a second outbound channel, domain and bounce handling | Table 0043, buttons on `/admin` and `/ops`, page `/reset`; B can reuse the same tokens later | W2-A6 |
+| D2 | Publish workspace verification keys | Owner opts in; `/verify` checks any published key. Pro: anyone can verify a real export; enables the badge. Con: the public key and workspace name become public for that workspace | Never publish; the owner shares a key bundle. Pro: nothing public. Con: no badge | Table 0042, publish and revoke, a public page with no person data; reversible by revoking | W2-I2 |
+| D3 | Morning brief leaves the App | Opt-in webhook, counts and first names only. Pro: reaches the owner daily. Con: the one outbound call, an SSRF surface | Calendar files only. Pro: no outbound call. Con: no daily push | A Scheduler job, a settings field, the SSRF guard (public addresses only, checked after DNS, no redirects, 3 tries) | W2-D4 |
+| D4 | Guardian-approved follow-up target | The guardian's contact once confirmed. Pro: closes parked H/44.1 and Loop C. Con: the guardian's contact is stored, encrypted | Keep minors without follow-up. Con: the admissions loop stays a dead end | Migration 0041; `admissions_updates` to guardians only; the minor's own contact is never stored | W2-F3 |
+| D5 | Sign-up for real businesses | Closed behind `SIGNUP_OPEN` until Go live ships. Pro: no real data in a workspace that cannot leave sandbox. Con: prospects need an invite | Open now, sandbox until promoted. Con: real data before Go live and retention exist | One config key read by `/signup`, the sign-up API, `/signin`, `/pricing` and `/admin` | W1-A2 |
+| D6 | What "handed over" means | Opened in the App; "I sent it" is a separate confirmation. Pro: counts follow what the user did. Con: one more tap | Track only sent. Con: loses the record of the consent check at hand-over | `drafts.sent_confirmed_at` (0038); Outcomes, Today and reminders read it | W1-B1 |
+| D7 | WhatsApp group chats | Build in Wave 3. Pro: persona 4 and original task 50. Con: participants who agreed to nothing | Keep refusing groups | The user picks the buyers; no basis is assumed from a group | W3-G7 |
+| D8 | Live voice transcription | Build in Wave 3 after presigned uploads. Pro: voice in production. Con: an IAM grant and audio sent to Amazon Transcribe | Keep voice sandbox only | Audio deleted from S3 after the job whatever the outcome; no voice for minors | W3-E10 |
+| D9 | Work after the `submission` tag | Tag what is green; later work goes to `develop`. Pro: the judged branch stays frozen | Hold the submission until every wave is done | Gates before the tag merge to `main`, gates after it to `develop` | Schedule |
+
+**Planning choices made while writing the spec (routine; recommended option taken):**
+- **Spec folder:** `.kiro/specs/action-potential-cr-02/` instead of the plan's `.kiro/specs/cr-02/`, to match the two existing specs, `/lab` and the scripts.
+- **A ninth contract:** `src/platform/ai-gateway/budget-contracts.ts` (`BudgetRefusal`), plus the `SIGNUP_OPEN` config key in Wave 0. W1-C3 needs W1-J3's refusal type and W1-J2 needs W1-A2's flag inside the same parallel wave; with both defined in Wave 0, each side builds against them.
+- **Page CSS ownership:** `styles/pages/<page>.css` belongs to the zone that owns the page, instead of falling to Z0. Without this, every shell-migration task would need a request to Z0.
+- **Uncovered parts of CR-01 task 51 folded into existing tasks** (so the task count stays at 86): one owner per sender into W3-G7; matched line into W2-G5; CR-M02 into W3-L5; the MCP key page into W2-J6; `select` targets into W3-L7; CR-O03 sizing into W4-01; CR-A02's day and revival budget into W3-L4; CR-S12's compliance-route list and URL passwords into W3-Z2; `clock_offset_days` into W3-L6; Indian digit normalisation into W1-B2.
+- **Non-goal amended:** "No bulk marketing" becomes "No bulk sending", because campaigns create one waiting draft per eligible person, each opened by a person. Principle 1 (the App never sends) is unchanged.
+- **Merge order:** ZL added last, because it works in Wave 3 only.
+- **Wave 1 has 10 zones:** ZH and ZL have no Wave 1 tasks.
+- **Tooling:** `spec:sync` now reports all three specs and reads CR1, CR2 and wave ids, and it expands cited ranges ("CR1-R53.1 to CR1-R53.4"). After that change, the CR-01 report lists two criteria that no task cites: CR1-R23.5 and CR1-R23.6. They are recorded here and left in the closed CR-01 spec. `docs/task-status.md` gains a CR-02 section.

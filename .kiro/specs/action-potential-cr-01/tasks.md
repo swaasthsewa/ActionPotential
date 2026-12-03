@@ -676,20 +676,60 @@ Task numbers are unique but not in reading order: tasks 52 to 66 were added for 
 
 ### Phase K. Before real customers (after the `submission` tag, on `develop`)
 
-- [ ] 51. Remaining SHOULD change requests, one sub-task per criterion of CR1-R50, in this order:
-  1. CR1-R50.1 (pending match);
-  2. CR1-R50.5 (sign-up, with original task 36);
-  3. CR1-R50.3;
-  4. CR1-R50.4;
-  5. CR1-R50.2;
-  6. CR1-R50.6;
-  7. CR1-R50.7;
-  8. CR1-R50.8;
-  9. CR1-R50.9;
-  10. CR1-R50.11;
-  11. CR1-R50.12;
-  12. CR1-R50.13;
-  13. CR1-R50.10.
-  - _Requirements: CR1-R50.1 to CR1-R50.13_
+- [ ] 51. Remaining SHOULD change requests, one sub-task per criterion of CR1-R50, in this order
+  - Delivered by CR-02 (`.kiro/specs/action-potential-cr-02/`, Addendum 02 section 10). Each sub-task is ticked when the
+    CR-02 tasks it names pass their gate.
+  - [ ] 51.1 CR1-R50.1: pending match (CR-S05)
+    - _Requirements: CR1-R50.1_
+    - _Depends on: CR-02 W3-C8_
+    - Done when CR-02 task W3-C8 passes its gate.
+  - [ ] 51.2 CR1-R50.5: sign-up and receipt wording, with original task 36 (CR-S11)
+    - _Requirements: CR1-R50.5_
+    - _Depends on: CR-02 W1-A2, W1-J2, W3-L8_
+    - Done when CR-02 tasks W1-A2, W1-J2, W3-L8 pass their gate.
+  - [ ] 51.3 CR1-R50.3: scrypt limit and `Sec-Fetch-Site` (CR-S09)
+    - _Requirements: CR1-R50.3_
+    - _Depends on: CR-02 W1-A5, W3-A7_
+    - Done when CR-02 tasks W1-A5, W3-A7 pass their gate.
+  - [ ] 51.4 CR1-R50.4: workspace columns and the ledger lock key (CR-S10)
+    - _Requirements: CR1-R50.4_
+    - _Depends on: CR-02 W3-L6_
+    - Done when CR-02 task W3-L6 passes its gate.
+  - [ ] 51.5 CR1-R50.2: a sender named "You" (CR-S08)
+    - _Requirements: CR1-R50.2_
+    - _Depends on: CR-02 W1-G4_
+    - Done when CR-02 task W1-G4 passes its gate.
+  - [ ] 51.6 CR1-R50.6: copy check and secret scan roots (CR-S12)
+    - _Requirements: CR1-R50.6_
+    - _Depends on: CR-02 W3-Z2_
+    - Done when CR-02 task W3-Z2 passes its gate.
+  - [ ] 51.7 CR1-R50.7: identity lock, scheduler entry point, job priority (CR-D07)
+    - _Requirements: CR1-R50.7_
+    - _Depends on: CR-02 W3-L2_
+    - Done when CR-02 task W3-L2 passes its gate.
+  - [ ] 51.8 CR1-R50.8: AI calls outside the job transaction (CR-D08)
+    - _Requirements: CR1-R50.8_
+    - _Depends on: CR-02 W3-L1_
+    - Done when CR-02 task W3-L1 passes its gate.
+  - [ ] 51.9 CR1-R50.9: time zone, one owner per sender, matched line, one receipt per channel, nameless cards (CR-D09)
+    - _Requirements: CR1-R50.9_
+    - _Depends on: CR-02 W1-G1, W3-G7, W2-G5, W1-E5_
+    - Done when CR-02 tasks W1-G1, W3-G7, W2-G5, W1-E5 pass their gate.
+  - [ ] 51.10 CR1-R50.11: output allowance, model ids, whole-number matching (CR-A02 to CR-A04)
+    - _Requirements: CR1-R50.11_
+    - _Depends on: CR-02 W3-L4, W1-B2, W1-G4_
+    - Done when CR-02 tasks W3-L4, W1-B2, W1-G4 pass their gate.
+  - [ ] 51.11 CR1-R50.12: MCP fixes (CR-M01, CR-M02)
+    - _Requirements: CR1-R50.12_
+    - _Depends on: CR-02 W3-L5_
+    - Done when CR-02 task W3-L5 passes its gate.
+  - [ ] 51.12 CR1-R50.13: hygiene, owner sizing, steering (CR-U07, CR-O02, CR-O03, CR-Q03)
+    - _Requirements: CR1-R50.13_
+    - _Depends on: CR-02 W3-L7, W2-J6, W4-01, W0-05_
+    - Done when CR-02 tasks W3-L7, W2-J6, W4-01, W0-05 pass their gate.
+  - [ ] 51.13 CR1-R50.10: the presigned S3 path, before the first real customer (CR-D10)
+    - _Requirements: CR1-R50.10_
+    - _Depends on: CR-02 W3-L3_
+    - Done when CR-02 task W3-L3 passes its gate.
   - _Depends on: 49_
   - Done when each criterion has a passing test or an owner confirmation, and CI is green.
