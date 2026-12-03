@@ -1649,3 +1649,12 @@ zone's main design choices:
 - Four motion tests read the `--sweep-step` custom property as text. The production CSS minifier now writes `140ms` as
   `.14s`, which is the same time; the spec compares milliseconds.
 - After the fixes the failed specs passed, and mobile-360 and narrow-320 passed in full (302 each, 6 skipped).
+
+**Fixed in CI on the Wave 3 pull request (Z0):**
+- unit-windows: the output-limits test built a path from `URL.pathname`, which doubles the drive letter on Windows; it now
+  uses `fileURLToPath`. The deploy-poll test runs the bash deploy script with fake commands on PATH, so it is skipped on
+  Windows (the script runs on Linux or macOS).
+- unit (both runners): the seeded property test for calendar notes found that "77.99-805" was kept as if it were a date. A
+  note now keeps a digit run only when it is a real date: one separator used twice, a month from 1 to 12, a day from 1 to 31,
+  and a year of two digits or from 1900 to 2099 (`isCalendarDate` in `src/modules/next-action/calendar.ts`). The property
+  allows exactly those dates, and a fixed test holds the CI cases. 150 extra seeds passed locally.
