@@ -26,6 +26,19 @@ export const dailyCardPhotoPurge: Schedule = { queue: CARD_PHOTO_PURGE_QUEUE, ke
 /** The hourly signed Ledger_Checkpoint (src/modules/consent/checkpoint, AC-R12.8, AC-R32.7). */
 export { hourlyLedgerCheckpoint, LEDGER_CHECKPOINT_QUEUE } from "../consent/checkpoint/index.ts";
 export const schedulerJobSchedules: Schedule[] = [dailyRevival, hourlyDemoCleanup, dailyCardPhotoPurge, hourlyLedgerCheckpoint];
+/**
+ * The opt-in morning brief (CR-02 W2-D4, src/modules/scheduler-jobs/brief.ts): a check every 15 minutes and the day's send job.
+ * Kept out of schedulerJobSchedules until the Worker registers morningBriefHandlers (src/composition.ts), so a check is never
+ * enqueued without its handler.
+ */
+export {
+  MORNING_BRIEF_CHECK_QUEUE,
+  MORNING_BRIEF_SEND_QUEUE,
+  morningBriefCheck,
+  morningBriefHandlers,
+  type BriefJobDeps,
+} from "./brief.ts";
+export { createPgBriefJobStore } from "./brief-pg-store.ts";
 
 export interface RevivalJobStore {
   /** The workspace's clock offset and stall window. */

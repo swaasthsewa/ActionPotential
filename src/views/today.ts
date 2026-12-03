@@ -7,7 +7,7 @@ import type { NextActionFacts } from "../modules/next-action/index.ts";
 import type { TodayPersonFacts, TodaySummary } from "../modules/today/index.ts";
 import type { PageState } from "./imports.ts";
 import { formatInr, rupeeAmountsIn } from "./money.ts";
-import { dayLabel, daysBetween } from "./day-label.ts";
+import { reminderDue, userRemindersView, type TodayUserReminders, type UserRemindersView } from "./today-reminders.ts";
 
 /** What one query round gathers about a Person, before the Next_Action_Engine reads it. */
 export interface PersonRaw {
@@ -129,6 +129,8 @@ export interface TodayDashboard {
   kpis: TodayKpis;
   /** CR1-R32.5: reminders due by the end of the follow-up week, and the Workspace's local date they are read against. */
   reminders?: { today: string; items: TodayReminder[] };
+  /** CR2-R21.1: the user's own reminders (src/modules/next-action), open and due by the end of the week. */
+  userReminders?: TodayUserReminders;
 }
 
 export interface WeeklyBriefInput {
@@ -227,17 +229,12 @@ export interface TodayDashboardView extends TodayPageView {
   revival: { label: string; href: string } | null;
   /** CR1-R32.5: "Reminders due", the open reminders of "sent" Outcomes; null when there are none. */
   reminders: TodayRemindersView | null;
+  /** CR2-R21.1: the user's reminders, due (with Done and Snooze) and coming up this week; null when there are none. */
+  userReminders: UserRemindersView | null;
 }
 
 /** "Due today", "Due tomorrow", "Due on 12 Dec 2026" or "Overdue since 9 Dec 2026", read against the local date `today`. */
-export function reminderDue(dueOn: string, today: string): { due: string; overdue: boolean } {
-  const days = daysBetween(today, dueOn);
-  if (Number.isNaN(days)) return { due: `Due on ${dayLabel(dueOn)}`, overdue: false };
-  if (days < 0) return { due: `Overdue since ${dayLabel(dueOn)}`, overdue: true };
-  if (days === 0) return { due: "Due today", overdue: false };
-  if (days === 1) return { due: "Due tomorrow", overdue: false };
-  return { due: `Due on ${dayLabel(dueOn)}`, overdue: false };
-}
+export { reminderDue };
 
 /** CR1-R32.5: the reminders list, one line per reminder, each linking to the person. Null when there are none. */
 export function remindersView(r: TodayDashboard["reminders"]): TodayRemindersView | null {
@@ -264,18 +261,22 @@ export function sentenceWithReminders(sentence: string, reminders: number, nothi
 
 /** CR1-R29.1, CR1-R29.2: the Today header, KPI row and brief, on top of the existing lists (todayPageView). */
 export function todayDashboardView(load: { ok: true; dashboard: TodayDashboard; demo: boolean } | { ok: false }): TodayDashboardView {
-  if (!load.ok) return { ...todayPageView({ ok: false }), kicker: null, kpis: [], brief: null, revival: null, reminders: null };
+  if (!load.ok) return { ...todayPageView({ ok: false }), kicker: null, kpis: [], brief: null, revival: null, reminders: null, userReminders: null };
   const { summary: s, kpis: k } = load.dashboard;
   const page = todayPageView({ ok: true, summary: s });
   const reminders = remindersView(load.dashboard.reminders);
-  // CR1-R32.5: a reminder is something that needs the user, so Today is no longer empty and the sentence counts it.
-  const base: TodayPageView = reminders
-    ? { ...page, sentence: sentenceWithReminders(page.sentence, reminders.items.length), ...(page.state === "empty" ? { state: "ready" as const, action: null } : {}) }
-    : page;
+  const userReminders = userRemindersView(load.dashboard.userReminders);
+  // CR1-R32.5, CR2-R21.1: a reminder is something that needs the user, so Today is no longer empty and the sentence counts it.
+  const reminderCount = (reminders?.items.length ?? 0) + (userReminders?.total ?? 0);
+  const base: TodayPageView =
+    reminderCount > 0
+      ? { ...page, sentence: sentenceWithReminders(page.sentence, reminderCount), ...(page.state === "empty" ? { state: "ready" as const, action: null } : {}) }
+      : page;
   const name = k.workspaceName.replace(/\s+/g, " ").trim();
   return {
     ...base,
     reminders,
+    userReminders,
     kicker: name ? `Today · ${name}` : "Today",
     kpis: [
       { key: "quoted", label: "Quoted value", value: formatInr(k.quotedValueMinor), note: "Sum across confirmed quotes", simulated: load.demo, link: null, tint: null },

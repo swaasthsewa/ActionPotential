@@ -1,6 +1,7 @@
 // Today in a Demo_Copy (CR-01 task 21.2): CR1-R29.1 (kicker, status h1, the two buttons), CR1-R29.2 (the four KPI cards),
 // CR1-R29.3 (the weekly brief copied to the clipboard, confirmed by a toast; a refused clipboard shows the text instead),
-// AC-R34.9, AC-R34.10 (no sideways scroll at 320 px) and axe in every theme. Runs in each viewport project
+// AC-R34.9, AC-R34.10 (no sideways scroll at 320 px) and axe in every theme; CR2-R21.1 (CR-02 W2-D2: the user's reminders in
+// the "Reminders due" card, overdue first, with Done and Snooze; the full flow is tests/e2e/reminders.spec.ts). Runs in each viewport project
 // (desktop-1440, mobile-360, narrow-320). Needs DEMO_ENABLED=true (playwright.config.ts).
 import { expect, expectNoAxeViolationsInAllThemes, expectNoHorizontalScroll, test } from "./fixtures.ts";
 import { persona, settled } from "./demo-helpers.ts";
@@ -79,5 +80,37 @@ test("when the browser refuses the clipboard, the brief is shown in a box to cop
 
 test("Today passes axe in every theme", async ({ page }) => {
   await persona(page, "Owner");
+  await expectNoAxeViolationsInAllThemes(page);
+});
+
+test("a due reminder shows in the Reminders due card with Done and Snooze, counted in the heading, and fits 320 px (CR2-R21.1)", async ({ page }) => {
+  await persona(page, "Owner");
+  await page.goto("/people");
+  await settled(page);
+  await page.getByRole("link", { name: "Kabir Mehta" }).first().click();
+  await page.waitForURL(/\/people\/[0-9a-f-]{36}$/);
+  await settled(page);
+  const personId = new URL(page.url()).pathname.split("/").pop() ?? "";
+  const dueOn = (await page.getByLabel("Due on").getAttribute("min")) ?? "";
+  const res = await page.request.post("/api/reminders", {
+    form: { personId, dueOn, kind: "follow_up", note: "Today spec reminder", back: `/people/${personId}` },
+    headers: { Origin: new URL(page.url()).origin },
+    maxRedirects: 0,
+  });
+  expect(res.status()).toBe(303);
+  await page.goto("/");
+  await settled(page);
+  await expect(page.getByRole("heading", { level: 1 })).toContainText(/\d+ reminders? (is|are) due this week/);
+  const card = page.getByRole("region", { name: "Reminders due" });
+  const item = card.locator("li[data-reminder]").filter({ hasText: "Today spec reminder" });
+  await expect(item.getByRole("link", { name: "Kabir Mehta" })).toHaveAttribute("href", `/people/${personId}`);
+  await expect(item.getByRole("button", { name: "Done: Follow up with Kabir Mehta" })).toBeVisible();
+  await expect(item.getByRole("button", { name: "Snooze 1 day: Follow up with Kabir Mehta" })).toBeVisible();
+  await expect(item.getByRole("button", { name: "Snooze 3 days: Follow up with Kabir Mehta" })).toBeVisible();
+  await expect(card.getByRole("link", { name: "Download the next 7 days as a calendar file" })).toHaveAttribute("href", "/api/reminders/week.ics");
+  await expectNoHorizontalScroll(page);
+  await page.setViewportSize({ width: 320, height: 640 });
+  await settled(page);
+  await expectNoHorizontalScroll(page);
   await expectNoAxeViolationsInAllThemes(page);
 });
