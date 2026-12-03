@@ -19,11 +19,15 @@
 // contact staff typed, which is not the minor's). On review a member types the name (or removes the card); the photo is
 // deleted then, and this job runs again (fields.review "naming") to make the person as the card would have. A card with a
 // phone and an email records a basis per channel: one receipt for email and one for WhatsApp.
+// CR-02 W3-E11 (CR2-R43.1): a card photo may hold the back of the card under its front (`sides` 2, put together on the phone,
+// src/modules/cards/sides.ts). The sync stores that in fields.sides, the job reads both sides in one go and merges them into
+// one card, and fields.nameLatin keeps the Latin form of a name written in Devanagari or Tamil (the name itself as written).
 import type { WorkspaceContext } from "../../platform/clock/index.ts";
 import type { Gateway } from "../../platform/ai-gateway/index.ts";
 import { sniff } from "../upload/index.ts";
 import type { UploadRule } from "../../platform/storage/direct-upload.ts";
 import { extractCard, type ExtractedCard } from "../cards/index.ts";
+import { latinName } from "../cards/script.ts";
 import type { CardReading } from "../cards/reader.ts";
 import type { Channel } from "../consent/types.ts";
 import { normaliseEmail, normalisePhone } from "../identity/index.ts";
@@ -77,6 +81,8 @@ export interface SyncInput {
    */
   imageRef?: UploadedRef | null;
   audioRef?: UploadedRef | null;
+  /** "2" when the photo holds the back of the card under its front (CR2-R43.1); anything else reads as one side. */
+  sides?: unknown;
 }
 
 /** An object the browser uploaded, as the Web process checked it after the PUT. */
@@ -118,6 +124,8 @@ export interface NewCapture {
   adult: boolean | null;
   /** The guardian's contact, normalised (E.164 or lowercase email); only for a minor. */
   guardianContact: string | null;
+  /** 2 when the photo holds the front above the back (CR2-R43.1); absent or 1 for one side or a badge. */
+  sides?: 1 | 2;
 }
 
 export type SyncRefusal = {
@@ -224,6 +232,8 @@ export function validateSync(i: SyncInput, nowIso: string): { ok: true; capture:
       audioSize: audioRef?.sizeBytes ?? null,
       adult,
       guardianContact: guardian ? guardian.value : null,
+      // Only a photo has sides: a badge's details come from its code.
+      sides: !badge && (i.sides === "2" || i.sides === 2) ? 2 : 1,
     },
   };
 }
@@ -282,6 +292,8 @@ export interface CardFields {
   email: string | null;
   phone: string | null;
   website: string | null;
+  /** The name in Latin letters when it is written in Devanagari or Tamil (CR2-R43.1); null for a name in Latin letters. */
+  nameLatin: string | null;
 }
 
 /** Thrown for a budget or provider failure, so the Worker retries the job with backoff instead of giving up on the card. */
@@ -368,6 +380,7 @@ export function cardFields(card: ExtractedCard): CardFields {
     email: card.emails[0]?.value.toLowerCase() ?? null,
     phone: card.phones[0]?.value ?? null,
     website: card.website?.value ?? null,
+    nameLatin: card.nameLatin ?? latinName(card.name?.value),
   };
 }
 
@@ -395,7 +408,9 @@ export async function processCapture(deps: ProcessDeps, ws: string, id: string, 
   const simulated = reading.simulated;
   if (reading.unreadable) return keepForReview(deps, ws, c, "unreadable", null, null, simulated);
   const regions = reading.regions;
-  const out = await (deps.step ?? direct)("extract_card", () => extractCard(deps.gateway as Gateway, { cardId: id, regions }, ctx));
+  // CR2-R43.1: a two-sided photo is read in one go and its sides merged (src/modules/cards/sides.ts).
+  const sides = c.fields?.sides === 2 ? 2 : 1;
+  const out = await (deps.step ?? direct)("extract_card", () => extractCard(deps.gateway as Gateway, { cardId: id, regions, sides }, ctx));
   // A photo with nothing readable on it (a blurry card) is a capture with no readable name: kept for review (CR2-R12.5).
   if (out.status === "unreadable") return keepForReview(deps, ws, c, "unreadable", null, null, simulated);
   if (out.status !== "extracted") {
@@ -510,7 +525,7 @@ async function completeReview(deps: ProcessDeps, ws: string, c: StoredCapture, c
     return "done";
   }
   const organisation = typeof before.organisation === "string" && before.organisation.trim() !== "" ? before.organisation.trim() : null;
-  const fields: Record<string, unknown> = { ...omit(before, "reviewed", "reason"), name: typed.name, phone: typed.phone, email: typed.email, review: "named" };
+  const fields: Record<string, unknown> = { ...omit(before, "reviewed", "reason"), name: typed.name, nameLatin: latinName(typed.name), phone: typed.phone, email: typed.email, review: "named" };
   const personId = await addPerson(deps, ws, c, { name: typed.name, organisation, email: typed.email, phone: typed.phone }, fields, simulated, ctx);
   await deps.finish(ws, c.id, { status: "done", fields, personId, simulated, card: null });
   return "done";

@@ -2,8 +2,13 @@
 // extractCards sends each card's region texts to the AI_Gateway purpose `card_extract`, one call per card. A card that is
 // unreadable, is not a business card, or whose call is refused is reported and the rest of the batch continues. The text
 // of each region comes from the Vision port (not wired here); nothing in this module reads an image or the clock.
+// CR-02 W3-E11 (CR2-R43.1): a two-sided card (front above back in one photo, ./sides.ts) is still one card_extract call; its
+// fields are split by the side their region is on and merged by the rule in ./sides.ts. A name in Devanagari or Tamil is kept
+// as written, with its Latin form in `nameLatin` (./script.ts).
 import type { WorkspaceContext } from "../../platform/clock/index.ts";
 import { GatewayError, type Gateway } from "../../platform/ai-gateway/index.ts";
+import { mergeSides, sideOf, type CardSide, type SetAside } from "./sides.ts";
+import { latinName } from "./script.ts";
 
 /** Where a region sits on the card image, as fractions of the image width and height (0 to 1). */
 export interface RegionBox {
@@ -23,6 +28,8 @@ export interface CardRegion {
 export interface CardInput {
   cardId: string;
   regions: CardRegion[];
+  /** 2 when the photo holds the front above the back (./sides.ts); absent or 1 for one side. */
+  sides?: 1 | 2;
 }
 
 export type CardFieldName = "name" | "title" | "organisation" | "phone" | "email" | "website" | "address";
@@ -33,12 +40,15 @@ export interface CardField {
   confidence: number;
   regionId: string;
   box: RegionBox;
+  /** On a two-sided card: the side it was read on. */
+  side?: CardSide;
 }
 
 export interface OtherText {
   text: string;
   regionId: string;
   box: RegionBox;
+  side?: CardSide;
 }
 
 export interface ExtractedCard {
@@ -52,6 +62,15 @@ export interface ExtractedCard {
   address: CardField | null;
   /** Region text that no field accounts for. */
   other: OtherText[];
+  /** 2 for a card read from its front and back (./sides.ts); absent for one side. */
+  sides?: 2;
+  /**
+   * The name in Latin letters when it is written in Devanagari or Tamil: the Latin name printed on the other side of the card,
+   * else the App's transliteration (./script.ts). Null or absent for a name in Latin letters.
+   */
+  nameLatin?: string | null;
+  /** On a two-sided card: back values of a field whose front value won (./sides.ts rule 2), shown on the review. */
+  setAside?: SetAside[];
 }
 
 export type CardOutcome =
@@ -76,7 +95,7 @@ interface ModelOutput {
   unreadable?: boolean;
 }
 
-const squash = (s: string): string => s.toLowerCase().replace(/[\s\-().,]/g, "");
+const squash = (s: string): string => s.normalize("NFC").toLowerCase().replace(/[\s\-().,]/g, "");
 
 const FIELD_NAMES: readonly string[] = ["name", "title", "organisation", "phone", "email", "website", "address"];
 
@@ -132,6 +151,7 @@ export async function extractCard(gateway: Gateway, input: CardInput, ctx: Works
   const cardId = input.cardId;
   const readable = input.regions.filter((r) => r.text.trim() !== "");
   if (readable.length === 0) return { cardId, status: "unreadable" };
+  const sideOfRegion = new Map(readable.map((r) => [r.id, sideOf(r.box)]));
   let output: ModelOutput;
   try {
     output = await gateway.run<ModelOutput>("card_extract", { sources: readable.map((r) => ({ id: r.id, text: r.text })) }, ctx);
@@ -142,7 +162,19 @@ export async function extractCard(gateway: Gateway, input: CardInput, ctx: Works
   if (typeof output !== "object" || output === null) return { cardId, status: "failed", code: "invalid_output" };
   if (output.unreadable === true) return { cardId, status: "unreadable" };
   if (!Array.isArray(output.fields)) return { cardId, status: "failed", code: "invalid_output" };
-  const card = build({ cardId, regions: readable }, validFields(output.fields, new Set(readable.map((r) => r.id))));
+  const fields = validFields(output.fields, new Set(readable.map((r) => r.id)));
+  let card: ExtractedCard;
+  if (input.sides === 2) {
+    // One call read both sides; each side's fields and left-over text are built from its own regions, then merged.
+    const on = (side: CardSide) => ({ regions: readable.filter((r) => sideOfRegion.get(r.id) === side), fields: fields.filter((f) => sideOfRegion.get(f.region) === side) });
+    const front = on("front");
+    const back = on("back");
+    card = mergeSides(cardId, build({ cardId, regions: front.regions }, front.fields), build({ cardId, regions: back.regions }, back.fields));
+  } else {
+    card = build({ cardId, regions: readable }, fields);
+    const nameLatin = latinName(card.name?.value);
+    if (nameLatin) card.nameLatin = nameLatin;
+  }
   if (!looksLikeCard(card)) return { cardId, status: "not_a_card" };
   return { cardId, status: "extracted", card };
 }

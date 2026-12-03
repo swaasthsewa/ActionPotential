@@ -5,6 +5,8 @@
 // own, and the speech and AI calls run between them as one job step, with no transaction open. A try that throws has written
 // nothing, so the recording is still there: before the final attempt the handler throws again (the recording kept for the
 // retry, which reuses a finished step); on the final attempt the recording is deleted with an audit row and the handler returns.
+// CR-02 W3-E10 (CR2-R37.2): Amazon Transcribe's calls (start, polls, the transcript read and the clean-up) all run inside that
+// step; the recording's S3 object is deleted by migration 0048's trigger when `save` or `deleteVoiceAudio` drops its type.
 import { withWorkspace, type TxClient } from "../../platform/tenancy/index.ts";
 import { recordAudit } from "../../platform/audit/index.ts";
 import { staged, type JobHandler } from "../../platform/jobs/index.ts";
@@ -13,7 +15,7 @@ import type { AiSpeechPort } from "../../platform/ports/index.ts";
 import { DEFAULT_MAX_ATTEMPTS } from "../../platform/jobs/index.ts";
 import type { WorkspaceContext } from "../../platform/clock/index.ts";
 import { processVoiceNote, voiceAttempt, type StoredVoiceNote, type VoiceDeps } from "./voice.ts";
-import { VOICE_NOTE_UPLOAD, voiceStatusOf, type AudioType } from "./voice-note.ts";
+import { voiceStatusOf, type AudioType } from "./voice-note.ts";
 import type { DirectUploads } from "../../platform/storage/direct-upload.ts";
 import { VOICE_QUEUE } from "./pg-store.ts";
 
@@ -22,24 +24,19 @@ const rowsOf = (r: unknown): Row[] => ((r as { rows?: Row[] })?.rows ?? []) as R
 const audioTypeOf = (v: unknown): AudioType | null => (v === "webm" || v === "ogg" || v === "mp4" ? v : null);
 
 /**
- * A recording in S3 (CR2-R37.1, migration 0048 audio_key) is read through `uploads` with the voice note limit; one that is gone
- * reads as no recording. W3-E10 (Amazon Transcribe) reads the same object by its s3:// URI instead (DirectUploads.uri).
+ * One capture's voice note. A recording in S3 (CR2-R37.1, migration 0048 audio_key) is not read here: the job reads it with the
+ * voice note limit for a port that takes bytes, or gives Amazon Transcribe its URI (W3-E10), outside any transaction.
  */
-export async function loadVoiceNote(client: TxClient, ws: string, id: string, uploads: DirectUploads | null = null): Promise<StoredVoiceNote | null> {
+export async function loadVoiceNote(client: TxClient, ws: string, id: string): Promise<StoredVoiceNote | null> {
   const r = await withWorkspace(client, ws, async (tx) =>
     rowsOf(await tx.query("SELECT id, voice_status, audio, audio_key, audio_type, note FROM captures WHERE workspace_id = $1::uuid AND id = $2::uuid", [ws, id]))[0],
   );
   if (!r) return null;
-  let audio: Uint8Array | null = r.audio instanceof Uint8Array ? r.audio : null;
-  if (!audio && typeof r.audio_key === "string") {
-    if (!uploads) throw new Error("this voice note is in S3, but the Worker has no S3 storage");
-    const got = await uploads.read(ws, VOICE_NOTE_UPLOAD, r.audio_key);
-    audio = got.ok ? got.bytes : null;
-  }
   return {
     id: String(r.id),
     voiceStatus: voiceStatusOf(r.voice_status),
-    audio,
+    audio: r.audio instanceof Uint8Array ? r.audio : null,
+    audioKey: typeof r.audio_key === "string" ? r.audio_key : null,
     audioType: audioTypeOf(r.audio_type),
     note: r.note == null ? null : String(r.note),
   };
@@ -86,7 +83,8 @@ export interface VoiceJobOptions {
 
 export function voiceDeps(o: VoiceJobOptions): VoiceDeps {
   return {
-    load: (ws, id) => loadVoiceNote(o.client, ws, id, o.uploads?.() ?? null),
+    load: (ws, id) => loadVoiceNote(o.client, ws, id),
+    ...(o.uploads ? { uploads: o.uploads } : {}),
     speech: o.speech,
     allowSimulator: o.allowSimulator,
     gateway: o.gateway,

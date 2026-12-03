@@ -6,7 +6,11 @@
 // CR-02 W1-E5 (CR2-R12.5, CR2-P5): a capture kept because no name could be read (fields.review "no_name") is reviewed by typing
 // the name: an adult's form also offers the phone and email that were read; a minor's form takes the name only and shows only
 // the photo. "Remove this card" keeps nothing. Either way the photo is deleted (src/modules/capture/pg-store.ts).
+// CR-02 W3-E11 (CR2-R43.1): a two-sided card's photo holds the front above the back; the review says so, names the details
+// read from the back and lists a back value the front's won over (src/modules/cards/sides.ts). A name in Devanagari or Tamil is
+// shown as written with its Latin form next to it, and the confirmed card keeps both (fields.nameLatin).
 import type { CardField, CardOutcome, ExtractedCard, RegionBox } from "../modules/cards/index.ts";
+import { latinName } from "../modules/cards/script.ts";
 import type { CaptureSource } from "../modules/capture/index.ts";
 import { reviewStateOf, type ReviewedDetails } from "../modules/capture/review-state.ts";
 import { normaliseEmail, normalisePhone } from "../modules/identity/index.ts";
@@ -155,13 +159,29 @@ export type CaptureReviewPage =
   | { state: "error"; sentence: string; backHref: string | null }
   | { state: "waiting" | "problem"; sentence: string; backHref: string }
   | { state: "confirmed"; sentence: string; backHref: string; lines: { label: string; value: string }[] }
-  /** imageSrc is null once the photo is gone (the seven-day purge, CR1-R34.4): the X-ray then draws the card from the reading. */
-  | { state: "ready"; sentence: string; backHref: string; card: ExtractedCard; imageSrc: string | null; simulated: boolean; source: CaptureSource }
+  /**
+   * imageSrc is null once the photo is gone (the seven-day purge, CR1-R34.4): the X-ray then draws the card from the reading.
+   * `sides` 2: the photo holds the front above the back; `fromBack` names the details read from the back and `setAside` the
+   * back values a front value won over (CR2-R43.1). `nameLatin` is the Latin form of a name in Devanagari or Tamil.
+   */
+  | {
+      state: "ready";
+      sentence: string;
+      backHref: string;
+      card: ExtractedCard;
+      imageSrc: string | null;
+      simulated: boolean;
+      source: CaptureSource;
+      sides: 1 | 2;
+      nameLatin: string | null;
+      fromBack: string[];
+      setAside: { label: string; value: string }[];
+    }
   /**
    * CR2-R12.5: no name could be read. The member types it (a minor: the name only, no contact field) or removes the card.
    * `read` holds the adult's details that were read, to prefill the form; always null for a minor.
    */
-  | { state: "name"; sentence: string; backHref: string; imageSrc: string | null; minor: boolean; read: { phone: string; email: string; organisation: string } | null; action: string };
+  | { state: "name"; sentence: string; backHref: string; imageSrc: string | null; minor: boolean; read: { phone: string; email: string; organisation: string } | null; action: string; sides: 1 | 2 };
 
 const STATUS_SENTENCES: Record<string, string> = {
   synced: "This card is still being read. Check back in a minute.",
@@ -172,6 +192,7 @@ const STATUS_SENTENCES: Record<string, string> = {
 
 const SAVED_LABELS: [string, string][] = [
   ["name", "Name"],
+  ["nameLatin", "Name in Latin letters"],
   ["title", "Job title"],
   ["organisation", "Organisation"],
   ["phone", "Phone number"],
@@ -179,6 +200,36 @@ const SAVED_LABELS: [string, string][] = [
   ["website", "Website"],
   ["address", "Address"],
 ];
+
+/** The words under a two-sided card's photo (CR2-R43.1). */
+export const TWO_SIDED_WORDS = {
+  photo: "Both sides of this card: the front is above, the back below.",
+  fromBack: "Read from the back:",
+  setAside: "Also on the back. The front's value is used; type this one in above if it is the right one.",
+  nameLatin: "Name in Latin letters:",
+  nameLatinNote: "The name is kept as written on the card. Search finds it by either spelling.",
+} as const;
+
+/** Labels of the details a two-sided card took from its back, in reading order, each once. */
+function fromBackLabels(card: ExtractedCard): string[] {
+  const out: string[] = [];
+  for (const e of entries(card)) if (e.field.side === "back" && !out.includes(e.label)) out.push(e.label);
+  return out;
+}
+
+/** The ready view of a read card: the photo (or the drawn card), its sides and the name's Latin form. */
+function readyView(c: CaptureReviewInput, card: ExtractedCard, base: { sentence: string; backHref: string; imageSrc: string | null; simulated: boolean; source: CaptureSource }): CaptureReviewPage {
+  const sides = card.sides === 2 || c.fields.sides === 2 ? 2 : 1;
+  return {
+    state: "ready",
+    ...base,
+    card,
+    sides,
+    nameLatin: card.nameLatin ?? latinName(card.name?.value),
+    fromBack: sides === 2 ? fromBackLabels(card) : [],
+    setAside: (card.setAside ?? []).map((a) => ({ label: LABELS[a.name], value: a.value.slice(0, MAX_FIELD_CHARS) })),
+  };
+}
 
 export function captureReviewPage(load: { ok: true; capture: CaptureReviewInput } | { ok: false }): CaptureReviewPage {
   if (!load.ok) return { state: "error", sentence: "This card could not be loaded right now. Nothing was changed.", backHref: null };
@@ -199,6 +250,7 @@ export function captureReviewPage(load: { ok: true; capture: CaptureReviewInput 
       minor,
       read: minor ? null : { phone: text("phone"), email: text("email"), organisation: text("organisation") },
       action: `/api/captures/${encodeURIComponent(c.id)}/review`,
+      sides: c.fields.sides === 2 ? 2 : 1,
     };
   }
   if (review === "naming") return { state: "waiting", sentence: NAMELESS_SENTENCES.naming, backHref };
@@ -209,38 +261,32 @@ export function captureReviewPage(load: { ok: true; capture: CaptureReviewInput 
   }
   // Badge QR: the details came from the code, so there is no photo to check against and nothing was guessed (AC-R3.6).
   if (c.source === "badge_qr" && c.status === "done" && c.card) {
-    return {
-      state: "ready",
+    return readyView(c, c.card, {
       sentence: "These details were read from the badge QR code, not from a photo, so no AI read them. Check each one, then confirm.",
       backHref,
-      card: c.card,
       imageSrc: null,
       simulated: false,
       source: "badge_qr",
-    };
+    });
   }
   if (c.status === "done" && c.card && c.hasImage) {
-    return {
-      state: "ready",
+    return readyView(c, c.card, {
       sentence: "Check each detail against the photo, correct it if needed, then confirm. The photo is deleted when you confirm.",
       backHref,
-      card: c.card,
       imageSrc: `/api/captures/${encodeURIComponent(c.id)}/image`,
       simulated: c.simulated,
       source: "card_photo",
-    };
+    });
   }
   // The reading and its regions outlive the photo (CR1-R34.1, CR1-R34.4), so the card can still be checked and confirmed.
   if (c.status === "done" && c.card) {
-    return {
-      state: "ready",
+    return readyView(c, c.card, {
       sentence: "The photo was deleted after 7 days. Check each detail against the card drawn from what was read, then confirm.",
       backHref,
-      card: c.card,
       imageSrc: null,
       simulated: c.simulated,
       source: "card_photo",
-    };
+    });
   }
   if (c.status === "done") return { state: "problem", sentence: "This card was read before photos were kept for review, so there is no photo to check against.", backHref };
   return { state: c.status === "synced" ? "waiting" : "problem", sentence: STATUS_SENTENCES[c.status] ?? PROBLEMS.failed, backHref };
@@ -275,7 +321,19 @@ export const MAX_FIELD_CHARS = 300;
 
 export interface CardCorrections {
   /** Saved over captures.fields: the flat shape the capture list reads, plus every phone and email. */
-  fields: { name: string | null; title: string | null; organisation: string | null; phone: string | null; email: string | null; website: string | null; address: string | null; phones: string[]; emails: string[] };
+  fields: {
+    name: string | null;
+    /** The Latin form of a name in Devanagari or Tamil (CR2-R43.1): the card's own when the name was kept, else made again. */
+    nameLatin: string | null;
+    title: string | null;
+    organisation: string | null;
+    phone: string | null;
+    email: string | null;
+    website: string | null;
+    address: string | null;
+    phones: string[];
+    emails: string[];
+  };
   /** Row ids whose value the member changed or cleared, for the audit row (names only, never values). */
   changed: string[];
 }
@@ -302,10 +360,17 @@ export function parseCardCorrections(card: ExtractedCard, form: (name: string) =
   return {
     ok: true,
     value: {
-      fields: { name: one("name"), title: one("title"), organisation: one("organisation"), phone: phones[0] ?? null, email: emails[0] ?? null, website: one("website"), address: one("address"), phones, emails },
+      fields: { name: one("name"), nameLatin: nameLatinFor(card, one("name")), title: one("title"), organisation: one("organisation"), phone: phones[0] ?? null, email: emails[0] ?? null, website: one("website"), address: one("address"), phones, emails },
       changed,
     },
   };
+}
+
+/** The Latin form kept with a confirmed name: the card's own while the name is the one read, else made from the typed name. */
+function nameLatinFor(card: ExtractedCard, name: string | null): string | null {
+  if (name === null) return null;
+  if (card.name && name === card.name.value && card.nameLatin) return card.nameLatin;
+  return latinName(name);
 }
 
 export type NamelessReviewInput = { action: "name"; details: ReviewedDetails } | { action: "remove" };

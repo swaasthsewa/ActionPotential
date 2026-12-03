@@ -3,6 +3,8 @@
 // from a canvas; only when this browser cannot decode HEIC is the user asked for a JPEG photo (src/views/heic.ts holds the
 // rules and the words). A JPEG or PNG over 10 MB is scaled down to a JPEG first. Browser only: it uses createImageBitmap and
 // canvas, so it is called from event handlers, never during render.
+// CR-02 W3-E11 (CR2-R43.1): stitchSides puts the back of a card under its front in one JPEG (stitchLayout).
+import { stitchLayout } from "../../src/modules/cards/sides.ts";
 import { HEIC_REFUSED, MAX_PHOTO_BYTES, NOT_A_PHOTO, PHOTO_TOO_LARGE, SCALED_JPEG_QUALITY, canvasSize, classifyPhoto, heicExports, heicOutcome } from "../../src/views/heic.ts";
 
 export function toJpeg(c: HTMLCanvasElement, quality: number): Promise<Blob | null> {
@@ -72,5 +74,33 @@ export async function preparePhoto(f: File): Promise<{ ok: true; blob: Blob } | 
     return { ok: true, blob: await fitPhoto(f) };
   } catch {
     return { ok: false, message: PHOTO_TOO_LARGE };
+  }
+}
+
+/**
+ * The front and the back of a card as one JPEG within 10 MB: front above, back below, each in a slot of the same size on white
+ * (stitchLayout), so the capture job knows each side by where its text is. Throws when this browser cannot draw it.
+ */
+export async function stitchSides(front: Blob, back: Blob): Promise<Blob> {
+  const [f, b] = await Promise.all([createImageBitmap(front), createImageBitmap(back)]);
+  try {
+    const plan = stitchLayout(f, b);
+    const c = document.createElement("canvas");
+    c.width = plan.width;
+    c.height = plan.height;
+    const ctx = c.getContext("2d");
+    if (!ctx) throw new Error("no canvas");
+    ctx.fillStyle = "white";
+    ctx.fillRect(0, 0, c.width, c.height);
+    ctx.drawImage(f, plan.front.x, plan.front.y, plan.front.width, plan.front.height);
+    ctx.drawImage(b, plan.back.x, plan.back.y, plan.back.width, plan.back.height);
+    for (const quality of [0.9, SCALED_JPEG_QUALITY, 0.7]) {
+      const blob = await toJpeg(c, quality);
+      if (blob && blob.size > 0 && blob.size <= MAX_PHOTO_BYTES) return blob;
+    }
+    throw new Error("too large");
+  } finally {
+    f.close();
+    b.close();
   }
 }

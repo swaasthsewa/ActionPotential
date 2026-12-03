@@ -1,5 +1,7 @@
 // card_extract output (AC-R28.4, AC-R28.6a). The Vision port reads each card region; the gateway receives one source per
 // region (id = region id, text = what the reader saw there). A field's value must be visible in the region it names.
+// CR-02 W3-E11 (CR2-R43.1): the regions may come from both sides of a card, and values may be in Devanagari or Tamil; the guard
+// is the same for every script (a value is kept only as printed in its region).
 import type { PurposeInput } from "../../src/platform/ai-gateway/index.ts";
 import { array, defineSchema, oneOf, str, strictObject } from "../../src/platform/ai-gateway/schema-kit.ts";
 
@@ -32,7 +34,8 @@ export const schema = defineSchema<Output>((value, fail) => {
   });
 });
 
-const squash = (s: string) => s.toLowerCase().replace(/[\s\-().,]/g, "");
+// NFC first, so a value and its region compare alike however the reader composed Devanagari or Tamil letters (CR2-R43.1).
+const squash = (s: string) => s.normalize("NFC").toLowerCase().replace(/[\s\-().,]/g, "");
 
 /** A value not visible in its region is rejected. */
 export function guard(output: Output, input: PurposeInput): string | null {
