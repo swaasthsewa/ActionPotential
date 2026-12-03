@@ -3,13 +3,16 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import * as cdk from "aws-cdk-lib";
 import { Match, Template } from "aws-cdk-lib/assertions";
-import { ActionPotentialStack } from "../lib/action-potential-stack";
+import { ActionPotentialStack, COMPOSE_SHA256, COMPOSE_URL } from "../lib/action-potential-stack";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 
 const app = new cdk.App();
 const stack = new ActionPotentialStack(app, "Test", {
   env: { account: "111111111111", region: "ap-south-1" },
   alertEmail: "owner@example.com",
   budgetLimitUsd: 40,
+  domain: "app.example.com",
 });
 const t = Template.fromStack(stack);
 const json = t.toJSON() as { Resources: Record<string, { Type: string; Properties?: Record<string, unknown> }> };
@@ -51,11 +54,16 @@ test("RDS requires TLS and accepts 5432 only from the host security group", () =
   }
 });
 
-test("S3 bucket is private, SSE-S3, TLS only, with a 7-day expiry", () => {
+test("S3 bucket is private, SSE-S3, TLS only, with a 7-day expiry of raw/ uploads (CR2-R37.1)", () => {
   t.hasResourceProperties("AWS::S3::Bucket", {
     PublicAccessBlockConfiguration: { BlockPublicAcls: true, BlockPublicPolicy: true, IgnorePublicAcls: true, RestrictPublicBuckets: true },
     BucketEncryption: { ServerSideEncryptionConfiguration: [{ ServerSideEncryptionByDefault: { SSEAlgorithm: "AES256" } }] },
-    LifecycleConfiguration: { Rules: [Match.objectLike({ ExpirationInDays: 7, Status: "Enabled" })] },
+    LifecycleConfiguration: {
+      Rules: [
+        { Id: "expire-raw-uploads", Prefix: "raw/", ExpirationInDays: 7, Status: "Enabled" },
+        { Id: "abort-incomplete-multipart", AbortIncompleteMultipartUpload: { DaysAfterInitiation: 1 }, Status: "Enabled" },
+      ],
+    },
   });
   t.hasResourceProperties("AWS::S3::BucketPolicy", {
     PolicyDocument: { Statement: Match.arrayWith([Match.objectLike({ Effect: "Deny", Condition: { Bool: { "aws:SecureTransport": "false" } } })]) },
@@ -205,9 +213,26 @@ test("host role may invoke Bedrock models and nothing broader on Bedrock", () =>
   for (const s of bedrock) assert.deepEqual([s.Action].flat(), ["bedrock:InvokeModel"]);
 });
 
+// CR-02 W3-E10 (CR2-R37.2, D8): the host role may run Transcribe batch jobs (three actions, nothing else on Transcribe), and the
+// Transcribe service may read only voice notes under raw/ and write only their transcripts there, for this account.
+test("host role may start, poll and delete Transcribe jobs; Transcribe reads and writes only raw voice notes", () => {
+  const statements = Object.values(t.findResources("AWS::IAM::Policy")).flatMap((p) => (p.Properties as { PolicyDocument: { Statement: { Action: string | string[] }[] } }).PolicyDocument.Statement);
+  const transcribe = statements.filter((s) => [s.Action].flat().some((a) => a.startsWith("transcribe:")));
+  assert.equal(transcribe.length, 1);
+  assert.deepEqual([transcribe[0]?.Action].flat().sort(), ["transcribe:DeleteTranscriptionJob", "transcribe:GetTranscriptionJob", "transcribe:StartTranscriptionJob"]);
+  const bucketPolicy = Object.values(t.findResources("AWS::S3::BucketPolicy")).flatMap(
+    (p) => (p.Properties as { PolicyDocument: { Statement: { Principal?: { Service?: string }; Action: string | string[]; Resource: unknown; Condition?: unknown }[] } }).PolicyDocument.Statement,
+  );
+  const service = bucketPolicy.filter((s) => s.Principal?.Service === "transcribe.amazonaws.com");
+  assert.deepEqual(service.map((s) => [s.Action].flat()).sort(), [["s3:GetObject"], ["s3:PutObject"]]);
+  const text = JSON.stringify(service.map((s) => s.Resource));
+  assert.ok(text.includes("/raw/*/voice_note/*") && text.includes("/raw/*/voice_note/*.transcript.json"), text);
+  for (const s of service) assert.ok(JSON.stringify(s.Condition).includes("aws:SourceAccount"), "confused-deputy guard");
+});
+
 const build = (extra: Partial<ConstructorParameters<typeof ActionPotentialStack>[2]>) =>
   Template.fromStack(
-    new ActionPotentialStack(new cdk.App(), "Override", { env: { account: "111111111111", region: "ap-south-1" }, alertEmail: "owner@example.com", budgetLimitUsd: 40, ...extra }),
+    new ActionPotentialStack(new cdk.App(), "Override", { env: { account: "111111111111", region: "ap-south-1" }, alertEmail: "owner@example.com", budgetLimitUsd: 40, domain: "app.example.com", ...extra }),
   );
 
 test("context overrides: t4g.small host and 1-day backups", () => {
@@ -227,4 +252,60 @@ test("invalid instance type or backup days fail clearly", () => {
   assert.throws(() => build({ dbBackupDays: 36 }), /0 to 35/);
   assert.throws(() => build({ dbBackupDays: 1.5 }), /0 to 35/);
   assert.throws(() => build({ dbBackupDays: Number.NaN }), /0 to 35/);
+});
+
+// CR-02 W3-L7 (CR2-R41.1, CR-O02): the Docker Compose download is checked before it is installed.
+test("user data installs Docker Compose only after its SHA-256 matches the pinned value", () => {
+  const instances = Object.values(t.findResources("AWS::EC2::Instance"));
+  const userData = JSON.stringify(instances);
+  assert.match(COMPOSE_SHA256, /^[0-9a-f]{64}$/);
+  assert.ok(userData.includes(`curl -fsSL ${COMPOSE_URL} -o /tmp/docker-compose`), "downloads to a temporary file");
+  const check = userData.indexOf(`echo '${COMPOSE_SHA256}  /tmp/docker-compose' | sha256sum -c -`);
+  const install = userData.indexOf("install -m 755 /tmp/docker-compose /usr/local/lib/docker/cli-plugins/docker-compose");
+  assert.ok(check > 0, "sha256sum -c of the pinned value");
+  assert.ok(install > check, "installed after the check");
+  assert.ok(userData.indexOf("set -euo pipefail") < check, "a failed check stops the script");
+  assert.ok(!userData.includes("-o /usr/local/lib/docker/cli-plugins/docker-compose"), "never downloaded straight into place");
+});
+
+test("cdk.context.json is ignored in infra", () => {
+  const ignore = readFileSync(join(__dirname, "..", ".gitignore"), "utf8").split("\n").map((l) => l.trim());
+  assert.ok(ignore.includes("cdk.context.json"));
+});
+
+// CR-02 W3-L3 (CR2-R37.1): browsers PUT straight to the bucket, so CORS is strict and the host role reaches raw/ only.
+test("bucket CORS allows only a PUT from the public site with the two signed headers", () => {
+  const buckets = Object.values(t.findResources("AWS::S3::Bucket"));
+  assert.equal(buckets.length, 1);
+  const cors = (buckets[0]!.Properties as { CorsConfiguration: { CorsRules: unknown[] } }).CorsConfiguration.CorsRules;
+  assert.deepEqual(cors, [{ AllowedMethods: ["PUT"], AllowedOrigins: ["https://app.example.com"], AllowedHeaders: ["content-type", "if-none-match"], ExposedHeaders: [], MaxAge: 300 }]);
+  assert.ok(!JSON.stringify(cors).includes("*"), "no wildcard origin, method or header");
+  const other = build({ domain: "demo.example.org" });
+  const otherCors = (Object.values(other.findResources("AWS::S3::Bucket"))[0]!.Properties as { CorsConfiguration: { CorsRules: { AllowedOrigins: string[] }[] } }).CorsConfiguration.CorsRules;
+  assert.deepEqual(otherCors[0]!.AllowedOrigins, ["https://demo.example.org"]);
+});
+
+test("the domain must be a plain host name", () => {
+  for (const bad of ["", "https://app.example.com", "app.example.com/", "*.example.com", "App.Example.com", "localhost", "app.example.com:443", "a..b.com"]) {
+    assert.throws(() => build({ domain: bad }), /must be a host name/, bad);
+  }
+});
+
+test("host role reaches only raw/ objects of the bucket, and may list it", () => {
+  const bucketId = Object.keys(t.findResources("AWS::S3::Bucket"))[0]!;
+  const statements = Object.values(t.findResources("AWS::IAM::Policy")).flatMap((p) => (p.Properties as { PolicyDocument: { Statement: Statement[] } }).PolicyDocument.Statement);
+  const s3 = statements.filter((s) => [s.Action].flat().some((a) => a.startsWith("s3:")));
+  assert.ok(s3.length > 0);
+  const objectActions = s3.filter((s) => [s.Action].flat().some((a) => /^s3:(PutObject|DeleteObject|GetObject)/.test(a)));
+  assert.ok(objectActions.length > 0);
+  const actions = s3.flatMap((s) => [s.Action].flat());
+  for (const a of ["s3:PutObject", "s3:DeleteObject*", "s3:GetObject*", "s3:List*"]) assert.ok(actions.includes(a), a);
+  for (const st of s3) {
+    for (const r of [st.Resource].flat()) {
+      const text = JSON.stringify(r);
+      assert.ok(text.includes(bucketId), `S3 statement on the upload bucket only: ${text}`);
+      // An object resource ends in /raw/*; the only other one is the bucket itself (for List and GetBucket*).
+      if (text.includes("/")) assert.ok(text.includes('"/raw/*"'), `object resource scoped to raw/: ${text}`);
+    }
+  }
 });

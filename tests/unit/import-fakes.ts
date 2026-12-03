@@ -87,7 +87,8 @@ export async function buildHarness(opts: { at?: string; nextActionFacts?: (perso
     load: async (_ws, importId) => {
       const row = imports.rows.get(importId);
       if (!row) return null;
-      return { source: row.source, startedBy: row.startedBy, signingKeyId: "k1", items: structuredClone(imports.items.get(importId) ?? []) };
+      // As the Postgres port does: a group chat import (W3-G7) is marked by its counts.
+      return { source: row.source, startedBy: row.startedBy, signingKeyId: "k1", items: structuredClone(imports.items.get(importId) ?? []), group: Object.hasOwn(row.counts, "group") };
     },
     promiseFacts: async (_ws, importId) => facts.all().filter((f) => f.importId === importId && f.kind === "promise").map((f) => ({ id: f.id, sourceId: f.sourceId, value: f.value, quote: f.quote })),
     saveInteractions: async (_ws, rows) => rows.forEach((r) => interactions.set(r.id, structuredClone(r))),

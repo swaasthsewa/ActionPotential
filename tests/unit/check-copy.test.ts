@@ -50,3 +50,41 @@ test("the default run covers /how-it-works, /features and /pricing, and their co
   const marketing = targets.filter((f) => /^(app\/(how-it-works|features|pricing)\/|components\/marketing\/|src\/views\/(marketing|pricing)\.ts$)/.test(f));
   assert.deepEqual(run(marketing), []);
 });
+
+// CR2-R45.1 (W3-Z2): the wider default scan and the explicit compliance route list.
+test("CR2-R45.1: a full run scans src/views, components, README, prompts and power as well as app and docs", async () => {
+  const { COPY_DIRS, COPY_FILES } = await import("../../scripts/check-copy.ts");
+  for (const d of ["src/views", "components", "prompts", "power", "app", "docs"]) assert.ok(COPY_DIRS.includes(d), d);
+  assert.ok(COPY_FILES.includes("README.md"));
+  const targets = defaultTargets().map((f) => f.replace(/\\/g, "/"));
+  for (const f of ["src/views/today.ts", "components/shell/app-page.tsx", "README.md", "power/skills/consent-audit/SKILL.md"]) assert.ok(targets.includes(f), f);
+  assert.ok(targets.some((f) => f.startsWith("prompts/")), "a prompt file is scanned");
+  assert.deepEqual(run([]), [], "the repository passes");
+});
+
+test("CR2-R45.1: every compliance route must exist and say Not legal advice, through the legal strip or its own words", async () => {
+  const { checkComplianceRoutes, COMPLIANCE_ROUTES, COMPLIANCE_DOCS } = await import("../../scripts/check-copy.ts");
+  const { readFileSync } = await import("node:fs");
+  const real = (f: string): string | null => {
+    try {
+      return readFileSync(f, "utf8");
+    } catch {
+      return null;
+    }
+  };
+  assert.deepEqual(checkComplianceRoutes(real), []);
+  for (const r of ["/consent", "/trust", "/verify", "/c/r/[receiptToken]", "/c/e/[eventToken]", "/c/g/[token]"]) assert.ok(COMPLIANCE_ROUTES.some((x) => x.route === r), r);
+  // A missing page is named, so the list follows a renamed route.
+  const missing = checkComplianceRoutes((f) => (f === "app/trust/page.tsx" ? null : real(f)));
+  assert.deepEqual(missing.map((v) => v.file), ["app/trust/page.tsx"]);
+  // Without the legal strip in the layout, each page must say it itself.
+  const noStrip = checkComplianceRoutes((f) => (f === "app/layout.tsx" ? "export default function Root() { return null; }" : real(f)));
+  const own = COMPLIANCE_ROUTES.filter((r) => /Not legal advice/.test(real(r.page) ?? "")).map((r) => r.page);
+  assert.deepEqual(
+    noStrip.map((v) => v.file).sort(),
+    COMPLIANCE_ROUTES.map((r) => r.page).filter((p) => !own.includes(p)).sort(),
+  );
+  // The docs pages say it in their own text.
+  const docGone = checkComplianceRoutes((f) => (f === COMPLIANCE_DOCS[0] ? "# Consent\nNo disclaimer here." : real(f)));
+  assert.deepEqual(docGone.map((v) => v.file), [COMPLIANCE_DOCS[0]]);
+});

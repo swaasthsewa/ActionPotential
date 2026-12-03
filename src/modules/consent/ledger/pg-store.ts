@@ -1,6 +1,7 @@
 // Postgres ConsentStore (AC-R37.7). Column names follow db/migrations/0003.
 // Every statement runs inside withWorkspace so forced RLS applies; appends also take pg_advisory_xact_lock.
 import { withWorkspace, type TxClient } from "../../../platform/tenancy/index.ts";
+import { ledgerLock } from "../../../platform/keys/index.ts";
 import type { ConsentEvent, SignedReceipt } from "../types.ts";
 import type { ConsentStore, LedgerTx } from "./index.ts";
 
@@ -52,7 +53,7 @@ export function createPgConsentStore(client: TxClient): ConsentStore {
   return {
     withLock: (ws, fn) =>
       withWorkspace(client, ws, async (tx) => {
-        await tx.query("SELECT pg_advisory_xact_lock(hashtext($1))", [ws]);
+        await ledgerLock(tx, ws);
         const ltx: LedgerTx = {
           head: async () => {
             const rows = rowsOf(await tx.query(`SELECT ${EVENT_COLS} FROM consent_events WHERE workspace_id = $1::uuid ORDER BY seq DESC LIMIT 1`, [ws]));
@@ -80,8 +81,18 @@ export function createPgConsentStore(client: TxClient): ConsentStore {
       }),
     allEvents: (ws) => read(ws, `SELECT ${EVENT_COLS} FROM consent_events WHERE workspace_id = $1::uuid ORDER BY seq`, [ws], toEvent),
     allReceipts: (ws) => read(ws, `SELECT ${RECEIPT_COLS} FROM consent_receipts WHERE workspace_id = $1::uuid ORDER BY id`, [ws], toReceipt),
+    // CR-02 W3-C8 (CR2-R34.1): with the receipts of the people a reviewer joined to this one from a possible match ("Same person"
+    // on /review: an applied merge of rule reviewed whose value is manual:<review item>), so a returning visitor's own answers
+    // on the booth form count for the person a member confirmed they are. Undo stitch (status undone) takes them back out.
     receiptsForPerson: (ws, personId) =>
-      read(ws, `SELECT ${RECEIPT_COLS} FROM consent_receipts WHERE workspace_id = $1::uuid AND person_id = $2::uuid ORDER BY id`, [ws, personId], toReceipt),
+      read(
+        ws,
+        "WITH RECURSIVE joined(id) AS (SELECT $2::uuid UNION SELECT m.merged_person_id FROM merges m JOIN joined j ON m.survivor_person_id = j.id " +
+          "WHERE m.workspace_id = $1::uuid AND m.status = 'applied' AND m.rule = 'reviewed' AND (m.snapshot ->> 'value') LIKE 'manual:%') " +
+          `SELECT ${RECEIPT_COLS} FROM consent_receipts WHERE workspace_id = $1::uuid AND person_id IN (SELECT id FROM joined) ORDER BY id`,
+        [ws, personId],
+        toReceipt,
+      ),
     // people.minor_flag (AC-P11): any value but false counts as a minor, so the Consent_Gate fails closed. A person with no row
     // has no receipts either (consent_receipts.person_id references people), so the gate refuses them anyway.
     isMinor: async (ws, personId) => {

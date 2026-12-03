@@ -16,7 +16,7 @@ import { now, type WorkspaceContext } from "../../platform/clock/index.ts";
 import { asksAge } from "../../views/events.ts";
 import { cardPhoto } from "../../platform/simulators/card-photo.ts";
 import { SIMULATED_CARDS } from "../../platform/simulators/cards.ts";
-import { validateSync, type SyncRefusal } from "../capture/index.ts";
+import { validateSync, type SyncRefusal, type UploadedRef } from "../capture/index.ts";
 import { insertCapture } from "../capture/pg-store.ts";
 import { BATCH_TAG, batchAgreement, batchClientId, batchEstimate, batchIndexOf, freeIndexes, type BatchEstimate } from "./batch.ts";
 import { FILES_PER_POST, SAMPLE_BATCH_CARDS, type EstimateBasis } from "./batch-words.ts";
@@ -210,10 +210,11 @@ export async function confirmCardBatch(client: TxClient, ctx: WorkspaceContext, 
 
 type StoreCardResult = { ok: true; created: boolean } | { ok: false; code: SyncRefusal["code"] };
 
-async function storeCard(tx: TxClient, ws: string, memberId: string, eventId: string, batchId: string, index: number, image: Uint8Array | null, cardGiven: boolean, at: string): Promise<StoreCardResult> {
+async function storeCard(tx: TxClient, ws: string, memberId: string, eventId: string, batchId: string, index: number, image: Uint8Array | null, cardGiven: boolean, at: string, imageRef: UploadedRef | null = null): Promise<StoreCardResult> {
   const clientCaptureId = batchClientId(batchId, index);
   if (clientCaptureId === null) return { ok: false, code: "invalid" };
-  const v = validateSync({ clientCaptureId, eventId, tag: BATCH_TAG, agreement: batchAgreement(cardGiven), note: null, capturedAt: at, image }, at);
+  // A photo the browser put in S3 (CR2-R37.1) is checked by its size and first bytes, as an Expo Mode capture's is.
+  const v = validateSync({ clientCaptureId, eventId, tag: BATCH_TAG, agreement: batchAgreement(cardGiven), note: null, capturedAt: at, image, imageRef }, at);
   if (!v.ok) return { ok: false, code: v.code };
   const r = await insertCapture(tx, ws, memberId, v.capture, batchId);
   if ("unknownEvent" in r) return { ok: false, code: "unknown_event" };
@@ -237,7 +238,7 @@ export async function addBatchCards(
   memberId: string,
   eventId: string,
   batchId: string,
-  files: readonly { index: number | null; image: Uint8Array | null }[],
+  files: readonly { index: number | null; image: Uint8Array | null; imageRef?: UploadedRef | null }[],
 ): Promise<AddCardsResult> {
   const ws = ctx.workspaceId;
   if (!UUID.test(eventId) || !UUID.test(batchId)) return { ok: false, code: "not_found" };
@@ -270,7 +271,7 @@ export async function addBatchCards(
         repeated++;
         continue;
       }
-      const r = await storeCard(tx, ws, memberId, eventId, batchId, f.index, f.image, b.card_given === true, at);
+      const r = await storeCard(tx, ws, memberId, eventId, batchId, f.index, f.image, b.card_given === true, at, f.imageRef ?? null);
       if (!r.ok) refused ??= r.code;
       else if (r.created) added++;
       else repeated++;

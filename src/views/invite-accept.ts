@@ -5,9 +5,9 @@
 // either creates an account for the invited email (it joins the inviting workspace, and no workspace of its own is made) or
 // signs in with an existing account; then they join with the invited role and are signed in. An expired, used or revoked link
 // is refused and the page says which (AC-R1.5). Every refusal is a fixed code in ?error=, mapped to fixed words here.
-import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH, DEFAULT_PARAMS, hashPassword } from "../platform/auth/password.ts";
+import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH, DEFAULT_PARAMS, hashPassword, PASSWORD_HASHING, PasswordHashBusy } from "../platform/auth/password.ts";
 import { AuthRefusal, REFUSAL_MESSAGES, signIn, type AuthDeps } from "../platform/auth/signup.ts";
-import { PAGE_MESSAGES, type AuthResponse } from "../platform/auth/handlers.ts";
+import { busyAnswer, PAGE_MESSAGES, type AuthResponse } from "../platform/auth/handlers.ts";
 import { newSession, sessionCookie } from "../platform/auth/session.ts";
 import { ipKeyOf, type RateLimiter } from "../platform/security/rate-limit.ts";
 import { hashToken } from "../platform/security/tokens.ts";
@@ -203,7 +203,8 @@ export async function handleInviteAccept(deps: InviteAcceptDeps, req: InviteAcce
       const password = req.form.password;
       if (typeof password !== "string" || password.length < PASSWORD_MIN_LENGTH) return fail("password_short");
       if (password.length > PASSWORD_MAX_LENGTH) return fail("password_long");
-      const r = await deps.invites.createAccount(tokenHash, await hashPassword(password, deps.params ?? DEFAULT_PARAMS));
+      // Busy hashing (CR2-R35.1) throws before the invite is used, so the same link works on the next try.
+      const r = await deps.invites.createAccount(tokenHash, await hashPassword(password, deps.params ?? DEFAULT_PARAMS, deps.hashLimiter ?? PASSWORD_HASHING));
       if (r.status !== "joined" || r.userId === null) return fail(r.status === "joined" ? "server" : r.status);
       const session = newSession(deps.now());
       await deps.store.createSession(r.userId, session.tokenHash, session.expiresAt);
@@ -231,6 +232,11 @@ export async function handleInviteAccept(deps: InviteAcceptDeps, req: InviteAcce
     }
     return fail("bad_request");
   } catch (e) {
+    // signIn and hashPassword raise PasswordHashBusy when hashing is full: a 503 with fixed words, never "server" or "credentials".
+    if (e instanceof PasswordHashBusy) {
+      deps.log?.("invite: password hashing busy", {});
+      return busyAnswer(page, "invite", e);
+    }
     // The error name only: its message could carry the email or a connection string.
     deps.log?.("invite: unexpected failure", { error: e instanceof Error ? e.name : "unknown" });
     return fail("server");

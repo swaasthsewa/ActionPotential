@@ -37,10 +37,11 @@ EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=40s --retries=3 CMD curl -fsS http://127.0.0.1:3000/api/health || exit 1
 CMD ["npm", "start", "--", "-H", "0.0.0.0", "-p", "3000"]
 
-# The worker process runs the job loop and the schedule loop (src/main-worker.ts). Job claims and schedule keys are idempotent,
-# so running the `scheduler` target next to it only duplicates ticks that do nothing.
+# Two processes with their own entry points (CR-02 W3-L2, CR2-R36.2): the worker claims and runs jobs (src/main-worker.ts); the
+# scheduler only enqueues them on their schedules and purges expired sessions (src/main-scheduler.ts), so no job runs twice
+# at once in two containers.
 FROM runtime AS worker
 CMD ["node", "--experimental-strip-types", "src/main-worker.ts"]
 
 FROM runtime AS scheduler
-CMD ["node", "--experimental-strip-types", "src/main-worker.ts"]
+CMD ["node", "--experimental-strip-types", "src/main-scheduler.ts"]

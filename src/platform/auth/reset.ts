@@ -16,10 +16,10 @@ import { randomBytes } from "node:crypto";
 import { hashToken } from "../security/tokens.ts";
 import { ipKeyOf, type RateLimiter } from "../security/rate-limit.ts";
 import type { AccountMail, AccountMailPort } from "../account-mail/contracts.ts";
-import { hashPassword, DEFAULT_PARAMS, type ScryptParams } from "./password.ts";
+import { hashPassword, DEFAULT_PARAMS, PASSWORD_HASHING, PasswordHashBusy, type HashLimiter, type ScryptParams } from "./password.ts";
 import { clearSessionCookie } from "./session.ts";
 import { AuthRefusal, checkNewPassword, normaliseEmail, REFUSAL_MESSAGES } from "./signup.ts";
-import { PASSWORD_RESET_NOTICE, type AuthResponse } from "./handlers.ts";
+import { busyAnswer, PASSWORD_RESET_NOTICE, type AuthResponse } from "./handlers.ts";
 import type { Role } from "./roles.ts";
 import { isResetToken, RESET_FRAGMENT_KEY, RESET_MINUTES, RESET_PATH, RESET_REQUEST_PATH, resetLink } from "./reset-link.ts";
 
@@ -225,6 +225,8 @@ export interface ResetUseDeps {
   /** Per client address. */
   limiter: RateLimiter;
   params?: ScryptParams;
+  /** Defaults to the process's PASSWORD_HASHING (CR2-R35.1); tests pass their own. */
+  hashLimiter?: HashLimiter;
   log?: (message: string, fields: Record<string, string>) => void;
 }
 
@@ -255,10 +257,15 @@ export async function handleResetUse(deps: ResetUseDeps, req: ResetUseRequest): 
     const hash = hashToken(token);
     // A dead link is answered by its page (which names why) before any password is hashed.
     if ((await deps.store.status(hash)).status !== "open") return { status: 303, location: page };
-    const r = await deps.store.use(hash, await hashPassword(password, deps.params ?? DEFAULT_PARAMS));
+    // Busy hashing (CR2-R35.1) throws before the link is used, so the person can try the same link again.
+    const r = await deps.store.use(hash, await hashPassword(password, deps.params ?? DEFAULT_PARAMS, deps.hashLimiter ?? PASSWORD_HASHING));
     if (r !== "done") return { status: 303, location: page };
     return { status: 303, location: `/signin?notice=${PASSWORD_RESET_NOTICE}`, setCookie: clearSessionCookie() };
   } catch (e) {
+    if (e instanceof PasswordHashBusy) {
+      deps.log?.("reset: password hashing busy", {});
+      return busyAnswer(page, "reset", e);
+    }
     deps.log?.("reset: use failed", { error: errName(e) });
     return fail("server");
   }

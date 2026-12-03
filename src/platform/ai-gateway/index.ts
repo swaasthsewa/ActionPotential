@@ -1,9 +1,10 @@
 // AI_Gateway (AC-R28.3, AC-R28.5, AC-R28.8, AC-R31.1, AC-R31.3a, AC-R31.3b, AC-R31.4).
 // Every model call goes through run(). Dependency-free: Schema is structural (Zod-compatible).
-import type { WorkspaceContext } from "../clock/index.ts";
+import { now as clockNow, type WorkspaceContext } from "../clock/index.ts";
 import { injectionCheck } from "../injection-check/index.ts";
 import type { AiTextPort } from "../ports/index.ts";
 import type { BudgetRefusal, ReserveAnswer } from "./budget-contracts.ts";
+import { InsideJobTransaction } from "../jobs/index.ts";
 
 export interface Schema<T> {
   safeParse(value: unknown): { success: true; data: T } | { success: false; error: unknown };
@@ -68,14 +69,16 @@ export interface BudgetStore {
    * when reserved; otherwise adds nothing and answers the BudgetRefusal (CR2-R16.3), or `false` from a store that cannot say
    * which limit refused (hand-written test stores). Callers must test `=== true`: a refusal is an object, so it is truthy.
    */
-  reserve(ctx: WorkspaceContext, tokens: number, cap: number): Promise<ReserveAnswer | false>;
+  reserve(ctx: WorkspaceContext, tokens: number, cap: number, at?: Date): Promise<ReserveAnswer | false>;
   /** Corrects today's use by a signed delta, for example actual minus reserved tokens, or a refund. */
-  adjust(ctx: WorkspaceContext, delta: number): Promise<void>;
+  adjust(ctx: WorkspaceContext, delta: number, at?: Date): Promise<void>;
   /**
    * Adds one answered call to today's usage per purpose and model (CR-A01). Optional so that hand-written test stores need
    * not add it; the Postgres store always has it.
    */
-  recordCall?(ctx: WorkspaceContext, call: AiCall): Promise<void>;
+  recordCall?(ctx: WorkspaceContext, call: AiCall, at?: Date): Promise<void>;
+  // `at` (CR2-R38.1, CR-A02): the instant the Gateway read once at the start of the call. Every write of one call counts on the
+  // day of `at`, so a call that runs across midnight reserves, corrects and records on the same day. Absent: the store's clock.
 }
 
 export interface GatewayRecord {
@@ -139,11 +142,19 @@ export interface GatewayDeps {
   record(r: GatewayRecord): Promise<void>;
   /** Monotonic milliseconds, injected so latency is testable. */
   clockMs(): number;
+  /** The Clock (workspace time, demo offset included), read once per call for the budget day. Defaults to the clock module. */
+  now?: (ctx: WorkspaceContext) => Date;
   injectionThreshold?: number;
   /** Cost in micro-dollars per 1000 tokens. */
   costMicrosPer1kTokens?: number;
   /** Rupees per 1,000 input and output tokens, from config (CR-A01). */
   costRates?: AiCostRates;
+  /**
+   * CR2-P9 (W3-L1): answers true while a database transaction is open on the caller's call chain. Then the call is refused
+   * with InsideJobTransaction before anything is reserved or sent, so no transaction (and no row lock of the budget) is held
+   * across a model call. The Worker passes jobTransactionOpen from src/platform/jobs.
+   */
+  transactionOpen?: () => boolean;
 }
 
 export const OPEN = "<untrusted_data>";
@@ -235,6 +246,8 @@ export function createGateway(deps: GatewayDeps): Gateway {
 
   async function runTagged<O>(purposeName: string, input: PurposeInput, ctx: WorkspaceContext): Promise<TaggedOutput<O>> {
     const started = deps.clockMs();
+    // The day is computed once per call (CR2-R38.1, CR-A02): reserve, adjust and recordCall all count on the day of `at`.
+    const at = (deps.now ?? clockNow)(ctx);
     let tokens = 0;
     // Set once the provider answered, so every record after that names the model and the token split (CR-A01).
     let usage: Pick<GatewayRecord, "model" | "inputTokens" | "outputTokens" | "costInr"> = {};
@@ -245,6 +258,7 @@ export function createGateway(deps: GatewayDeps): Gateway {
 
     const purpose = deps.purposes[purposeName] as Purpose<O> | undefined;
     if (!purpose) throw new Error(`unknown AI purpose ${purposeName}`);
+    if (deps.transactionOpen?.()) throw new InsideJobTransaction(`AI purpose ${purposeName}`);
 
     const inputTokens = estimateTokens(purpose.systemPrompt) + input.sources.reduce((n, s) => n + estimateTokens(s.text), 0);
     if (purpose.maxInputTokens !== undefined && inputTokens > purpose.maxInputTokens) {
@@ -254,7 +268,7 @@ export function createGateway(deps: GatewayDeps): Gateway {
     // reservation: a live adapter may bill failed or timed-out calls, so they must count against the cap.
     const outputAllowance = purpose.maxOutputTokens ?? deps.defaultOutputTokens ?? 0;
     const reserved = inputTokens + outputAllowance;
-    const answer = await deps.budget.reserve(ctx, reserved, deps.dailyTokenBudget);
+    const answer = await deps.budget.reserve(ctx, reserved, deps.dailyTokenBudget, at);
     if (answer !== true) {
       const refusal = answer === false ? null : answer;
       return reject(
@@ -268,7 +282,7 @@ export function createGateway(deps: GatewayDeps): Gateway {
 
     for (const s of input.sources) {
       if (injectionCheck(s.text, deps.injectionThreshold) === "withhold") {
-        await deps.budget.adjust(ctx, -reserved); // nothing was sent to the provider
+        await deps.budget.adjust(ctx, -reserved, at); // nothing was sent to the provider
         return reject("injection_withheld", `source ${s.id} withheld by Injection_Check`);
       }
     }
@@ -280,16 +294,19 @@ export function createGateway(deps: GatewayDeps): Gateway {
     try {
       response = await deps.text.generate({ purpose: purposeName, system: purpose.systemPrompt, data: wrapData(input.sources) });
     } catch (e) {
-      if (outputAllowance > 0) await deps.budget.adjust(ctx, -outputAllowance); // no output was produced
+      if (outputAllowance > 0) await deps.budget.adjust(ctx, -outputAllowance, at); // no output was produced
       return reject("provider", e instanceof Error ? e.message : "provider error");
     }
-    tokens = response.tokens;
-    await deps.budget.adjust(ctx, tokens - reserved);
+    // A provider that did not report its usage (0, negative or not a number; src/platform/ai-live/bedrock.ts usageOf) is
+    // counted at the reserved amount, never refunded to nothing (CR2-R38.1, CR-A03).
+    const reported = Number.isFinite(response.tokens) && response.tokens > 0;
+    tokens = reported ? Math.trunc(response.tokens) : reserved;
+    await deps.budget.adjust(ctx, tokens - reserved, at);
     // The tokens were spent whatever the checks below decide, so the call is counted per purpose and model now (CR-A01).
-    const split = splitTokens(response, inputTokens);
+    const split = splitTokens(reported ? response : { tokens }, inputTokens);
     const usedModel = model ?? (simulated ? SIMULATOR_MODEL : UNKNOWN_MODEL);
     usage = { model: usedModel, ...split, costInr: aiCostInr(usedModel, split.inputTokens, split.outputTokens, deps.costRates) };
-    await deps.budget.recordCall?.(ctx, { purpose: purposeName, model: usedModel, ...split });
+    await deps.budget.recordCall?.(ctx, { purpose: purposeName, model: usedModel, ...split }, at);
 
     const parsed = purpose.schema.safeParse(response.output);
     if (!parsed.success) return reject("schema", "output failed schema validation");

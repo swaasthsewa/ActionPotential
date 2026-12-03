@@ -99,7 +99,9 @@ test("Evidence on every extracted Fact: each imported fact quotes words found in
   expect(facts.filter((r) => Number(r.bad) > 0), JSON.stringify(facts)).toEqual([]);
 });
 
-test("the same email from the mailbox and then the booth is one person", async ({ page }) => {
+// CR-02 W3-C8 (CR2-R34.1, CR2-P8): a booth form with an email someone already has is never joined on its own. It waits on
+// /review as a booth form match, and "Same person" makes it one person. WRITTEN, NOT RUN (Z0 runs e2e at the gate).
+test("the same email from the mailbox and then the booth waits on Review, and Same person makes it one person", async ({ page }) => {
   await persona(page, "Owner");
   await demoImport(page, "mailbox");
   const form = await boothFormPath(page);
@@ -111,6 +113,13 @@ test("the same email from the mailbox and then the booth is one person", async (
   await expect(send).toBeEnabled({ timeout: 30_000 });
   await send.click();
   await page.waitForURL(/\/c\/r\//);
+  await open(page, "/people?q=Divya");
+  await expect(page.locator("main li.app-card").filter({ hasText: "Divya Rao" })).toHaveCount(2);
+  await open(page, "/review");
+  const item = page.getByRole("region", { name: "Possible matches" }).locator("li.app-card").filter({ hasText: "Divya Rao sent the booth form" });
+  await expect(item).toHaveCount(1);
+  await item.getByRole("button", { name: "Same person: merge into the one you had" }).click();
+  await page.waitForURL(/\/review\?done=match_merged$/);
   await open(page, "/people?q=Divya");
   await expect(page.locator("main li.app-card").filter({ hasText: "Divya Rao" })).toHaveCount(1);
 });

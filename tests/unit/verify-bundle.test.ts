@@ -121,6 +121,26 @@ test("a change hidden by recomputing the chain and stripping the file's checkpoi
   assert.deepEqual(checkExportAgainstBundle(early, WS, bundle), { ok: false, seq: 1, kind: "bundle_mismatch", checkpointSeq: 2 });
 });
 
+test("CR2-R42.2 (W3-L8): after a key rotation, receipts and checkpoints signed with the earlier key pass with the bundle's earlier keys", async () => {
+  const { b, exp, bundle } = await fixture(5, [2]);
+  // The workspace rotated to k2: a newer checkpoint is signed with it, and the bundle's current key is k2 with k1 as an earlier key.
+  const fields = { workspaceId: WS, seq: 5, headHash: exp.events[4].hash, at: AT, keyId: "k2" };
+  const later = { id: "c-k2", ...fields, signature: signCheckpoint(fields, b.keys.signingKey(WS, "k2")) };
+  const file: LedgerExport = { ...exp, checkpoints: [...(exp.checkpoints ?? []), later], publicKeys: { ...exp.publicKeys, k2: b.keys.publicKey(WS, "k2").export({ type: "spki", format: "pem" }).toString() } };
+  const rotated: VerificationKeyBundle = {
+    keyId: "k2",
+    publicKey: encodePublicKey(b.keys.publicKey(WS, "k2")),
+    earlierKeys: [{ keyId: "k1", publicKey: bundle.publicKey }],
+    checkpoints: [{ seq: 5, headHash: later.headHash, signedAt: AT }, ...bundle.checkpoints],
+  };
+  assert.deepEqual(checkExportAgainstBundle(file, WS, rotated), { ok: true, events: 5, matched: 2, newer: null });
+  const withoutEarlier = checkExportAgainstBundle(file, WS, { ...rotated, earlierKeys: [] });
+  assert.equal(withoutEarlier.ok, false);
+  assert.equal(!withoutEarlier.ok && "seq" in withoutEarlier && withoutEarlier.seq, 1, "the first receipt signed with k1 has no trusted key");
+  // An earlier key that does not decode is left out, never trusted in another key's place.
+  assert.equal(checkExportAgainstBundle(file, WS, { ...rotated, earlierKeys: [{ keyId: "k1", publicKey: "not a key" }] }).ok, false);
+});
+
 test("a copy re-signed with another key fails at its first receipt, whatever keys the file carries", async () => {
   const { exp, bundle } = await fixture();
   const other = createKeyService("another-master-key-not-a-secret");

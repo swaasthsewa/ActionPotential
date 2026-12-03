@@ -3,6 +3,9 @@
 // Swap the body for a Zod schema after npm install (see docs/decisions.md).
 // Middleware imports this module in the edge runtime, so it has no node: imports; cidr.ts is pure for the same reason.
 import { parseCidrList } from "../../ops/cidr.ts";
+// Pure (no node: imports), like this module: the model id rule and defaults (CR2-R38.1) and the upload bucket origin (CR2-R37.1).
+import { DEFAULT_TEXT_MODEL_ID, DEFAULT_VISION_MODEL_ID, isModelId } from "../ai-live/models.ts";
+import { uploadOrigin } from "../storage/raw-keys.ts";
 
 export interface EnvShape {
   NODE_ENV: "development" | "test" | "production";
@@ -19,9 +22,22 @@ export interface EnvShape {
   AWS_REGION: string | undefined;
   S3_BUCKET: string | undefined;
   AI_MODE: "simulator" | "live";
+  /**
+   * Bedrock model id, inference profile id or ARN for text purposes (CR2-R38.1, CR-A03). Optional; default Claude Haiku 4.5
+   * through the India inference profile (src/platform/ai-live/models.ts).
+   */
+  AI_TEXT_MODEL_ID: string;
+  /** The same for reading card photos (card_read). Optional; default the same India profile. */
+  AI_VISION_MODEL_ID: string;
   AI_TEXT_API_KEY: string | undefined;
   AI_VISION_API_KEY: string | undefined;
   AI_SPEECH_API_KEY: string | undefined;
+  /**
+   * Live voice notes through Amazon Transcribe batch (CR2-R37.2, D8). Optional, default false: the owner switches it on after
+   * granting the IAM actions (infra). It takes effect only with live AI outside Sandbox_Mode and an S3 bucket in production
+   * (transcribeConfigured in src/platform/ai-live/transcribe.ts); otherwise voice notes keep their current behaviour.
+   */
+  TRANSCRIBE_ENABLED: boolean;
   AI_DAILY_TOKEN_BUDGET: number;
   /** Rupees per 1,000 input tokens of the configured model (CR-A01). Optional, default 0: the cost then reads 0. */
   AI_COST_PER_1K_INPUT_INR: number;
@@ -107,6 +123,13 @@ export function parseEnv(env: Env): Config {
     return v;
   };
   const ops = opsKeys(env, problems);
+  // A model id goes into the Bedrock request path: only the shapes isModelId accepts.
+  const model = (k: string, dflt: string): string => {
+    const v = val(k)?.trim();
+    if (v === undefined) return dflt;
+    if (!isModelId(v)) problems.push(`${k} must be a Bedrock model id, inference profile id or ARN`);
+    return v;
+  };
 
   const nodeEnv = oneOf("NODE_ENV", ["development", "test", "production"] as const);
   // A git sha or image tag: the process_heartbeats.commit check (migration 0034) accepts these characters only.
@@ -141,9 +164,12 @@ export function parseEnv(env: Env): Config {
     AWS_REGION: val("AWS_REGION"),
     S3_BUCKET: val("S3_BUCKET"),
     AI_MODE: oneOf("AI_MODE", ["simulator", "live"] as const, "simulator"),
+    AI_TEXT_MODEL_ID: model("AI_TEXT_MODEL_ID", DEFAULT_TEXT_MODEL_ID),
+    AI_VISION_MODEL_ID: model("AI_VISION_MODEL_ID", DEFAULT_VISION_MODEL_ID),
     AI_TEXT_API_KEY: val("AI_TEXT_API_KEY"),
     AI_VISION_API_KEY: val("AI_VISION_API_KEY"),
     AI_SPEECH_API_KEY: val("AI_SPEECH_API_KEY"),
+    TRANSCRIBE_ENABLED: bool("TRANSCRIBE_ENABLED", false),
     AI_DAILY_TOKEN_BUDGET: budget,
     AI_COST_PER_1K_INPUT_INR: rate("AI_COST_PER_1K_INPUT_INR"),
     AI_COST_PER_1K_OUTPUT_INR: rate("AI_COST_PER_1K_OUTPUT_INR"),
@@ -199,7 +225,7 @@ export function parseOpsEnv(env: Env): OpsConfig {
 
 /**
  * The operator keys from the process environment, for `npm run ops:add-operator` (which runs on the server without the Web's
- * whole environment) and for middleware.ts (which must not parse or require the rest). Throws ConfigError.
+ * whole environment) and for proxy.ts (which must not parse or require the rest). Throws ConfigError.
  */
 export function loadOpsConfig(): OpsConfig {
   // Each key is named, not the whole object: the edge runtime of the middleware is only sure to provide named keys.
@@ -235,6 +261,16 @@ export function assertWebConfig(config: Config): void {
 /** The one place the process environment is read (AC-R27.1). Entry points call this and pass the result down. */
 export function loadConfig(): Config {
   return parseEnv(process.env);
+}
+
+/**
+ * The upload bucket's https origin for the upload pages' connect-src (CR2-R37.1), for the Next.js middleware, which must not
+ * parse the whole environment. Only in production, where the Web process issues presigned uploads; empty otherwise.
+ */
+export function uploadOriginsFromEnv(): string[] {
+  if (process.env.NODE_ENV !== "production") return [];
+  const o = uploadOrigin(process.env.S3_BUCKET, process.env.AWS_REGION);
+  return o ? [o] : [];
 }
 
 /** NODE_ENV alone, for the Next.js middleware, which must not parse (or require) the whole environment. */

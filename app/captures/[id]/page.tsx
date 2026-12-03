@@ -11,6 +11,9 @@
 // /api/captures/[id]/review, which deletes the photo.
 // CR-02 W2-E9 (CR2-R32.1): on the V1 shell. The h1 reads "Card review: Review this card" (with the Simulated label when a
 // Simulator read the card), and the card's status sentence is the lede (.ap-page-lede).
+// CR-02 W3-E11 (CR2-R43.1): a two-sided card's photo shows the front above the back, and "Front and back" lists the details
+// read from the back and any back value the front's won over; a name in Devanagari or Tamil is shown as written with its Latin
+// form (TWO_SIDED_WORDS in src/views/card-review.ts).
 // CR-02 W2-E7 (CR2-R23.1, CR2-P6): after the visitor answered through the QR linked to this card, "The visitor's own answer"
 // says when, the receipts recorded with this card and the drafts their answer made (src/views/capture-visitor-answer.ts).
 import "../../../components/review-screens.css";
@@ -20,7 +23,7 @@ import { notFound } from "next/navigation";
 import { dataPool, sessionOrRedirect } from "../../../src/web-data.ts";
 import { createPgTx } from "../../../src/platform/tenancy/pg-tx.ts";
 import { loadCaptureForReview } from "../../../src/modules/capture/pg-store.ts";
-import { captureReviewPage, cardReviewErrorMessage, type CaptureReviewPage } from "../../../src/views/card-review.ts";
+import { captureReviewPage, cardReviewErrorMessage, TWO_SIDED_WORDS, type CaptureReviewPage } from "../../../src/views/card-review.ts";
 import { logFailure } from "../../../src/web-log.ts";
 import { Simulated } from "../../../components/shell.tsx";
 import { AppPage } from "../../../components/shell/app-page.tsx";
@@ -95,12 +98,48 @@ export default async function CaptureReviewPage({
         <>
           {view.source === "badge_qr" ? null : <p className="app-muted">{PHOTO_PURGE_NOTE}</p>}
           <CardXray captureId={id} card={view.card} fields={{}} imageSrc={view.imageSrc} simulated={view.simulated} mode="review" source={view.source} />
+          {view.sides === 2 || view.nameLatin ? (
+            <section className="card pad stack capture-sides" aria-labelledby="capture-sides-h">
+              <h2 id="capture-sides-h">{view.sides === 2 ? "Front and back" : "Name in Latin letters"}</h2>
+              {view.sides === 2 && view.imageSrc ? <p>{TWO_SIDED_WORDS.photo}</p> : null}
+              <dl className="cr-saved">
+                {view.nameLatin && view.card.name ? (
+                  <>
+                    <dt>Name as written</dt>
+                    <dd>{view.card.name.value}</dd>
+                    <dt>Name in Latin letters</dt>
+                    <dd className="capture-name-latin">{view.nameLatin}</dd>
+                  </>
+                ) : null}
+                {view.fromBack.length > 0 ? (
+                  <>
+                    <dt>Read from the back</dt>
+                    <dd>{view.fromBack.join(", ")}</dd>
+                  </>
+                ) : null}
+              </dl>
+              {view.nameLatin ? <p className="small muted">{TWO_SIDED_WORDS.nameLatinNote}</p> : null}
+              {view.setAside.length > 0 ? (
+                <>
+                  <p className="small">{TWO_SIDED_WORDS.setAside}</p>
+                  <ul aria-label="Also on the back">
+                    {view.setAside.map((a) => (
+                      <li key={`${a.label}:${a.value}`}>
+                        {a.label}: {a.value}
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              ) : null}
+            </section>
+          ) : null}
         </>
       ) : null}
       {view.state === "name" ? (
         <section className="card pad capture-nameless" aria-labelledby="nameless-h">
           <h2 id="nameless-h">{view.minor ? "Type the name of this under-18 visitor" : "Type the name on this card"}</h2>
           {view.imageSrc ? <img className="capture-nameless-img" src={view.imageSrc} alt="The card photo, kept until this review" /> : null}
+          {view.imageSrc && view.sides === 2 ? <p className="small muted">{TWO_SIDED_WORDS.photo}</p> : null}
           <form method="post" action={view.action} className="stack">
             <input type="hidden" name="action" value="name" />
             <div className="field">

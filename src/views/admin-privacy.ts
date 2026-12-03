@@ -3,7 +3,8 @@
 // carry `?back=admin`, so the route answers on this tab. "Export a person" is a GET search (`?find=`) listing people, each linking
 // to the owner export /api/people/<id>/export (AC-R12.7). The retention table is RETENTION (src/modules/consent/retention.ts),
 // the checkpoint is checkpointView (signature checked with the key derived from CONSENT_MASTER_KEY), and the signing key id is
-// workspaces.signing_key_id. Key rotation is CR-01 task 57.
+// workspaces.signing_key_id. "Rotate the signing key" (CR-02 W3-L8, CR2-R42.2, original task 57) posts to /api/admin/signing-key,
+// which calls rotateSigningKey (src/platform/keys, migration 0045's audited path) and answers on this tab with ?key= or ?error=.
 import { RETENTION, type RetentionRule } from "../modules/consent/retention.ts";
 import type { CheckpointView } from "../modules/consent/checkpoint/index.ts";
 import type { ErasureRequestView } from "./erasure.ts";
@@ -16,7 +17,24 @@ export const CONSENT_HREF = "/consent";
 export const EXPORT_PICKER_LIMIT = 20;
 export const MAX_FIND_CHARS = 80;
 
-export const KEY_ROTATION_NOTE = "Rotating the signing key is a later task (57). Until then this key signs every receipt and checkpoint.";
+export const KEY_ROTATION_NOTE =
+  "Rotating gives the workspace a new signing key for new receipts and checkpoints. Receipts and checkpoints signed with an earlier key still verify.";
+export const ROTATE_KEY_ACTION = "/api/admin/signing-key";
+export const ROTATE_KEY_LABEL = "Rotate the signing key";
+
+/** The fixed words after "Rotate the signing key" (?key= on success, ?error= on a refusal). */
+export const KEY_RESULTS = {
+  rotated: "The signing key was rotated. New receipts and checkpoints use the new key, and earlier ones still verify.",
+  key_owner_only: "Only the owner of the workspace can rotate the signing key. Nothing was changed.",
+  key_unavailable: "The signing key could not be rotated just now. Nothing was changed. Try again in a minute.",
+} as const;
+export type KeyResult = keyof typeof KEY_RESULTS;
+
+const isKeyResult = (v: unknown): v is KeyResult => typeof v === "string" && Object.hasOwn(KEY_RESULTS, v);
+
+/** Where the rotate route answers: this tab with the result code. */
+export const rotateKeyLocation = (result: KeyResult): string =>
+  result === "rotated" ? adminTabHref("privacy", { key: result }) : adminTabHref("privacy", { error: result });
 export const LEDGER_LINK_TEXT = "Open the full consent ledger and the tamper lab";
 
 export interface ExportCandidate {
@@ -96,7 +114,9 @@ export function erasureLocationFor(back: string | null, location: string): strin
 }
 
 /** The notice for `?erasure=` or `?error=` after "Complete erasure", in the fixed words of ERASURE_RESULTS. */
-export function privacyNotice(q: { erasure?: string; error?: string }): { kind: "status" | "alert"; text: string } | null {
+export function privacyNotice(q: { erasure?: string; error?: string; key?: string }): { kind: "status" | "alert"; text: string } | null {
+  if (isKeyResult(q.error) && q.error !== "rotated") return { kind: "alert", text: KEY_RESULTS[q.error] };
+  if (q.key === "rotated") return { kind: "status", text: KEY_RESULTS.rotated };
   const err = erasureResultText(q.error);
   if (err) return { kind: "alert", text: err };
   const done = erasureResultText(q.erasure);

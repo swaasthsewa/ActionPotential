@@ -196,3 +196,50 @@ test("an output allowance is reserved with the input, trued up after, and refund
   await assert.rejects(b.gw.run("card_extract", input, ctx));
   assert.equal(b.used.n, seen[1] - 400);
 });
+
+// CR-02 W3-L4 (CR2-R38.1, CR-A02, CR-A03): the day is read once per call, and a reply without usage counts as reserved.
+test("one call reserves, corrects and records on the day read at its start, even across midnight", async () => {
+  const days: string[] = [];
+  let clock = new Date("2026-12-03T23:59:59.900Z");
+  const slow: AiTextPort = {
+    kind: "live",
+    model: "m.x",
+    generate: async () => {
+      clock = new Date("2026-12-04T00:00:01.000Z"); // the call ends after midnight
+      return { output: good, tokens: 40, inputTokens: 30, outputTokens: 10 };
+    },
+  };
+  const day = (at?: Date) => days.push((at ?? clock).toISOString().slice(0, 10));
+  const gw = createGateway({
+    text: slow,
+    purposes: { card_extract: { ...purpose, maxOutputTokens: 100 } },
+    budget: { reserve: async (_c, _n, _cap, at) => (day(at), true), adjust: async (_c, _d, at) => void day(at), recordCall: async (_c, _call, at) => void day(at) },
+    dailyTokenBudget: 10_000,
+    record: async () => undefined,
+    clockMs: () => 0,
+    now: () => clock,
+  });
+  await gw.run("card_extract", { sources: src }, ctx);
+  assert.deepEqual(days, ["2026-12-03", "2026-12-03", "2026-12-03"]);
+});
+
+test("a reply that reports no usage counts as the reserved amount, not as nothing", async () => {
+  for (const tokens of [0, -5, Number.NaN]) {
+    let used = 0;
+    const records: GatewayRecord[] = [];
+    const port: AiTextPort = { kind: "live", model: "m.x", generate: async () => ({ output: good, tokens }) };
+    const gw = createGateway({
+      text: port,
+      purposes: { card_extract: { ...purpose, maxOutputTokens: 100 } },
+      budget: { reserve: async (_c, n) => ((used += n), true), adjust: async (_c, d) => void (used += d) },
+      dailyTokenBudget: 10_000,
+      record: async (r) => void records.push(r),
+      clockMs: () => 0,
+    });
+    await gw.run("card_extract", { sources: src }, ctx);
+    const reserved = Math.ceil(SYSTEM.length / 4) + Math.ceil(src[0]!.text.length / 4) + 100;
+    assert.equal(used, reserved, String(tokens));
+    assert.equal(records[0]!.tokens, reserved);
+    assert.equal(records[0]!.outputTokens, 100, "the unreported rest is counted as output");
+  }
+});

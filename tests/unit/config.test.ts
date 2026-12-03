@@ -43,7 +43,7 @@ test("the Web process refuses to start without AUTH_DATABASE_URL", () => {
 
 test(".env.example lists every variable the schema reads", () => {
   const example = readFileSync(".env.example", "utf8");
-  const keys = ["NODE_ENV", "APP_BASE_URL", "SANDBOX_MODE", "DATABASE_URL", "DATABASE_MIGRATION_URL", "AUTH_DATABASE_URL", "AUTH_SECRET", "CONSENT_MASTER_KEY", "AWS_REGION", "S3_BUCKET", "AI_MODE", "AI_TEXT_API_KEY", "AI_VISION_API_KEY", "AI_SPEECH_API_KEY", "AI_DAILY_TOKEN_BUDGET", "DEMO_ENABLED", "SIGNUP_OPEN", "MCP_KEY_PEPPER", "PUBLIC_CONTACT_EMAIL", "OPS_DATABASE_URL", "OPS_ALLOWED_EMAILS", "OPS_ALLOWED_CIDRS", "OPS_TOTP_KEY"];
+  const keys = ["NODE_ENV", "APP_BASE_URL", "SANDBOX_MODE", "DATABASE_URL", "DATABASE_MIGRATION_URL", "AUTH_DATABASE_URL", "AUTH_SECRET", "CONSENT_MASTER_KEY", "AWS_REGION", "S3_BUCKET", "AI_MODE", "AI_TEXT_API_KEY", "AI_VISION_API_KEY", "AI_SPEECH_API_KEY", "AI_TEXT_MODEL_ID", "AI_VISION_MODEL_ID", "AI_DAILY_TOKEN_BUDGET", "DEMO_ENABLED", "SIGNUP_OPEN", "MCP_KEY_PEPPER", "PUBLIC_CONTACT_EMAIL", "OPS_DATABASE_URL", "OPS_ALLOWED_EMAILS", "OPS_ALLOWED_CIDRS", "OPS_TOTP_KEY"];
   for (const k of keys) assert.match(example, new RegExp(`^${k}=`, "m"));
 });
 
@@ -88,8 +88,8 @@ test("loadConfig reads the process environment and ecsCredentialsUriFromEnv trea
   const keys = ["NODE_ENV", "APP_BASE_URL", "DATABASE_URL", "AUTH_SECRET", "CONSENT_MASTER_KEY", "AWS_CONTAINER_CREDENTIALS_RELATIVE_URI"];
   const saved = Object.fromEntries(keys.map((k) => [k, process.env[k]]));
   try {
-    Object.assign(process.env, { NODE_ENV: "test", APP_BASE_URL: "http://localhost:3000", DATABASE_URL: "postgres://u:p@h/db", AUTH_SECRET: "a".repeat(32), CONSENT_MASTER_KEY: "b".repeat(32), AWS_CONTAINER_CREDENTIALS_RELATIVE_URI: "" });
-    assert.equal(loadConfig().get("DATABASE_URL"), "postgres://u:p@h/db");
+    Object.assign(process.env, { NODE_ENV: "test", APP_BASE_URL: "http://localhost:3000", DATABASE_URL: "postgres://u:p@db.test/db", AUTH_SECRET: "a".repeat(32), CONSENT_MASTER_KEY: "b".repeat(32), AWS_CONTAINER_CREDENTIALS_RELATIVE_URI: "" });
+    assert.equal(loadConfig().get("DATABASE_URL"), "postgres://u:p@db.test/db");
     assert.equal(ecsCredentialsUriFromEnv(), undefined);
     process.env.AWS_CONTAINER_CREDENTIALS_RELATIVE_URI = "/v2/creds";
     assert.equal(ecsCredentialsUriFromEnv(), "/v2/creds");
@@ -108,5 +108,16 @@ test("ec2CredentialsFromEnv is true only for AP_CREDENTIALS_SOURCE=ec2", async (
     assert.equal(ec2CredentialsFromEnv(), true);
   } finally {
     if (saved === undefined) delete process.env.AP_CREDENTIALS_SOURCE; else process.env.AP_CREDENTIALS_SOURCE = saved;
+  }
+});
+
+// CR-02 W3-L4 (CR2-R38.1, CR-A03): the model ids come from config, default to the India Claude Haiku 4.5 profile, and only a
+// model id, profile id or ARN is accepted.
+test("AI_TEXT_MODEL_ID and AI_VISION_MODEL_ID default to the India profile and refuse anything that is not a model id", () => {
+  assert.equal(parseEnv(good).get("AI_TEXT_MODEL_ID"), "in.anthropic.claude-haiku-4-5-20251001-v1:0");
+  assert.equal(parseEnv(good).get("AI_VISION_MODEL_ID"), "in.anthropic.claude-haiku-4-5-20251001-v1:0");
+  assert.equal(parseEnv({ ...good, AI_TEXT_MODEL_ID: " global.anthropic.claude-haiku-4-5-20251001-v1:0 " }).get("AI_TEXT_MODEL_ID"), "global.anthropic.claude-haiku-4-5-20251001-v1:0");
+  for (const bad of ["claude", "../x", "a b.c"]) {
+    assert.throws(() => parseEnv({ ...good, AI_VISION_MODEL_ID: bad }), (e: unknown) => e instanceof ConfigError && e.problems.includes("AI_VISION_MODEL_ID must be a Bedrock model id, inference profile id or ARN"), bad);
   }
 });

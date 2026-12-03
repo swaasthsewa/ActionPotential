@@ -2,7 +2,7 @@
 // db/migrations/0001, 0002, 0026, 0027 and 0028. Every call is one workspace transaction on the createPgTx client (CR1-R1),
 // and every change writes its one masked audit row in that transaction (recordAudit masks the email).
 // The last-owner rule is checked here under the same advisory lock the members_keep_an_owner trigger takes, so the owner gets
-// the plain refusal; the trigger is the guarantee, and its restrict_violation (23001) maps to the same refusal.
+// the plain refusal; the trigger enforces it, and its restrict_violation (23001) maps to the same refusal.
 // A new invite takes a member place: createInvite checks the plan's members limit (members plus open invites) before the
 // insert, in the same transaction (CR-01 task 63.2; CR1-R56.3, CR1-R56.5); a hard limit throws LimitRefused, nothing written.
 import { withWorkspace, type TxClient } from "../platform/tenancy/index.ts";

@@ -1,5 +1,5 @@
 // Import start and answer flow, simulated extraction and the Import result view (tasks 18.3, 19.3, 20.2).
-// AC-R5.3b, AC-R5.4, AC-R5.5, AC-R6.4b, AC-R6.7, AC-R29.2, AC-R29.3, AC-R29.7, AC-R31.5
+// AC-R5.3b, AC-R5.4, AC-R5.5, AC-R6.4b, AC-R6.7, AC-R29.2, AC-R29.3, AC-R29.7, AC-R31.5, CR2-R44.1
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { answerMailbox, answerWhatsapp, chatWindows, questionView, startImport, WINDOW_OVERLAP, WINDOW_SIZE, type ImportRow, type ImportWriteStore, type NewSourceItem } from "../../src/modules/imports/index.ts";
@@ -90,13 +90,15 @@ test("answering who you are writes windows with your lines as You and starts the
   assert.deepEqual(m.enqueued, [id]);
 });
 
-test("a group chat is refused: no Source_Items, no pipeline, the text is dropped (AC-R5.4)", async () => {
+test("a group chat closed without buyers imports nobody: no Source_Items, no pipeline, the text is dropped (AC-R5.4, CR2-R44.1)", async () => {
   const m = memoryStore();
   const s = await startImport(m.store, WS, MEMBER, "whatsapp", enc(chat(["13/03/2024, 10:00 - Asha: Hi", "13/03/2024, 10:01 - Ravi: Hello", "13/03/2024, 10:02 - Kiran: Hey"])));
   const id = s.ok ? s.id : "";
-  assert.deepEqual(await answerWhatsapp(m.store, WS, id, MEMBER, { me: "Ravi" }), { ok: true, status: "refused" });
+  // W3-G7: "who you are" alone is not an answer for a group chat; the buyers are asked in the same form.
+  assert.equal((await answerWhatsapp(m.store, WS, id, MEMBER, { me: "Ravi" })).ok, false);
+  assert.deepEqual(await answerWhatsapp(m.store, WS, id, MEMBER, { close: true }), { ok: true, status: "refused" });
   assert.equal(m.rows.get(id)?.status, "refused");
-  assert.match(m.rows.get(id)?.errors[0] ?? "", /Group chats are not supported yet/);
+  assert.match(m.rows.get(id)?.errors[0] ?? "", /No buyers were chosen, so nobody was imported from this group chat/);
   assert.deepEqual(m.items.get(id), []);
   assert.deepEqual(m.enqueued, []);
 });

@@ -6,10 +6,11 @@
 // request, records card_given only when ticked, and every card goes to this same review; the no-script form works with
 // JavaScript off; "Upload 12 sample cards" in a demo copy (ZK's demo action, which calls startSampleCardBatch). W2-E9: the h1
 // is AppPage's "Card review: Review this card" and the sentence is the lede. Written for the end-of-wave run, not run here.
+// CR-02 W3-E11 (CR2-R43.1): the back of a card in Expo Mode, merged into one capture, and its review.
 import { randomBytes } from "node:crypto";
 import type { Page } from "@playwright/test";
 import { expect, expectNoAxeViolationsInAllThemes, expectNoHorizontalScroll, test } from "./fixtures.ts";
-import { captureAndRead, cardPhoto, demoAction, open, openExpoEvent, persona, settled } from "./demo-helpers.ts";
+import { captureAndRead, cardPhoto, demoAction, open, openExpoEvent, persona, settled, waitCardsRead } from "./demo-helpers.ts";
 
 test.describe.configure({ timeout: 150_000 });
 
@@ -96,6 +97,68 @@ test("confirm saves the corrected fields and deletes the photo", async ({ page }
 
   await page.getByRole("link", { name: "Back to the event" }).click();
   await page.waitForURL((u) => u.pathname === eventPath);
+});
+
+// CR-02 W3-E11 (CR2-R43.1): the back of a card. After the front photo, "Add the back of the card" puts the back under the front
+// in one photo on the phone; the tag saves it as one capture; the review says the photo holds both sides and names the details
+// read from the back (the Simulator's lower lines fall on the back half). Written for the end-of-wave run, not run by ZE.
+test("a card's front and back are captured as one card, and the review shows both sides", async ({ page }) => {
+  await persona(page, "Owner");
+  const eventPath = await openExpoEvent(page);
+  await open(page, eventPath);
+  const before = await page.getByRole("region", { name: "Captured cards" }).locator("li.app-card").count();
+  await page.getByRole("link", { name: "Open Expo Mode" }).click();
+  await page.waitForURL(/\/capture\/[0-9a-f-]{36}$/);
+  await settled(page);
+  await page.getByRole("radio", { name: "They gave me their card for a follow-up" }).check();
+  // No back control until the front is taken.
+  await expect(page.getByLabel("Add the back of the card", { exact: true })).toHaveCount(0);
+  await page.locator(".expo-shutter input[type=file]").setInputFiles(cardPhoto(0));
+  const back = page.getByLabel("Add the back of the card", { exact: true });
+  await expect(back).toHaveCount(1);
+  await expect(page.locator("#expo-back-hint")).toHaveText("Details on the back too? Add a photo of the back before you choose the tag. Both sides are read as one card.");
+  await expectNoHorizontalScroll(page);
+  await expectNoAxeViolationsInAllThemes(page);
+  await back.setInputFiles(cardPhoto(3));
+  await expect(page.locator(".expo-notice")).toHaveText("Back added. Both sides are sent as one card; choose the tag to save it.");
+  // One back per card: the control goes once the back is added.
+  await expect(page.getByLabel("Add the back of the card", { exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "Warm", exact: true }).click();
+  await expect(page.locator(".expo-saved")).toContainText("Saved: Warm.");
+  await expect(page.locator(".expo-status")).toHaveText(/Nothing waiting to sync/, { timeout: 20_000 });
+  await waitCardsRead(page, eventPath, before + 1);
+
+  // The newest capture is the two-sided card: one capture, not two.
+  const cards = page.getByRole("region", { name: "Captured cards" }).locator("li.app-card");
+  await expect(cards).toHaveCount(before + 1);
+  await cards.first().getByRole("link", { name: "Review this card" }).click();
+  await page.waitForURL(/\/captures\/[0-9a-f-]{36}$/);
+  await settled(page);
+  const reviewPath = new URL(page.url()).pathname;
+  const photo = page.locator("figure.cr-photo img.cr-img");
+  await expect(photo).toHaveAttribute("src", `/api${reviewPath}/image`);
+  expect(await photo.evaluate((i: HTMLImageElement) => i.complete && i.naturalHeight > i.naturalWidth), "front above back: the photo is taller than wide").toBe(true);
+  const sides = page.getByRole("region", { name: "Front and back" });
+  await expect(sides).toContainText("Both sides of this card: the front is above, the back below.");
+  await expect(sides.locator("dt", { hasText: "Read from the back" })).toHaveCount(1);
+  // A field read on the back still outlines its region, on the lower half of the photo.
+  await page.locator("input[name='phone:0']").focus();
+  await expect(page.locator(".cr-highlight")).toHaveCount(1);
+  const lower = await page.locator("figure.cr-photo").evaluate((fig) => {
+    const b = fig.querySelector(".cr-highlight")?.getBoundingClientRect();
+    const i = fig.querySelector("img.cr-img")?.getBoundingClientRect();
+    return b && i ? b.y + b.height / 2 - i.y > i.height / 2 : false;
+  });
+  expect(lower, "the phone number was read on the back").toBe(true);
+  await expectNoHorizontalScroll(page);
+  await expectNoAxeViolationsInAllThemes(page);
+
+  // Confirming deletes the one photo of both sides.
+  await page.getByRole("button", { name: "Confirm card and delete raw photo" }).click();
+  await page.waitForURL((u) => u.pathname === reviewPath);
+  await settled(page);
+  await expect(page.locator(".ap-page-lede")).toHaveText("This card is confirmed. Its photo has been deleted.");
+  expect((await page.request.get(`/api${reviewPath}/image`)).status()).toBe(404);
 });
 
 test("a card of another workspace is not found", async ({ page, browser }) => {

@@ -4,7 +4,7 @@
 import { logFailure } from "../../../../../src/web-log.ts";
 import { requireSession } from "../../../../../src/auth-server.ts";
 import { apiLimitResponse } from "../../../../../src/api-limit.ts";
-import { dataPool } from "../../../../../src/web-data.ts";
+import { dataPool, directUploads } from "../../../../../src/web-data.ts";
 import { createPgTx } from "../../../../../src/platform/tenancy/pg-tx.ts";
 import { readCaptureImage } from "../../../../../src/modules/capture/pg-store.ts";
 
@@ -21,9 +21,10 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
   const { id } = await params;
   if (!UUID.test(id)) return text(404, "No photo here.");
   try {
-    const img = await readCaptureImage(createPgTx(await dataPool()).client, gate.session.workspaceId, id);
+    // A photo in S3 (CR2-R37.1) is streamed through from the bucket, not held in memory.
+    const img = await readCaptureImage(createPgTx(await dataPool()).client, gate.session.workspaceId, id, directUploads());
     if (!img) return text(404, "No photo here. It is deleted once the card is confirmed.");
-    return new Response(new Uint8Array(img.bytes), {
+    return new Response(img.bytes instanceof Uint8Array ? new Uint8Array(img.bytes) : img.bytes, {
       status: 200,
       headers: { ...NO_STORE, "Content-Type": img.type === "png" ? "image/png" : "image/jpeg", "Content-Disposition": "inline" },
     });

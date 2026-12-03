@@ -39,5 +39,12 @@ export default defineConfig({
       env: { NODE_ENV: "development" },
       timeout: 60_000,
     },
+    {
+      // CR-02 W3-L2: the Scheduler is its own process (ticks, the session purge, its heartbeat), as in production.
+      command: "npm run start:scheduler",
+      wait: { stdout: /scheduler started/ },
+      env: { NODE_ENV: "development" },
+      timeout: 60_000,
+    },
   ],
 });

@@ -20,6 +20,7 @@ import type { CardReader } from "../../src/modules/cards/reader.ts";
 import type { Gateway } from "../../src/platform/ai-gateway/index.ts";
 import { asRole, hasCode, openPool, skip, type Pool, type Row } from "./pg-helpers.ts";
 import { MASTER, newTrustWorkspace, openAppPool, tablesHolding, tenantTables, trustServices, type Workspace } from "./trust-pg-fixtures.ts";
+import { callHandler } from "../../src/platform/jobs/index.ts";
 
 type S = ReturnType<typeof trustServices>;
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4]);
@@ -263,7 +264,7 @@ test("Expo Mode at a college fair: the age answer is required, and a minor's cap
     const reader: CardReader = { read: async () => ({ ok: true, regions, simulated: true, unreadable: false }) };
     const run = async () => ({ fields: [{ name: "name", value: "Ishaan Rao", region: "r0", confidence: 0.95 }, { name: "email", value: "ishaan.rao@example.com", region: "r1", confidence: 0.95 }, { name: "phone", value: "+91 99999 01059", region: "r2", confidence: 0.95 }] });
     const handle = captureHandlers({ client: s.client, gateway: { run: run as unknown as Gateway["run"] }, masterKey: MASTER, reader, appBaseUrl: "https://app.example" })[CAPTURE_QUEUE];
-    await handle({ id: randomUUID(), workspaceId: w.ws, queue: CAPTURE_QUEUE, payload: { captureId: made.id, clockOffsetDays: 0 }, idempotencyKey: `${CAPTURE_QUEUE}:${made.id}`, attempts: 1, leaseToken: randomUUID() }, s.client);
+    await callHandler(handle, { id: randomUUID(), workspaceId: w.ws, queue: CAPTURE_QUEUE, payload: { captureId: made.id, clockOffsetDays: 0 }, idempotencyKey: `${CAPTURE_QUEUE}:${made.id}`, attempts: 1, leaseToken: randomUUID() }, s.client);
     const [c] = await rows(s.client, w.ws, "SELECT status, person_id, image IS NULL AS no_photo, card IS NULL AS no_card, guardian_contact, fields FROM captures WHERE id = $1::uuid", [made.id]);
     assert.deepEqual([c?.status, c?.no_photo, c?.no_card, c?.guardian_contact], ["done", true, true, null]);
     assert.deepEqual(Object.keys(c?.fields as object).sort(), ["guardian", "minor", "name"]);
@@ -273,7 +274,7 @@ test("Expo Mode at a college fair: the age answer is required, and a minor's cap
     assert.deepEqual(await rows(s.client, w.ws, "SELECT id FROM consent_receipts WHERE person_id = $1::uuid", [person]), []);
     assert.deepEqual(await rows(s.client, w.ws, "SELECT status, event_id, guardian_contact, created_by FROM guardian_requests WHERE person_id = $1::uuid", [person]), [{ status: "pending", event_id: fair, guardian_contact: "+919999901058", created_by: w.staff }]);
     // A retried job finds the capture done and makes no second person.
-    await handle({ id: randomUUID(), workspaceId: w.ws, queue: CAPTURE_QUEUE, payload: { captureId: made.id, clockOffsetDays: 0 }, idempotencyKey: `${CAPTURE_QUEUE}:${made.id}`, attempts: 2, leaseToken: randomUUID() }, s.client);
+    await callHandler(handle, { id: randomUUID(), workspaceId: w.ws, queue: CAPTURE_QUEUE, payload: { captureId: made.id, clockOffsetDays: 0 }, idempotencyKey: `${CAPTURE_QUEUE}:${made.id}`, attempts: 2, leaseToken: randomUUID() }, s.client);
     assert.equal((await rows(s.client, w.ws, "SELECT id FROM people WHERE display_name = 'Ishaan Rao'")).length, 1);
   });
 });

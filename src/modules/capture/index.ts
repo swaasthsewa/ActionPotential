@@ -19,10 +19,18 @@
 // contact staff typed, which is not the minor's). On review a member types the name (or removes the card); the photo is
 // deleted then, and this job runs again (fields.review "naming") to make the person as the card would have. A card with a
 // phone and an email records a basis per channel: one receipt for email and one for WhatsApp.
+// CR-02 W3-C8 (CR2-R34.1, CR2-P8): a card whose email or phone someone already holds makes a new person and a pending match on
+// /review (ensurePerson answers pending); it records no basis and drafts no follow-up while it waits, and the person who was
+// there is never changed. A capture the visitor already answered through the handshake (it has a person) keeps that person.
+// CR-02 W3-E11 (CR2-R43.1): a card photo may hold the back of the card under its front (`sides` 2, put together on the phone,
+// src/modules/cards/sides.ts). The sync stores that in fields.sides, the job reads both sides in one go and merges them into
+// one card, and fields.nameLatin keeps the Latin form of a name written in Devanagari or Tamil (the name itself as written).
 import type { WorkspaceContext } from "../../platform/clock/index.ts";
 import type { Gateway } from "../../platform/ai-gateway/index.ts";
 import { sniff } from "../upload/index.ts";
+import type { UploadRule } from "../../platform/storage/direct-upload.ts";
 import { extractCard, type ExtractedCard } from "../cards/index.ts";
+import { latinName } from "../cards/script.ts";
 import type { CardReading } from "../cards/reader.ts";
 import type { Channel } from "../consent/types.ts";
 import { normaliseEmail, normalisePhone } from "../identity/index.ts";
@@ -69,7 +77,26 @@ export interface SyncInput {
   badgeText?: unknown;
   /** A voice note recording, if one was made (up to MAX_AUDIO_BYTES). */
   audio?: Uint8Array | null;
+  /**
+   * With S3 (CR2-R37.1): the photo or the recording the phone PUT straight to the bucket, as the route checked it
+   * (DirectUploads.received: key, size and first bytes). Used instead of `image` or `audio`; the content is sniffed from the
+   * first bytes, so the declared type is still ignored (AC-R29.3).
+   */
+  imageRef?: UploadedRef | null;
+  audioRef?: UploadedRef | null;
+  /** "2" when the photo holds the back of the card under its front (CR2-R43.1); anything else reads as one side. */
+  sides?: unknown;
 }
+
+/** An object the browser uploaded, as the Web process checked it after the PUT. */
+export interface UploadedRef {
+  key: string;
+  sizeBytes: number;
+  firstBytes: Uint8Array;
+}
+
+/** The card photo rule for direct uploads (CR2-R37.1): the same size limit and the two types Expo Mode sends. */
+export const CARD_PHOTO_UPLOAD: UploadRule = { purpose: "card_photo", maxBytes: MAX_IMAGE_BYTES, contentTypes: ["image/jpeg", "image/png"] };
 
 export interface NewCapture {
   clientCaptureId: string;
@@ -81,19 +108,27 @@ export interface NewCapture {
   /** Both set or both null: a pair that is missing, backwards or over 10 minutes apart is stored as no timing. */
   startedAt: string | null;
   savedAt: string | null;
-  /** Null for a badge capture: its details come from the code, so no photo is kept. */
+  /** Null for a badge capture: its details come from the code, so no photo is kept. Null too when the photo is in S3. */
   image: Uint8Array | null;
   imageType: "jpeg" | "png" | null;
+  /** The S3 key and size of a photo uploaded straight to the bucket (CR2-R37.1); absent or null otherwise. */
+  imageKey?: string | null;
+  imageSize?: number | null;
   source: CaptureSource;
   /** The badge's contact, parsed on the server; set only for a badge capture. */
   badge: BadgeContact | null;
   /** The voice note recording and its container, or null; always null for a minor (AC-R38.8). */
   audio: Uint8Array | null;
   audioType: AudioType | null;
+  /** The S3 key and size of a recording uploaded straight to the bucket (CR2-R37.1); absent or null otherwise. */
+  audioKey?: string | null;
+  audioSize?: number | null;
   /** The age answer: true (18 or older), false (under 18), or null when it was not asked (not a college fair). */
   adult: boolean | null;
   /** The guardian's contact, normalised (E.164 or lowercase email); only for a minor. */
   guardianContact: string | null;
+  /** 2 when the photo holds the front above the back (CR2-R43.1); absent or 1 for one side or a badge. */
+  sides?: 1 | 2;
 }
 
 export type SyncRefusal = {
@@ -132,13 +167,18 @@ export function validateSync(i: SyncInput, nowIso: string): { ok: true; capture:
   }
   let image: Uint8Array | null = null;
   let imageType: "jpeg" | "png" | null = null;
+  let imageRef: UploadedRef | null = null;
   if (!badge) {
-    if (!i.image || i.image.length === 0) return bad("image_missing");
-    if (i.image.length > MAX_IMAGE_BYTES) return bad("image_too_large");
-    const kind = sniff(i.image);
+    // A photo in S3 (CR2-R37.1) is checked by its size and first bytes; a photo in the request by its bytes.
+    const ref = !i.image && i.imageRef ? i.imageRef : null;
+    const size = ref ? ref.sizeBytes : (i.image?.length ?? 0);
+    if (size === 0) return bad("image_missing");
+    if (size > MAX_IMAGE_BYTES) return bad("image_too_large");
+    const kind = sniff(ref ? ref.firstBytes : (i.image as Uint8Array));
     if (kind === "heic") return bad("heic");
     if (kind !== "jpeg" && kind !== "png") return bad("not_image");
-    image = i.image;
+    if (ref) imageRef = ref;
+    else image = i.image as Uint8Array;
     imageType = kind;
   }
   const at = typeof i.capturedAt === "string" ? new Date(i.capturedAt) : new Date(Number.NaN);
@@ -158,11 +198,17 @@ export function validateSync(i: SyncInput, nowIso: string): { ok: true; capture:
   const note = !minor && typeof i.note === "string" && i.note.trim() !== "" ? i.note.trim().slice(0, 1000) : null;
   let audio: Uint8Array | null = null;
   let audioType: AudioType | null = null;
+  let audioRef: UploadedRef | null = null;
   if (!minor && i.audio && i.audio.length > 0) {
     if (i.audio.length > MAX_AUDIO_BYTES) return bad("audio_too_large");
     audioType = sniffAudio(i.audio);
     if (!audioType) return bad("not_audio");
     audio = i.audio;
+  } else if (!minor && i.audioRef && i.audioRef.sizeBytes > 0) {
+    if (i.audioRef.sizeBytes > MAX_AUDIO_BYTES) return bad("audio_too_large");
+    audioType = sniffAudio(i.audioRef.firstBytes);
+    if (!audioType) return bad("not_audio");
+    audioRef = i.audioRef;
   }
   // The timing never refuses a capture: an implausible pair is dropped and the card is still stored (CR1-R43.2).
   const timing = validTiming(i.startedAt, i.savedAt);
@@ -179,12 +225,18 @@ export function validateSync(i: SyncInput, nowIso: string): { ok: true; capture:
       savedAt: timing?.savedAt ?? null,
       image,
       imageType,
+      imageKey: imageRef?.key ?? null,
+      imageSize: imageRef?.sizeBytes ?? null,
       source: badge ? "badge_qr" : "card_photo",
       badge,
       audio,
       audioType,
+      audioKey: audioRef?.key ?? null,
+      audioSize: audioRef?.sizeBytes ?? null,
       adult,
       guardianContact: guardian ? guardian.value : null,
+      // Only a photo has sides: a badge's details come from its code.
+      sides: !badge && (i.sides === "2" || i.sides === 2) ? 2 : 1,
     },
   };
 }
@@ -231,7 +283,18 @@ export interface StoredCapture {
   badge?: BadgeContact | null;
   /** The stored outcome (captures.fields): read again when a reviewed capture is finished (CR2-R12.5). */
   fields?: Record<string, unknown> | null;
+  /** captures.person_id: set before the card is read when the visitor answered the handshake first (CR2-R23.2). */
+  personId?: string | null;
 }
+
+/** What ensurePerson made (CR2-R34.1): the person, and whether their details matched someone already there (a pending match). */
+export interface EnsuredPerson {
+  personId: string;
+  pending: boolean;
+}
+
+/** fields.followUp of a card whose details someone already has (CR2-R34.1): it waits on /review, with no basis and no draft. */
+export const PENDING_MATCH_WORDS = "No follow-up drafted: someone already in your people has this card's email or phone. It waits on Review, and no consent was recorded.";
 
 // The review states of a capture with no readable name live in ./review-state.ts (no imports, so pages and islands can read them).
 export { REVIEW_STATES, reviewStateOf, reviewedDetailsOf, type ReviewState, type ReviewedDetails } from "./review-state.ts";
@@ -243,6 +306,8 @@ export interface CardFields {
   email: string | null;
   phone: string | null;
   website: string | null;
+  /** The name in Latin letters when it is written in Devanagari or Tamil (CR2-R43.1); null for a name in Latin letters. */
+  nameLatin: string | null;
 }
 
 /** Thrown for a budget or provider failure, so the Worker retries the job with backoff instead of giving up on the card. */
@@ -268,8 +333,12 @@ export interface ProcessDeps {
   load(ws: string, id: string): Promise<StoredCapture | null>;
   /** The Card_Reader (src/modules/cards/reader.ts): Bedrock vision when live, the Vision Simulator in Sandbox_Mode. */
   readCard(image: Uint8Array, ctx: WorkspaceContext): Promise<CardReading>;
-  /** Finds or creates the person and links the organisation; `by` names the capturing member (or "system") for the audit row. */
-  ensurePerson(ws: string, p: { name: string; organisation: string | null; email: string | null; phone: string | null }, by: { actor: string; ctx: WorkspaceContext }): Promise<string>;
+  /**
+   * Makes the card's person and links the organisation; `by` names the capturing member (or "system") for the audit row. Since
+   * CR-02 W3-C8 it never returns someone already there: a match makes a new person with `pending: true` (a plain id reads as
+   * not pending).
+   */
+  ensurePerson(ws: string, p: { name: string; organisation: string | null; email: string | null; phone: string | null }, by: { actor: string; ctx: WorkspaceContext }): Promise<string | EnsuredPerson>;
   recordBasis(ws: string, b: { personId: string; agreement: Exclude<Agreement, "not_asked">; channel: Channel; capturedBy: string; noticeVersion: string; personal: Record<string, string> }, ctx: WorkspaceContext): Promise<void>;
   /**
    * Task 21.5: writes a follow_up_draft for the person and puts it on the Approval_Desk, only when the Consent_Gate allows a
@@ -295,7 +364,19 @@ export interface ProcessDeps {
     m: { captureId: string; name: string; eventId: string | null; contact: GuardianContact | null; fields: Record<string, unknown>; simulated: boolean },
     by: { actor: string; ctx: WorkspaceContext },
   ): Promise<string>;
+  /**
+   * CR-02 W3-L1 (CR2-R36.1, CR2-P9): runs an AI call (the card reading, the card extraction) as a job step, with no transaction
+   * open, and keeps its result on the job row, so a retry does not read the card again. Absent: the call runs directly.
+   */
+  step?<T>(name: string, fn: () => Promise<T>): Promise<T>;
+  /**
+   * CR-02 W3-L1: runs the person's writes (the person and a receipt per channel) at most once for the job, in one transaction
+   * with the record that they ran, so a retry never adds a second receipt. Absent: the writes run directly.
+   */
+  once?<T>(name: string, fn: () => Promise<T>): Promise<T>;
 }
+
+const direct = <T>(_name: string, fn: () => Promise<T>): Promise<T> => fn();
 
 /** What the capture list says about a minor's capture (fields.guardian). */
 export const MINOR_CAPTURE_WORDS = {
@@ -317,6 +398,7 @@ export function cardFields(card: ExtractedCard): CardFields {
     email: card.emails[0]?.value.toLowerCase() ?? null,
     phone: card.phones[0]?.value ?? null,
     website: card.website?.value ?? null,
+    nameLatin: card.nameLatin ?? latinName(card.name?.value),
   };
 }
 
@@ -334,7 +416,8 @@ export async function processCapture(deps: ProcessDeps, ws: string, id: string, 
     await deps.finish(ws, id, { status: "failed", fields: { reason: "The photo was not kept, so the card could not be read." }, personId: null, simulated: false });
     return "failed";
   }
-  const reading = await deps.readCard(c.image, ctx);
+  const image = c.image;
+  const reading = await (deps.step ?? direct)("read_card", () => deps.readCard(image, ctx));
   if (!reading.ok) {
     if (reading.code === "budget" || reading.code === "provider") throw new CardReadRetry(reading.message);
     await deps.finish(ws, id, { status: "failed", fields: { reason: reading.message }, personId: null, simulated: false });
@@ -342,7 +425,10 @@ export async function processCapture(deps: ProcessDeps, ws: string, id: string, 
   }
   const simulated = reading.simulated;
   if (reading.unreadable) return keepForReview(deps, ws, c, "unreadable", null, null, simulated);
-  const out = await extractCard(deps.gateway as Gateway, { cardId: id, regions: reading.regions }, ctx);
+  const regions = reading.regions;
+  // CR2-R43.1: a two-sided photo is read in one go and its sides merged (src/modules/cards/sides.ts).
+  const sides = c.fields?.sides === 2 ? 2 : 1;
+  const out = await (deps.step ?? direct)("extract_card", () => extractCard(deps.gateway as Gateway, { cardId: id, regions, sides }, ctx));
   // A photo with nothing readable on it (a blurry card) is a capture with no readable name: kept for review (CR2-R12.5).
   if (out.status === "unreadable") return keepForReview(deps, ws, c, "unreadable", null, null, simulated);
   if (out.status !== "extracted") {
@@ -374,6 +460,9 @@ export function basisChannels(email: string | null, phone: string | null): { cha
   return out;
 }
 
+/** A plain id (a test double, or a job step stored before CR-02 W3-C8) reads as not pending. */
+const ensuredOf = (v: string | EnsuredPerson): EnsuredPerson => (typeof v === "string" ? { personId: v, pending: false } : v);
+
 /**
  * Finds or creates the person of an adult's card, records the basis on each channel the card gives (CR2-R12.5) and asks for
  * the follow-up on the first of them. Writes the follow-up's words into `fields`. Null when there is no phone or email to
@@ -393,12 +482,28 @@ async function addPerson(
   const email = normaliseEmail(p.email);
   const phone = normalisePhone(p.phone);
   if (!email && !phone) return null;
-  const personId = await deps.ensurePerson(ws, { name: p.name, organisation: p.organisation, email, phone }, { actor: c.capturedBy ?? "system", ctx });
-  if (c.agreement !== "not_asked" && c.capturedBy) {
-    const channels = basisChannels(email, phone);
-    for (const ch of channels) {
-      await deps.recordBasis(ws, { personId, agreement: c.agreement, channel: ch.channel, capturedBy: c.capturedBy, noticeVersion: c.noticeVersion, personal: { name: p.name, ...ch.personal } }, ctx);
-    }
+  const agreement = c.agreement;
+  // CR2-R23.2 with CR2-R34.1: the visitor answered the handshake before the card was read, so the capture has their person.
+  if (agreement === "not_asked" && c.personId) return c.personId;
+  const capturedBy = c.capturedBy;
+  const asked = agreement !== "not_asked" && capturedBy ? { agreement, capturedBy } : null;
+  const channels = basisChannels(email, phone);
+  // The person and their receipts together, once for the job (a retry after a later step failed finds them made).
+  const ensured = ensuredOf(
+    await (deps.once ?? direct)("person", async (): Promise<string | EnsuredPerson> => {
+      const made = ensuredOf(await deps.ensurePerson(ws, { name: p.name, organisation: p.organisation, email, phone }, { actor: c.capturedBy ?? "system", ctx }));
+      // CR2-R34.1: a pending match records no basis: the staff's word cannot reach someone through another person's details.
+      if (asked && !made.pending) {
+        for (const ch of channels) {
+          await deps.recordBasis(ws, { personId: made.personId, agreement: asked.agreement, channel: ch.channel, capturedBy: asked.capturedBy, noticeVersion: c.noticeVersion, personal: { name: p.name, ...ch.personal } }, ctx);
+        }
+      }
+      return made;
+    }),
+  );
+  const personId = ensured.personId;
+  if (ensured.pending) fields.followUp = PENDING_MATCH_WORDS;
+  else if (asked) {
     // One follow-up for one conversation: on the first channel (email when the card has one), as before CR-02.
     const first = channels[0];
     if (deps.followUp && first) fields.followUp = await deps.followUp(ws, { personId, channel: first.channel, name: p.name, organisation: p.organisation, eventName: c.eventName, simulated }, ctx);
@@ -448,7 +553,7 @@ async function completeReview(deps: ProcessDeps, ws: string, c: StoredCapture, c
     return "done";
   }
   const organisation = typeof before.organisation === "string" && before.organisation.trim() !== "" ? before.organisation.trim() : null;
-  const fields: Record<string, unknown> = { ...omit(before, "reviewed", "reason"), name: typed.name, phone: typed.phone, email: typed.email, review: "named" };
+  const fields: Record<string, unknown> = { ...omit(before, "reviewed", "reason"), name: typed.name, nameLatin: latinName(typed.name), phone: typed.phone, email: typed.email, review: "named" };
   const personId = await addPerson(deps, ws, c, { name: typed.name, organisation, email: typed.email, phone: typed.phone }, fields, simulated, ctx);
   await deps.finish(ws, c.id, { status: "done", fields, personId, simulated, card: null });
   return "done";

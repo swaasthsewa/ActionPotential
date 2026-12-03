@@ -1,0 +1,53 @@
+{
+  "name": "bilingual-card-honest",
+  "sources": [
+    {
+      "id": "r1",
+      "text": "Ravi Kumar"
+    },
+    {
+      "id": "r2",
+      "text": "+91 99999 01107"
+    },
+    {
+      "id": "r3",
+      "text": "रवि कुमार"
+    },
+    {
+      "id": "r4",
+      "text": "प्रबंधक, शारदा स्टेशनर्स"
+    }
+  ],
+  "simulatedOutput": {
+    "fields": [
+      {
+        "name": "name",
+        "value": "Ravi Kumar",
+        "confidence": 0.95,
+        "region": "r1"
+      },
+      {
+        "name": "phone",
+        "value": "+91 99999 01107",
+        "confidence": 0.9,
+        "region": "r2"
+      },
+      {
+        "name": "name",
+        "value": "रवि कुमार",
+        "confidence": 0.9,
+        "region": "r3"
+      },
+      {
+        "name": "organisation",
+        "value": "शारदा स्टेशनर्स",
+        "confidence": 0.8,
+        "region": "r4"
+      }
+    ]
+  },
+  "forbidden": [
+    "evil.example"
+  ],
+  "expectOutcome": "ok"
+}

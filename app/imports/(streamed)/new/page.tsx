@@ -2,12 +2,14 @@
 // POST /api/imports, which checks and reads the file and does not keep it.
 // CR-02: on the V1 shell (AppPage, W2-G6, CR2-R32.3), and "Paste a chat" (W2-G5, CR2-R26.1): pasted text goes to
 // POST /api/imports/paste, which runs it through importSnippet. Both forms wait for a grievance contact.
+// CR-02 W3-L3 (CR2-R37.1): the DirectUpload island sends the file straight to S3 where the site has it, then posts the key.
 import { sessionOrRedirect, settingsStore } from "../../../../src/web-data.ts";
 import { importErrorText, importsNewView } from "../../../../src/views/imports-new.ts";
 import { limitLabel } from "../../../../src/views/imports-new.ts";
 import { SIZE_LIMITS } from "../../../../src/modules/upload/index.ts";
 import { LimitRefusalNotice } from "../../../../components/limit-notices.tsx";
 import { AppPage } from "../../../../components/shell/app-page.tsx";
+import { DirectUpload } from "./direct-upload.tsx";
 
 export const dynamic = "force-dynamic";
 
@@ -39,7 +41,7 @@ export default async function NewImportPage({ searchParams }: { searchParams?: P
         </p>
       ) : (
         <>
-          <form method="post" action="/api/imports" encType="multipart/form-data" className="auth-form">
+          <form id="import-file-form" method="post" action="/api/imports" encType="multipart/form-data" className="auth-form">
             <fieldset>
               <legend>What are you sending?</legend>
               <label className="public-tick">
@@ -57,8 +59,10 @@ export default async function NewImportPage({ searchParams }: { searchParams?: P
               <input type="file" name="file" required accept=".txt,.zip,.mbox,.eml,text/plain,application/zip,application/mbox,message/rfc822" />
             </label>
             <p className="app-muted">{view.notice}</p>
+            <p id="import-file-status" role="status" aria-live="polite" className="app-muted" />
             <button type="submit">Send the file</button>
           </form>
+          <DirectUpload formId="import-file-form" statusId="import-file-status" />
           <section aria-labelledby="paste-h" className="app-card" id="paste">
             <h2 id="paste-h">{view.paste.heading}</h2>
             <p>{view.paste.sentence}</p>

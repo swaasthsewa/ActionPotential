@@ -13,7 +13,7 @@ Source: `.kiro/specs/action-potential-cr-02/tasks.md`.
 
 | Checkboxes | Ticked | Open | Total |
 |---|---|---|---|
-| Parent tasks | 68 | 18 | 86 |
+| Parent tasks | 83 | 3 | 86 |
 | Sub-tasks | 0 | 0 | 0 |
 
 | Task | Title | Status | Note |
@@ -86,21 +86,21 @@ Source: `.kiro/specs/action-potential-cr-02/tasks.md`.
 | W2-K5 | Paste-and-stitch UI on `/demo` (WIN-02) ▶ video | Done | Verified 2026-12-03, Wave 2 gate on cr2/integration: unit 2730 of 2730 with Postgres; local e2e desktop-1440 (26 failures fixed, full rerun 302 passed, 3 skipped), mobile-360 299 passed, narrow-320 299 passed (6 skipped… |
 | W2-K6 | Demo page on the V1 shell | Done | Verified 2026-12-03, Wave 2 gate on cr2/integration: unit 2730 of 2730 with Postgres; local e2e desktop-1440 (26 failures fixed, full rerun 302 passed, 3 skipped), mobile-360 299 passed, narrow-320 299 passed (6 skipped… |
 | W2-Z1 | Wire new features into nav, tour, `/lab` and docs | Done | Verified 2026-12-03, Wave 2 gate on cr2/integration: unit 2730 of 2730 with Postgres; local e2e desktop-1440 (26 failures fixed, full rerun 302 passed, 3 skipped), mobile-360 299 passed, narrow-320 299 passed (6 skipped… |
-| W3-C8 | Pending identity matches go to review, never auto-merge | Open |  |
-| W3-A7 | Cap concurrent password hashing at 2 | Open |  |
-| W3-L1 | AI calls run outside the job's database transaction | Open |  |
-| W3-L2 | Separate scheduler process, review-identity lock, job priority | Open |  |
-| W3-L3 | Presigned S3 uploads | Open |  |
-| W3-L4 | Model configuration and output limits | Open |  |
-| W3-L5 | MCP uses the same person listing as the web | Open |  |
-| W3-L6 | Workspace mutation trigger and 64-bit lock keys | Open |  |
-| W3-L7 | Stack hygiene | Open |  |
-| W3-L8 | Retention purge and signing key rotation | Open |  |
-| W3-E10 | Live voice transcription | Open |  |
-| W3-E11 | Two-sided and Indian-language cards | Open |  |
-| W3-G7 | WhatsApp group chats and multi-party mail | Open |  |
-| W3-Z2 | Check scripts cover views and components | Open |  |
-| W3-Z3 | Upgrade Next.js to 16 (clears the PostCSS advisory) | Open |  |
+| W3-C8 | Pending identity matches go to review, never auto-merge | Done | Verified 2026-12-03, Wave 3 gate on cr2/w3-next16: unit 2915 of 2915 with Postgres; infra 24 of 24; local e2e desktop-1440 298 passed, 7 failed then fixed and rerun green, mobile-360 302 passed and narrow-320 302 passed… |
+| W3-A7 | Cap concurrent password hashing at 2 | Done | Verified 2026-12-03, Wave 3 gate on cr2/w3-next16: unit 2915 of 2915 with Postgres; infra 24 of 24; local e2e desktop-1440 298 passed, 7 failed then fixed and rerun green, mobile-360 302 passed and narrow-320 302 passed… |
+| W3-L1 | AI calls run outside the job's database transaction | Done | Verified 2026-12-03, Wave 3 gate on cr2/w3-next16: unit 2915 of 2915 with Postgres; infra 24 of 24; local e2e desktop-1440 298 passed, 7 failed then fixed and rerun green, mobile-360 302 passed and narrow-320 302 passed… |
+| W3-L2 | Separate scheduler process, review-identity lock, job priority | Done | Verified 2026-12-03, Wave 3 gate on cr2/w3-next16: unit 2915 of 2915 with Postgres; infra 24 of 24; local e2e desktop-1440 298 passed, 7 failed then fixed and rerun green, mobile-360 302 passed and narrow-320 302 passed… |
+| W3-L3 | Presigned S3 uploads | Done | Verified 2026-12-03, Wave 3 gate on cr2/w3-next16: unit 2915 of 2915 with Postgres; infra 24 of 24; local e2e desktop-1440 298 passed, 7 failed then fixed and rerun green, mobile-360 302 passed and narrow-320 302 passed… |
+| W3-L4 | Model configuration and output limits | Done | Verified 2026-12-03, Wave 3 gate on cr2/w3-next16: unit 2915 of 2915 with Postgres; infra 24 of 24; local e2e desktop-1440 298 passed, 7 failed then fixed and rerun green, mobile-360 302 passed and narrow-320 302 passed… |
+| W3-L5 | MCP uses the same person listing as the web | Done | Verified 2026-12-03, Wave 3 gate on cr2/w3-next16: unit 2915 of 2915 with Postgres; infra 24 of 24; local e2e desktop-1440 298 passed, 7 failed then fixed and rerun green, mobile-360 302 passed and narrow-320 302 passed… |
+| W3-L6 | Workspace mutation trigger and 64-bit lock keys | Done | Verified 2026-12-03, Wave 3 gate on cr2/w3-next16: unit 2915 of 2915 with Postgres; infra 24 of 24; local e2e desktop-1440 298 passed, 7 failed then fixed and rerun green, mobile-360 302 passed and narrow-320 302 passed… |
+| W3-L7 | Stack hygiene | Done | Verified 2026-12-03, Wave 3 gate on cr2/w3-next16: unit 2915 of 2915 with Postgres; infra 24 of 24; local e2e desktop-1440 298 passed, 7 failed then fixed and rerun green, mobile-360 302 passed and narrow-320 302 passed… |
+| W3-L8 | Retention purge and signing key rotation | Done | Verified 2026-12-03, Wave 3 gate on cr2/w3-next16: unit 2915 of 2915 with Postgres; infra 24 of 24; local e2e desktop-1440 298 passed, 7 failed then fixed and rerun green, mobile-360 302 passed and narrow-320 302 passed… |
+| W3-E10 | Live voice transcription | Done | Verified 2026-12-03, Wave 3 gate on cr2/w3-next16: unit 2915 of 2915 with Postgres; infra 24 of 24; local e2e desktop-1440 298 passed, 7 failed then fixed and rerun green, mobile-360 302 passed and narrow-320 302 passed… |
+| W3-E11 | Two-sided and Indian-language cards | Done | Verified 2026-12-03, Wave 3 gate on cr2/w3-next16: unit 2915 of 2915 with Postgres; infra 24 of 24; local e2e desktop-1440 298 passed, 7 failed then fixed and rerun green, mobile-360 302 passed and narrow-320 302 passed… |
+| W3-G7 | WhatsApp group chats and multi-party mail | Done | Verified 2026-12-03, Wave 3 gate on cr2/w3-next16: unit 2915 of 2915 with Postgres; infra 24 of 24; local e2e desktop-1440 298 passed, 7 failed then fixed and rerun green, mobile-360 302 passed and narrow-320 302 passed… |
+| W3-Z2 | Check scripts cover views and components | Done | Verified 2026-12-03, Wave 3 gate on cr2/w3-next16: unit 2915 of 2915 with Postgres; infra 24 of 24; local e2e desktop-1440 298 passed, 7 failed then fixed and rerun green, mobile-360 302 passed and narrow-320 302 passed… |
+| W3-Z3 | Upgrade Next.js to 16 (clears the PostCSS advisory) | Done | Verified 2026-12-03, Wave 3 gate on cr2/w3-next16: unit 2915 of 2915 with Postgres; infra 24 of 24; local e2e desktop-1440 298 passed, 7 failed then fixed and rerun green, mobile-360 302 passed and narrow-320 302 passed… |
 | W4-01 | Deploy and prove the golden path on the public URL ▶ video | Open |  |
 | W4-02 | Gallery screenshots and the screenshot book ▶ video | Open |  |
 | W4-03 | Kiro evidence, AI-tool disclosure, video, Devpost, tag ▶ video | Open |  |

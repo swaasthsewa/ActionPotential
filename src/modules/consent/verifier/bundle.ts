@@ -3,14 +3,15 @@
 // anything in it is checked, so no result about another workspace is ever produced here.
 // Two layers. The chain's own first break is reported when it lies at or before the first stored checkpoint that differs (it
 // is exact); otherwise the mismatch is, as the first event after the last matching checkpoint:
-//   1. verifyLedger with the bundle's key pinned: every hash link, every receipt signature and every checkpoint the file carries.
-//      A receipt or checkpoint naming any other key id has no trusted key, so a re-signed file fails.
+//   1. verifyLedger with the bundle's keys pinned (the current key and the earlier ones of a key rotation, W3-L8): every hash
+//      link, every receipt signature and every checkpoint the file carries. A receipt or checkpoint naming any other key id has
+//      no trusted key, so a re-signed file fails.
 //   2. the checkpoints stored in the workspace (the bundle's): each one the file reaches must hold the file's hash at its seq. This
 //      finds an event that was changed and the chain recomputed even when the file's own checkpoints were stripped.
 // A file that ends before the newest stored checkpoint is not a break by itself (an export downloaded earlier ends there too);
 // the result says so, so the page can tell the owner to check a fresh export.
 import type { VerificationKeyBundle } from "../ledger/contracts.ts";
-import { bundlePublicKeyPem } from "../ledger/key-bundle.ts";
+import { bundleTrustedKeys } from "../ledger/key-bundle.ts";
 import { verifyLedger, type BreakKind, type LedgerExport } from "./index.ts";
 
 export type BundleBreakKind = BreakKind | "bundle_mismatch";
@@ -44,11 +45,11 @@ export function looksLikeExport(v: unknown): v is LedgerExport {
 export function checkExportAgainstBundle(data: unknown, workspaceId: string, bundle: VerificationKeyBundle): BundleCheck {
   if (!looksLikeExport(data)) return { ok: false, refused: "not_export" };
   if (data.workspaceId !== workspaceId) return { ok: false, refused: "other_workspace" };
-  const pem = bundlePublicKeyPem(bundle);
-  if (!pem) return { ok: false, refused: "no_key" };
+  const trusted = bundleTrustedKeys(bundle);
+  if (!trusted) return { ok: false, refused: "no_key" };
 
-  // 1. The file's own chain, signatures and checkpoints, against this workspace's key only.
-  const r = verifyLedger(data, { trustedPublicKeys: { [bundle.keyId]: pem } });
+  // 1. The file's own chain, signatures and checkpoints, against this workspace's own keys only.
+  const r = verifyLedger(data, { trustedPublicKeys: trusted });
   const events = data.events;
 
   // 2. The stored checkpoints the file reaches, oldest first. The file's hash at each one's seq must be the stored head hash. The

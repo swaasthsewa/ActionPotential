@@ -91,8 +91,9 @@ flowchart LR
   end
   subgraph Host[EC2 host, Docker Compose]
     C[Caddy<br/>HTTPS]
-    W[Web: Next.js 15<br/>pages and API routes]
-    K[Worker: job loop<br/>and Scheduler]
+    W[Web: Next.js 16<br/>pages and API routes]
+    K[Worker: job loop]
+    SC[Scheduler]
   end
   P[(PostgreSQL 16<br/>forced row-level security,<br/>job queue, consent ledger)]
   S[(S3 bucket)]
@@ -105,19 +106,28 @@ flowchart LR
   V --> C
   W --> P
   K --> P
+  SC --> P
   K --> G
   W --> G
   G --> SIM
   G -.-> B
   K --> S
+  UI -.-> S
   KI --> M --> P
 ```
 
-- **Web process** (`app/`, `middleware.ts`): Next.js 15 App Router. Pages are server components; logic lives in pure
+- **Web process** (`app/`, `proxy.ts`): Next.js 16 App Router. Pages are server components; logic lives in pure
   view-models in `src/views/`, and Postgres stores wrap every query in a workspace transaction (`withWorkspace`).
-- **Worker** (`src/main-worker.ts`): one process runs the job loop (`src/worker.ts`), the Scheduler (`src/scheduler.ts`,
-  daily revival scoring, hourly demo clean-up) and the hourly session purge. Jobs live in a Postgres queue with leases,
-  retries and idempotency keys.
+- **Worker** (`src/main-worker.ts`): runs the job loop (`src/worker.ts`). Jobs live in a Postgres queue with leases,
+  retries, idempotency keys and a priority (captures first, housekeeping last). A job that calls the AI, S3 or the network
+  holds no database transaction across the call: it reads and writes in short transactions and keeps each finished step on
+  the job row, so a retry neither calls the AI again nor writes twice.
+- **Scheduler** (`src/main-scheduler.ts`, its own process since CR-02): enqueues the scheduled jobs (daily revival scoring,
+  the retention purge, the morning brief, the hourly demo clean-up), purges expired sessions and writes its heartbeat. It runs
+  no jobs itself.
+- **Uploads:** with S3 configured, the browser puts import files, card photos and voice notes straight into the bucket's
+  `raw/` prefix through a short presigned URL, so the Web process never holds a large file; without S3 (local, tests,
+  Sandbox) the page posts the file as before.
 - **Pipeline:** every source goes through the same steps after its importer: extract, review queue, resolve people, check
   the basis, score and next action, draft, hand over.
 - **AI Gateway** (`src/platform/ai-gateway/`): the only path to a model. It applies the token budgets, the injection
@@ -204,12 +214,12 @@ put a local reverse proxy in front, or use `npm run dev` to click through.
 | Command | What it does |
 |---|---|
 | `npm run dev` / `npm run build` / `npm start` | Next.js development server, production build, production server |
-| `npm run start:worker` | The Worker and the Scheduler |
+| `npm run start:worker` / `npm run start:scheduler` | The Worker (the job loop) and the Scheduler (schedules and the session purge) |
 | `npm run db:migrate -- <admin-url>` | Applies `db/migrations/` in order |
 | `npm test` | Unit and property tests (`node:test`, `tests/unit/`) |
 | `npm run test:e2e` | Playwright tests in `tests/e2e/` at 1440, 360 and 320 px, with axe |
 | `npm run lint` / `npm run typecheck` | ESLint with the repository rules, TypeScript |
-| `npm run check:copy` | Banned words and claims in `app/`, `components/`, `docs/` |
+| `npm run check:copy` | Banned words and claims in `app/`, `components/`, `docs/`, `src/views/`, `prompts/`, `power/` and this README, and "Not legal advice" on every compliance route |
 | `npm run check:licences` | Only permissive licences in `package-lock.json` |
 | `npm run scan:secrets` | Secret patterns in the tree or in staged files |
 | `npm run check:contrast` | Colour contrast of the design tokens in every theme |

@@ -23,7 +23,7 @@ import {
   type BriefJobStore,
   type BriefSetting,
 } from "../../src/modules/scheduler-jobs/brief.ts";
-import type { ClaimedJob } from "../../src/platform/jobs/index.ts";
+import { callHandler, runJob, type ClaimedJob } from "../../src/platform/jobs/index.ts";
 import type { TxClient } from "../../src/platform/tenancy/index.ts";
 import { BRIEF_DONE_WORDS, BRIEF_ERROR_WORDS, briefLocation, briefNotice, briefSaveAction, briefSettingsView } from "../../src/views/today-brief.ts";
 import { vetWebhookUrl } from "../../src/modules/scheduler-jobs/ssrf.ts";
@@ -158,9 +158,9 @@ test("the check job enqueues the day's send once, inside the hour after the chos
   {
     const { store, enqueued } = fakeStore(on());
     const h = morningBriefHandlers({ masterKey: MASTER, storeFor: () => store, system: at(3, 0) });
-    await h[MORNING_BRIEF_CHECK_QUEUE]?.(job(MORNING_BRIEF_CHECK_QUEUE), tx);
+    await callHandler(h[MORNING_BRIEF_CHECK_QUEUE], job(MORNING_BRIEF_CHECK_QUEUE), tx);
     assert.deepEqual([...enqueued], ["2026-12-04"]); // 08:30 in Kolkata
-    await h[MORNING_BRIEF_CHECK_QUEUE]?.(job(MORNING_BRIEF_CHECK_QUEUE), tx);
+    await callHandler(h[MORNING_BRIEF_CHECK_QUEUE], job(MORNING_BRIEF_CHECK_QUEUE), tx);
     assert.equal(enqueued.size, 1);
   }
   for (const [label, setting, system] of [
@@ -171,12 +171,12 @@ test("the check job enqueues the day's send once, inside the hour after the chos
     ["no row", null, at(3, 0)],
   ] as const) {
     const { store, enqueued } = fakeStore(setting);
-    await morningBriefHandlers({ masterKey: MASTER, storeFor: () => store, system })[MORNING_BRIEF_CHECK_QUEUE]?.(job(MORNING_BRIEF_CHECK_QUEUE), tx);
+    await callHandler(morningBriefHandlers({ masterKey: MASTER, storeFor: () => store, system })[MORNING_BRIEF_CHECK_QUEUE], job(MORNING_BRIEF_CHECK_QUEUE), tx);
     assert.equal(enqueued.size, 0, label);
   }
   // A demo copy's clock offset moves the day.
   const { store, enqueued } = fakeStore(on({ clockOffsetDays: 14 }));
-  await morningBriefHandlers({ masterKey: MASTER, storeFor: () => store, system: at(3, 0) })[MORNING_BRIEF_CHECK_QUEUE]?.(job(MORNING_BRIEF_CHECK_QUEUE), tx);
+  await callHandler(morningBriefHandlers({ masterKey: MASTER, storeFor: () => store, system: at(3, 0) })[MORNING_BRIEF_CHECK_QUEUE], job(MORNING_BRIEF_CHECK_QUEUE), tx);
   assert.deepEqual([...enqueued], ["2026-12-18"]);
 });
 
@@ -194,7 +194,7 @@ test("the send job posts the brief in the chosen format to the opened URL, and l
       return { ok: true, attempts: 2 };
     },
   });
-  await h[MORNING_BRIEF_SEND_QUEUE]?.(job(MORNING_BRIEF_SEND_QUEUE, { day: "2026-12-04" }), tx);
+  await callHandler(h[MORNING_BRIEF_SEND_QUEUE], job(MORNING_BRIEF_SEND_QUEUE, { day: "2026-12-04" }), tx);
   assert.equal(sent.length, 1);
   assert.equal(sent[0]?.url, URL_TEXT);
   assert.deepEqual(JSON.parse(sent[0]?.body ?? "{}").content, briefText({ day: "2026-12-04", remindersDue: 2, overdue: 0, draftsWaiting: 1, names: ["Asha Verma", "Ravi Kumar"] }));
@@ -214,16 +214,18 @@ test("the send job: nothing when the brief was turned off; a failed delivery or 
     calls++;
     return { ok: false as const, attempts: 3, outcome: "timeout" as const };
   };
-  await morningBriefHandlers({ masterKey: MASTER, storeFor: () => fakeStore(on({ enabled: false })).store, deliver })[MORNING_BRIEF_SEND_QUEUE]?.(job(MORNING_BRIEF_SEND_QUEUE), tx);
+  await callHandler(morningBriefHandlers({ masterKey: MASTER, storeFor: () => fakeStore(on({ enabled: false })).store, deliver })[MORNING_BRIEF_SEND_QUEUE], job(MORNING_BRIEF_SEND_QUEUE), tx);
   assert.equal(calls, 0);
   const logs: Record<string, unknown>[] = [];
-  await morningBriefHandlers({ masterKey: MASTER, storeFor: () => fakeStore(on()).store, deliver, log: (_l, _m, f) => logs.push(f) })[MORNING_BRIEF_SEND_QUEUE]?.(job(MORNING_BRIEF_SEND_QUEUE), tx);
+  await callHandler(morningBriefHandlers({ masterKey: MASTER, storeFor: () => fakeStore(on()).store, deliver, log: (_l, _m, f) => logs.push(f) })[MORNING_BRIEF_SEND_QUEUE], job(MORNING_BRIEF_SEND_QUEUE), tx);
   assert.equal(calls, 1);
   assert.deepEqual(logs.at(-1), { workspace_id: WS, host: "hooks.example.com", attempts: 3, outcome: "timeout" });
   const logs2: Record<string, unknown>[] = [];
-  await morningBriefHandlers({ masterKey: MASTER, storeFor: () => fakeStore(on({ urlBox: sealWebhookUrl(MASTER, OTHER, URL_TEXT) })).store, deliver, log: (_l, _m, f) => logs2.push(f) })[
-    MORNING_BRIEF_SEND_QUEUE
-  ]?.(job(MORNING_BRIEF_SEND_QUEUE), tx);
+  await callHandler(
+    morningBriefHandlers({ masterKey: MASTER, storeFor: () => fakeStore(on({ urlBox: sealWebhookUrl(MASTER, OTHER, URL_TEXT) })).store, deliver, log: (_l, _m, f) => logs2.push(f) })[MORNING_BRIEF_SEND_QUEUE],
+    job(MORNING_BRIEF_SEND_QUEUE),
+    tx,
+  );
   assert.equal(calls, 1);
   assert.equal(logs2[0]?.outcome, "sealed_url_unreadable");
 });
@@ -302,4 +304,38 @@ test("save: owner only; a new URL is vetted and sealed; an empty URL keeps the s
 
   const failing = { ...base(null), save: async () => { throw new Error(`db down ${URL_TEXT}`); }, onFailure: (e: unknown) => assert.ok(e instanceof Error) };
   assert.equal(await briefSaveAction(form({ enabled: "on", url: URL_TEXT, format: "slack", time: "08:30" }), failing), briefLocation({ error: "failed" }));
+});
+
+test("CR2-P9 (W3-L1): the send job delivers with no transaction open, and a retry after a delivery posts nothing again", async () => {
+  let open = 0;
+  const openAtDelivery: number[] = [];
+  const jobSteps: Record<string, unknown> = {};
+  // A client like the Worker's: runJob's transactions are counted, and the job row keeps the step results.
+  const client = {
+    query: async (sql: string, params: unknown[] = []) => {
+      if (sql === "BEGIN") open++;
+      if (sql === "COMMIT" || sql === "ROLLBACK") open--;
+      if (sql.startsWith("SELECT steps FROM jobs")) return { rows: [{ steps: JSON.parse(JSON.stringify(jobSteps)) }] };
+      if (sql.startsWith("UPDATE jobs SET steps")) {
+        jobSteps[String(params[1])] = JSON.parse(String(params[2]));
+        return { rows: [{ id: "j" }] };
+      }
+      if (sql.startsWith("UPDATE jobs SET status")) return { rows: [{ id: "j" }] };
+      return { rows: [] };
+    },
+  };
+  const { store } = fakeStore(on());
+  const handlers = morningBriefHandlers({
+    masterKey: MASTER,
+    storeFor: () => store,
+    deliver: async () => {
+      openAtDelivery.push(open);
+      return { ok: true, attempts: 1 };
+    },
+  });
+  const deps = { handlers, now: () => new Date("2026-12-04T03:00:00Z") };
+  assert.equal(await runJob(client, job(MORNING_BRIEF_SEND_QUEUE, { day: "2026-12-04" }), deps), "done");
+  // The same job again (as after a lost outcome): the stored delivery is reused.
+  assert.equal(await runJob(client, job(MORNING_BRIEF_SEND_QUEUE, { day: "2026-12-04" }), deps), "done");
+  assert.deepEqual(openAtDelivery, [0], "one delivery, with no transaction open");
 });

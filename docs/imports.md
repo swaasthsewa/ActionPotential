@@ -51,7 +51,13 @@ problems", "Not imported" and "Stopped".
 
 ## Limits
 
-- **Group chats are refused.** A chat with more than one other sender imports no people and records nothing.
+- **Group chats (CR-02 W3-G7, D7).** A WhatsApp export where more than two people wrote is a group chat. One form asks
+  "Which of these is you?" and "Which of these are buyers?" (at most 50 at a time). Only the ticked buyers are imported, one
+  person each, from their own lines and yours; nobody else in the group is read. No basis to follow up is recorded from a
+  group chat. The business's own numbers (Admin, Business details) and the workspace's name are never offered as buyers.
+  "Import nobody and close" ends the import with nothing stored. A pasted group chat is still refused.
+- **Mail threads with several senders.** When more than one outside address wrote in a thread, each sender is their own
+  person, with their own mails and yours. The business's own addresses on Business details always count as yours.
 - **Duplicates:** sending the byte-identical file again shows the earlier import and adds nothing. A new export of the
   same chat, or the `.txt` from inside the `.zip`, is a new file and is read again.
 - **Languages:** system lines and media placeholders are recognised in English only. Other languages are read as text.
@@ -68,7 +74,8 @@ problems", "Not imported" and "Stopped".
 | "…over the size limit…" | Export a shorter period, or export the chat "Without media". |
 | "…does not look like the kind you chose…" | Choose the other kind. A single mail (`.eml`) goes under Mailbox file. |
 | "The .zip file could not be read" or the zip64 message | Upload the `.txt` from inside the zip instead. |
-| "Group chats are not supported yet…" | Export the one-to-one chat with that person. |
+| "Group chats are not supported yet…" (a pasted chat) | Paste a chat with one other person, or export the group chat and send the file. |
+| "Choose which of these is you and tick at least one buyer…" | Pick yourself under the first question and tick one or more buyers under the second. |
 | "Only you wrote in this chat, so there is nobody to import." | Check that you exported the right chat. |
 | "No mail threads were left after newsletters and automatic mail were skipped." | The file held only automatic mail. |
 | "This file was imported before…" | Nothing to do: the page shows the earlier import. |

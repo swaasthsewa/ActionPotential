@@ -170,7 +170,8 @@ test("a read card keeps its photo until confirmed; confirm saves the fields, dro
     });
     assert.equal(await readCaptureImage(client, ws, ids.unreadable), null, "an unreadable card's photo is dropped at once");
     const kept = await readCaptureImage(client, ws, ids.read);
-    assert.deepEqual(Buffer.from(kept!.bytes), png);
+    assert.ok(kept!.bytes instanceof Uint8Array, "a photo kept in Postgres comes back as bytes");
+    assert.deepEqual(Buffer.from(kept!.bytes as Uint8Array), png);
     assert.equal(kept!.type, "png");
     const row = await loadCaptureForReview(client, ws, ids.read);
     assert.deepEqual(row?.card, card);

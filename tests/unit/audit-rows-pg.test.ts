@@ -112,8 +112,10 @@ test("each draft and person change writes exactly one masked audit row (CR1-P3)"
     const w = await withdrawal.withdraw({ personId: f.personId, purpose: "all", actor: visitorActor }, f.ctx);
     assert.deepEqual(w.blockedDraftIds, [e.id]);
 
-    // The visitor agrees again through the form: the PersonWriter makes them active, a status change.
-    assert.equal(await createPgPersonWriter(f.tx.client).ensure(f.ws, f.visitor, { via: "visitor_form", ctx: f.ctx }), f.personId);
+    // The visitor sends the form again (CR-02 W3-C8, CR2-R34.1): the PersonWriter never re-activates them. A new person and a
+    // pending match for /review, one creation row naming the match; the withdrawn person keeps their status.
+    const again = await createPgPersonWriter(f.tx.client).ensure(f.ws, f.visitor, { via: "visitor_form", ctx: f.ctx });
+    assert.notEqual(again, f.personId);
 
     const rows = await auditRows(f);
     const got = rows.map((r) => `${String(r.action)} ${String(r.entity_id)}`).sort();
@@ -131,7 +133,7 @@ test("each draft and person change writes exactly one masked audit row (CR1-P3)"
       `draft.block ${e.id}`,
       `person.status_change ${f.personId}`,
       `person.withdraw ${f.personId}`,
-      `person.status_change ${f.personId}`,
+      `person.create_from_visitor_form ${again}`,
     ].sort();
     assert.deepEqual(got, want, "one row per action, nothing more");
 
@@ -144,7 +146,11 @@ test("each draft and person change writes exactly one masked audit row (CR1-P3)"
     assert.equal(row("person.create_from_visitor_form", f.personId)[0].actor, visitorActor);
     assert.deepEqual(
       row("person.status_change", f.personId).map((r) => [r.actor, (r.before as Row).status, (r.after as Row).status]),
-      [[visitorActor, "active", "withdrawn"], [visitorActor, "withdrawn", "active"]],
+      [[visitorActor, "active", "withdrawn"]],
+    );
+    assert.deepEqual(
+      [(row("person.create_from_visitor_form", again)[0].after as Row).possible_match, (row("person.create_from_visitor_form", again)[0].after as Row).match_kinds],
+      [f.personId, ["email", "phone"]],
     );
     assert.deepEqual((row("person.withdraw", f.personId)[0].after as Row).withdrawn, ["follow_up"]);
     assert.ok(rows.every((r) => r.entity === "draft" || r.entity === "person"));

@@ -25,7 +25,11 @@ async function motionState(page: Page): Promise<{ motion: string | null; chosen:
     return {
       motion: root.getAttribute("data-motion"),
       chosen: root.hasAttribute("data-motion-chosen"),
-      sweep: style.getPropertyValue("--sweep-step").trim(),
+      // In milliseconds: the production CSS minifier may write 140ms as .14s (Next.js 16, Turbopack), which is the same time.
+      sweep: ((v: string) => {
+        const m = /^(-?[\d.]+)(ms|s)$/.exec(v);
+        return m ? `${Math.round(Number(m[1]) * (m[2] === "s" ? 1000 : 1))}ms` : v;
+      })(style.getPropertyValue("--sweep-step").trim()),
       scroll: style.scrollBehavior,
     };
   });

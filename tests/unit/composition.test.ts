@@ -7,6 +7,9 @@ import { QUEUES, type PipelineDeps } from "../../src/modules/extract/pipeline/in
 import { DEMO_CLEANUP_QUEUE, MORNING_BRIEF_CHECK_QUEUE, MORNING_BRIEF_SEND_QUEUE, REVIVAL_QUEUE, morningBriefCheck, schedulerJobSchedules } from "../../src/modules/scheduler-jobs/index.ts";
 import { CARD_PHOTO_PURGE_QUEUE } from "../../src/modules/capture/photo-purge.ts";
 import { LEDGER_CHECKPOINT_QUEUE } from "../../src/modules/consent/checkpoint/index.ts";
+import { callHandler, isStaged } from "../../src/platform/jobs/index.ts";
+import { RETENTION_QUEUE, dailyRetention } from "../../src/platform/jobs/retention.ts";
+import { SCHEDULES } from "../../src/main-scheduler.ts";
 
 const base = {
   NODE_ENV: "production",
@@ -67,17 +70,19 @@ test("the pipeline and scheduler handlers are registered once per queue, with th
   const c = compose(opts({}));
   assert.deepEqual(
     Object.keys(c.handlers).sort(),
-    [CARD_PHOTO_PURGE_QUEUE, DEMO_CLEANUP_QUEUE, LEDGER_CHECKPOINT_QUEUE, MORNING_BRIEF_CHECK_QUEUE, MORNING_BRIEF_SEND_QUEUE, QUEUES.basis, QUEUES.extract, QUEUES.resolve, REVIVAL_QUEUE].sort(),
+    [CARD_PHOTO_PURGE_QUEUE, DEMO_CLEANUP_QUEUE, LEDGER_CHECKPOINT_QUEUE, MORNING_BRIEF_CHECK_QUEUE, MORNING_BRIEF_SEND_QUEUE, QUEUES.basis, QUEUES.extract, QUEUES.resolve, REVIVAL_QUEUE, RETENTION_QUEUE].sort(),
   );
-  for (const h of Object.values(c.handlers)) assert.equal(typeof h, "function");
-  // CR-02 W2-D4: the morning brief's check runs beside the existing schedules, and every scheduled queue has its handler.
-  assert.deepEqual(c.schedules, [...schedulerJobSchedules, morningBriefCheck]);
-  for (const s of c.schedules) assert.equal(typeof c.handlers[s.queue], "function", s.queue);
+  // CR-02 W3-L1: a handler is a function (one transaction) or a staged handler (no transaction around its AI or network calls).
+  for (const h of Object.values(c.handlers)) assert.ok(typeof h === "function" || isStaged(h));
+  // CR-02 W2-D4 and W3-L8: the Scheduler's schedules (src/main-scheduler.ts), each with its handler in the Worker.
+  assert.deepEqual(c.schedules, [...schedulerJobSchedules, morningBriefCheck, dailyRetention]);
+  assert.equal(c.schedules, SCHEDULES);
+  for (const s of c.schedules) assert.ok(c.handlers[s.queue], s.queue);
 });
 
 test("a registered demo cleanup handler runs against the injected store", async () => {
   const deleted: string[] = [];
   const c = compose(opts({}, { demoCleanup: { store: { listExpired: async () => ["w-old"], delete: async (id) => void deleted.push(id) }, now: () => new Date("2026-12-01T00:00:00Z") } }));
-  await c.handlers[DEMO_CLEANUP_QUEUE]({ workspaceId: "11111111-1111-4111-8111-111111111111" } as never, {} as never);
+  await callHandler(c.handlers[DEMO_CLEANUP_QUEUE], { workspaceId: "11111111-1111-4111-8111-111111111111" } as never, {} as never);
   assert.deepEqual(deleted, ["w-old"]);
 });

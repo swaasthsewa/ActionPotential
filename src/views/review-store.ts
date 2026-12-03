@@ -3,6 +3,7 @@
 // identity proposals, minus those a reviewer already merged or rejected (review_items rows of reason possible_duplicate).
 import { withWorkspace, type TxClient } from "../platform/tenancy/index.ts";
 import { createPgIdentityStore } from "../modules/identity/pg-store.ts";
+import { pendingViaOf } from "../modules/identity/pending-match.ts";
 import { duplicateRecords, type AcceptAllRecord, type DuplicateRecord, type PendingMatchKind, type PendingMatchPerson, type PendingMatchRecord, type ReviewRecord } from "./review.ts";
 
 type Row = Record<string, unknown>;
@@ -64,12 +65,12 @@ export async function loadDuplicateRecords(client: TxClient, workspaceId: string
   return (await openDuplicateRecords(client, workspaceId)).slice(0, DUPLICATE_LIMIT);
 }
 
-// ---- Possible matches of a person added by hand (CR-02 W2-C4; CR2-R20.2) ----
+// ---- Possible matches of a new person (CR-02 W2-C4 and W3-C8; CR2-R20.2, CR2-R34.1) ----
 
 /**
- * The open possible matches of quick leads (alias `ri`, workspace in $1): undecided review items of reason possible_duplicate
- * whose import_ref is "manual" (src/modules/people/manual-pg.ts), with the pending_match fact on the new person. A side that was
- * erased, or a new person already merged away, drops the item from the list.
+ * The open possible matches (alias `ri`, workspace in $1): undecided review items of reason possible_duplicate whose import_ref
+ * is "manual" (a quick lead, a booth form, a handshake answer or a card: src/modules/identity/pending-match-pg.ts), with the
+ * pending_match fact on the new person. A side that was erased, or a new person already merged away, drops the item from the list.
  */
 export const OPEN_PENDING_MATCH_SQL =
   "ri.workspace_id = $1::uuid AND ri.resolution IS NULL AND ri.reason = 'possible_duplicate' AND ri.import_ref = 'manual' " +
@@ -80,9 +81,18 @@ const PENDING_MATCH_FROM =
   "JOIN people np ON np.id = f.person_id AND np.workspace_id = ri.workspace_id " +
   "JOIN people xp ON xp.id::text = (f.value ->> 'matchedPersonId') AND xp.workspace_id = ri.workspace_id ";
 export const PENDING_MATCH_LIMIT = 100;
+/**
+ * The new person (alias `np`) holds the visitor's own live answer: a self_qr receipt whose purpose has no later withdrawal or
+ * erasure among their receipts. The decision (review-actions-store.ts) uses the same rule to make a withdrawn person active.
+ */
+export const SELF_CONSENT_SQL =
+  "EXISTS (SELECT 1 FROM consent_receipts r JOIN consent_events g ON g.receipt_id = r.id AND g.workspace_id = r.workspace_id AND g.kind = 'granted' " +
+  "WHERE r.workspace_id = np.workspace_id AND r.person_id = np.id AND r.method = 'self_qr' AND NOT EXISTS (SELECT 1 FROM consent_receipts r2 " +
+  "JOIN consent_events w ON w.receipt_id = r2.id AND w.workspace_id = r2.workspace_id AND w.kind IN ('withdrawn', 'erased') " +
+  "WHERE r2.workspace_id = r.workspace_id AND r2.person_id = r.person_id AND (r2.purpose = r.purpose OR w.kind = 'erased') AND w.seq > g.seq))";
 
 const PERSON_COLS = (a: string): string =>
-  `${a}.id AS ${a}_id, ${a}.display_name AS ${a}_name, ${a}.status AS ${a}_status, ` +
+  `${a}.id AS ${a}_id, ${a}.display_name AS ${a}_name, ${a}.status AS ${a}_status, ${a}.minor_flag AS ${a}_minor, ` +
   `(SELECT o.name FROM organisations o WHERE o.id = ${a}.organisation_id AND o.workspace_id = ${a}.workspace_id) AS ${a}_org, ` +
   `coalesce((SELECT array_agg(i.value_normalised ORDER BY i.value_normalised) FROM identities i WHERE i.workspace_id = ${a}.workspace_id AND i.person_id = ${a}.id AND i.kind = 'email'), '{}') AS ${a}_emails, ` +
   `coalesce((SELECT array_agg(i.value_normalised ORDER BY i.value_normalised) FROM identities i WHERE i.workspace_id = ${a}.workspace_id AND i.person_id = ${a}.id AND i.kind = 'phone'), '{}') AS ${a}_phones`;
@@ -95,10 +105,11 @@ const personOf = (r: Row, a: string): PendingMatchPerson => ({
   status: r[`${a}_status`] === "withdrawn" ? "withdrawn" : "active",
   emails: Array.isArray(r[`${a}_emails`]) ? (r[`${a}_emails`] as unknown[]).map(String) : [],
   phones: Array.isArray(r[`${a}_phones`]) ? (r[`${a}_phones`] as unknown[]).map(String) : [],
+  minor: r[`${a}_minor`] === true,
 });
 
 export function toPendingMatchRecord(r: Row): PendingMatchRecord {
-  const value = (typeof r.value === "string" ? JSON.parse(r.value) : r.value) as { kinds?: unknown } | null;
+  const value = (typeof r.value === "string" ? JSON.parse(r.value) : r.value) as { kinds?: unknown; via?: unknown } | null;
   const kinds = Array.isArray(value?.kinds) ? value.kinds.filter((k): k is PendingMatchKind => (KINDS as readonly unknown[]).includes(k)) : [];
   return {
     itemId: String(r.id),
@@ -106,6 +117,8 @@ export function toPendingMatchRecord(r: Row): PendingMatchRecord {
     kinds,
     added: personOf(r, "np"),
     existing: personOf(r, "xp"),
+    via: pendingViaOf(value?.via),
+    selfConsent: r.self_consent === true,
   };
 }
 
@@ -114,7 +127,7 @@ export async function loadPendingMatches(client: TxClient, workspaceId: string):
   return withWorkspace(client, workspaceId, async (tx) =>
     rowsOf(
       await tx.query(
-        `SELECT ri.id, ri.created_at, f.value, ${PERSON_COLS("np")}, ${PERSON_COLS("xp")} ${PENDING_MATCH_FROM}WHERE ${OPEN_PENDING_MATCH_SQL} ORDER BY ri.created_at DESC, ri.id DESC LIMIT $2`,
+        `SELECT ri.id, ri.created_at, f.value, ${PERSON_COLS("np")}, ${PERSON_COLS("xp")}, ${SELF_CONSENT_SQL} AS self_consent ${PENDING_MATCH_FROM}WHERE ${OPEN_PENDING_MATCH_SQL} ORDER BY ri.created_at DESC, ri.id DESC LIMIT $2`,
         [workspaceId, PENDING_MATCH_LIMIT],
       ),
     ).map(toPendingMatchRecord),

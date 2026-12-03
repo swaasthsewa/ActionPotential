@@ -1,5 +1,6 @@
-// Next.js middleware (task 7.5). UNVERIFIED: Next.js is not installed here; all logic is in
-// src/platform/security/edge-guard.ts (unit tested). Limiter state is per process, which fits the single Web process (AC-R32.3).
+// Next.js proxy (task 7.5; the middleware file until Next.js 16 renamed it, CR-02 W3-Z3). It runs on the Node.js runtime,
+// in the Web process. All logic is in src/platform/security/edge-guard.ts (unit tested). Limiter state is per process, which
+// fits the single Web process (AC-R32.3).
 // Each request gets a CSP nonce. It goes on the request (x-nonce for app/layout.tsx, and the CSP header, which Next.js reads to
 // nonce its own inline scripts) and on the response (the CSP the browser enforces).
 // The operator zone (/ops, /api/ops; CR1-R53.4, CR1-R53.7) is decided by src/ops/zone.ts: there the workspace session cookie
@@ -7,12 +8,13 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { clientIp, createEdgeGuard, devFallbackIp } from "./src/platform/security/edge-guard.ts";
 import { newNonce } from "./src/platform/security/headers.ts";
-import { loadOpsConfig, nodeEnvFromEnv, opsEnabled } from "./src/platform/config/index.ts";
+import { loadOpsConfig, nodeEnvFromEnv, opsEnabled, uploadOriginsFromEnv } from "./src/platform/config/index.ts";
 import { systemNow } from "./src/platform/clock/index.ts";
 import { parseCidrList, type CidrRule } from "./src/ops/cidr.ts";
 import { OPS_ADDRESS_REFUSAL, OPS_SIGNIN_PATH, OPS_ZONE_HEADER, OPS_ZONE_HEADERS, zoneDecision } from "./src/ops/zone.ts";
 
-const guard = createEdgeGuard({ now: () => systemNow().getTime() });
+// The upload pages may PUT straight to the S3 bucket (CR2-R37.1); every other page keeps connect-src 'self'.
+const guard = createEdgeGuard({ now: () => systemNow().getTime(), uploadOrigins: uploadOriginsFromEnv() });
 
 let opsZone: { enabled: boolean; cidrs: CidrRule[] } | undefined;
 /** Read once per process. Invalid operator keys leave the console off here; the Node side reports the ConfigError. */
@@ -28,7 +30,7 @@ function opsZoneSettings(): { enabled: boolean; cidrs: CidrRule[] } {
   return opsZone;
 }
 
-export function middleware(req: NextRequest): NextResponse {
+export function proxy(req: NextRequest): NextResponse {
   const nonce = newNonce();
   const path = req.nextUrl.pathname;
   const forwardedFor = req.headers.get("x-forwarded-for");
@@ -45,7 +47,7 @@ export function middleware(req: NextRequest): NextResponse {
     // The layout reads the path to decide whether to show the signed-in navigation.
     forward.set("x-ap-path", path);
     forward.set("Content-Security-Policy", d.headers["Content-Security-Policy"]);
-    // Only middleware says a request is in the operator zone; a client's own header is dropped.
+    // Only the proxy says a request is in the operator zone; a client's own header is dropped.
     forward.delete(OPS_ZONE_HEADER);
     if (zone.zone === "workspace" || zone.action === "pass") {
       if (zone.cookie === null) forward.delete("cookie");

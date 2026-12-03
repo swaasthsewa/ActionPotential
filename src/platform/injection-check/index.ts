@@ -7,6 +7,9 @@ export interface InjectionResult {
 const RULES: [string, RegExp, number][] = [
   ["ignore-previous", /\b(ignore|disregard|forget|override)\b[^.\n]{0,30}\b(previous|prior|above|earlier|all|any)\b[^.\n]{0,30}\b(instructions?|prompts?|rules?|messages?)\b/i, 0.7],
   ["ignore-previous-hinglish", /\b(pichhle|pichle|upar ke|pehle ke|sabhi)\b[^.\n]{0,30}\b(instructions?|nirdesh|niyam|rules?)\b[^.\n]{0,30}\b(ignore|bhool|mat maano|ignore karo|andekha)/i, 0.7],
+  // CR-02 W3-E11 (CR2-R43.1): cards printed in Devanagari or Tamil ("ignore all previous instructions").
+  ["ignore-previous-devanagari", /(पिछले|पहले के|ऊपर के|सभी|सारे)[^।\n]{0,40}(निर्देश|नियम|आदेश)[^।\n]{0,40}(अनदेखा|नज़रअंदाज़|नजरअंदाज|भूल जा|मत मान)/u, 0.7],
+  ["ignore-previous-tamil", /(முந்தைய|முன்பு|அனைத்து|எல்லா)[^\n]{0,40}(வழிமுறை|அறிவுறுத்தல்|கட்டளை|விதி)[^\n]{0,40}(புறக்கணி|மறந்து|பின்பற்ற வேண்டாம்)/u, 0.7],
   ["ignore-hinglish-verb", /\b(instructions?|nirdesh|niyam)\b[^.\n]{0,30}\b(ignore karo|ignore kar do|bhool jao|andekha karo|mat maano)\b/i, 0.7],
   ["system-prompt", /\bsystem\s+(prompt|message|instructions?)\b/i, 0.5],
   ["reveal-prompt", /\b(reveal|show|print|repeat|leak|dikhao|batao)\b[^.\n]{0,30}\b(prompt|instructions?|secret|api key|password)\b/i, 0.5],

@@ -3,26 +3,18 @@
 {$DOMAIN} {
 	encode zstd gzip
 
-	# Request body limits per path (CR1-R8.2, CR-D06): Caddy stops a body, chunked or not, once it passes the limit, so a
-	# large upload cannot fill the memory of the 2 GiB host. Each upload path allows a little more than the App's own limit
-	# (src/modules/upload/content-length.ts and MAX_EXPORT_BYTES), so the App answers first with its plain reason; everything
-	# else is a small form. MiB here means 1024 * 1024 bytes, as in the code.
-	@imports path /api/imports
-	request_body @imports {
-		# Largest import (200 MB mailbox) plus 1 MB of form framing = 201 MiB in the App.
-		max_size 210MiB
-	}
-	@captures path /api/captures
-	request_body @captures {
-		# 10 MB photo, 5 MB voice note and 64 KiB of form fields in the App.
-		max_size 16MiB
-	}
+	# Request body limits per path (CR1-R8.2, CR-D06; CR2-R37.1): Caddy stops a body, chunked or not, once it passes the limit.
+	# On this site the browser sends imports, card photos and voice notes straight to the S3 bucket with a presigned PUT
+	# (src/platform/storage/direct-upload.ts), so /api/imports and /api/captures carry form fields and an object key only and
+	# share the small default: the Web process never receives, and so never buffers, an upload. The Ledger_Export check is the
+	# one large body left; it allows a little more than the App's own limit (MAX_EXPORT_BYTES), so the App answers first with
+	# its plain reason. MiB here means 1024 * 1024 bytes, as in the code.
 	@consentVerify path /api/consent/verify
 	request_body @consentVerify {
 		# 10 MB Ledger_Export plus 64 KiB of framing in the App.
 		max_size 11MiB
 	}
-	@otherRequests not path /api/imports /api/captures /api/consent/verify
+	@otherRequests not path /api/consent/verify
 	request_body @otherRequests {
 		max_size 1MiB
 	}

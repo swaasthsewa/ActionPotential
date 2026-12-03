@@ -1,4 +1,4 @@
-// Secret and personal-data scan (AC-R23.8, AC-R17.9, AC-R27.4).
+// Secret and personal-data scan (AC-R23.8, AC-R17.9, AC-R27.4; CR2-R45.2).
 // Usage: scan-secrets.ts [--staged | --tree | files...]
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -26,13 +26,40 @@ const RESERVED_PHONE = /^(?:\+91[\s-]?|0)?99999[\s-]?0\d{4}$/;
 const EMAIL = /\b[A-Za-z0-9._%+-]+@([A-Za-z0-9.-]+\.[A-Za-z]{2,})\b/g;
 const RESERVED_DOMAIN = /(^|\.)(example\.(com|org|net)|[a-z0-9-]+\.(test|example|invalid|localhost)|test|example|invalid|localhost)$/i;
 
+/**
+ * The parts of a line that name a secret without holding one: a `process.env.NAME` read, a CI `${{ ... }}` expression and a
+ * shell `${NAME}` or `$NAME` at the end of the line. Only these spans are blanked before the secret patterns run, so a real
+ * key on the same line is still found (CR2-R45.2).
+ */
+const ENV_SPANS = /process\.env\.[A-Za-z_][A-Za-z0-9_]*|process\.env\[[^\]]*\]|\$\{\{[^}]*\}\}|\$\{?[A-Z_][A-Z0-9_]*\}?\s*$/g;
+
+export const withoutEnvSpans = (line: string): string => line.replace(ENV_SPANS, (m) => " ".repeat(m.length));
+
+/**
+ * A password inside a URL (a scheme, then a user and password before the "@" of the host). It is not reported when the password is a variable or a placeholder
+ * (`${X}`, `$X`, `<password>`, `***`), or when the host is the loopback or a reserved name (local and CI databases only).
+ */
+const URL_CREDENTIALS = /\b([a-z][a-z0-9+.-]*):\/\/([^\s/:@'"`]+):([^\s@/'"`]+)@([^\s/:'"`?#]+)/gi;
+const PLACEHOLDER_PASSWORD = /^(\$\{?[A-Za-z_][A-Za-z0-9_]*\}?|<[^>]+>|\*+|x+|\.\.\.)$/i;
+const LOCAL_HOST = /^(localhost|127\.\d+\.\d+\.\d+|\[?::1\]?|0\.0\.0\.0|host\.docker\.internal|postgres|db)$/i;
+
+export function urlCredentialFindings(line: string): number {
+  let n = 0;
+  for (const m of line.matchAll(URL_CREDENTIALS)) {
+    const [, , , password, host] = m;
+    if (PLACEHOLDER_PASSWORD.test(password) || LOCAL_HOST.test(host) || RESERVED_DOMAIN.test(host)) continue;
+    n++;
+  }
+  return n;
+}
+
 const isPiiPath = (f: string) => /(^|\/)(tests\/fixtures|seed)\//.test(f.replace(/\\/g, "/"));
 
 export function scanLine(file: string, lineNo: number, line: string): Finding[] {
   const out: Finding[] = [];
-  if (!/process\.env\.|\$\{\{|\$\{?[A-Z_]+\}?\s*$/.test(line)) {
-    for (const [rule, re] of SECRET_PATTERNS) if (re.test(line)) out.push({ file, line: lineNo, rule });
-  }
+  const checked = withoutEnvSpans(line);
+  for (const [rule, re] of SECRET_PATTERNS) if (re.test(checked)) out.push({ file, line: lineNo, rule });
+  if (urlCredentialFindings(checked) > 0) out.push({ file, line: lineNo, rule: "url-password" });
   if (isPiiPath(file)) {
     for (const m of line.matchAll(PHONE)) {
       if (!RESERVED_PHONE.test(m[0].trim())) out.push({ file, line: lineNo, rule: "non-reserved-phone" });

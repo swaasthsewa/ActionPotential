@@ -19,7 +19,7 @@ Source: PRD sections 10 and 13. Requirements: AC-R16.1, AC-R16.2, AC-R16.4, AC-R
 | Staff record verbal agreement to updates | `consent` | `staff_verbal` (with staff member and time) | The named purpose | Other purposes |
 | Existing one-to-one WhatsApp or email conversation imported | `voluntary_provision` | `import_existing_conversation` | Replies and follow-ups within that subject | Marketing, updates, other channels |
 | CSV column says "opted in" | none | none | Nothing until a basis is recorded | Everything |
-| Imported group chat (Post-GP) | none | none | Nothing until a basis is recorded | Everything |
+| Imported WhatsApp group chat (the user ticks the buyers, CR-02 W3-G7) | none | none | Nothing until a basis is recorded | Everything |
 
 Keep the purpose narrow and ask for consent before any wider purpose. The consent gate has no off switch.
 

@@ -5,7 +5,7 @@
 import { createHash } from "node:crypto";
 import type { WorkspaceContext } from "../../../platform/clock/index.ts";
 import { GatewayError, runWithOrigin, type Gateway, type SourceItem as GatewaySource } from "../../../platform/ai-gateway/index.ts";
-import { enqueue, type Handler } from "../../../platform/jobs/index.ts";
+import { enqueue, staged, type Handler, type JobHandler, type JobScope } from "../../../platform/jobs/index.ts";
 import type { ConsentGate } from "../../consent/gate/index.ts";
 import type { Channel } from "../../consent/types.ts";
 import type { PersonDirectory } from "../../drafts/index.ts";
@@ -150,8 +150,12 @@ export interface Pipeline {
   basisCheck(state: IdentityState, ctx: WorkspaceContext, importId?: string): Promise<BasisOutcome>;
   /** The last job of an import: reads the stored resolution, runs afterResolve, the basis check with the hooks, then onImportDone. */
   finishImport(importId: string, ctx: WorkspaceContext): Promise<BasisOutcome>;
-  /** Job handlers keyed by queue name for the Worker. Each enqueues the next step in the same transaction. */
-  handlers(): Record<string, Handler>;
+  /**
+   * Job handlers keyed by queue name for the Worker. Each enqueues the next step. pipeline_extract is staged (CR-02 W3-L1): each
+   * source's AI call runs with no transaction open and its answer is kept on the job row, so a retry calls the AI only for the
+   * sources not read yet. pipeline_resolve takes the review-identity lock (W3-L2), as the Review page's merge decisions do.
+   */
+  handlers(): Record<string, JobHandler>;
 }
 
 export const QUEUES = { extract: "pipeline_extract", resolve: "pipeline_resolve", basis: "pipeline_basis" } as const;
@@ -277,23 +281,45 @@ export function identityItems(sourceId: string, facts: Pick<StoredFact, "kind" |
   return [item, ...mentions.values()];
 }
 
+/** One source's model answer as a job step keeps it (JSON): the checked output, or the Gateway's refusal code. */
+type SourceRead =
+  | { ok: true; output: { facts?: ExtractedFact[] }; simulated: boolean; purpose: string; model: string | null }
+  | { ok: false; code: string };
+
+/** Runs one AI call as a step: a staged job's JobScope.step, or a plain call outside a job. */
+export type StepRunner = <T>(name: string, fn: () => Promise<T>) => Promise<T>;
+const runNow: StepRunner = (_name, fn) => fn();
+
+/** The review-identity lock (the key of src/views/review-actions-store.ts): identity resolution and reviewers' merges take turns. */
+export const REVIEW_IDENTITY_LOCK_SQL = "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))";
+export const reviewIdentityLockKey = (workspaceId: string): string => `review-identity:${workspaceId}`;
+
 export function createPipeline(deps: PipelineDeps): Pipeline {
-  async function extract(importId: string, ctx: WorkspaceContext): Promise<ExtractResult> {
+  async function extract(importId: string, ctx: WorkspaceContext, step: StepRunner = runNow): Promise<ExtractResult> {
     const { purpose, sources } = await deps.sources.load(ctx.workspaceId, importId);
     const lineQuotes = LINE_QUOTE_PURPOSES.has(purpose);
     const stored: StoredFact[] = [];
     const items: ReviewItem[] = [];
     for (const src of sources) {
+      // In the Worker this is a job step: no transaction is open during the call, and a retry reuses the stored answer.
+      const read = await step(`source:${src.id}`, async (): Promise<SourceRead> => {
+        try {
+          const tagged = await runWithOrigin<{ facts?: ExtractedFact[] }>(deps.gateway, purpose, { sources: [src] }, ctx);
+          return { ok: true, output: tagged.output, simulated: tagged.simulated, purpose: tagged.purpose, model: tagged.model };
+        } catch (e) {
+          // Budget and provider failures are the job's to retry. Anything else is about this source's content.
+          if (!(e instanceof GatewayError) || e.code === "budget" || e.code === "provider") throw e;
+          return { ok: false, code: e.code };
+        }
+      });
       let output: { facts?: ExtractedFact[] };
       let simulated: boolean;
       let ran: { purpose: string; model: string | null };
-      try {
-        const tagged = await runWithOrigin<{ facts?: ExtractedFact[] }>(deps.gateway, purpose, { sources: [src] }, ctx);
-        ({ output, simulated } = tagged);
-        ran = { purpose: tagged.purpose, model: tagged.model };
-      } catch (e) {
-        // Budget and provider failures are the job's to retry. Anything else is about this source's content.
-        if (!(e instanceof GatewayError) || e.code === "budget" || e.code === "provider") throw e;
+      if (read.ok) {
+        ({ output, simulated } = read);
+        ran = { purpose: read.purpose, model: read.model };
+      } else {
+        const e = { code: read.code };
         const withheld = e.code === "injection_withheld";
         items.push({
           id: idOf(importId, src.id, e.code),
@@ -409,7 +435,7 @@ export function createPipeline(deps: PipelineDeps): Pipeline {
     return out;
   }
 
-  function handlers(): Record<string, Handler> {
+  function handlers(): Record<string, JobHandler> {
     const importIdOf = (p: Record<string, unknown>): string => {
       if (typeof p.importId !== "string" || p.importId.length === 0) throw new Error("pipeline job needs an importId");
       return p.importId;
@@ -421,13 +447,18 @@ export function createPipeline(deps: PipelineDeps): Pipeline {
       return enqueue(tx, { workspaceId: job.workspaceId, queue, payload }, pipelineJobKey(queue, importId, round));
     };
     return {
-      [QUEUES.extract]: async (job, tx) => {
+      // Staged: the sources and the facts are read and written by the stores in short transactions of their own, each AI call
+      // is a step with no transaction open, and the next step is enqueued once (its job key).
+      [QUEUES.extract]: staged(async (job, scope: JobScope) => {
         const importId = importIdOf(job.payload);
-        await extract(importId, ctxOf(job.workspaceId, job.payload));
-        await next(tx, job, QUEUES.resolve, importId);
-      },
+        await extract(importId, ctxOf(job.workspaceId, job.payload), (name, fn) => scope.step(name, fn));
+        await scope.tx((tx) => next(tx, job, QUEUES.resolve, importId));
+      }),
       [QUEUES.resolve]: async (job, tx) => {
         const importId = importIdOf(job.payload);
+        // The review-identity lock first, held to the end of this job's transaction: a reviewer's merge or undo cannot change
+        // the stored resolution between its load and its save (CR1-R50.7, CR-D07).
+        await tx.query(REVIEW_IDENTITY_LOCK_SQL, [reviewIdentityLockKey(job.workspaceId)]);
         await resolve(ctxOf(job.workspaceId, job.payload));
         await next(tx, job, QUEUES.basis, importId);
       },

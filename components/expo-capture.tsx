@@ -44,9 +44,11 @@ import { systemNow } from "../src/platform/clock/index.ts";
 import { toast } from "../src/platform/ui/toast-bus.ts";
 import { captureButtonLabel, captureSeconds, parseDeviceTimings, pushDeviceTiming } from "../src/views/capture-timing.ts";
 import { NOT_A_PHOTO, PHOTO_TOO_LARGE, classifyPhoto } from "../src/views/heic.ts";
-import { draw, fitPhoto, heicToJpeg } from "./expo/photo-prep.ts";
+import { draw, fitPhoto, heicToJpeg, preparePhoto, stitchSides } from "./expo/photo-prep.ts";
+import { BACK_WORDS, offersBack } from "../src/views/expo-sides.ts";
 import { BADGE_FALLBACK_WORDS, parseBadgeQr, type BadgeContact } from "../src/modules/cards/badge-qr.ts";
 import { MAX_VOICE_SECONDS } from "../src/modules/capture/voice-note.ts";
+import { createUploader } from "../src/platform/storage/browser-upload.ts";
 import { AGREEMENT_CHOICES, ASK_NOW, HIDE_VISITOR_QR, NO_VISITOR_QR, SHOW_VISITOR_QR, VISITOR_QR_LABEL, VISITOR_QR_NOTE, agreementHint, asksNow, rememberedAgreement, storedAgreement, type Agreement } from "../src/views/expo-consent.ts";
 import { SYNC_RETRY_SECONDS, syncAnswerKind, syncBanner } from "../src/views/expo-sync.ts";
 import { BoothQrImage } from "./booth-qr-image.tsx";
@@ -85,6 +87,8 @@ interface Queued {
   savedAt?: string | null;
   /** Dropped once the capture has synced. Absent for a badge capture, whose details come from its code. */
   image?: Blob;
+  /** 2 when the photo holds the back of the card under its front (CR2-R43.1). */
+  sides?: 2;
   /** Badge QR: the text of the badge's QR code (a vCard or MECARD). Dropped once synced. */
   badge?: string;
   /** Voice note: the recording and its length. Dropped once synced. */
@@ -104,7 +108,8 @@ interface Queued {
 }
 
 /** What the capture button has taken: a photo, or a badge QR that held a contact card. */
-type Shot = { kind: "photo"; image: Blob } | { kind: "badge"; text: string; contact: BadgeContact };
+// CR2-R43.1: `sides` 2 when the image holds the back of the card under its front (components/expo/photo-prep.ts stitchSides).
+type Shot = { kind: "photo"; image: Blob; sides?: 2 } | { kind: "badge"; text: string; contact: BadgeContact };
 
 interface Recorder {
   recorder: MediaRecorder;
@@ -277,7 +282,11 @@ export function ExpoCapture({ eventId, demo, workspaceMedianSeconds, askAge = fa
   const simOfflineRef = useRef(false);
   const startedAt = useRef<Date>(systemNow());
   const fileRef = useRef<HTMLInputElement>(null);
+  const backRef = useRef<HTMLInputElement>(null);
   const recRef = useRef<Recorder | null>(null);
+  // CR2-R37.1: with S3 the photo and the recording go straight to the bucket and the capture carries their keys; without it
+  // (the ticket route answers not_direct) the files go with the capture as before.
+  const uploader = useRef(createUploader("/api/captures/upload", (u, i) => fetch(u, i)));
 
   const offlineNow = (): boolean => simOfflineRef.current || !navigator.onLine;
   const minorNow = askAge && adult === false;
@@ -313,10 +322,28 @@ export function ExpoCapture({ eventId, demo, workspaceMedianSeconds, askAge = fa
         fd.set("adult", q.adult === true ? "yes" : q.adult === false ? "no" : "");
         fd.set("guardianContact", q.adult === false ? (q.guardianContact ?? "") : "");
         // A badge capture sends the code's text instead of the photo (AC-R3.6).
-        if (typeof q.badge === "string") fd.set("badgeText", q.badge);
-        else if (q.image instanceof Blob) fd.set("image", q.image, q.image.type === "image/png" ? "card.png" : "card.jpg");
+        const photo = typeof q.badge === "string" ? null : q.image instanceof Blob ? q.image : null;
         // AC-R38.8: never a voice note for a minor, whatever was queued.
-        if (q.audio instanceof Blob && q.adult !== false) fd.set("audio", q.audio, audioFileName(q.audio.type));
+        const recording = q.audio instanceof Blob && q.adult !== false ? q.audio : null;
+        const imageUp = photo ? await uploader.current.upload(photo, { purpose: "card_photo" }) : null;
+        const audioUp = recording && (!imageUp || imageUp.ok) ? await uploader.current.upload(recording, { purpose: "voice_note" }) : null;
+        const failed = [imageUp, audioUp].find((x) => x && !x.ok);
+        if (failed && !failed.ok) {
+          if (failed.reason === "offline") break; // try later
+          if (failed.reason === "signed_out") {
+            setStopped("signed_out");
+            break;
+          }
+          await putQueued({ ...q, error: (failed.reason === "refused" ? failed.message : undefined) ?? "This capture was refused. Take the photo or the recording again." });
+          continue;
+        }
+        if (typeof q.badge === "string") fd.set("badgeText", q.badge);
+        else if (imageUp?.ok && imageUp.key) fd.set("imageKey", imageUp.key);
+        else if (photo) fd.set("image", photo, photo.type === "image/png" ? "card.png" : "card.jpg");
+        // CR2-R43.1: the photo holds both sides of the card.
+        if (photo && q.sides === 2) fd.set("sides", "2");
+        if (audioUp?.ok && audioUp.key) fd.set("audioKey", audioUp.key);
+        else if (recording) fd.set("audio", recording, audioFileName(recording.type));
         let res: Response;
         try {
           // A missing cookie is answered with a redirect to /signin: kept manual, so it reads as signed out (CR2-R12.3).
@@ -435,6 +462,35 @@ export function ExpoCapture({ eventId, demo, workspaceMedianSeconds, askAge = fa
     setPreview(null);
     setNotice("");
     if (fileRef.current) fileRef.current.value = "";
+    if (backRef.current) backRef.current.value = "";
+  }
+
+  /** CR2-R43.1: the back of the card, put under the front in one photo on this phone; the tag still saves the capture. */
+  async function onBack(e: React.ChangeEvent<HTMLInputElement>) {
+    const input = e.target;
+    const f = input.files?.[0];
+    const front = shot;
+    if (!f || !front || front.kind !== "photo" || front.sides === 2) return;
+    setProblem("");
+    setNotice("");
+    setWorking(BACK_WORDS.working);
+    const back = await preparePhoto(f);
+    if (!back.ok) {
+      setWorking("");
+      setProblem(back.message);
+      input.value = "";
+      return;
+    }
+    try {
+      const both = await stitchSides(front.image, back.blob);
+      setShot({ kind: "photo", image: both, sides: 2 });
+      setPreview(URL.createObjectURL(both));
+      setNotice(BACK_WORDS.added);
+    } catch {
+      setProblem(BACK_WORDS.failed);
+    }
+    setWorking("");
+    input.value = "";
   }
 
   function chooseMode(m: CaptureMode) {
@@ -473,7 +529,7 @@ export function ExpoCapture({ eventId, demo, workspaceMedianSeconds, askAge = fa
       savedAt: at.toISOString(),
       // A badge that held no contact card is read from its photo, like a card photo.
       mode: s.kind === "badge" ? "badge_qr" : mode === "badge_qr" ? "card_photo" : mode,
-      ...(s.kind === "badge" ? { badge: s.text } : { image: s.image }),
+      ...(s.kind === "badge" ? { badge: s.text } : { image: s.image, ...(s.sides === 2 ? { sides: 2 as const } : {}) }),
       ...(audio ? { audio: audio.blob, audioMs: audio.ms } : {}),
       ...(askAge ? { adult: a, ...(minor && guardianContact.trim() !== "" ? { guardianContact: guardianContact.trim() } : {}) } : {}),
     };
@@ -848,6 +904,19 @@ export function ExpoCapture({ eventId, demo, workspaceMedianSeconds, askAge = fa
       <p id="expo-photo-hint" className="small muted">
         {working || hint}
       </p>
+      {offersBack(shot) ? (
+        <div className="btn line expo-back">
+          <label htmlFor="expo-back-photo">
+            <span>{BACK_WORDS.button}</span>
+          </label>
+          <input ref={backRef} id="expo-back-photo" type="file" accept="image/jpeg,image/png,image/heic,image/heif,image/*" capture="environment" disabled={recording} onChange={onBack} aria-describedby="expo-back-hint" />
+        </div>
+      ) : null}
+      {offersBack(shot) ? (
+        <p id="expo-back-hint" className="small muted">
+          {BACK_WORDS.hint}
+        </p>
+      ) : null}
       {notice ? (
         <p role="status" className="small expo-notice">
           {notice}

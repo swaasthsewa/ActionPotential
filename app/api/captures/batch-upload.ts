@@ -7,10 +7,13 @@
 //   * The no-script form sends up to FILES_PER_POST photos as `image` fields and gets 303 to the batch page with a fixed code.
 // Each photo is checked as an Expo Mode capture is (JPEG or PNG by content, 10 MB each) and becomes an ordinary capture of
 // the batch (src/modules/cards/batch-pg.ts addBatchCards).
+// CR-02 W3-L3 (CR2-R37.1): with S3 the island PUTs each photo straight to the bucket (/api/captures/upload) and sends its
+// `imageKey` with the `index`; the object is checked by size, type and first bytes without being read. A refused or repeated
+// photo's object is deleted at once. The no-script form posts files and works only where S3 is not set up.
 import { logFailure } from "../../../src/web-log.ts";
-import { workspaceTx } from "../../../src/web-data.ts";
+import { directUploads, workspaceTx } from "../../../src/web-data.ts";
 import { loadWorkspaceContext } from "../../../src/modules/scheduler-jobs/pg-store.ts";
-import { MAX_IMAGE_BYTES } from "../../../src/modules/capture/index.ts";
+import { CARD_PHOTO_UPLOAD, MAX_IMAGE_BYTES, type UploadedRef } from "../../../src/modules/capture/index.ts";
 import { addBatchCards } from "../../../src/modules/cards/batch-pg.ts";
 import { FILES_PER_POST, MAX_BATCH_CARDS } from "../../../src/modules/cards/batch-words.ts";
 import { UPLOAD_BODY_LIMITS, checkContentLength } from "../../../src/modules/upload/content-length.ts";
@@ -33,19 +36,30 @@ export async function batchUpload(req: Request, session: { workspaceId: string; 
     const length = checkContentLength(req.headers.get("content-length"), UPLOAD_BODY_LIMITS.captures, BATCH_ERRORS.too_large);
     if (!length.ok) return refuse(req, page, length.code === "too_large" ? "too_large" : "failed", length.status);
     const data = await req.formData();
-    const parts = data.getAll("image").filter((p) => typeof p !== "string" && p.size > 0);
-    if (parts.length === 0) return refuse(req, page, "no_files");
-    if (parts.length > FILES_PER_POST) return refuse(req, page, "too_large", 413);
+    const uploads = directUploads();
+    const key = data.get("imageKey");
+    const parts = uploads ? [] : data.getAll("image").filter((p) => typeof p !== "string" && p.size > 0);
+    const count = uploads ? (typeof key === "string" && key !== "" ? 1 : 0) : parts.length;
+    if (count === 0) return refuse(req, page, "no_files");
+    if (count > FILES_PER_POST) return refuse(req, page, "too_large", 413);
     const rawIndex = data.get("index");
     let index: number | null = null;
     if (typeof rawIndex === "string" && rawIndex !== "") {
-      if (!/^\d{1,3}$/.test(rawIndex) || Number(rawIndex) >= MAX_BATCH_CARDS || parts.length !== 1) return refuse(req, page, "index");
+      if (!/^\d{1,3}$/.test(rawIndex) || Number(rawIndex) >= MAX_BATCH_CARDS || count !== 1) return refuse(req, page, "index");
       index = Number(rawIndex);
     }
-    const files = await Promise.all(parts.map(async (p) => ({ index, image: await fileBytes(p) })));
+    let imageRef: UploadedRef | null = null;
+    if (uploads) {
+      const got = await uploads.received(session.workspaceId, CARD_PHOTO_UPLOAD, key);
+      if (!got.ok) return refuse(req, page, got.code === "too_large" ? "image_too_large" : got.code === "type" ? "not_image" : "image_missing");
+      imageRef = { key: got.key, sizeBytes: got.sizeBytes, firstBytes: got.firstBytes };
+    }
+    const files = imageRef ? [{ index, image: null, imageRef }] : await Promise.all(parts.map(async (p) => ({ index, image: await fileBytes(p) })));
     const tx = await workspaceTx();
     const ctx = await loadWorkspaceContext(tx.client, session.workspaceId);
     const r = await addBatchCards(tx.client, ctx, session.memberId, eventId, batchId, files);
+    // The photo's object stays only when it became a card; a refused or repeated photo's goes (the raw/ rule is the backstop).
+    if (imageRef && uploads && !(r.ok && r.added === 1)) await uploads.discard(imageRef.key).catch(() => undefined);
     if (!r.ok) return refuse(req, r.code === "not_found" ? cardsPath(eventId) : page, r.code, r.code === "not_found" ? 404 : 422);
     // The island sent one photo: a refusal is that photo's, so it answers 422 with the Expo Mode words for it.
     if (r.refused && r.added === 0 && r.repeated === 0) return refuse(req, page, r.refused);

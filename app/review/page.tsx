@@ -3,8 +3,9 @@
 // CR-01 task 24.1 (CR1-R34a.2): the "Merged" history lists applied merges, each with "Undo stitch / split source", which posts
 // to /api/people/[id]/unstitch and comes back with ?unstitched=1 or an unstitch ?error= code.
 // CR-02 W2-C6 (CR2-R20.5, CR2-R32.6): on AppPage (h1 "Review: <sentence>"); the empty state offers "Add a person" (the quick
-// lead) beside "See your imports". W2-C4 (CR2-R20.2, CR2-P8): "Added by hand" lists a quick lead's possible match, which only
-// a reviewer resolves: "Same person" (an undoable merge) or "Keep as two people" (action match_same or match_keep).
+// lead) beside "See your imports". W2-C4 (CR2-R20.2, CR2-P8): "Possible matches" lists a new person's possible match, which only
+// a reviewer resolves: "Same person" (an undoable merge) or "Keep as two people" (action match_same or match_keep). W3-C8
+// (CR2-R34.1): the same list holds booth forms, handshake answers and cards; "Same person" is not offered for someone under 18.
 import "../../components/review-screens.css";
 import { logFailure } from "../../src/web-log.ts";
 import { dataPool, sessionOrRedirect } from "../../src/web-data.ts";
@@ -199,7 +200,7 @@ export default async function ReviewPage({ searchParams }: { searchParams?: Prom
       ) : null}
       {view.matches.length > 0 ? (
         <section aria-labelledby="matches-h">
-          <h2 id="matches-h">Added by hand</h2>
+          <h2 id="matches-h">Possible matches</h2>
           <ul className="app-list">
             {view.matches.map((m) => (
               <li key={m.itemId} className="app-card">
@@ -227,12 +228,14 @@ export default async function ReviewPage({ searchParams }: { searchParams?: Prom
                   ))}
                 </div>
                 <div className="review-actions">
-                  <form method="post" action="/api/review" className="auth-form">
-                    <input type="hidden" name="itemId" value={m.itemId} />
-                    <button type="submit" name="action" value="match_same">
-                      {m.sameLabel}
-                    </button>
-                  </form>
+                  {m.sameLabel ? (
+                    <form method="post" action="/api/review" className="auth-form">
+                      <input type="hidden" name="itemId" value={m.itemId} />
+                      <button type="submit" name="action" value="match_same">
+                        {m.sameLabel}
+                      </button>
+                    </form>
+                  ) : null}
                   <form method="post" action="/api/review" className="auth-form">
                     <input type="hidden" name="itemId" value={m.itemId} />
                     <button type="submit" name="action" value="match_keep">

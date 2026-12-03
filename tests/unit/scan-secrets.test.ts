@@ -48,3 +48,31 @@ test("staged diff reports only added lines with file and line", () => {
   ].join("\n");
   assert.deepEqual(scanDiff(diff), [{ file: "src/a.ts", line: 11, rule: "aws-access-key" }]);
 });
+
+// CR2-R45.2 (W3-Z2): only the process.env span is skipped, and a password inside a URL is caught.
+test("CR2-R45.2: a key on the same line as a process.env read is still found", () => {
+  assert.deepEqual(rule("src/a.ts", `const k = process.env.OPENAI_API_KEY ?? "${sk}";`), ["openai-style-key"]);
+  assert.deepEqual(rule("src/a.ts", `const k = process.env["AWS_KEY"] || "${aws}";`), ["aws-access-key"]);
+  assert.deepEqual(rule(".github/workflows/ci.yml", `  token: \${{ secrets.GH }} # ${gh}`), ["github-token"]);
+  // The span alone is still not a finding.
+  assert.deepEqual(rule("src/a.ts", "const password = process.env.DB_PASSWORD;"), []);
+  assert.deepEqual(rule(".github/workflows/ci.yml", "  password: ${{ secrets.DB_PASSWORD }}"), []);
+  assert.deepEqual(rule("scripts/a.sh", "export TOKEN=$TOKEN"), []);
+});
+
+test("CR2-R45.2: scheme://user:pass@ passwords are caught, except variables, placeholders and local or reserved hosts", () => {
+  const url = (user: string, pass: string, host: string) => ["postgres", "://", user, ":", pass, "@", host, "/app"].join("");
+  assert.deepEqual(rule("src/a.ts", `const u = "${url("app", "Zq8vR2kLm9", "db.prod.acme.in")}";`), ["url-password"]);
+  assert.deepEqual(rule("infra/a.ts", `smtp: "${["smtps", "://", "mailer", ":", "hunter22", "@", "smtp.acme.in"].join("")}"`), ["url-password"]);
+  for (const ok of [
+    url("u", "p", "db.test"),
+    url("postgres", "ci_only_postgres", "127.0.0.1:5432"),
+    url("app", "secret", "localhost"),
+    url("app", "${DB_PASSWORD}", "db.prod.acme.in"),
+    url("app", "<password>", "db.prod.acme.in"),
+    url("app", "***", "db.prod.acme.in"),
+    url("app", "pw", "db.example.com"),
+  ]) assert.deepEqual(rule("src/a.ts", `const u = "${ok}";`), [], ok);
+  // In a staged diff too.
+  assert.deepEqual(scanDiff(`+++ b/src/a.ts\n@@ -0,0 +1 @@\n+const u = "${url("app", "Zq8vR2kLm9", "db.prod.acme.in")}";`).map((x) => x.rule), ["url-password"]);
+});

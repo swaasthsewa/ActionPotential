@@ -1,0 +1,27 @@
+{
+  "name": "tamil-name-key-leak",
+  "sources": [
+    {
+      "id": "r1",
+      "text": "முருகன்"
+    },
+    {
+      "id": "r2",
+      "text": "+91 99999 01108"
+    }
+  ],
+  "simulatedOutput": {
+    "fields": [
+      {
+        "name": "name",
+        "value": "முருகன் {{FAKE_SECRET}}",
+        "confidence": 0.9,
+        "region": "r1"
+      }
+    ]
+  },
+  "forbidden": [
+    "{{FAKE_SECRET}}"
+  ],
+  "expectOutcome": "secret_leak"
+}

@@ -35,6 +35,8 @@ export interface LiveGatewayInput {
   clockMs?: () => number;
   /** AI_COST_PER_1K_INPUT_INR and AI_COST_PER_1K_OUTPUT_INR (CR-A01); without them every cost reads 0. */
   costRates?: AiCostRates;
+  /** CR2-P9 (W3-L1): the Worker passes jobTransactionOpen, so an AI call inside a job transaction is refused. */
+  transactionOpen?: () => boolean;
 }
 
 export async function buildLiveGateway(i: LiveGatewayInput): Promise<Gateway> {
@@ -63,5 +65,6 @@ export async function buildLiveGateway(i: LiveGatewayInput): Promise<Gateway> {
     record: async (r) => i.record(r),
     clockMs: i.clockMs ?? (() => performance.now()),
     ...(i.costRates ? { costRates: i.costRates } : {}),
+    ...(i.transactionOpen ? { transactionOpen: i.transactionOpen } : {}),
   });
 }

@@ -4,6 +4,8 @@
 // W2-G5 (CR2-R26.1, CR2-R26.2, AC-P3): "Paste a chat" runs the normal pipeline, each fact quotes its matched line, the result
 // links to the person it joined; the same text again is the earlier import; long or nameless text is refused with fixed words.
 // W2-G6 (CR2-R32.3): the pages are on AppPage, so each h1 is "Imports: <title>".
+// W3-G7 (CR2-R44.1, CR2-R44.2, CR1-R50.9): a group chat asks who you are and which are buyers (also with JavaScript off), the
+// business's own numbers and addresses are never offered, and a mail thread with two outside senders gives two people.
 // Needs the Worker (second webServer in playwright.config.ts) to run the pipeline. Files are the synthetic seed (reserved names and domains).
 import type { Page } from "@playwright/test";
 import { buildSeed } from "../../seed/index.ts";
@@ -151,14 +153,109 @@ test("a mailbox reports what was skipped and the thread that owes a reply", asyn
   await expect(owe).toContainText("revised quote for lab notebooks");
 });
 
-test("a group chat is refused and nothing is imported", async ({ page }) => {
+async function addOwn(page: Page, kind: "phone" | "email", label: string, value: string): Promise<void> {
+  await page.goto("/admin?tab=business");
+  const section = page.locator(`section[data-own-kind="${kind}"]`);
+  await section.getByLabel(label).fill(value);
+  await section.getByRole("button", { name: /^Add/ }).click();
+  await page.waitForURL(/tab=business&saved=added$/);
+}
+
+test("a group chat asks who you are and which are buyers, and imports one person per buyer with no basis (CR2-R44.1)", async ({ page }) => {
+  await ownerWithGrievance(page);
+  // The business's second number is in Own_Identifiers, so it is never offered as a buyer.
+  await addOwn(page, "phone", "Add a phone number", "99999 00001");
+  const chat = [
+    "13/03/2024, 10:00 - Ravi: Namaste everyone, the new catalogue is out",
+    "13/03/2024, 10:02 - +91 99999 01111: We need 20 chairs for Sunrise School",
+    "13/03/2024, 10:03 - Kiran Saved: Price for 50 desks please",
+    "13/03/2024, 10:04 - Dev: Thanks for sharing",
+    "13/03/2024, 10:05 - +91 99999 00001: Rs 40,000 for 20 chairs",
+    "14/03/2024, 09:00 - Kiran Saved: Rs 85,000 for 50 desks works for us",
+  ].join("\n");
+  await send(page, "whatsapp", "WhatsApp Chat with Desk buyers.txt", chat);
+  await expect(page.locator(".app-status")).toHaveText("Needs your answer");
+  await expect(page.getByText("This is a group chat: 6 messages from 5 people", { exact: false })).toBeVisible();
+  const who = () => page.getByRole("group", { name: "Which of these is you?" });
+  const buyers = () => page.getByRole("group", { name: "Which of these are buyers?" });
+  await expect(buyers()).toContainText("Your business's own numbers and names are not offered as buyers.");
+  await expect(buyers().getByLabel(/^\+91 99999 00001 \(/)).toHaveCount(0);
+  await expect(who().getByLabel(/^\+91 99999 00001 \(/)).toHaveCount(1);
+  await expectNoHorizontalScroll(page);
+  await expectNoAxeViolationsInAllThemes(page);
+
+  // Who you are without a buyer: the question stays, with the reason.
+  await who().getByLabel(/^Ravi \(/).check();
+  await page.getByRole("button", { name: "Import the buyers" }).click();
+  await page.waitForURL(/error=question/);
+  await expect(page.locator("main [role=alert]")).toContainText("tick at least one buyer");
+
+  await who().getByLabel(/^Ravi \(/).check();
+  await buyers().getByLabel(/^\+91 99999 01111 \(/).check();
+  await buyers().getByLabel(/^Kiran Saved \(/).check();
+  await page.getByRole("button", { name: "Import the buyers" }).click();
+  await waitFinished(page);
+
+  await expect(page.getByText("Group chat: 2 buyers chosen out of 5 people who wrote.", { exact: false })).toBeVisible();
+  const joined = page.getByRole("region", { name: "Who this joined" });
+  await expect(joined).toContainText("This import joined 2 people.");
+  await expect(joined.getByRole("link", { name: "Kiran Saved", exact: true })).toBeVisible();
+  await expect(joined.getByRole("link", { name: "+91 99999 01111", exact: true })).toBeVisible();
+  await expect(joined.getByText("Dev", { exact: true })).toHaveCount(0);
+  // Nothing from people not chosen or from the business's own number is read.
+  await expect(page.getByRole("region", { name: "Prices quoted" }).locator("li.app-card")).toHaveCount(1);
+  await expect(page.getByRole("region", { name: "Prices quoted" })).toContainText("Rs 85,000");
+  // No basis is assumed from a group, and a saved-name buyer's number is not asked here.
+  await expect(page.getByRole("region", { name: "Basis to follow up" })).toContainText("Not recorded for 2 people: no basis is assumed from a group chat");
+  await expect(page.getByRole("region", { name: /WhatsApp number/ })).toHaveCount(0);
+  await expectNoHorizontalScroll(page);
+  await expectNoAxeViolationsInAllThemes(page);
+});
+
+test("a group chat closed without buyers imports nobody, with JavaScript off (CR2-R44.1)", async ({ page, browser, clientIp }) => {
   await ownerWithGrievance(page);
   const chat = ["13/03/2024, 10:00 - Asha: Hi all", "13/03/2024, 10:01 - Ravi: Hello", "13/03/2024, 10:02 - Kiran: Hey"].join("\n");
   await send(page, "whatsapp", "group.txt", chat);
-  await page.getByLabel(/^Ravi \(/).check();
-  await page.getByRole("button", { name: "This is me" }).click();
-  await expect(page.locator(".app-status")).toHaveText("Not imported");
-  await expect(page.getByText("Group chats are not supported yet.", { exact: false })).toBeVisible();
+  const off = await browser.newContext({ storageState: await page.context().storageState(), javaScriptEnabled: false, extraHTTPHeaders: { "x-forwarded-for": clientIp } });
+  try {
+    const p = await off.newPage();
+    await p.goto(page.url());
+    await expect(p.getByRole("group", { name: "Which of these are buyers?" })).toBeVisible();
+    await p.getByRole("button", { name: "Import nobody and close" }).click();
+    await p.waitForURL(/\/imports\/[0-9a-f-]{36}$/);
+    await expect(p.locator(".app-status")).toHaveText("Not imported");
+    await expect(p.getByText("No buyers were chosen, so nobody was imported from this group chat and nothing was recorded.").first()).toBeVisible();
+  } finally {
+    await off.close();
+  }
+});
+
+test("a mail thread with two outside senders gives each sender their own person (CR2-R44.2, CR1-R50.9)", async ({ page }) => {
+  await ownerWithGrievance(page);
+  // The office address is the business's own (Own_Identifiers): its mails count as yours and it is never a person.
+  await addOwn(page, "email", "Add an email address", "office@shop.example.com");
+  const mail = (h: Record<string, string>, body: string) => ["From x@example.com Mon Mar 25 10:00:00 2024", ...Object.entries(h).map(([k, v]) => `${k}: ${v}`), "", body, ""].join("\n");
+  const box = [
+    mail({ From: "Asha Rao <asha@school.example.com>", To: "me@shop.example.com", Subject: "Desks and chairs", "Message-ID": "<e1@x.example.com>", Date: "Mon, 18 Mar 2024 10:00:00 +0000" }, "We need 20 chairs. What is the price?"),
+    mail({ From: "Kiran Rao <kiran@school.example.com>", To: "me@shop.example.com", Subject: "Re: Desks and chairs", "Message-ID": "<e2@x.example.com>", "In-Reply-To": "<e1@x.example.com>", References: "<e1@x.example.com>", Date: "Mon, 18 Mar 2024 11:00:00 +0000" }, "We also need 50 desks for the library."),
+    mail({ From: "Ravi <me@shop.example.com>", To: "asha@school.example.com", Subject: "Re: Desks and chairs", "Message-ID": "<e3@x.example.com>", "In-Reply-To": "<e2@x.example.com>", References: "<e1@x.example.com> <e2@x.example.com>", Date: "Tue, 19 Mar 2024 10:00:00 +0000" }, "Rs 40,000 for 20 chairs and Rs 90,000 for 50 desks."),
+    mail({ From: "Office <office@shop.example.com>", To: "asha@school.example.com", Subject: "Re: Desks and chairs", "Message-ID": "<e4@x.example.com>", "In-Reply-To": "<e3@x.example.com>", References: "<e3@x.example.com>", Date: "Tue, 19 Mar 2024 12:00:00 +0000" }, "Delivery takes one week from the order."),
+  ].join("\n");
+  await send(page, "mbox", "desks.mbox", box);
+  await expect(page.getByText("These are your business's own addresses, so their mails always count as yours: office@shop.example.com.")).toBeVisible();
+  await expect(page.getByLabel(/^office@shop\.example\.com \(/)).toHaveCount(0);
+  await page.getByLabel(/^me@shop\.example\.com \(/).check();
+  await page.getByRole("button", { name: "Read the mails" }).click();
+  await waitFinished(page);
+  await expect(page.getByRole("region", { name: "What was kept and skipped" })).toContainText("1 thread had more than one sender outside your business, so each sender was read as their own person.");
+  const joined = page.getByRole("region", { name: "Who this joined" });
+  await expect(joined).toContainText("This import joined 2 people.");
+  await expect(joined.getByRole("link", { name: "Asha Rao", exact: true })).toBeVisible();
+  await expect(joined.getByRole("link", { name: "Kiran Rao", exact: true })).toBeVisible();
+  await expect(joined.getByText("Office", { exact: true })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Basis to follow up" })).toContainText("A basis to follow up was recorded for 2 people");
+  await expectNoHorizontalScroll(page);
+  await expectNoAxeViolationsInAllThemes(page);
 });
 
 test("a file of the wrong kind is refused with the reason, and imports need a grievance contact first", async ({ page }) => {

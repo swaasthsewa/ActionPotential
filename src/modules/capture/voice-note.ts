@@ -6,6 +6,8 @@
 // recording is deleted with the saved outcome, whatever it is; a job that throws keeps it for the retry until its final attempt
 // (CR2-R12.4). A minor at a college fair gets no voice note (AC-R38.8).
 
+import type { UploadRule } from "../../platform/storage/direct-upload.ts";
+
 /** The longest voice note, in seconds (AC-R3.3c). The recorder stops itself here. */
 export const MAX_VOICE_SECONDS = 60;
 /** The largest recording the sync accepts. 60 seconds of Opus or AAC is well under 1 MB; the cap leaves room for any codec. */
@@ -14,6 +16,12 @@ export const MAX_AUDIO_BYTES = 5 * 1024 * 1024;
 export const MAX_QUEUED_AUDIO_BYTES = 40 * 1024 * 1024;
 
 export type AudioType = "webm" | "ogg" | "mp4";
+
+/**
+ * The voice note rule for direct uploads (CR2-R37.1): the size limit and the types MediaRecorder writes (parameters such as
+ * `;codecs=opus` are dropped before the check). The recording is still sniffed by its first bytes.
+ */
+export const VOICE_NOTE_UPLOAD: UploadRule = { purpose: "voice_note", maxBytes: MAX_AUDIO_BYTES, contentTypes: ["audio/webm", "audio/ogg", "audio/mp4"] };
 
 /** MP4 brands that are audio or general MP4. HEIC and AVIF share the ftyp box and are refused here. */
 const MP4_BRANDS = new Set(["M4A ", "M4B ", "mp41", "mp42", "isom", "iso2", "iso4", "iso5", "iso6", "dash", "3gp4", "3gp5", "3gp6"]);

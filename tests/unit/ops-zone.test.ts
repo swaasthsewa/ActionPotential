@@ -1,4 +1,4 @@
-// CR1-R53.4, CR1-R53.7 (CR-01 task 56.2): zone separation in middleware.ts. In /ops and /api/ops the workspace session
+// CR1-R53.4, CR1-R53.7 (CR-01 task 56.2): zone separation in proxy.ts. In /ops and /api/ops the workspace session
 // cookie is removed and an ap_ops cookie is needed (except on sign-in and sign-out); elsewhere ap_ops is removed. The console
 // off answers 404, an address off OPS_ALLOWED_CIDRS the plain refusal. The zone's own headers (noindex, no-store, CSP with
 // frame-ancestors 'none'), the root layout without workspace chrome there, and the tab list.
@@ -75,8 +75,8 @@ test("the zone headers: noindex, no-store, and the CSP with frame-ancestors 'non
   assert.match(csp, /style-src 'self'(;|$)/);
 });
 
-test("middleware applies the zone decision, the zone headers, and drops a client's own zone header", () => {
-  const mw = readFileSync("middleware.ts", "utf8");
+test("the proxy applies the zone decision, the zone headers, and drops a client's own zone header", () => {
+  const mw = readFileSync("proxy.ts", "utf8");
   assert.match(mw, /zoneDecision\(/);
   assert.match(mw, /forward\.delete\(OPS_ZONE_HEADER\)/);
   assert.match(mw, /forward\.set\(OPS_ZONE_HEADER, "ops"\)/);

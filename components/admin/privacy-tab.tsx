@@ -1,7 +1,7 @@
 // /admin Data and privacy tab (CR-01 task 52.4; CR1-R51.2, CR1-R51.3, OD-W tab 5). Server component. Open erasure requests with
 // "Complete erasure" (the ErasureRequests component of CR1-R42.4; the result answers on this tab), "Export a person" (a GET
 // search that lists people, each linking to the owner export), the retention table (RETENTION), the latest signed checkpoint
-// (seq, short hash, time, signature check), the signing key id (rotation is task 57) and a link to /consent. The page has
+// (seq, short hash, time, signature check), the signing key id with "Rotate the signing key" (CR-02 W3-L8) and a link to /consent. The page has
 // already checked that the session is the owner. Not legal advice (AC-R39.5, in the legal strip on every page). Logic in
 // src/views/admin-privacy.ts; styles in styles/pages/admin-tabs.css and styles/pages/trust.css (.erasure-*).
 import "../../styles/pages/trust.css";
@@ -16,6 +16,8 @@ import {
   CONSENT_HREF,
   KEY_ROTATION_NOTE,
   LEDGER_LINK_TEXT,
+  ROTATE_KEY_ACTION,
+  ROTATE_KEY_LABEL,
   MAX_FIND_CHARS,
   NO_CHECKPOINT,
   adminErasureViews,
@@ -178,6 +180,11 @@ export async function PrivacyTab({ session, query }: AdminTabProps) {
               </div>
             </dl>
             <p className="small muted">{KEY_ROTATION_NOTE}</p>
+            <form method="post" action={ROTATE_KEY_ACTION}>
+              <button type="submit" className="btn line">
+                <span>{ROTATE_KEY_LABEL}</span>
+              </button>
+            </form>
           </>
         )}
         <p>

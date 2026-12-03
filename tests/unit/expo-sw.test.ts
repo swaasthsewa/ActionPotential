@@ -218,3 +218,16 @@ test("activation drops the older ap-expo caches and nothing else", async () => {
   await sw.dispatch("activate", {});
   assert.deepEqual([...sw.stores.keys()].sort(), ["other-app"]);
 });
+
+// CR-02 W3-L7 (CR2-R41.1, CR-U07): PNG app icons ship beside the SVG, and each one the manifest names exists with its size.
+test("the manifest names PNG icons that exist in public/ at the sizes it states", async () => {
+  const { readFileSync } = await import("node:fs");
+  const pngs = MANIFEST.icons.filter((i) => i.type === "image/png");
+  assert.deepEqual(pngs.map((i) => `${i.sizes} ${i.purpose}`), ["192x192 any", "512x512 any", "512x512 maskable"]);
+  for (const i of [...pngs, { src: "/apple-touch-icon.png", sizes: "180x180" }]) {
+    const b = readFileSync(new URL(`../../public${i.src}`, import.meta.url));
+    assert.deepEqual([...b.subarray(0, 8)], [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a], `${i.src} is a PNG`);
+    const [w, h] = [b.readUInt32BE(16), b.readUInt32BE(20)];
+    assert.equal(`${w}x${h}`, i.sizes, i.src);
+  }
+});

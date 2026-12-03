@@ -209,7 +209,9 @@ test.describe("/admin tabs as the owner of a demo copy", () => {
     await expect(table.locator('tr[data-retention="consent"]')).toContainText("7 years");
     await expect(panel(page).getByRole("heading", { name: "Ledger checkpoint and signing key" })).toBeVisible();
     await expect(panel(page).getByText("Signing key id")).toBeVisible();
-    await expect(panel(page).getByText(/Rotating the signing key is a later task \(57\)/)).toBeVisible();
+    // CR-02 W3-L8: rotation is built; its note and button are on the tab (the spec does not press it, so the copy keeps its key).
+    await expect(panel(page).getByText(/Rotating gives the workspace a new signing key/)).toBeVisible();
+    await expect(panel(page).getByRole("button", { name: "Rotate the signing key", exact: true })).toBeVisible();
     await expect(panel(page).getByRole("link", { name: "Open the full consent ledger and the tamper lab" })).toHaveAttribute("href", "/consent");
     await expect(panel(page).getByRole("region", { name: "Erasure requests" })).toBeVisible();
   });

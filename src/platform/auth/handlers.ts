@@ -1,6 +1,7 @@
 // Request handling for /api/auth/* (task 11.1), pure so it runs under node:test without Next.js.
 // A form POST goes in; a 303 redirect with an optional Set-Cookie comes out. Failures redirect back to the page with ?error=<code>.
 import { ipKeyOf, type RateLimiter } from "../security/rate-limit.ts";
+import { HASH_BUSY_MESSAGES, PasswordHashBusy, type HashBusyAction } from "./password.ts";
 import { clearSessionCookie, sessionCookie, tokenFromCookieHeader, type SessionInfo } from "./session.ts";
 import { AuthRefusal, REFUSAL_MESSAGES, currentSession, normaliseEmail, signIn, signOut, signUp, type AuthDeps, type RefusalCode } from "./signup.ts";
 
@@ -38,10 +39,34 @@ export function noticeForCode(code: string | null | undefined): string | null {
   return code && Object.hasOwn(NOTICE_MESSAGES, code) ? NOTICE_MESSAGES[code as keyof typeof NOTICE_MESSAGES] : null;
 }
 
+/**
+ * A 303 redirect, or the busy answer (503) when password hashing is full (CR2-R35.1). For a 503, `location` is the page the
+ * form was on and is not sent; `busy` carries the fixed words and the Retry-After seconds. Make a 503 only with busyAnswer.
+ */
 export interface AuthResponse {
-  status: 303;
+  status: 303 | 503;
   location: string;
   setCookie?: string;
+  busy?: { text: string; retryAfterSeconds: number };
+}
+
+/** The busy answer for `action`: 503 with fixed words and Retry-After, never a 500 and never "wrong password". */
+export function busyAnswer(page: string, action: HashBusyAction, e: PasswordHashBusy = new PasswordHashBusy()): AuthResponse {
+  return { status: 503, location: page, busy: { text: HASH_BUSY_MESSAGES[action], retryAfterSeconds: e.retryAfterSeconds } };
+}
+
+/**
+ * The HTTP answer of an AuthResponse, for the route handlers (toResponse in src/auth-server.ts). The busy answer is plain text,
+ * so a browser that posted the form shows the words; going back keeps the form.
+ */
+export function authHttpResponse(r: AuthResponse): Response {
+  if (r.status === 503 && r.busy) {
+    const busy = new Headers({ "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store", "Retry-After": String(r.busy.retryAfterSeconds) });
+    return new Response(r.busy.text, { status: 503, headers: busy });
+  }
+  const headers = new Headers({ Location: r.location, "Cache-Control": "no-store" });
+  if (r.setCookie) headers.append("Set-Cookie", r.setCookie);
+  return new Response(null, { status: 303, headers });
 }
 
 export interface AuthHandlerDeps extends AuthDeps {
@@ -73,7 +98,7 @@ export function safeNext(v: unknown): string | null {
   return typeof v === "string" && /^\/(?:capture\/[0-9a-f-]{36}|events(?:\/[0-9a-f-]{36})?)$/i.test(v) ? v : null;
 }
 
-async function guarded(deps: AuthHandlerDeps, page: string, req: AuthRequest, run: () => Promise<AuthResponse>): Promise<AuthResponse> {
+async function guarded(deps: AuthHandlerDeps, page: string, action: HashBusyAction, req: AuthRequest, run: () => Promise<AuthResponse>): Promise<AuthResponse> {
   if (req.ip === null || req.ip.trim() === "") {
     deps.log?.("auth: request without a client address refused", {});
     return fail(page, NO_ADDRESS_CODE);
@@ -92,6 +117,10 @@ async function guarded(deps: AuthHandlerDeps, page: string, req: AuthRequest, ru
     return await run();
   } catch (e) {
     if (e instanceof AuthRefusal) return fail(page, e.code);
+    if (e instanceof PasswordHashBusy) {
+      deps.log?.("auth: password hashing busy", { action });
+      return busyAnswer(page, action, e);
+    }
     // The error name only: its message could carry the email or a connection string.
     deps.log?.("auth: unexpected failure", { error: e instanceof Error ? e.name : "unknown" });
     return fail(page, SERVER_ERROR_CODE);
@@ -101,7 +130,7 @@ async function guarded(deps: AuthHandlerDeps, page: string, req: AuthRequest, ru
 export function handleSignIn(deps: AuthHandlerDeps, req: AuthRequest): Promise<AuthResponse> {
   const next = safeNext(req.form.next);
   const page = next ? `/signin?next=${encodeURIComponent(next)}` : "/signin";
-  return guarded(deps, page, req, async () => {
+  return guarded(deps, page, "signin", req, async () => {
     const r = await signIn(deps, { email: req.form.email, password: req.form.password });
     return { status: 303, location: next ?? AFTER_SIGN_IN, setCookie: sessionCookie(r.session.token, r.session.expiresAt) };
   });
@@ -118,7 +147,7 @@ export interface SignUpRule {
  */
 export function handleSignUp(deps: AuthHandlerDeps, req: AuthRequest, rule: SignUpRule): Promise<AuthResponse> {
   if (!rule.open) return Promise.resolve(fail("/signup", SIGNUP_CLOSED_CODE));
-  return guarded(deps, "/signup", req, async () => {
+  return guarded(deps, "/signup", "signup", req, async () => {
     await signUp(deps, { email: req.form.email, password: req.form.password, workspaceName: req.form.workspaceName });
     return { status: 303, location: `/signin?notice=${ACCOUNT_READY_NOTICE}` };
   });

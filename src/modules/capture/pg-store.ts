@@ -19,14 +19,14 @@ import { countAlways } from "../../platform/limits/enforce.ts";
 import { enqueue } from "../../platform/jobs/index.ts";
 import { recordAudit } from "../../platform/audit/index.ts";
 import { linkPersonOrganisation } from "../people/organisations.ts";
-import type { Handler } from "../../platform/jobs/index.ts";
+import { staged, type JobHandler } from "../../platform/jobs/index.ts";
 import type { Gateway } from "../../platform/ai-gateway/index.ts";
 import { createKeyService } from "../../platform/keys/index.ts";
 import { createLedger } from "../consent/ledger/index.ts";
 import { createPgConsentStore } from "../consent/ledger/pg-store.ts";
 import { createReceiptSigner } from "../consent/receipt/index.ts";
 import { createBasisRecorder } from "../consent/gate/basis.ts";
-import { createPgPersonWriter } from "../../views/public-store.ts";
+import { ensurePublicPerson } from "../identity/pending-match-pg.ts";
 import { createConsentGate } from "../consent/gate/index.ts";
 import { createPgComposer } from "../drafts/compose-pg.ts";
 import { GatewayError, runWithOrigin } from "../../platform/ai-gateway/index.ts";
@@ -38,6 +38,8 @@ import { asksAge } from "../../views/events.ts";
 import { CAPTURE_QUEUE, MINOR_CAPTURE_WORDS, processCapture, reviewStateOf, type Agreement, type CaptureSource, type CaptureStore, type FollowUpInput, type NewCapture, type ProcessDeps, type ReviewedDetails, type StoredCapture } from "./index.ts";
 import { asBadgeContact } from "../cards/badge-qr.ts";
 import { voiceStatusOf, type VoiceStatus } from "./voice-note.ts";
+import { CARD_PHOTO_UPLOAD } from "./index.ts";
+import type { DirectUploads } from "../../platform/storage/direct-upload.ts";
 
 /** The Worker queue that turns a capture's voice note into its note (src/modules/capture/voice.ts). */
 export const VOICE_QUEUE = "capture_voice";
@@ -71,22 +73,30 @@ export async function insertCapture(
   const guardianContact = adult === false ? c.guardianContact : null;
   // AC-R38.8: a minor's capture keeps no voice note (the sync drops it too; migration 0033 refuses it).
   const audio = adult === false ? null : c.audio;
+  // With S3 the photo and the recording are objects in the bucket and the row keeps their keys (CR2-R37.1, migration 0048).
+  const audioKey = adult === false ? null : (c.audioKey ?? null);
+  const audioSize = audioKey ? (c.audioSize ?? null) : null;
+  const imageKey = c.imageKey ?? null;
+  const imageSize = imageKey ? (c.imageSize ?? null) : null;
   // The same capture again (AC-P7) is answered before anything is counted.
   const sent = rowsOf(await tx.query("SELECT id FROM captures WHERE workspace_id = $1::uuid AND client_capture_id = $2", [ws, c.clientCaptureId]))[0];
   if (sent) return { id: String(sent.id), created: false };
   const clockOffsetDays = await offsetOf(tx, ws);
   const at = now({ clockOffsetDays });
-  const bytes = (c.image?.length ?? 0) + (audio?.length ?? 0);
+  const bytes = (c.image?.length ?? imageSize ?? 0) + (audio?.length ?? audioSize ?? 0);
   if (bytes > 0) await countAlways(tx, ws, "storage_mb", bytes / 1_048_576, at);
   const inserted = rowsOf(
     await tx.query(
       `INSERT INTO captures (workspace_id, event_id, client_capture_id, captured_by, captured_at, tag, agreement, note, image, image_type, started_at, saved_at,
-         adult, guardian_contact, source, badge, audio, audio_type, voice_status, batch_id)
-       VALUES ($1::uuid, $2::uuid, $3, $4::uuid, $5::timestamptz, $6, $7, $8, $9, $10, $11::timestamptz, $12::timestamptz, $13, $14, $15, $16::jsonb, $17, $18, $19, $20::uuid)
+         adult, guardian_contact, source, badge, audio, audio_type, voice_status, batch_id, image_key, image_bytes, audio_key, audio_bytes, fields)
+       VALUES ($1::uuid, $2::uuid, $3, $4::uuid, $5::timestamptz, $6, $7, $8, $9, $10, $11::timestamptz, $12::timestamptz, $13, $14, $15, $16::jsonb, $17, $18, $19, $20::uuid, $21, $22::integer, $23, $24::integer, $25::jsonb)
        ON CONFLICT (workspace_id, client_capture_id) DO NOTHING RETURNING id`,
       [
-        ws, c.eventId, c.clientCaptureId, memberId, c.capturedAt, c.tag, c.agreement, c.note, c.image ? Buffer.from(c.image) : null, c.image ? c.imageType : null, c.startedAt, c.savedAt, adult, guardianContact,
-        c.source, c.badge ? JSON.stringify(c.badge) : null, audio ? Buffer.from(audio) : null, audio ? c.audioType : null, audio ? "waiting" : null, batchId,
+        ws, c.eventId, c.clientCaptureId, memberId, c.capturedAt, c.tag, c.agreement, c.note, c.image ? Buffer.from(c.image) : null, c.image || imageKey ? c.imageType : null, c.startedAt, c.savedAt, adult, guardianContact,
+        c.source, c.badge ? JSON.stringify(c.badge) : null, audio ? Buffer.from(audio) : null, audio || audioKey ? c.audioType : null, audio || audioKey ? "waiting" : null, batchId,
+        imageKey, imageSize, audioKey, audioSize,
+        // CR2-R43.1: a photo with the back under the front; the capture job reads and merges both sides.
+        JSON.stringify(c.sides === 2 && (c.image || imageKey) ? { sides: 2 } : {}),
       ],
     ),
   )[0];
@@ -97,7 +107,7 @@ export async function insertCapture(
   const id = String(inserted.id);
   await countAlways(tx, ws, "captures_month", 1, at);
   await enqueue(tx, { workspaceId: ws, queue: CAPTURE_QUEUE, payload: { captureId: id, clockOffsetDays } }, `${CAPTURE_QUEUE}:${id}`);
-  if (audio) await enqueue(tx, { workspaceId: ws, queue: VOICE_QUEUE, payload: { captureId: id, clockOffsetDays } }, `${VOICE_QUEUE}:${id}`);
+  if (audio || audioKey) await enqueue(tx, { workspaceId: ws, queue: VOICE_QUEUE, payload: { captureId: id, clockOffsetDays } }, `${VOICE_QUEUE}:${id}`);
   await recordAudit(tx, { workspaceId: ws, clockOffsetDays }, {
     actor: memberId,
     action: "capture.sync",
@@ -107,7 +117,7 @@ export async function insertCapture(
     // Kinds only: the badge's details and the recording stay out of the audit row (CR1-R3.3).
     after: {
       tag: c.tag, agreement: c.agreement, event: c.eventId, source: c.source,
-      ...(audio ? { voice_note: true } : {}), ...(adult === null ? {} : { adult }), ...(batchId === null ? {} : { batch: batchId }),
+      ...(audio || audioKey ? { voice_note: true } : {}), ...(imageKey || audioKey ? { stored_in: "s3" } : {}), ...(c.sides === 2 && (c.image || imageKey) ? { sides: 2 } : {}), ...(adult === null ? {} : { adult }), ...(batchId === null ? {} : { batch: batchId }),
     },
   });
   return { id, created: true };
@@ -182,7 +192,8 @@ export async function finishCapture(tx: TxClient, ws: string, id: string, r: Par
     // The photo stays with a card kept for its review, or with a capture with no readable name (keepPhoto, CR2-R12.5).
     // CR2-R23.2 (W2-E7): a person already on the capture is kept. The booth handshake (src/views/public-store.ts claim) links
     // the visitor's own person when they answer before the card is read, and the job's later finish must not replace it.
-    "UPDATE captures SET status = $3, fields = $4::jsonb, person_id = COALESCE(person_id, $5::uuid), simulated = $6, card = $7::jsonb, " +
+    // CR2-R43.1: fields.sides (set by the sync) outlives every outcome, so the review knows the photo holds both sides.
+    "UPDATE captures SET status = $3, fields = $4::jsonb || CASE WHEN captures.fields ? 'sides' THEN jsonb_build_object('sides', captures.fields -> 'sides') ELSE '{}'::jsonb END, person_id = COALESCE(person_id, $5::uuid), simulated = $6, card = $7::jsonb, " +
       "guardian_contact = CASE WHEN $8::boolean THEN guardian_contact ELSE NULL END, badge = NULL, " +
       "image = CASE WHEN $7::jsonb IS NULL AND NOT $8::boolean THEN NULL ELSE image END, image_type = CASE WHEN $7::jsonb IS NULL AND NOT $8::boolean THEN NULL ELSE image_type END " +
       "WHERE workspace_id = $1::uuid AND id = $2::uuid",
@@ -267,7 +278,7 @@ export async function loadCaptureForReview(client: TxClient, ws: string, id: str
   return withWorkspace(client, ws, async (tx) => {
     const r = rowsOf(
       await tx.query(
-        "SELECT c.id, c.event_id, e.name AS event_name, c.status, c.fields, c.card, c.image IS NOT NULL AS has_image, c.simulated, c.reviewed_at, c.note, " +
+        "SELECT c.id, c.event_id, e.name AS event_name, c.status, c.fields, c.card, (c.image IS NOT NULL OR c.image_key IS NOT NULL) AS has_image, c.simulated, c.reviewed_at, c.note, " +
           "c.source, c.note_simulated, c.voice_status " +
           "FROM captures c JOIN events e ON e.id = c.event_id AND e.workspace_id = c.workspace_id WHERE c.workspace_id = $1::uuid AND c.id = $2::uuid",
         [ws, id],
@@ -327,13 +338,25 @@ export async function updateCaptureNote(
   });
 }
 
-/** The kept photo of one capture, for the members-only image route. Null once the card is confirmed. */
-export async function readCaptureImage(client: TxClient, ws: string, id: string): Promise<{ bytes: Uint8Array; type: "jpeg" | "png" } | null> {
-  return withWorkspace(client, ws, async (tx) => {
-    const r = rowsOf(await tx.query("SELECT image, image_type FROM captures WHERE workspace_id = $1::uuid AND id = $2::uuid AND image IS NOT NULL", [ws, id]))[0];
-    if (!r || !(r.image instanceof Uint8Array)) return null;
-    return { bytes: r.image, type: r.image_type === "png" ? "png" : "jpeg" };
-  });
+/**
+ * The kept photo of one capture, for the members-only image route. Null once the card is confirmed. A photo in S3 (CR2-R37.1)
+ * comes back as a stream within the photo limit, so the route passes it on without holding it; `uploads` is null without S3.
+ */
+export async function readCaptureImage(
+  client: TxClient,
+  ws: string,
+  id: string,
+  uploads: DirectUploads | null = null,
+): Promise<{ bytes: Uint8Array | ReadableStream<Uint8Array>; type: "jpeg" | "png" } | null> {
+  const r = await withWorkspace(client, ws, async (tx) =>
+    rowsOf(await tx.query("SELECT image, image_key, image_type FROM captures WHERE workspace_id = $1::uuid AND id = $2::uuid AND (image IS NOT NULL OR image_key IS NOT NULL)", [ws, id]))[0],
+  );
+  if (!r) return null;
+  const type = r.image_type === "png" ? "png" : "jpeg";
+  if (r.image instanceof Uint8Array) return { bytes: r.image, type };
+  if (typeof r.image_key !== "string" || !uploads) return null;
+  const opened = await uploads.open(ws, CARD_PHOTO_UPLOAD, r.image_key);
+  return opened ? { bytes: opened.body, type } : null;
 }
 
 /**
@@ -383,20 +406,25 @@ export interface CaptureJobOptions {
   reader: CardReader;
   /** APP_BASE_URL, for the receipt link in each follow-up draft's footer. */
   appBaseUrl: string;
+  /** Late-bound: direct uploads on the storage port compose selected, or null without S3 (CR2-R37.1). */
+  uploads?: () => DirectUploads | null;
 }
 
+type StepFn = <T>(name: string, fn: () => Promise<T>) => Promise<T>;
+
 /** The Worker's capture_process handler (task 21.3). */
-export function captureHandlers(o: CaptureJobOptions): Record<string, Handler> {
+export function captureHandlers(o: CaptureJobOptions): Record<string, JobHandler> {
   const keys = createKeyService(o.masterKey);
   const consent = createPgConsentStore(o.client);
   const ledger = createLedger({ store: consent });
-  const people = createPgPersonWriter(o.client);
   const gate = createConsentGate({ store: consent });
   const guardians = createPgGuardianStore(o.client, { masterKey: o.masterKey });
   // CR2-R9.5: the follow-up goes through composeDraft's core on the job's own client (src/modules/drafts/compose-pg.ts): the
   // gate for its purpose and channel, the injection and number checks, origin "expo". A refusal stores no draft (CR2-P2).
   const compose = createPgComposer({ client: o.client, appBaseUrl: o.appBaseUrl });
-  const followUp = async (_ws: string, f: FollowUpInput, ctx: { workspaceId: string; clockOffsetDays: number }): Promise<string> => {
+  // CR-02 W3-L1: in the Worker the draft's AI call is a job step (no transaction open, the text kept for a retry) and the draft
+  // is stored once for the job; called outside a job, both run directly.
+  const followUpWith = (run: { step: StepFn; once: StepFn }) => async (_ws: string, f: FollowUpInput, ctx: { workspaceId: string; clockOffsetDays: number }): Promise<string> => {
     const allowed = await gate.allow({ personId: f.personId, purpose: "follow_up", channel: f.channel }, ctx);
     if (!allowed.allowed) return "No follow-up drafted: they agreed to updates, not to a follow-up.";
     const sources = [
@@ -404,23 +432,28 @@ export function captureHandlers(o: CaptureJobOptions): Record<string, Handler> {
       { id: "fact:event", text: f.eventName },
       ...(f.organisation ? [{ id: "fact:organisation", text: f.organisation }] : []),
     ];
-    let out: { body: string; evidence_refs: string[] };
-    let textSimulated: boolean;
-    try {
-      ({ output: out, simulated: textSimulated } = await runWithOrigin<{ body: string; evidence_refs: string[] }>(o.gateway, "follow_up_draft", { sources }, ctx));
-    } catch (e) {
-      // A refused or unusable draft leaves the capture read; budget and provider failures retry the job.
-      if (e instanceof GatewayError && e.code !== "budget" && e.code !== "provider") return "No follow-up drafted: the draft did not pass its checks.";
-      throw e;
-    }
+    const written = await run.step("follow_up_text", async () => {
+      try {
+        const r = await runWithOrigin<{ body: string; evidence_refs: string[] }>(o.gateway, "follow_up_draft", { sources }, ctx);
+        return { ok: true as const, out: r.output, simulated: r.simulated };
+      } catch (e) {
+        // A refused or unusable draft leaves the capture read; budget and provider failures retry the job.
+        if (e instanceof GatewayError && e.code !== "budget" && e.code !== "provider") return { ok: false as const };
+        throw e;
+      }
+    });
+    if (!written.ok) return "No follow-up drafted: the draft did not pass its checks.";
     // Simulated when either port was a Simulator: the vision port that read the card or the text port that wrote the draft.
-    const simulated = f.simulated || textSimulated;
-    const r = await compose(
-      { personId: f.personId, purpose: "follow_up", channel: f.channel, origin: "expo", body: out.body, subject: `Following up from ${f.eventName}`, evidenceRefs: out.evidence_refs, simulated, sources },
-      ctx,
+    const simulated = f.simulated || written.simulated;
+    const r = await run.once("follow_up_draft", () =>
+      compose(
+        { personId: f.personId, purpose: "follow_up", channel: f.channel, origin: "expo", body: written.out.body, subject: `Following up from ${f.eventName}`, evidenceRefs: written.out.evidence_refs, simulated, sources },
+        ctx,
+      ),
     );
     return r.ok ? "Follow-up drafted: waiting on the Approval desk." : r.blocked.message;
   };
+  const followUp = followUpWith({ step: (_name, fn) => fn(), once: (_name, fn) => fn() });
   const deps: ProcessDeps = {
     gateway: o.gateway,
     readCard: (image, ctx) => o.reader.read(image, ctx),
@@ -429,19 +462,27 @@ export function captureHandlers(o: CaptureJobOptions): Record<string, Handler> {
       withWorkspace(o.client, ws, async (tx): Promise<StoredCapture | null> => {
         const r = rowsOf(
           await tx.query(
-            "SELECT c.id, c.agreement, c.captured_by, c.captured_at, c.image, c.status, coalesce(e.notice_version, 'v1') AS notice_version, e.name AS event_name, " +
-              "c.event_id, c.adult, c.guardian_contact, c.badge, c.fields FROM captures c JOIN events e ON e.id = c.event_id WHERE c.workspace_id = $1::uuid AND c.id = $2::uuid",
+            "SELECT c.id, c.agreement, c.captured_by, c.captured_at, c.image, c.image_key, c.status, coalesce(e.notice_version, 'v1') AS notice_version, e.name AS event_name, " +
+              "c.event_id, c.adult, c.guardian_contact, c.badge, c.fields, c.person_id FROM captures c JOIN events e ON e.id = c.event_id WHERE c.workspace_id = $1::uuid AND c.id = $2::uuid",
             [ws, id],
           ),
         )[0];
         if (!r) return null;
+        // A photo in S3 (CR2-R37.1) is read with the photo limit; one that is gone (the 7-day rule) reads as no photo.
+        let image: Uint8Array | null = r.image instanceof Uint8Array ? r.image : null;
+        if (!image && typeof r.image_key === "string") {
+          const uploads = o.uploads?.();
+          if (!uploads) throw new Error("this capture's photo is in S3, but the Worker has no S3 storage");
+          const got = await uploads.read(ws, CARD_PHOTO_UPLOAD, r.image_key);
+          image = got.ok ? got.bytes : null;
+        }
         return {
           id: String(r.id),
           workspaceId: ws,
           agreement: String(r.agreement) as Agreement,
           capturedBy: r.captured_by == null ? null : String(r.captured_by),
           capturedAt: iso(r.captured_at),
-          image: r.image instanceof Uint8Array ? r.image : null,
+          image,
           status: String(r.status),
           noticeVersion: String(r.notice_version),
           eventName: String(r.event_name),
@@ -451,9 +492,14 @@ export function captureHandlers(o: CaptureJobOptions): Record<string, Handler> {
           // Checked again on the way out of the database: only a contact with a name, organisation, phone or email is read.
           badge: asBadgeContact(typeof r.badge === "string" ? JSON.parse(r.badge) : r.badge),
           fields: r.fields && typeof r.fields === "object" ? (r.fields as Record<string, unknown>) : typeof r.fields === "string" ? (JSON.parse(r.fields) as Record<string, unknown>) : null,
+          personId: r.person_id == null ? null : String(r.person_id),
         };
       }),
-    ensurePerson: (ws, p, by) => people.ensure(ws, p, { via: "card_capture", actor: by.actor, ctx: by.ctx }),
+    // CR-02 W3-C8 (CR2-R34.1): a card whose email or phone someone holds makes a new person and a pending match on /review.
+    ensurePerson: async (ws, p, by) => {
+      const made = await ensurePublicPerson(o.client, ws, p, { via: "card_capture", actor: by.actor, ctx: by.ctx });
+      return { personId: made.personId, pending: made.pending };
+    },
     recordBasis: async (ws, b, ctx) => {
       const keyId = String(rowsOf(await withWorkspace(o.client, ws, (tx) => tx.query("SELECT signing_key_id FROM workspaces WHERE id = $1::uuid", [ws])))[0]?.signing_key_id);
       const recorder = createBasisRecorder({ signer: createReceiptSigner({ keys, signingKeyId: keyId }), ledger, store: consent });
@@ -473,11 +519,16 @@ export function captureHandlers(o: CaptureJobOptions): Record<string, Handler> {
       }),
   };
   return {
-    [CAPTURE_QUEUE]: async (job) => {
+    // Staged (CR-02 W3-L1, CR2-R36.1): the card reading, the extraction and the follow-up's text are AI steps with no
+    // transaction open; every write is a short transaction (the person and receipts, and the draft, once per job), and the
+    // capture's status, set last, makes a later run of the job skip it.
+    [CAPTURE_QUEUE]: staged(async (job, scope) => {
       const id = job.payload.captureId;
       if (typeof id !== "string") throw new Error("capture job needs a captureId");
       const ctx = { workspaceId: job.workspaceId, clockOffsetDays: typeof job.payload.clockOffsetDays === "number" ? job.payload.clockOffsetDays : 0 };
-      await processCapture(deps, job.workspaceId, id, ctx);
-    },
+      const step: StepFn = (name, fn) => scope.step(name, fn);
+      const once: StepFn = (name, fn) => scope.once(name, () => fn());
+      await processCapture({ ...deps, step, once, followUp: followUpWith({ step, once }) }, job.workspaceId, id, ctx);
+    }),
   };
 }

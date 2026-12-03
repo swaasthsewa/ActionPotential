@@ -1,4 +1,4 @@
-// The operator session cookie `ap_ops` (CR1-R53.2). No node: imports, so middleware.ts can use it in the edge runtime.
+// The operator session cookie `ap_ops` (CR1-R53.2). No node: imports, so proxy.ts can use it in the edge runtime.
 //
 // CR1-R53.2 scopes the cookie to /ops and /api/ops. A cookie has one Path, so the same token is set twice, once with
 // Path=/ops and once with Path=/api/ops. RFC 6265 path matching sends a Path=/ops cookie to /ops and /ops/... but not to

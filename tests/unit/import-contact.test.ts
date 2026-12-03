@@ -19,7 +19,7 @@ import { identityUuid } from "../../src/modules/identity/pg-store.ts";
 import { CONTACT_MESSAGES, contactAskView, isContactCode } from "../../src/views/import-flows.ts";
 import { importResultView } from "../../src/views/import-result.ts";
 import { importRowView, REFRESH_SECONDS, type ImportRecord } from "../../src/views/imports.ts";
-import type { ClaimedJob } from "../../src/platform/jobs/index.ts";
+import { callHandler, type ClaimedJob } from "../../src/platform/jobs/index.ts";
 import type { TxClient } from "../../src/platform/tenancy/index.ts";
 import { buildHarness, MEMBER } from "./import-fakes.ts";
 
@@ -117,9 +117,11 @@ test("a later round of an import's steps gets job keys of its own, so it is not 
   const calls: unknown[][] = [];
   const tx = { query: async (...args: unknown[]) => (calls.push(args), { rows: [{ id: "j1" }] }) } as unknown as TxClient;
   const job = (payload: Record<string, unknown>): ClaimedJob => ({ id: "j0", workspaceId: WS, queue: QUEUES.resolve, payload, idempotencyKey: "k", attempts: 1, leaseToken: "t" });
-  await h.pipeline.handlers()[QUEUES.resolve]!(job({ importId: "imp", clockOffsetDays: 0, round: CONTACT_ROUND }), tx);
-  await h.pipeline.handlers()[QUEUES.resolve]!(job({ importId: "imp", clockOffsetDays: 0 }), tx);
-  const params = calls.map((c) => c[1] as unknown[]);
+  await callHandler(h.pipeline.handlers()[QUEUES.resolve], job({ importId: "imp", clockOffsetDays: 0, round: CONTACT_ROUND }), tx);
+  await callHandler(h.pipeline.handlers()[QUEUES.resolve], job({ importId: "imp", clockOffsetDays: 0 }), tx);
+  // Each run takes the review-identity lock (CR-02 W3-L2), then enqueues the next step.
+  assert.equal(calls.filter((c) => String(c[0]).includes("pg_advisory_xact_lock")).length, 2);
+  const params = calls.filter((c) => String(c[0]).startsWith("INSERT INTO jobs")).map((c) => c[1] as unknown[]);
   assert.deepEqual(params.map((p) => [p[1], JSON.parse(String(p[2])), p[3]]), [
     [QUEUES.basis, { importId: "imp", clockOffsetDays: 0, round: CONTACT_ROUND }, "pipeline_basis:imp:contact"],
     [QUEUES.basis, { importId: "imp", clockOffsetDays: 0 }, "pipeline_basis:imp"],

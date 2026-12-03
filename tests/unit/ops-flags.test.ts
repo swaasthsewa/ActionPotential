@@ -1,5 +1,6 @@
 // CR-01 task 59.1 (CR1-R54.5; design "Flags view"): the Flags tab. Every flag set by SSM names a non-secret parameter that
-// infra/parameters.json lists, as `<path>/<key>`; the settings the code fixes (model ids) say so instead; no
+// infra/parameters.json lists, as `<path>/<key>` (the Bedrock model ids too, CR2-R38.1); the settings the code fixes (the
+// Transcribe model) say so instead; no
 // secret key or secret value can appear; and the values read from the config. CR2-R16.1: the cost rates read in ₹ with Indian
 // grouping. CR2-R8.2: the sign-up mode is the SIGNUP_OPEN parameter and says closed while it is false.
 import { test } from "node:test";
@@ -46,7 +47,8 @@ test("every flag set by SSM names a non-secret parameter the manifest lists, as 
 
 test("the settings the code fixes say that no parameter sets them", () => {
   const fixed = rows().filter((r) => r.source.kind === "code");
-  assert.deepEqual(fixed.map((r) => r.key), ["TEXT_MODEL_ID", "VISION_MODEL_ID", "SPEECH_MODEL_ID"]);
+  // The Bedrock model ids are SSM parameters since CR2-R38.1; only the Transcribe model stays fixed in the code.
+  assert.deepEqual(fixed.map((r) => r.key), ["SPEECH_MODEL_ID"]);
   for (const r of fixed) {
     assert.ok(r.setBy.startsWith(CODE_ONLY), r.key);
     assert.equal(manifest.parameters.some((p) => p.name === r.key), false, `${r.key} is not a parameter`);
@@ -73,8 +75,10 @@ test("the values come from the config", () => {
   assert.equal(byKey.get("AI_DAILY_TOKEN_BUDGET"), "2,50,000 tokens");
   assert.equal(byKey.get("AI_COST_PER_1K_INPUT_INR"), "₹0.25 per 1,000 tokens");
   assert.equal(byKey.get("SIGNUP_OPEN"), "Closed (false)", "SIGNUP_OPEN defaults to false");
-  assert.equal(byKey.get("TEXT_MODEL_ID"), DEFAULT_TEXT_MODEL_ID);
-  assert.equal(byKey.get("VISION_MODEL_ID"), DEFAULT_VISION_MODEL_ID);
+  assert.equal(byKey.get("AI_TEXT_MODEL_ID"), DEFAULT_TEXT_MODEL_ID);
+  assert.equal(byKey.get("AI_VISION_MODEL_ID"), DEFAULT_VISION_MODEL_ID);
+  const set = new Map(rows(parseEnv({ ...env, AI_TEXT_MODEL_ID: "global.anthropic.claude-haiku-4-5-20251001-v1:0" })).map((r) => [r.key, r.value]));
+  assert.equal(set.get("AI_TEXT_MODEL_ID"), "global.anthropic.claude-haiku-4-5-20251001-v1:0");
   assert.equal(flagsView(parseEnv(env), manifest).aiLive, true);
   const sandbox = flagsView(parseEnv({ ...env, SANDBOX_MODE: "true" }), manifest);
   assert.equal(sandbox.aiLive, false);

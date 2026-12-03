@@ -10,7 +10,7 @@ import { randomUUID } from "node:crypto";
 import { createPgTx, type PgPool } from "../../src/platform/tenancy/pg-tx.ts";
 import { buildJobDeps, createPgRevivalStore } from "../../src/job-deps.ts";
 import { REVIVAL_QUEUE, revivalDailyHandler } from "../../src/modules/scheduler-jobs/index.ts";
-import type { ClaimedJob } from "../../src/platform/jobs/index.ts";
+import { callHandler, type ClaimedJob } from "../../src/platform/jobs/index.ts";
 import type { Gateway, PurposeInput } from "../../src/platform/ai-gateway/index.ts";
 import { asRole, newWorkspace, openPool, skip, type Pool } from "./pg-helpers.ts";
 
@@ -68,7 +68,7 @@ test("the daily revival job reads, scores and saves only the stalled deals of ac
       estimateBatchCost: () => null,
     };
     const { revival } = buildJobDeps({ client, storage: () => undefined, gateway });
-    await revivalDailyHandler(revival)(job(ws), client);
+    await callHandler(revivalDailyHandler(revival), job(ws), client);
     assert.equal(asked.length, 1, asked.join(", "));
     assert.match(asked[0] ?? "", /^stall_reason: .*\(active\)/);
     for (const kind of ["withdrawn", "erased", "minor"]) assert.ok(!asked.some((a) => a.includes(`(${kind})`)), `${kind} is never read`);

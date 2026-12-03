@@ -63,7 +63,7 @@ test("CR2-R18.4: the Simulator writes one outbox row through account_mail_outbox
 
 // ---- CR2-P1: only src/platform/account-mail sends mail
 
-const ROOTS = ["src", "app", "components", "mcp", "power", "scripts", "middleware.ts", "instrumentation.ts"];
+const ROOTS = ["src", "app", "components", "mcp", "power", "scripts", "proxy.ts", "instrumentation.ts"];
 function listFiles(path: string): string[] {
   try {
     if (!statSync(path).isDirectory()) return [path];

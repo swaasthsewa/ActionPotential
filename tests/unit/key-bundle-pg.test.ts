@@ -11,6 +11,8 @@ import { configureKeyBundle, createKeyBundleReader, encodePublicKey, readKeyBund
 import { loadLatestCheckpoint } from "../../src/modules/consent/checkpoint/pg-store.ts";
 import { checkWorkspaceExport, verifyFormAction, type VerifyFormRequest } from "../../src/views/verify.ts";
 import { openPool, skip, type Pool } from "./pg-helpers.ts";
+import { rotateSigningKey } from "../../src/platform/keys/index.ts";
+import { checkExportAgainstBundle } from "../../src/modules/consent/verifier/bundle.ts";
 import { KEY_ID, ledgerState, newTrustWorkspace, openAppPool, seedPerson, trustServices } from "./trust-pg-fixtures.ts";
 
 async function withPools(fn: (app: Awaited<ReturnType<typeof openAppPool>>, admin: Pool) => Promise<void>): Promise<void> {
@@ -48,7 +50,8 @@ test("the bundle is the workspace's own key and checkpoints, newest first, and n
 
     const bundle = await readKeyBundle(s.client, s.keys, a.ws);
     assert.ok(bundle);
-    assert.deepEqual(Object.keys(bundle).sort(), ["checkpoints", "keyId", "publicKey"]);
+    assert.deepEqual(Object.keys(bundle).sort(), ["checkpoints", "earlierKeys", "keyId", "publicKey"]);
+    assert.deepEqual(bundle.earlierKeys, [], "no rotation yet, so no earlier key");
     assert.equal(bundle.keyId, KEY_ID);
     assert.equal(bundle.publicKey, encodePublicKey(s.keys.publicKey(a.ws, KEY_ID)));
     assert.deepEqual(bundle.checkpoints.map((c) => c.seq), [4, 2], "newest first");
@@ -129,3 +132,27 @@ test("CR2-P6 (part): verifying exports writes nothing; the ledger row count and 
     assert.deepEqual(await s.verifier.verifyStored(a.ctx), { ok: true, keysTrusted: true });
   });
 });
+
+test("CR2-R42.2 (W3-L8): after a key rotation the bundle carries the earlier key, and an export signed with both keys passes", { skip }, async () => {
+  await withPools(async (app) => {
+    const s = trustServices(app);
+    const w = await newTrustWorkspace(s.client, { name: "Bundle rotated" });
+    const p = await seedPerson(s, w, `BundleRot${Date.now()}`, 904);
+    await s.checkpoints.writeIfMoved(w.ctx);
+    const rotated = await rotateSigningKey(s.client, w.ws, w.owner);
+    assert.ok(rotated.ok);
+    await s.recorder.recordWithdrawal({ personId: p.id, purpose: "follow_up", actor: `person:${p.id}` }, w.ctx);
+    const cp = await s.checkpoints.writeIfMoved(w.ctx);
+    assert.equal(cp?.keyId, rotated.keyId, "the new checkpoint is signed with the new key");
+
+    const bundle = await readKeyBundle(s.client, s.keys, w.ws);
+    assert.ok(bundle);
+    assert.equal(bundle.keyId, rotated.keyId);
+    assert.deepEqual(bundle.earlierKeys, [{ keyId: KEY_ID, publicKey: encodePublicKey(s.keys.publicKey(w.ws, KEY_ID)) }]);
+    const exp = JSON.parse(JSON.stringify(await s.exporter.export(w.ctx)));
+    assert.deepEqual(checkExportAgainstBundle(exp, w.ws, bundle), { ok: true, events: exp.events.length, matched: 2, newer: null });
+    const currentOnly = checkExportAgainstBundle(exp, w.ws, { ...bundle, earlierKeys: [] });
+    assert.equal(currentOnly.ok, false, "without the earlier key the receipts signed before the rotation have no trusted key");
+  });
+});
+

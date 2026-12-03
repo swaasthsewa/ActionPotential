@@ -18,7 +18,7 @@ export const API_LIMIT_ERROR = limitErrorCode("api_calls_minute");
 
 /** Where the refused request came from: the middleware's x-ap-path, and the browser's Referer and Host headers. */
 export interface RefusedRequest {
-  /** x-ap-path: the request's own path, set by middleware.ts for every request (a client's own header is replaced). */
+  /** x-ap-path: the request's own path, set by proxy.ts for every request (a client's own header is replaced). */
   path: string;
   referer: string | null;
   host: string | null;

@@ -87,7 +87,7 @@ export function throttledBeat(o: ThrottledBeatOptions): () => Promise<void> {
 
 export interface HeartbeatLoopOptions {
   store: Pick<HeartbeatStore, "beat">;
-  /** The processes this OS process runs. src/main-worker.ts runs the Worker and the Scheduler loops together. */
+  /** The processes this OS process runs: ["worker"] for src/main-worker.ts, ["scheduler"] for src/main-scheduler.ts. */
   processes: readonly ProcessName[];
   instance: string;
   commit: string;

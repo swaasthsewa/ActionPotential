@@ -140,10 +140,11 @@ const LEVEL_SQL: Partial<Record<LimitKey, string>> = {
     "SELECT count(*) AS n FROM events e WHERE e.workspace_id = $1::uuid AND (e.ends_on IS NULL OR e.ends_on >= ($2::timestamptz AT TIME ZONE 'UTC')::date)",
   mcp_keys: "SELECT count(*) AS n FROM public_tokens t WHERE t.workspace_id = $1::uuid AND t.kind = 'mcp_key' AND t.revoked_at IS NULL",
   // CR1-R57.2: the bytes of the workspace's source items (whole rows, as stored) and its card photos and voice recordings.
-  // Imported files are read and dropped, so they hold no bytes here. In MiB, rounded up.
+  // Imported files are read and dropped, so they hold no bytes here. A photo or recording kept in S3 (CR2-R37.1, migration
+  // 0048) counts its size as S3 reported it. In MiB, rounded up.
   storage_mb:
     "SELECT ceil(((SELECT coalesce(sum(pg_column_size(s.*)), 0) FROM source_items s WHERE s.workspace_id = $1::uuid) + " +
-    `(SELECT coalesce(sum(coalesce(octet_length(c.image), 0) + coalesce(octet_length(c.audio), 0)), 0) FROM captures c WHERE c.workspace_id = $1::uuid))::numeric / ${MIB}) AS n`,
+    `(SELECT coalesce(sum(coalesce(octet_length(c.image), c.image_bytes, 0) + coalesce(octet_length(c.audio), c.audio_bytes, 0)), 0) FROM captures c WHERE c.workspace_id = $1::uuid))::numeric / ${MIB}) AS n`,
 };
 
 /**

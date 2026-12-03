@@ -8,5 +8,6 @@ const ALLOWED = new Set(DOC_PAGES.map((p) => p.file));
 
 export function readDocFile(file: string, root: string = join(process.cwd(), "docs")): string {
   if (!ALLOWED.has(file) || !/^[a-z0-9-]+\.md$/.test(file)) throw new Error("not a Docs_Page file");
-  return readFileSync(join(root, file), "utf8");
+  // The Docker image keeps the whole app, docs/ included; the comment stops Turbopack tracing the whole project for this dynamic read.
+  return readFileSync(join(/* turbopackIgnore: true */ root, file), "utf8");
 }

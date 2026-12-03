@@ -14,6 +14,7 @@ import { loadLatestCheckpoint } from "../../src/modules/consent/checkpoint/pg-st
 import { verifyLedger } from "../../src/modules/consent/verifier/index.ts";
 import { consentPageView, verifyPostedCopy } from "../../src/views/consent.ts";
 import { asRole, hasCode, openPool, skip, type Pool } from "./pg-helpers.ts";
+import { callHandler } from "../../src/platform/jobs/index.ts";
 import { KEY_ID, MASTER, ledgerState, newTrustWorkspace, openAppPool, seedPerson, trustServices } from "./trust-pg-fixtures.ts";
 
 const handler = compose({
@@ -40,7 +41,7 @@ test("the hourly job signs the head once, skips an unmoved head, and the export 
   await withPools(async (app, admin) => {
     const s = trustServices(app);
     const w = await newTrustWorkspace(s.client);
-    const run = () => withWorkspace(s.client, w.ws, (tx) => handler(job(w.ws), tx));
+    const run = () => withWorkspace(s.client, w.ws, (tx) => callHandler(handler, job(w.ws), tx));
 
     await run();
     assert.equal(await loadLatestCheckpoint(s.client, w.ws), null, "an empty chain gets no checkpoint");

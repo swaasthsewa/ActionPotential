@@ -113,7 +113,8 @@ export function selectPorts(config: Config, live: LiveAdapters = {}): Ports {
 
 /**
  * Whether Expo Mode can offer voice notes on this site (CR-01 task 50.3): only where the speech port that selectPorts picks
- * can answer. With live AI that is the live speech adapter, which is not set up yet (src/platform/ai-live/transcribe.ts); with
+ * can answer. With live AI that is Amazon Transcribe, once TRANSCRIBE_ENABLED is on and configured (`liveSpeechReady`,
+ * transcribeConfigured in src/platform/ai-live/transcribe.ts; CR2-R37.2, D8); with
  * the Simulator it is wherever a Simulator may answer: outside production, or in Sandbox_Mode (the Worker's allowSimulator).
  */
 export function voiceNotesAvailable(config: Config, liveSpeechReady = false): boolean {

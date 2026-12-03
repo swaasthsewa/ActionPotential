@@ -45,17 +45,28 @@ export function bundleKey(publicKey: string): KeyObject | null {
   }
 }
 
-/** The receipt's signature checked against the workspace's own key bundle. */
+/**
+ * The receipt's signature checked against the workspace's own key bundle: its current key, or the earlier key the receipt names
+ * when the workspace rotated its key since (CR-02 W3-L8, CR2-R42.2).
+ */
 export function signatureView(r: SignedReceipt, bundle: VerificationKeyBundle | null): SignatureView {
   if (!bundle) return { state: "unchecked", label: "Signature not checked", detail: "The workspace's signing key could not be loaded just now. Reload the page to try again." };
-  if (bundle.keyId !== r.keyId)
+  const earlier = bundle.keyId === r.keyId ? undefined : bundle.earlierKeys?.find((k) => k.keyId === r.keyId);
+  if (bundle.keyId !== r.keyId && !earlier)
     return {
       state: "other_key",
       label: "Signed with an earlier key",
       detail: `This receipt was signed with key ${r.keyId}; the workspace now signs with key ${bundle.keyId}. Check a ledger export on the Verify page.`,
     };
-  const key = bundleKey(bundle.publicKey);
-  if (key && verifyReceipt(r, key)) return { state: "valid", label: "Signature valid", detail: `Signed with key ${r.keyId}. The digest matches the receipt's own fields.` };
+  const key = bundleKey(earlier ? earlier.publicKey : bundle.publicKey);
+  if (key && verifyReceipt(r, key))
+    return {
+      state: "valid",
+      label: "Signature valid",
+      detail: earlier
+        ? `Signed with key ${r.keyId}, which this workspace used before it moved to key ${bundle.keyId}. The digest matches the receipt's own fields.`
+        : `Signed with key ${r.keyId}. The digest matches the receipt's own fields.`,
+    };
   return { state: "invalid", label: "Signature does not match", detail: "The receipt's fields or signature changed after it was signed. Check a ledger export on the Verify page." };
 }
 

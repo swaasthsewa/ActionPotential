@@ -1,7 +1,8 @@
 // The seven-day purge of unconfirmed card photos (CR-01 task 26.2, CR1-R34.4, OD-H = A). A daily Scheduler job per workspace
 // (dailyCardPhotoPurge in src/modules/scheduler-jobs/index.ts); the handler runs in the Worker inside the job's workspace
 // transaction, so RLS scopes it and the purge and its audit row commit together.
-// What it deletes: the photo bytes (captures.image and image_type) of captures not yet confirmed (reviewed_at IS NULL) taken
+// What it deletes: the photo bytes (captures.image and image_type, or the S3 object of captures.image_key, which migration
+// 0048's trigger hands to the storage_delete job; CR2-R37.1) of captures not yet confirmed (reviewed_at IS NULL) taken
 // more than 7 days ago on the workspace Clock (AC-R27.7). It keeps the read text, the saved fields and the card regions, so the
 // card review still works on the drawn card. One audit row per batch names how many photos went and which captures.
 // "Taken" is the earlier of captured_at (from the device) and the row's creation time on the workspace Clock, so a device
@@ -27,7 +28,7 @@ export async function purgeUnconfirmedCardPhotos(tx: TxClient, ctx: WorkspaceCon
   const ids = rowsOf(
     await tx.query(
       "UPDATE captures SET image = NULL, image_type = NULL WHERE workspace_id = $1::uuid AND id IN (" +
-        "SELECT c.id FROM captures c WHERE c.workspace_id = $1::uuid AND c.image IS NOT NULL AND c.reviewed_at IS NULL " +
+        "SELECT c.id FROM captures c WHERE c.workspace_id = $1::uuid AND (c.image IS NOT NULL OR c.image_key IS NOT NULL) AND c.reviewed_at IS NULL " +
         "AND least(c.captured_at, c.created_at + make_interval(days => $3::int)) < $2::timestamptz ORDER BY c.captured_at, c.id LIMIT $4) RETURNING id",
       [ctx.workspaceId, cutoff.toISOString(), ctx.clockOffsetDays, CARD_PHOTO_PURGE_BATCH],
     ),

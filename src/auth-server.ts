@@ -8,7 +8,7 @@ import { createRateLimiter, type RateLimiter } from "./platform/security/rate-li
 import { clientIp, devFallbackIp } from "./platform/security/edge-guard.ts";
 import { systemNow } from "./platform/clock/index.ts";
 import { createPgAuthStore } from "./platform/auth/pg-store.ts";
-import { isSameOriginRequest, sessionGate, type AuthForm, type AuthHandlerDeps, type AuthResponse } from "./platform/auth/handlers.ts";
+import { authHttpResponse, isSameOriginRequest, sessionGate, type AuthForm, type AuthHandlerDeps, type AuthResponse } from "./platform/auth/handlers.ts";
 import { hashSessionToken, tokenFromCookieHeader, type SessionInfo } from "./platform/auth/session.ts";
 import { createPgResetStore } from "./platform/auth/reset-pg.ts";
 import type { IssueMemberDeps, ResetMailer, ResetRequestDeps, ResetStore, ResetUseDeps } from "./platform/auth/reset.ts";
@@ -188,8 +188,7 @@ export function crossSite(req: Request): boolean {
   return !isSameOriginRequest(req.headers);
 }
 
+/** A 303 redirect, or for the busy answer (CR2-R35.1) a 503 with Retry-After and the fixed words (authHttpResponse). */
 export function toResponse(r: AuthResponse): Response {
-  const headers = new Headers({ Location: r.location, "Cache-Control": "no-store" });
-  if (r.setCookie) headers.append("Set-Cookie", r.setCookie);
-  return new Response(null, { status: r.status, headers });
+  return authHttpResponse(r);
 }

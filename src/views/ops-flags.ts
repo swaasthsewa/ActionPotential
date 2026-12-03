@@ -3,12 +3,13 @@
 //   * Flags set by an SSM parameter: DEMO_ENABLED, AI_MODE, SANDBOX_MODE, SIGNUP_OPEN (CR2-R8.2) and the budgets
 //     (AI_DAILY_TOKEN_BUDGET and the cost rates, in ₹ with Indian grouping, CR2-R16.1). The parameter name is the manifest's path and the key, as scripts/deploy/load-env.sh maps them
 //     (/actionpotential/AUTH_SECRET becomes AUTH_SECRET), read from infra/parameters.json.
-//   * Settings fixed in the code, with no parameter: the model ids (src/platform/ai-live: the Bedrock text and vision model ids and Amazon Transcribe). The row
-//     says so rather than naming a parameter that does not exist.
+//   * The Bedrock text and vision model ids are SSM parameters too (AI_TEXT_MODEL_ID, AI_VISION_MODEL_ID; CR2-R38.1), with
+//     the India Claude Haiku 4.5 profile as the default.
+//   * Settings fixed in the code, with no parameter: the Amazon Transcribe model. The row says so rather than naming a
+//     parameter that does not exist.
 // Only the keys listed in SSM_FLAGS appear, each must be a non-secret parameter in the manifest, and a key the manifest marks
 // secret is never shown (tests/unit/ops-flags.test.ts checks both). No secret value can reach this page.
 import type { EnvShape } from "../platform/config/index.ts";
-import { DEFAULT_TEXT_MODEL_ID, DEFAULT_VISION_MODEL_ID } from "../platform/ai-live/bedrock.ts";
 import { TRANSCRIBE_MODEL } from "../platform/ai-live/transcribe.ts";
 import { formatRate, rateE4 } from "../ops/costing.ts";
 import { tokensText } from "./admin-ai-usage.ts";
@@ -19,7 +20,7 @@ export interface ParameterManifest {
 }
 
 /** The non-secret config keys the tab shows, in order. */
-export const SSM_FLAGS = ["DEMO_ENABLED", "AI_MODE", "SANDBOX_MODE", "SIGNUP_OPEN", "AI_DAILY_TOKEN_BUDGET", "AI_COST_PER_1K_INPUT_INR", "AI_COST_PER_1K_OUTPUT_INR"] as const;
+export const SSM_FLAGS = ["DEMO_ENABLED", "AI_MODE", "SANDBOX_MODE", "SIGNUP_OPEN", "AI_TEXT_MODEL_ID", "AI_VISION_MODEL_ID", "AI_DAILY_TOKEN_BUDGET", "AI_COST_PER_1K_INPUT_INR", "AI_COST_PER_1K_OUTPUT_INR"] as const;
 export type SsmFlag = (typeof SSM_FLAGS)[number];
 
 type FlagConfig = { get<K extends SsmFlag>(key: K): EnvShape[K] };
@@ -107,9 +108,8 @@ export function flagsView(config: FlagConfig, manifest: ParameterManifest): { gr
         id: "fixed",
         title: "Model ids",
         rows: [
-          code("TEXT_MODEL_ID", "Text model", DEFAULT_TEXT_MODEL_ID, modelNote, "src/platform/ai-live/bedrock.ts"),
-          code("VISION_MODEL_ID", "Vision model", DEFAULT_VISION_MODEL_ID, modelNote, "src/platform/ai-live/bedrock.ts"),
-          code("SPEECH_MODEL_ID", "Speech model", TRANSCRIBE_MODEL, "Amazon Transcribe is not set up yet: with live AI, voice notes cannot be turned into text.", "src/platform/ai-live/transcribe.ts"),
+          ...keep([ssm("AI_TEXT_MODEL_ID", "Text model", config.get("AI_TEXT_MODEL_ID"), modelNote), ssm("AI_VISION_MODEL_ID", "Vision model", config.get("AI_VISION_MODEL_ID"), modelNote)]),
+          code("SPEECH_MODEL_ID", "Speech model", TRANSCRIBE_MODEL, "Amazon Transcribe batch through the upload bucket. It runs only when TRANSCRIBE_ENABLED is true with live AI and an S3 bucket; otherwise, with live AI, voice notes cannot be turned into text.", "src/platform/ai-live/transcribe.ts"),
         ],
       },
     ],

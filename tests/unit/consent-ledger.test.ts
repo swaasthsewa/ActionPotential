@@ -63,7 +63,8 @@ test("Postgres store takes the advisory lock inside the transaction, then reads 
   });
   assert.equal(log[0], "BEGIN");
   assert.ok(log[1].includes("set_config"));
-  assert.ok(log[2].includes("pg_advisory_xact_lock(hashtext($1))"));
+  // CR-02 W3-L6 (CR1-R50.4): the 64-bit ledger lock, on the key erase_person and rotate_signing_key take (migration 0045).
+  assert.ok(log[2].includes("pg_advisory_xact_lock(hashtextextended($1, 0))"));
   assert.ok(log[3].includes("FROM consent_events") && log[3].includes("ORDER BY seq DESC LIMIT 1"));
   assert.equal(log[4], "COMMIT");
 });

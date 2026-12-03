@@ -31,3 +31,20 @@ test("empty or blank query returns nothing; no match returns nothing; hits are c
   const many = Array.from({ length: 80 }, (_, i) => p({ personId: `p${i}` }));
   assert.equal((await searchPeople(store(...many), W, "asha")).length, 50);
 });
+
+// CR-02 W3-E11 (CR2-R43.1): a name in Devanagari or Tamil is kept as written and found by its Latin form.
+test("a Devanagari or Tamil name is found by its Latin transliteration, and is returned as written", async () => {
+  const people: SearchablePerson[] = [
+    { personId: "p-hi", status: "active", name: "रवि कुमार", organisation: null, events: [], tags: [] },
+    { personId: "p-ta", status: "active", name: "முருகன்", organisation: null, events: [], tags: [] },
+    { personId: "p-la", status: "active", name: "Priya Nair", organisation: null, events: [], tags: [] },
+  ];
+  const store = { people: async () => people };
+  const names = async (q: string) => (await searchPeople(store, "w1", q)).map((h) => (h.status === "active" ? h.name : h.status));
+  assert.deepEqual(await names("ravi"), ["रवि कुमार"]);
+  assert.deepEqual(await names("Kumar"), ["रवि कुमार"]);
+  assert.deepEqual(await names("murugan"), ["முருகன்"]);
+  assert.deepEqual(await names("रवि"), ["रवि कुमार"]);
+  assert.deepEqual(await names("priya"), ["Priya Nair"]);
+  assert.deepEqual(await names("nair"), ["Priya Nair"]);
+});

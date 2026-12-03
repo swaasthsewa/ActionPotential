@@ -18,11 +18,14 @@ const OFFSET_DAYS = 3;
 
 async function workspace(pool: Pool): Promise<{ ws: string; event: string }> {
   const ws = randomUUID();
-  return asRole(pool, "ap_app", ws, async (q) => {
-    await q("INSERT INTO workspaces (id, name, signing_key_id, clock_offset_days) VALUES ($1::uuid, 'purge-test', 'k1', $2)", [ws, OFFSET_DAYS]);
+  const made = await asRole(pool, "ap_app", ws, async (q) => {
+    await q("INSERT INTO workspaces (id, name, signing_key_id) VALUES ($1::uuid, 'purge-test', 'k1')", [ws]);
     const event = (await q("INSERT INTO events (workspace_id, name, kind) VALUES ($1::uuid, 'Expo', 'expo') RETURNING id", [ws])).rows[0].id as string;
     return { ws, event };
   });
+  // Only the demo action, on a live demo copy, or a superuser may set a clock offset (migration 0045): the fixture is the superuser.
+  await asRole(pool, "postgres", null, (q) => q("UPDATE workspaces SET clock_offset_days = $2 WHERE id = $1::uuid", [ws, OFFSET_DAYS]));
+  return made;
 }
 
 /** A read card with its photo, taken `daysAgo` days before the workspace's now; optionally already confirmed. */

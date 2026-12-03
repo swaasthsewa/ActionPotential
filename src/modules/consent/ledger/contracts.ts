@@ -11,6 +11,12 @@ export interface VerificationKeyBundle {
   keyId: string;
   /** The workspace's Ed25519 public key, base64url. */
   publicKey: string;
+  /**
+   * CR-02 W3-L8 (CR2-R42.2): the workspace's earlier keys, oldest first, one for every other key id a stored receipt or
+   * checkpoint was signed with (src/platform/keys signingKeyIds), so receipts signed before a key rotation still verify.
+   * Absent or empty when the workspace never rotated.
+   */
+  earlierKeys?: { keyId: string; publicKey: string }[];
   /** Ledger checkpoints the export can be checked against, newest first. */
   checkpoints: { seq: number; headHash: string; signedAt: string }[];
 }

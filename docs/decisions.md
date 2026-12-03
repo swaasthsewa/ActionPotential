@@ -1565,3 +1565,96 @@ choices:
   (Expo Mode remembers the last answer for an event), and accept the reminder words "Due tomorrow".
 - After the fixes, the failed specs and then the full suites passed at all three widths: desktop-1440 302 passed (3
   skipped), mobile-360 299 passed and narrow-320 299 passed (6 skipped each).
+
+## CR-02 Wave 3 (cr2/w3-next16, 2026-12-03)
+
+Built by zones in their own worktrees, in two batches: ZL in two worktrees (`zl` and `zl2`, one owner per file) with ZA,
+then ZE, ZG and ZC. Z0 merged them, applied every cross-zone request, built W3-Z2 and did the Next.js 16 upgrade last. Each
+zone's main design choices:
+
+- **ZL, staged jobs (W3-L1, CR2-P9):** a handler can be staged. Instead of a transaction it gets a job scope: `tx` for a
+  short transaction, `step` for AI or network work with no transaction open (the result is kept in `jobs.steps`, capped at
+  256 KB and cleared when the job ends), and `once` for writes that happen at most once per job. A retry reuses finished
+  steps. Budget reservations made inside a step commit at once. The Gateway refuses an AI call made inside a job transaction
+  (`transactionOpen`). The morning brief reads in one short transaction and delivers with none open.
+- **ZL, two processes and priority (W3-L2):** `src/main-scheduler.ts` enqueues the schedules, purges sessions and writes
+  the `scheduler` heartbeat; the Worker only runs jobs. `jobs.priority` runs from 0 to 1000 (captures and voice 10, the
+  brief 40, imports 50, scheduled work 100, purges and retention 200), and `claim_job` orders by priority, then due time.
+  Identity review takes the `review-identity:<ws>` lock.
+- **ZL, workspace trigger and lock keys (W3-L6, 0045):** `signing_key_id` changes only inside `rotate_signing_key`;
+  `clock_offset_days` only through the demo clock on a live demo copy, within 0 to 120 days; a new workspace starts in
+  sandbox mode with no offset; superusers are exempt for repairs. The ledger lock is the 64-bit
+  `hashtextextended('ledger:' || workspace, 0)`.
+- **ZL, rotation and retention (W3-L8, 0046):** `rotate_signing_key` (owner only, audited, new id `k<YYYYMMDD>-<8 hex>`)
+  stores no key material; earlier key ids still derive their public keys, and verifiers trust every id a stored receipt or
+  checkpoint names. The daily retention job follows the receipt's words: due erasure requests are completed, a person is
+  erased 30 days after withdrawing every purpose or 365 days after a clear no, a legal hold keeps the person, and source text
+  older than 365 days is redacted. Counts go in `retention_runs`. Audit rows are not deleted (parked for the owner).
+- **ZL, uploads (W3-L3, 0048):** the browser PUTs to `raw/<workspace>/<purpose>/<id>` with a 300-second presigned URL that
+  signs the exact length, the type and `If-None-Match: *`. The Web process checks the object with HEAD and a ranged read;
+  the Worker reads it. Without S3 the page posts the file as before. Dropping a key enqueues `storage_delete` in the same
+  transaction (0048's trigger); the 7-day `raw/` lifecycle rule is the backstop. CORS allows only PUT from the site, and the
+  host role reaches only `raw/*`. Caddy caps the upload routes at 1 MiB.
+- **ZL, models, MCP and hygiene (W3-L4, L5, L7):** the model ids come from config, each call's `maxTokens` is its purpose's
+  `maxOutputTokens`, the Gateway reads the day once per call on the workspace Clock, and a reply with no usage counts as the
+  reserved amount. MCP `search_people` matches in SQL over `LISTED_PERSON_SQL`; a read-only `people_without_basis` tool
+  follows the consent gate; `today` lists recent and coming events; stdin frames are capped and malformed JSON-RPC is
+  refused. The deploy's SSM wait is bounded and Docker Compose is pinned by checksum. PNG icons ship, and `summary` and
+  `select` have 44 px targets.
+- **ZA, bounded hashing (W3-A7):** one limiter per process (kept on `globalThis`) runs 2 scrypt hashes at once with 16
+  waiting; beyond that a request is refused at once with a plain-text 503 and `Retry-After: 5`, with fixed words per caller.
+  A busy answer never uses a reset link, an invite or a TOTP code, and never says the password is wrong.
+- **ZE, live voice (W3-E10, D8):** `TRANSCRIBE_ENABLED` (default false) switches Amazon Transcribe batch on, with live AI,
+  outside Sandbox_Mode, in production, with a bucket. Requests are signed with SigV4; each job is named after its upload, so
+  a retry finds the same job. Polling waits up to 180 s. The transcript and the job are deleted in a `finally`; the
+  recording is deleted with the saved outcome.
+- **ZE, cards (W3-E11):** the phone puts the back under the front in one photo, so one AI read covers both sides and every
+  existing photo deletion path still works. Phones and emails come from both sides; a Latin name on one side and an Indic
+  name on the other become the name and its Latin form; otherwise the front wins and the back's value is shown on the
+  review. Devanagari and Tamil names get a Latin form by fixed rules (not the model), stored in `fields.nameLatin` and used by
+  search.
+- **ZG, group chats and mail (W3-G7, D7):** a WhatsApp export with more than two writers asks, in one form, who is you and
+  which participants are buyers (1 to 50). Each buyer becomes one person from their own lines and yours; no basis is
+  assumed from a group; the business's own numbers and the workspace name are never offered. A mail thread with several
+  outside senders gives each sender their own person; Business details addresses always count as yours.
+- **ZC, pending matches (W3-C8, CR2-P8):** a booth form, handshake answer or card whose email or phone someone already
+  holds makes a new person and a pending match on `/review`; the existing person is never changed or re-activated until a
+  reviewer decides. "Same person" re-activates a withdrawn person only with the visitor's own fresh answer, is refused for
+  minors, and moves the merged person's receipts to the survivor.
+
+**Integration choices (Z0):**
+- Spare slot 0048 went to `zl2` for the upload keys; the design's slot table now lists 0047 and 0048.
+- The S3 delete job and the import receive job are staged too, so no S3 call runs inside a job transaction.
+- The e2e configuration starts the Scheduler as a third process, as production does.
+- Two Postgres claim tests used the shared queue. With priority ordering, a test's job could sit behind thousands of due
+  jobs that other test files leave. The claim-order test now runs inside one rolled-back transaction, and the retention test
+  enqueues at priority 0.
+- **W3-Z2:** `check:copy` reads `src/views`, `components`, `README.md`, `prompts` and `power` as well as `app` and `docs`,
+  and checks an explicit list of compliance routes (`COMPLIANCE_ROUTES`): each page must exist and say "Not legal advice",
+  through the legal strip in the root layout or in its own words, and the consent and privacy docs pages must say it.
+  `scan:secrets` blanks only the `process.env`, CI and shell variable spans before matching, and reports a password inside a
+  URL unless it is a variable or placeholder or the host is the loopback or a reserved name.
+  - Options considered for the route list: (a) a list of pages checked through the root layout's legal strip; (b) the
+    words in every page file, which would repeat the strip's sentence on every page and break "exactly once"; (c) a
+    rendered-page check, which needs a build. Chose (a).
+- **W3-Z3, Next.js 16.5 and React 19.3:** `middleware.ts` is now `proxy.ts` (Node.js runtime, the same logic);
+  `proxyClientMaxBodySize` replaces the old option; the `eslint` option is gone from `next.config.mjs`; the docs page read is
+  marked so Turbopack does not trace the whole project; `<html data-scroll-behavior="smooth">` keeps route changes instant
+  while in-page links scroll smoothly. Rejected: staying on webpack with `--webpack` (Turbopack builds cleanly).
+
+**Fixed at the Wave 3 e2e gate (Z0):** desktop-1440 first ran 298 passed, 7 failed, 3 skipped.
+- Every time-travel pill failed with `clock_error=failed`. The 0045 trigger compared `current_user` with `ap_app`, but the
+  Web process logs in as its own role, a member of `ap_app`. The trigger now uses `pg_has_role(current_user, 'ap_app',
+  'MEMBER')`, and a Postgres test covers a member role. (0045 is not in production yet, so the file was corrected in place.)
+- Four motion tests read the `--sweep-step` custom property as text. The production CSS minifier now writes `140ms` as
+  `.14s`, which is the same time; the spec compares milliseconds.
+- After the fixes the failed specs passed, and mobile-360 and narrow-320 passed in full (302 each, 6 skipped).
+
+**Fixed in CI on the Wave 3 pull request (Z0):**
+- unit-windows: the output-limits test built a path from `URL.pathname`, which doubles the drive letter on Windows; it now
+  uses `fileURLToPath`. The deploy-poll test runs the bash deploy script with fake commands on PATH, so it is skipped on
+  Windows (the script runs on Linux or macOS).
+- unit (both runners): the seeded property test for calendar notes found that "77.99-805" was kept as if it were a date. A
+  note now keeps a digit run only when it is a real date: one separator used twice, a month from 1 to 12, a day from 1 to 31,
+  and a year of two digits or from 1900 to 2099 (`isCalendarDate` in `src/modules/next-action/calendar.ts`). The property
+  allows exactly those dates, and a fixed test holds the CI cases. 150 extra seeds passed locally.

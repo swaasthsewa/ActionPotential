@@ -657,7 +657,8 @@ It adds to the original and CR-01 plans and does not change them, except that CR
 
 ### Wave 3. Hardening and the long tail
 
-- [ ] W3-C8 Pending identity matches go to review, never auto-merge
+- [x] W3-C8 Pending identity matches go to review, never auto-merge
+  - Verified 2026-12-03, Wave 3 gate on cr2/w3-next16: unit 2915 of 2915 with Postgres; infra 24 of 24; local e2e desktop-1440 298 passed, 7 failed then fixed and rerun green, mobile-360 302 passed and narrow-320 302 passed (6 skipped each); lint, typecheck, Next.js 16 build and every check script; npm audit --omit=dev clean.
   - Zone: ZC · Size: L · Source: CR1-R50.1 (CR-S05); ACT-13
   - Files: `src/modules/identity/**`; requests to ZF (`src/views/public-store.ts`) and ZE (`src/modules/capture/index.ts`)
   - _Requirements: CR2-R34.1, CR2-P8_
@@ -665,7 +666,8 @@ It adds to the original and CR-01 plans and does not change them, except that CR
   - Zone check: unit and Postgres identity
   - Done when a public form or card that matches an existing email or phone creates a pending match in `/review`, and
     nothing is re-activated without a person deciding.
-- [ ] W3-A7 Cap concurrent password hashing at 2
+- [x] W3-A7 Cap concurrent password hashing at 2
+  - Verified 2026-12-03, Wave 3 gate on cr2/w3-next16: unit 2915 of 2915 with Postgres; infra 24 of 24; local e2e desktop-1440 298 passed, 7 failed then fixed and rerun green, mobile-360 302 passed and narrow-320 302 passed (6 skipped each); lint, typecheck, Next.js 16 build and every check script; npm audit --omit=dev clean.
   - Zone: ZA · Size: S · Source: CR1-R50.3 (scrypt half)
   - Files: `src/platform/auth/password.ts`
   - _Requirements: CR2-R35.1_
@@ -673,7 +675,8 @@ It adds to the original and CR-01 plans and does not change them, except that CR
   - Zone check: unit password
   - Done when a queue limits scrypt to 2 at once with a queue cap that answers 503 beyond it, so sign-in latency under
     load stays bounded.
-- [ ] W3-L1 AI calls run outside the job's database transaction
+- [x] W3-L1 AI calls run outside the job's database transaction
+  - Verified 2026-12-03, Wave 3 gate on cr2/w3-next16: unit 2915 of 2915 with Postgres; infra 24 of 24; local e2e desktop-1440 298 passed, 7 failed then fixed and rerun green, mobile-360 302 passed and narrow-320 302 passed (6 skipped each); lint, typecheck, Next.js 16 build and every check script; npm audit --omit=dev clean.
   - Zone: ZL · Size: L · Source: CR1-R50.8 (CR-D08)
   - Files: `src/platform/jobs/index.ts` and callers through requests
   - _Requirements: CR2-R36.1, CR2-P9_
@@ -681,7 +684,8 @@ It adds to the original and CR-01 plans and does not change them, except that CR
   - Zone check: Postgres tests for jobs
   - Done when no transaction is held across an AI call, the budget is reserved on the autocommit pool, job results are
     written in a short second transaction, and a retry is idempotent.
-- [ ] W3-L2 Separate scheduler process, review-identity lock, job priority
+- [x] W3-L2 Separate scheduler process, review-identity lock, job priority
+  - Verified 2026-12-03, Wave 3 gate on cr2/w3-next16: unit 2915 of 2915 with Postgres; infra 24 of 24; local e2e desktop-1440 298 passed, 7 failed then fixed and rerun green, mobile-360 302 passed and narrow-320 302 passed (6 skipped each); lint, typecheck, Next.js 16 build and every check script; npm audit --omit=dev clean.
   - Zone: ZL · Size: M · Source: CR1-R50.7 (CR-D07)
   - Files: `Dockerfile`, NEW `src/main-scheduler.ts`, `0045_workspace_locks.sql`
   - _Requirements: CR2-R36.2_
@@ -689,7 +693,8 @@ It adds to the original and CR-01 plans and does not change them, except that CR
   - Zone check: Postgres tests; docker build
   - Done when the Scheduler and the Worker run as two processes, `claim_job` honours priority, and identity review
     takes its lock.
-- [ ] W3-L3 Presigned S3 uploads
+- [x] W3-L3 Presigned S3 uploads
+  - Verified 2026-12-03, Wave 3 gate on cr2/w3-next16: unit 2915 of 2915 with Postgres; infra 24 of 24; local e2e desktop-1440 298 passed, 7 failed then fixed and rerun green, mobile-360 302 passed and narrow-320 302 passed (6 skipped each); lint, typecheck, Next.js 16 build and every check script; npm audit --omit=dev clean.
   - Zone: ZL · Size: L · Source: CR1-R50.10 (CR-D10); ACT-14
   - Files: `src/platform/storage/s3.ts`, `infra/**`; upload routes through requests to ZG and ZE
   - _Requirements: CR2-R37.1_
@@ -697,7 +702,8 @@ It adds to the original and CR-01 plans and does not change them, except that CR
   - Zone check: unit and infra tests
   - Done when browser uploads go straight to S3 `raw/` with strict CORS and a lifecycle rule, the Web process never
     buffers 200 MB, and Postgres no longer stores `bytea` for new uploads.
-- [ ] W3-L4 Model configuration and output limits
+- [x] W3-L4 Model configuration and output limits
+  - Verified 2026-12-03, Wave 3 gate on cr2/w3-next16: unit 2915 of 2915 with Postgres; infra 24 of 24; local e2e desktop-1440 298 passed, 7 failed then fixed and rerun green, mobile-360 302 passed and narrow-320 302 passed (6 skipped each); lint, typecheck, Next.js 16 build and every check script; npm audit --omit=dev clean.
   - Zone: ZL · Size: S · Source: CR1-R50.11 (CR-A02, CR-A03)
   - Files: `src/platform/ai-live/bedrock.ts`, `prompts/*/budget.json`; config keys as a request to Z0
   - _Requirements: CR2-R38.1_
@@ -705,7 +711,8 @@ It adds to the original and CR-01 plans and does not change them, except that CR
   - Zone check: unit ai-live
   - Done when the model id and India inference profile come from config, every `budget.json` has `maxOutputTokens`,
     the day is computed once, missing usage counts as the reserved amount, and the revival budget is read from its file.
-- [ ] W3-L5 MCP uses the same person listing as the web
+- [x] W3-L5 MCP uses the same person listing as the web
+  - Verified 2026-12-03, Wave 3 gate on cr2/w3-next16: unit 2915 of 2915 with Postgres; infra 24 of 24; local e2e desktop-1440 298 passed, 7 failed then fixed and rerun green, mobile-360 302 passed and narrow-320 302 passed (6 skipped each); lint, typecheck, Next.js 16 build and every check script; npm audit --omit=dev clean.
   - Zone: ZL · Size: S · Source: CR1-R50.12 (CR-M01, CR-M02)
   - Files: `mcp/pg-adapters.ts`, `mcp/server.ts`
   - _Requirements: CR2-R39.1_
@@ -713,7 +720,8 @@ It adds to the original and CR-01 plans and does not change them, except that CR
   - Zone check: unit mcp
   - Done when MCP shares `LISTED_PERSON_SQL`, a read-only "people without a basis" tool exists, `today` lists recent
     events with dates, and RPC framing is hardened.
-- [ ] W3-L6 Workspace mutation trigger and 64-bit lock keys
+- [x] W3-L6 Workspace mutation trigger and 64-bit lock keys
+  - Verified 2026-12-03, Wave 3 gate on cr2/w3-next16: unit 2915 of 2915 with Postgres; infra 24 of 24; local e2e desktop-1440 298 passed, 7 failed then fixed and rerun green, mobile-360 302 passed and narrow-320 302 passed (6 skipped each); lint, typecheck, Next.js 16 build and every check script; npm audit --omit=dev clean.
   - Zone: ZL · Size: M · Source: CR1-R50.4 (CR-S10)
   - Files: `0045_workspace_locks.sql`; `src/modules/consent/ledger/pg-store.ts` through a request to ZI
   - _Requirements: CR2-R40.1, CR2-P11_
@@ -721,7 +729,8 @@ It adds to the original and CR-01 plans and does not change them, except that CR
   - Zone check: Postgres tests; `npm run check:append-only`
   - Done when `sandbox` and `signing_key_id` change only through the audited path, `clock_offset_days` only through
     the demo action, and the ledger and 0032 locks use `hashtextextended`.
-- [ ] W3-L7 Stack hygiene
+- [x] W3-L7 Stack hygiene
+  - Verified 2026-12-03, Wave 3 gate on cr2/w3-next16: unit 2915 of 2915 with Postgres; infra 24 of 24; local e2e desktop-1440 298 passed, 7 failed then fixed and rerun green, mobile-360 302 passed and narrow-320 302 passed (6 skipped each); lint, typecheck, Next.js 16 build and every check script; npm audit --omit=dev clean.
   - Zone: ZL · Size: S · Source: CR1-R50.13 (CR-O02, CR-U07)
   - Files: `scripts/deploy/push-and-deploy.sh`, `docker-compose.yml`; `.gitignore`, `public/` icons and styles through
     requests to Z0
@@ -730,14 +739,16 @@ It adds to the original and CR-01 plans and does not change them, except that CR
   - Zone check: infra tests
   - Done when the compose download is checksummed, the SSM poll is bounded, `cdk.context.json` is ignored, PNG app icons
     ship, and `summary` and `select` have 44 px targets.
-- [ ] W3-L8 Retention purge and signing key rotation
+- [x] W3-L8 Retention purge and signing key rotation
+  - Verified 2026-12-03, Wave 3 gate on cr2/w3-next16: unit 2915 of 2915 with Postgres; infra 24 of 24; local e2e desktop-1440 298 passed, 7 failed then fixed and rerun green, mobile-360 302 passed and narrow-320 302 passed (6 skipped each); lint, typecheck, Next.js 16 build and every check script; npm audit --omit=dev clean.
   - Zone: ZL · Size: M · Source: original tasks 36 and 57; CR1-R50.5 (receipt wording)
   - Files: `src/platform/keys/**`, `0046_retention.sql`, a scheduler job; receipt copy as a request to ZF
   - _Requirements: CR2-R42.1, CR2-R42.2_
   - _Depends on: W3-L2_
   - Zone check: Postgres tests
   - Done when a scheduled purge follows the receipt's retention words and key rotation keeps old receipts verifiable.
-- [ ] W3-E10 Live voice transcription
+- [x] W3-E10 Live voice transcription
+  - Verified 2026-12-03, Wave 3 gate on cr2/w3-next16: unit 2915 of 2915 with Postgres; infra 24 of 24; local e2e desktop-1440 298 passed, 7 failed then fixed and rerun green, mobile-360 302 passed and narrow-320 302 passed (6 skipped each); lint, typecheck, Next.js 16 build and every check script; npm audit --omit=dev clean.
   - Zone: ZE · Size: L · Source: persona 3; Loop E BREAK 2 · Decision: D8
   - Files: `src/platform/ai-live/transcribe.ts`
   - _Requirements: CR2-R37.2_
@@ -745,14 +756,16 @@ It adds to the original and CR-01 plans and does not change them, except that CR
   - Zone check: unit with a stub; live smoke test
   - Done when Amazon Transcribe batch runs through S3 and job polling, the audio is deleted after the job whatever the
     outcome, and voice notes are on in production when configured.
-- [ ] W3-E11 Two-sided and Indian-language cards
+- [x] W3-E11 Two-sided and Indian-language cards
+  - Verified 2026-12-03, Wave 3 gate on cr2/w3-next16: unit 2915 of 2915 with Postgres; infra 24 of 24; local e2e desktop-1440 298 passed, 7 failed then fixed and rerun green, mobile-360 302 passed and narrow-320 302 passed (6 skipped each); lint, typecheck, Next.js 16 build and every check script; npm audit --omit=dev clean.
   - Zone: ZE · Size: M · Source: original task 51
   - Files: `src/modules/cards/**`, `prompts/card_extract/**`
   - _Requirements: CR2-R43.1_
   - _Depends on: G2_
   - Zone check: unit cards
   - Done when front and back merge, and Devanagari and Tamil names are kept as written plus a Latin transliteration.
-- [ ] W3-G7 WhatsApp group chats and multi-party mail
+- [x] W3-G7 WhatsApp group chats and multi-party mail
+  - Verified 2026-12-03, Wave 3 gate on cr2/w3-next16: unit 2915 of 2915 with Postgres; infra 24 of 24; local e2e desktop-1440 298 passed, 7 failed then fixed and rerun green, mobile-360 302 passed and narrow-320 302 passed (6 skipped each); lint, typecheck, Next.js 16 build and every check script; npm audit --omit=dev clean.
   - Zone: ZG · Size: L · Source: persona 4; original task 50; CR1-R50.9 (one owner per sender) · Decision: D7
   - Files: `src/modules/import-whatsapp/**`, `src/modules/import-mailbox/**`, `src/views/import-flows.ts`
   - _Requirements: CR2-R44.1, CR2-R44.2_
@@ -760,7 +773,8 @@ It adds to the original and CR-01 plans and does not change them, except that CR
   - Zone check: unit and e2e imports
   - Done when a group import asks which participants are buyers and creates one person per chosen participant, and a
     multi-party mail thread gives each sender their own person.
-- [ ] W3-Z2 Check scripts cover views and components
+- [x] W3-Z2 Check scripts cover views and components
+  - Verified 2026-12-03, Wave 3 gate on cr2/w3-next16: unit 2915 of 2915 with Postgres; infra 24 of 24; local e2e desktop-1440 298 passed, 7 failed then fixed and rerun green, mobile-360 302 passed and narrow-320 302 passed (6 skipped each); lint, typecheck, Next.js 16 build and every check script; npm audit --omit=dev clean.
   - Zone: Z0 · Size: M · Source: CR1-R50.6 (CR-S12)
   - Files: `scripts/check-copy.ts`, `scripts/scan-secrets.ts`
   - _Requirements: CR2-R45.1, CR2-R45.2_
@@ -768,7 +782,8 @@ It adds to the original and CR-01 plans and does not change them, except that CR
   - Zone check: `npm run check:copy`; `npm run scan:secrets`
   - Done when `check:copy` reads `src/views`, `components`, README, prompts and power with an explicit compliance-route
     list, and `scan:secrets` skips only the matched `process.env` span and catches `scheme://user:pass@`.
-- [ ] W3-Z3 Upgrade Next.js to 16 (clears the PostCSS advisory)
+- [x] W3-Z3 Upgrade Next.js to 16 (clears the PostCSS advisory)
+  - Verified 2026-12-03, Wave 3 gate on cr2/w3-next16: unit 2915 of 2915 with Postgres; infra 24 of 24; local e2e desktop-1440 298 passed, 7 failed then fixed and rerun green, mobile-360 302 passed and narrow-320 302 passed (6 skipped each); lint, typecheck, Next.js 16 build and every check script; npm audit --omit=dev clean.
   - Zone: Z0 · Size: L · Source: npm audit (1 high, 1 moderate via `next@15.5.29`)
   - Files: `package.json`, `package-lock.json`, `next.config.mjs`, `middleware.ts` and any API fallout (requests to
     owning zones)
