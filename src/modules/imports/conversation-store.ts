@@ -1,7 +1,21 @@
 // Postgres port for the import follow-through step (src/modules/imports/conversation.ts). Each call is one workspace
 // transaction (forced RLS). Every write is an upsert by a deterministic id, so a repeated or retried job writes the same rows.
 import { withWorkspace, type TxClient } from "../../platform/tenancy/index.ts";
-import { chatConversationKey, promiseLines, type ConversationItem, type FollowThroughPort, type PromiseFact, type PromiseLine } from "./conversation.ts";
+import { recordAudit } from "../../platform/audit/index.ts";
+import { enqueue } from "../../platform/jobs/index.ts";
+import { pipelineJobKey, QUEUES } from "../extract/pipeline/index.ts";
+import { identityUuid } from "../identity/pg-store.ts";
+import {
+  chatConversationKey,
+  CONTACT_ROUND,
+  manualContactFact,
+  needsCounterpartPhone,
+  promiseLines,
+  type ConversationItem,
+  type FollowThroughPort,
+  type PromiseFact,
+  type PromiseLine,
+} from "./conversation.ts";
 
 type Row = Record<string, unknown>;
 const rowsOf = (r: unknown): Row[] => ((r as { rows?: Row[] })?.rows ?? []) as Row[];
@@ -38,10 +52,16 @@ export function createPgFollowThroughPort(client: TxClient): FollowThroughPort {
       if (!UUID.test(importId)) return null;
       return withWorkspace(client, ws, async (tx) => {
         const imp = rowsOf(
-          await tx.query("SELECT i.source, i.started_by, w.signing_key_id FROM imports i JOIN workspaces w ON w.id = i.workspace_id WHERE i.workspace_id = $1::uuid AND i.id = $2::uuid", [ws, importId]),
+          await tx.query("SELECT i.source, i.started_by, w.signing_key_id, w.timezone FROM imports i JOIN workspaces w ON w.id = i.workspace_id WHERE i.workspace_id = $1::uuid AND i.id = $2::uuid", [ws, importId]),
         )[0];
         if (!imp) return null;
-        return { source: String(imp.source), startedBy: imp.started_by == null ? null : String(imp.started_by), signingKeyId: String(imp.signing_key_id), items: await itemsOf(tx, ws, importId) };
+        return {
+          source: String(imp.source),
+          startedBy: imp.started_by == null ? null : String(imp.started_by),
+          signingKeyId: String(imp.signing_key_id),
+          items: await itemsOf(tx, ws, importId),
+          timeZone: imp.timezone == null ? undefined : String(imp.timezone),
+        };
       });
     },
     promiseFacts: (ws, importId) => withWorkspace(client, ws, (tx) => promiseFactsOf(tx, ws, importId)),
@@ -89,9 +109,54 @@ export function createPgFollowThroughPort(client: TxClient): FollowThroughPort {
     },
     saveSummary: (ws, importId, s) =>
       withWorkspace(client, ws, async (tx) => {
-        await tx.query("UPDATE imports SET counts = counts || jsonb_build_object('basis', $3::jsonb) WHERE workspace_id = $1::uuid AND id = $2::uuid", [ws, importId, JSON.stringify(s)]);
+        // A run after a member added a number marks that number as used, so the page stops waiting for it (CR2-R14.2).
+        await tx.query(
+          "UPDATE imports SET counts = counts || jsonb_build_object('basis', $3::jsonb) || " +
+            "CASE WHEN jsonb_typeof(counts -> 'contact') = 'object' THEN jsonb_build_object('contact', (counts -> 'contact') || jsonb_build_object('ran', true)) ELSE '{}'::jsonb END " +
+            "WHERE workspace_id = $1::uuid AND id = $2::uuid",
+          [ws, importId, JSON.stringify(s)],
+        );
       }),
   };
+}
+
+export type AddContactResult = "added" | "not_found" | "not_needed";
+
+/**
+ * Records the WhatsApp number a member typed for a chat's other person (CR2-R14.2), in one workspace transaction:
+ *  - only for a finished WhatsApp import whose follow-through skipped the basis for want of a number, and only once;
+ *  - a phone Fact (confirmed, high) on the chat's first window, so identity resolution gives the number to that person
+ *    on this run and every later one (the identities rows are rebuilt from Facts on each resolve);
+ *  - the import's counts note that a number was added (no number in them), and an import.contact_added audit row, with
+ *    the number masked;
+ *  - pipeline_resolve enqueued again for the import (round "contact"), which runs on to the basis step: the
+ *    import_existing_conversation basis is recorded for the WhatsApp number and the follow-up is planned.
+ */
+export async function addCounterpartPhone(client: TxClient, ws: string, importId: string, actor: string, e164: string): Promise<AddContactResult> {
+  if (!UUID.test(importId)) return "not_found";
+  return withWorkspace(client, ws, async (tx) => {
+    const imp = rowsOf(
+      await tx.query("SELECT i.source, i.status, i.counts, w.clock_offset_days FROM imports i JOIN workspaces w ON w.id = i.workspace_id WHERE i.workspace_id = $1::uuid AND i.id = $2::uuid FOR UPDATE OF i", [ws, importId]),
+    )[0];
+    if (!imp) return "not_found";
+    const counts = imp.counts && typeof imp.counts === "object" ? (imp.counts as Record<string, unknown>) : {};
+    if (String(imp.source) !== "whatsapp" || String(imp.status) !== "done" || !needsCounterpartPhone(counts)) return "not_needed";
+    const first = rowsOf(await tx.query("SELECT id FROM source_items WHERE workspace_id = $1::uuid AND import_id = $2::uuid AND kind = 'chat_window' ORDER BY id LIMIT 1", [ws, importId]))[0];
+    if (!first) return "not_needed";
+    const fact = manualContactFact(importId, String(first.id), e164);
+    const factId = identityUuid(ws, fact.key);
+    await tx.query(
+      `INSERT INTO facts (id, workspace_id, import_ref, kind, value, quote, source_ref, confidence_label, status, simulated)
+       VALUES ($1::uuid, $2::uuid, $3, $4, to_jsonb($5::text), $6, $7, $8, 'confirmed', false)
+       ON CONFLICT (id) DO NOTHING`,
+      [factId, ws, importId, fact.kind, fact.value, fact.quote, fact.sourceId, fact.confidence],
+    );
+    await tx.query("UPDATE imports SET counts = counts || jsonb_build_object('contact', jsonb_build_object('kind', 'phone', 'added', true)) WHERE workspace_id = $1::uuid AND id = $2::uuid", [ws, importId]);
+    const ctx = { workspaceId: ws, clockOffsetDays: Number(imp.clock_offset_days ?? 0) };
+    await recordAudit(tx, ctx, { actor, action: "import.contact_added", entity: "import", entityId: importId, before: null, after: { kind: "phone", value: e164, factId } });
+    await enqueue(tx, { workspaceId: ws, queue: QUEUES.resolve, payload: { importId, clockOffsetDays: ctx.clockOffsetDays, round: CONTACT_ROUND } }, pipelineJobKey(QUEUES.resolve, importId, CONTACT_ROUND));
+    return "added";
+  });
 }
 
 /** The promise list of an import for the Import result page, with the Workspace's time zone and clock offset for "today". */

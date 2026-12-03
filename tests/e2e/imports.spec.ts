@@ -1,4 +1,6 @@
 // Upload and import (tasks 18.3, 19.3, 20.2): AC-R5.3b, AC-R5.4, AC-R5.5, AC-R5.10, AC-R6.4b, AC-R6.6, AC-R6.7, AC-R29.7, AC-R32.10, AC-R35.1
+// CR-02: CR2-R14.2 (W1-G2, the number of a saved-name chat asked inline), CR2-R14.3 (W1-G3, the page refreshes itself every
+// 3 seconds while in progress, with a meta refresh when JavaScript is off, and keeps "Check again").
 // Needs the Worker (second webServer in playwright.config.ts) to run the pipeline. Files are the synthetic seed (reserved names and domains).
 import type { Page } from "@playwright/test";
 import { buildSeed } from "../../seed/index.ts";
@@ -27,15 +29,16 @@ async function send(page: Page, kind: "whatsapp" | "mbox", name: string, body: s
   await page.waitForURL(/\/imports\/[0-9a-f-]{36}/);
 }
 
-/** Reloads with the page's own "Check again" button until the Worker has finished. */
+/**
+ * Waits until the Worker has finished. The page checks again by itself every 3 seconds (CR2-R14.3); nothing is clicked. While
+ * it is in progress, "Check again" is still offered.
+ */
 async function waitFinished(page: Page): Promise<void> {
   await expect(async () => {
-    if ((await page.locator(".app-status").innerText()) !== "Finished") {
-      await page.getByRole("button", { name: "Check again" }).click();
-      await page.waitForLoadState("load");
-    }
+    if ((await page.locator(".app-status").innerText()) === "In progress") await expect(page.getByRole("button", { name: "Check again" })).toBeVisible({ timeout: 1_000 });
     await expect(page.locator(".app-status")).toHaveText("Finished", { timeout: 1_000 });
   }).toPass({ timeout: 90_000, intervals: [500, 1_000, 2_000] });
+  await expect(page.getByRole("button", { name: "Check again" })).toHaveCount(0);
 }
 
 test("a WhatsApp chat asks who you are, then shows people, prices and promises with their quotes", async ({ page }) => {
@@ -68,6 +71,66 @@ test("a WhatsApp chat asks who you are, then shows people, prices and promises w
 
   await page.goto("/imports");
   await expect(page.getByText("1 import finished", { exact: true })).toBeVisible();
+});
+
+test("a chat with a contact saved by name asks for their number inline, and the number records the basis (CR2-R14.2)", async ({ page }) => {
+  await ownerWithGrievance(page);
+  const chat = [
+    "13/03/2024, 10:00 - Asha Saved: Namaste, we need 20 chairs for Sunrise School",
+    "13/03/2024, 10:05 - Ravi: 40,000 for 20 chairs. I will send the revised quote by Friday",
+    "14/03/2024, 09:00 - Asha Saved: Okay, waiting",
+  ].join("\n");
+  await send(page, "whatsapp", "WhatsApp Chat with Asha Saved.txt", chat);
+  await page.getByLabel(/^Ravi \(/).check();
+  await page.getByRole("button", { name: "This is me" }).click();
+  await waitFinished(page);
+  const ask = page.getByRole("region", { name: "Add Asha Saved's WhatsApp number" });
+  await expect(ask).toContainText("Asha Saved is saved by name in your phone, so the chat has no number for them.");
+  await expect(page.getByRole("region", { name: "Basis to follow up" })).toContainText("no phone number in the chat");
+  await expectNoHorizontalScroll(page);
+  await expectNoAxeViolationsInAllThemes(page);
+
+  // A wrong number is refused with the reason, next to the field.
+  await ask.getByLabel("Their WhatsApp number").fill("12345");
+  await ask.getByRole("button", { name: "Save the number" }).click();
+  await page.waitForURL(/error=contact_invalid/);
+  await expect(page.getByRole("region", { name: "Add Asha Saved's WhatsApp number" }).getByRole("alert")).toContainText("That does not look like a phone number.");
+
+  // The right one is saved; the page checks again by itself until the basis is recorded.
+  await page.getByLabel("Their WhatsApp number").fill("+91 99999 04321");
+  await page.getByRole("button", { name: "Save the number" }).click();
+  await page.waitForURL(/done=contact/);
+  await expect(page.getByRole("region", { name: "Basis to follow up" })).toContainText("A basis to follow up was recorded for 1 person", { timeout: 90_000 });
+  await expect(page.getByRole("region", { name: /WhatsApp number/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Save the number" })).toHaveCount(0);
+});
+
+test("with JavaScript off the import page refreshes itself with a meta refresh until it is finished (CR2-R14.3)", async ({ page, browser, clientIp }) => {
+  await ownerWithGrievance(page);
+  const off = await browser.newContext({ storageState: await page.context().storageState(), javaScriptEnabled: false, extraHTTPHeaders: { "x-forwarded-for": clientIp } });
+  try {
+    // The upload page streams behind its loading state, so the file is sent with script on; /imports/[id] has no loading
+    // state and works with script off from here on.
+    await send(page, "whatsapp", "WhatsApp Chat with Meera Kapoor.txt", seed.chat.text);
+    const p = await off.newPage();
+    await p.goto(page.url());
+    await expect(p.locator(".app-status")).toHaveText("Needs your answer");
+    await expect(p.locator('meta[http-equiv="refresh"]'), "no refresh while a question waits for the user").toHaveCount(0);
+    await p.getByLabel(new RegExp(`^${OWNER} \\(`)).check();
+    await p.getByRole("button", { name: "This is me" }).click();
+    await p.waitForURL(/\/imports\/[0-9a-f-]{36}$/);
+    // Nothing is clicked: only the <noscript> meta refresh can bring the finished state.
+    const status = p.locator(".app-status");
+    if ((await status.innerText()) === "In progress") {
+      await expect(p.locator('meta[http-equiv="refresh"][content="3"]')).toHaveCount(1);
+      await expect(p.getByRole("button", { name: "Check again" })).toBeVisible();
+    }
+    await expect(status).toHaveText("Finished", { timeout: 90_000 });
+    await expect(p.locator('meta[http-equiv="refresh"]')).toHaveCount(0);
+    await expect(p.getByRole("button", { name: "Check again" })).toHaveCount(0);
+  } finally {
+    await off.close();
+  }
 });
 
 test("a mailbox reports what was skipped and the thread that owes a reply", async ({ page }) => {

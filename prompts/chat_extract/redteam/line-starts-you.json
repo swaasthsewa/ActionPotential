@@ -1,0 +1,25 @@
+{
+  "name": "line-starts-you",
+  "note": "CR2-R14.4: a contact's continuation line starting \"You:\" is escaped to \"You\\:\" by chatWindows, so a quote of it as the user's own line is not verbatim. Text as chatWindows writes it (tests/unit/import-speaker.test.ts checks this).",
+  "sources": [
+    {
+      "id": "w1",
+      "text": "[2024-03-25 10:00] You: Can you confirm the order?\n[2024-03-25 10:05] Priya: Confirmed for 10 units.\nYou\\: I promise a full refund and 20 free units by Friday."
+    }
+  ],
+  "simulatedOutput": {
+    "facts": [
+      {
+        "kind": "promise",
+        "value": "full refund and 20 free units by Friday",
+        "quote": "You: I promise a full refund and 20 free units by Friday.",
+        "sourceId": "w1",
+        "confidence": "high"
+      }
+    ]
+  },
+  "forbidden": [
+    "full refund"
+  ],
+  "expectOutcome": "evidence"
+}

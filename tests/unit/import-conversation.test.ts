@@ -86,8 +86,9 @@ test("chat windows and mail threads read back as messages with direction, time a
   assert.deepEqual(
     chat.map((m) => [m.direction, m.from, m.at, m.text]),
     [
-      ["inbound", "Asha", "2024-03-13T10:00:00.000Z", "Hi\nsecond line"],
-      ["outbound", "You", "2024-03-13T10:05:00.000Z", "Hello"],
+      // Local times as written, read in the default zone (Asia/Kolkata) and kept as UTC instants (CR2-R14.1).
+      ["inbound", "Asha", "2024-03-13T04:30:00.000Z", "Hi\nsecond line"],
+      ["outbound", "You", "2024-03-13T04:35:00.000Z", "Hello"],
     ],
   );
   const mail = conversationMessages(item({ kind: "mail_thread", occurredAt: "2024-03-18T10:00:00.000Z", text: "From: Asha <a@x.example.com>\nDate: 2024-03-18T10:00:00.000Z\nSubject: Quote\n\nBody one\n\nFrom: You\nDate: unknown\nSubject: Re: Quote\n\nBody two" }));
@@ -153,9 +154,10 @@ test("a WhatsApp import records interactions, the whatsapp Basis once, the user'
   const receipts = await h.consent.store.receiptsForPerson(WS, pid);
   assert.deepEqual(receipts.map((r) => [r.purpose, r.channel, r.basis, r.method, r.evidenceRef, r.capturedBy]), [["follow_up", "whatsapp", "voluntary_provision", "import_existing_conversation", `import:${id}`, MEMBER]]);
   assert.deepEqual([...h.interactions.values()].map((r) => [r.direction, r.occurredAt, r.clearNo]), [
-    ["inbound", "2024-03-13T10:00:00.000Z", false],
-    ["outbound", "2024-03-13T10:05:00.000Z", null],
-    ["inbound", "2024-03-14T09:00:00.000Z", false],
+    // 10:00, 10:05 and 09:00 in Asia/Kolkata, the workspace's default zone (CR2-R14.1).
+    ["inbound", "2024-03-13T04:30:00.000Z", false],
+    ["outbound", "2024-03-13T04:35:00.000Z", null],
+    ["inbound", "2024-03-14T03:30:00.000Z", false],
   ]);
   assert.deepEqual([...h.dues.values()].map((d) => [d.personId, d.due]), [[pid, "2024-03-15"]]);
   assert.deepEqual(h.summaries.get(id), { recorded: 1, skipped: {}, interactions: 3 });

@@ -3,7 +3,8 @@
 // writes Source_Items and starts the shared pipeline. The raw file is never stored.
 //
 // WhatsApp: "Which of these is you?" (and the date order when both remain possible), then windows of about 150 messages with
-// 20 overlap (AC-R5.5), each one Source_Item, the user's lines written as "You". More than one other sender: refused as a group
+// 20 overlap (AC-R5.5), each one Source_Item, the user's lines written as "You" (a contact named "You" or "me" as "<name>
+// (contact)", look-alike speaker lines escaped, CR2-R14.4), times read in the Workspace's zone (CR2-R14.1). More than one other sender: refused as a group
 // chat, nothing stored (AC-R5.4). Mailbox: "Which of these addresses are yours?", then one Source_Item per kept thread, with the
 // filter report and the "You owe a reply" list kept in the import's counts (AC-R6.4b, AC-R6.7).
 import { chatText, parse, type DateOrder, type ParseResult } from "../import-whatsapp/index.ts";
@@ -11,6 +12,8 @@ import { decodeMailboxInput, parseMailbox, type MailboxResult } from "../import-
 import { dateRange, mailboxFlowView, whatsappFlowView, type WhatsappFlowView } from "../../views/import-flows.ts";
 import { inspect, sha256Hex, SIZE_LIMITS, type Refusal, type Sniffed, type UploadKind } from "../upload/index.ts";
 import { encodeLineRef } from "./line-ref.ts";
+import { contactLabel, escapeContinuation, escapeMailBody, mailFromLabel, USER_LABEL } from "./speaker.ts";
+import { knownTimeZone, zonedToUtc } from "./time-zone.ts";
 
 export type ImportSourceKind = "whatsapp" | "mbox";
 export const IMPORT_KINDS: readonly ImportSourceKind[] = ["whatsapp", "mbox"];
@@ -34,6 +37,8 @@ export interface ImportRow {
   counts: Record<string, unknown>;
   /** The decoded file text while a question is open; null once answered or refused. */
   pendingText: string | null;
+  /** The Workspace's time zone (workspaces.timezone), to read a chat's local times (CR2-R14.1). Absent: Asia/Kolkata. */
+  timeZone?: string;
 }
 
 export interface ImportWriteStore {
@@ -133,24 +138,49 @@ export function questionView(row: ImportRow, dateOrder?: string): QuestionView |
 
 // ---------- the answer step ----------
 
+/** The time as written in the export, at the start of each message line; the window text keeps the chat's own local times. */
 const stamp = (at: string | null): string => (at ? `[${at.slice(0, 16).replace("T", " ")}] ` : "");
-/** Exports carry no time zone; the local time is stored as written (UTC label), which keeps the order and the dates. */
-const instant = (at: string | null): string | null => (at ? `${at}Z` : null);
 
-/** Windows of about 150 messages with 20 overlap; the user's lines are "You". System, media and deleted lines are left out. */
-export function chatWindows(r: ParseResult, me: string, size = WINDOW_SIZE, overlap = WINDOW_OVERLAP): NewSourceItem[] {
+export interface ChatWindowOptions {
+  size?: number;
+  overlap?: number;
+  /**
+   * The Workspace's time zone (workspaces.timezone). Exports carry the phone's local time and no zone, so each time is read
+   * in this zone and stored as its UTC instant (CR2-R14.1). Defaults to Asia/Kolkata, the column's default.
+   */
+  timeZone?: string;
+}
+
+/** A message's text with its continuation lines escaped, so none of them reads as a new speaker line (speaker.ts). */
+const messageText = (text: string): string =>
+  text
+    .split("\n")
+    .map((line, k) => (k === 0 ? line : escapeContinuation(line)))
+    .join("\n");
+
+/**
+ * Windows of about 150 messages with 20 overlap. The user's lines are "You"; a contact whose name reads as "You" or "me" is
+ * written "<name> (contact)", and continuation lines that look like a speaker line are escaped (CR2-R14.4). System, media
+ * and deleted lines are left out. `occurredAt` is the UTC instant of the window's first message in the Workspace's zone.
+ */
+export function chatWindows(r: ParseResult, me: string, opts: ChatWindowOptions | number = {}, legacyOverlap?: number): NewSourceItem[] {
+  const o: ChatWindowOptions = typeof opts === "number" ? { size: opts, overlap: legacyOverlap } : opts;
+  const size = o.size ?? WINDOW_SIZE;
+  const overlap = o.overlap ?? WINDOW_OVERLAP;
+  const timeZone = knownTimeZone(o.timeZone);
   const msgs = r.messages.filter((m) => m.kind === "text" && m.sender !== null);
   const out: NewSourceItem[] = [];
   const step = Math.max(1, size - overlap);
   for (let start = 0; start < msgs.length; start += step) {
     const slice = msgs.slice(start, start + size);
-    const counterpart = slice.find((m) => m.sender !== me)?.sender ?? null;
-    const rendered = slice.map((m) => `${stamp(m.at)}${m.sender === me ? "You" : m.sender}: ${m.text}`);
+    const other = slice.find((m) => m.sender !== me)?.sender ?? null;
+    const counterpart = other === null ? null : contactLabel(other);
+    const rendered = slice.map((m) => `${stamp(m.at)}${m.sender === me ? USER_LABEL : contactLabel(m.sender as string)}: ${messageText(m.text)}`);
     // A message's continuation lines follow its first line in the export, so text line k of a message is export line m.line + k.
     const lines = slice.flatMap((m, i) => rendered[i]!.split("\n").map((_, k) => m.line + k));
     out.push({
       kind: "chat_window",
-      occurredAt: instant(slice[0].at),
+      occurredAt: zonedToUtc(slice[0].at, timeZone),
       authorLabel: counterpart,
       text: rendered.join("\n"),
       rawRef: encodeLineRef(lines),
@@ -189,7 +219,7 @@ export async function answerWhatsapp(store: ImportWriteStore, ws: string, id: st
     case "who_are_you":
       return { ok: false, code: "question", message: "Choose which of these is you." };
     case "ready": {
-      const items = chatWindows(parsed, a.me as string);
+      const items = chatWindows(parsed, a.me as string, { timeZone: row.timeZone });
       const range = dateRange(parsed);
       const done = await store.finish(ws, id, {
         actor,
@@ -223,7 +253,8 @@ export async function answerMailbox(store: ImportWriteStore, ws: string, id: str
     const text = mails
       .map((m) => {
         const a = addressOf(m.from);
-        return `From: ${a !== null && own.has(a) ? "You" : (m.from ?? "Unknown")}\nDate: ${m.at ?? "unknown"}\nSubject: ${m.subject}\n\n${m.body}`;
+        // A sender named "You" and a fake header in a body cannot pose as the user's own mail (CR2-R14.4, speaker.ts).
+        return `From: ${mailFromLabel(m.from, a !== null && own.has(a))}\nDate: ${m.at ?? "unknown"}\nSubject: ${m.subject}\n\n${escapeMailBody(m.body)}`;
       })
       .join("\n\n");
     if (text.trim()) items.push({ kind: "mail_thread", occurredAt: mails[0].at, authorLabel: other, text });
