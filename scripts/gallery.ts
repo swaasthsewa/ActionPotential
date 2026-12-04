@@ -1,4 +1,5 @@
-// Gallery screenshots (CR-01 task 47.1; CR1-R48.1, AC-R48.3, CR-U06; first built for original task 32.2, AC-R18.5). Every
+// Gallery screenshots (CR-01 task 47.1; CR1-R48.1, AC-R48.3, CR-U06; first built for original task 32.2, AC-R18.5; CR-02 W4-02
+// adds /demo, /campaigns/new and /verify). Every
 // key page, full page, in the light, dark and Kiroween themes at 1440 px, plus a 360 px light set of the pages people use on
 // a phone (Expo Mode at 360 px in all three themes). The signed-out showcase pages come first; then the owner Demo_Persona
 // fills a Demo_Copy through the demo actions (the sample chat and mailbox, a revived deal, a visitor at the booth, a student
@@ -59,6 +60,10 @@ export const PAGES: readonly GalleryPage[] = [
   { file: "event", title: "Event page with the post-event recap (`/events/[id]`)", desktop: true, phone: null },
   { file: "expo-mode", title: "Expo Mode (`/capture/[eventId]`)", desktop: false, phone: "themes" },
   { file: "admin", title: "Admin (`/admin`)", desktop: true, phone: null },
+  // CR-02 (W4-02): the pages the video adds: time travel and paste and stitch on /demo, the audience builder, verifying an export.
+  { file: "demo", title: "Demo page in a copy: time travel and paste and stitch (`/demo`)", desktop: true, phone: null },
+  { file: "campaigns", title: "Audience builder with live counts (`/campaigns/new`)", desktop: true, phone: null },
+  { file: "verify", title: "Verify an export of your workspace (`/verify`)", desktop: true, phone: null },
   { file: "receipt", title: "A visitor's passport receipt (`/c/r/[token]`)", desktop: true, phone: "light" },
   { file: "guardian", title: "The guardian page (`/c/g/[token]`)", desktop: true, phone: "light" },
 ];
@@ -335,6 +340,9 @@ async function product(s: Shooter, browser: Browser, baseUrl: string): Promise<v
       ["imports", "/imports"],
       ["event", paths.event],
       ["admin", "/admin"],
+      ["demo", "/demo"],
+      ["campaigns", "/campaigns/new"],
+      ["verify", "/verify"],
       ["receipt", paths.receipt],
       ["guardian", paths.guardian],
     ];

@@ -69,6 +69,28 @@ E2E_BASE_URL=https://13-234-126-183.sslip.io npx playwright test --config playwr
 - The clips were recorded once against the Wave 2 build on 2026-12-03 as a rehearsal, and all six came out. Record them
   again once Wave 3 is live, so the screens match the submitted build.
 
+## User journeys: more footage, and the manual
+
+Four journeys play the product the way its users do, each person in their own browser, recorded on video:
+
+| Journey | People | What they do |
+|---|---|---|
+| 1. The owner's morning | Sanjay, the owner | Import the chat and the mailbox, correct a finding, Priya Nair's three sources, move the clock 30 days, revive Kabir's deal, approve, hand over, "I sent it", the reminder on Today, a campaign wave, the ledger |
+| 2. At the booth (phone) | Rohit, booth staff | Expo Mode, a card for a follow-up, offline, a not-asked card with the visitor QR, back online |
+| 3. A visitor | Asha (phone) and Sanjay | The booth form on her own phone, her receipt, the draft on Sanjay's desk, her withdrawal, the draft blocked |
+| 4. A college fair | Neha (admissions officer), Aarav (16, phone), Kavita (his mother, phone) | The age question, the guardian link, the mother agrees, the admissions update addressed to her |
+
+```
+E2E_BASE_URL=https://13-234-126-183.sslip.io npx playwright test --config playwright.video.config.ts --project=journeys --repeat-each=2
+node --experimental-strip-types scripts/video/manual.ts
+```
+
+- Videos: `video-out/journeys/<journey>-<person>-run<k>.webm`, one per person per run. Journeys 3 and 4 give two or three
+  views of the same moment (the visitor's phone and the owner's desk), which cut well side by side.
+- The first run writes the screenshot book; later runs change the data (other cards, tags, channels and names), so each
+  journey is also shown to repeat.
+- The manual built from them: [`docs/manual/README.md`](../manual/README.md) and `docs/manual/ActionPotential-manual.pdf`.
+
 ## Cutting the video
 
 1. Timeline at 1920 x 1080, 30 fps. Import the WebM clips; if your editor does not read WebM, convert them first:

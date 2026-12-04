@@ -29,5 +29,12 @@ export default defineConfig({
       testMatch: "phone.shot.ts",
       use: { viewport: { width: 412, height: 915 }, hasTouch: true, isMobile: true, video: { mode: "on", size: { width: 412, height: 915 } } },
     },
+    {
+      // The screenshot book (docs/manual): each journey opens a browser per person and records its own videos (tests/video/book.ts).
+      name: "journeys",
+      testMatch: "journeys.shot.ts",
+      timeout: 420_000,
+      use: { video: "off", actionTimeout: 20_000, navigationTimeout: 45_000 },
+    },
   ],
 });
