@@ -1,0 +1,10 @@
+# GitHub Pages site for the manual, the gallery and the process flow (.github/workflows/pages.yml assembles it).
+title: ActionPotential
+description: Every conversation becomes a follow-up you are allowed to send.
+theme: jekyll-theme-primer
+plugins:
+  - jekyll-relative-links
+  - jekyll-readme-index
+relative_links:
+  enabled: true
+  collections: false

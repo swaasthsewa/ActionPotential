@@ -690,3 +690,6 @@ Written on 2026-12-01 during the task status audit. The deploy itself happened o
   and at 360 px it starts as its header only, so it never covers a primary button.
 - **W5-05** (CR2-R33.2): the Judge tour has 11 steps: the handshake step opens Expo Mode, then paste-and-stitch
   (`/demo#paste`) and quick lead (`/people/new`); `src/views/demo-next.ts` allows the new targets.
+- **W5-08** (CR2-R47.3): public pages cleaned for the submission. `docs/submission.md` is now a page for reviewers, the
+  owner to-do lists are gone, the gallery and manual were retaken from the live site on 72489b8, and a `pages` workflow
+  publishes the manual, gallery and process flow to GitHub Pages.

@@ -8,9 +8,8 @@ person with the exact line behind every fact, and drafts a respectful follow-up 
 them. Every agreement is a signed receipt the buyer can withdraw in one tap, and nothing is ever sent by the app: you
 approve each message and send it from your own WhatsApp or mail.
 
-**[Try the live demo](https://actionpotential.axontrigger.com/demo)** · **[Read the manual](docs/manual/README.md)**
-([PDF](docs/manual/ActionPotential-manual.pdf)) · **[Screenshot gallery](docs/gallery/README.md)** ·
-**[Feature docs](docs/)**
+**[Try the live demo](https://actionpotential.axontrigger.com/demo)** · **[Manual, gallery and process flow](https://swaasthsewa.github.io/ActionPotential/)**
+([manual PDF](docs/manual/ActionPotential-manual.pdf)) · **[For reviewers](docs/submission.md)** · **[Feature docs](docs/)**
 
 Kiroween 2026, **Frankenstein** category: cards, chats, mail and consent records stitched into one pipeline. MIT licence.
 
@@ -75,7 +74,7 @@ It does not send messages, send in bulk, read WhatsApp or mailboxes live (export
 | ![Approval desk](docs/gallery/approvals-kiroween-1440.png) | ![Consent ledger](docs/gallery/consent-kiroween-1440.png) | ![Expo Mode on a phone](docs/gallery/expo-mode-kiroween-360.png) |
 | Approval desk | Consent ledger | Expo Mode on a phone |
 
-More in the [gallery](docs/gallery/README.md): every key page in the light, dark and Kiroween themes, at desktop and phone
+More in the [gallery](https://swaasthsewa.github.io/ActionPotential/gallery/): every key page in the light, dark and Kiroween themes, at desktop and phone
 widths.
 
 ## How Kiro was used
@@ -105,8 +104,10 @@ counts. Every session is in the [build log](docs/build-log.md), and every design
   a retention job follows what each receipt promises.
 - **Tenant isolation:** forced row-level security on every table, checked on every migration.
 - **AI behind one gateway:** token budgets, an injection check (English, Hinglish, Devanagari and Tamil), schema and
-  quote checks, and red-team cases for every prompt.
-- **Tested:** 2,915 unit, property and Postgres tests; 48 browser test files at 1440, 360 and 320 px with axe in four
+  quote checks, and red-team cases for every prompt. The demo runs the Simulators; the same checks pass on Amazon
+  Bedrock (Claude Haiku 4.5, India profile) in a [live smoke test](https://github.com/swaasthsewa/ActionPotential/actions/runs/47367253895)
+  on the host.
+- **Tested:** 2,948 unit, property and Postgres tests; 48 browser test files at 1440, 360 and 320 px with axe in four
   themes; the golden path on the live site.
 
 Not legal advice. ActionPotential helps a business keep its own consent records. It is not a registered consent manager
