@@ -6,7 +6,7 @@ what the scans of the live site found.
 
 ## Live site scans
 
-Public URL: <https://13-234-126-183.sslip.io>.
+Public URL: <https://actionpotential.axontrigger.com> (until 2026-12-04: <https://13-234-126-183.sslip.io>, which now redirects there).
 
 ### Scan 1: the Wave 2 build (2026-12-03, about 22:15 UTC)
 
@@ -112,3 +112,13 @@ What goes to AWS: the Docker build context is trimmed by `.dockerignore`. `.env`
 (except `parameters.json`) never leave the machine. Since this change the screenshots, the manual, the video stills and any
 local recordings (`docs/gallery`, `docs/manual`, `docs/video`, `video-out`, `*.webm`, `*.pdf`) are left out too: about
 20 MB that was going into the image and up to ECR three times. A test (`tests/unit/lab.test.ts`) keeps them out.
+
+## Moving to actionpotential.axontrigger.com (owner decision, 2026-12-04)
+
+- Done: the old address redirects to the new one once `PREVIOUS_SITE` is set (PR #60, merged); every link in the README,
+  the manual and the video docs points at the new address in PR #61, held until the new address serves the site.
+- XX  to resolve. Switching before that would send the old address to a name that does not resolve and take the site down.
+- Steps: `docs/aws-setup.md`, "Moving to a new domain".- The plan moved from `axonstreak.com` to `axontrigger.com` the same day. `axontrigger.com` is registered (Namecheap name
+  servers); the switch waits for the `actionpotential` A record, because switching before it resolves would send the old
+  address to a name that does not exist and take the site down.
+
