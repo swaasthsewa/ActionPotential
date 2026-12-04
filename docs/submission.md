@@ -3,6 +3,7 @@
 ActionPotential is a Kiroween 2026 entry in the **Frankenstein** category. This page lists what was tested on the live
 site and how to repeat it.
 
+- Video (3 minutes): <https://youtu.be/SOnc8O7MAqk>
 - Live site: <https://actionpotential.axontrigger.com>. Start at `/demo`; no account or payment is needed.
 - Manual, gallery and process flow, hosted: <https://swaasthsewa.github.io/ActionPotential/>
 - Code: this repository, MIT licence. The specs, steering, hooks, agents and MCP settings are in `.kiro/`.

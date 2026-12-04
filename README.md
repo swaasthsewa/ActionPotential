@@ -8,7 +8,7 @@ person with the exact line behind every fact, and drafts a respectful follow-up 
 them. Every agreement is a signed receipt the buyer can withdraw in one tap, and nothing is ever sent by the app: you
 approve each message and send it from your own WhatsApp or mail.
 
-**[Try the live demo](https://actionpotential.axontrigger.com/demo)** · **[Manual, gallery and process flow](https://swaasthsewa.github.io/ActionPotential/)**
+**[Watch the video](https://youtu.be/SOnc8O7MAqk)** · **[Try the live demo](https://actionpotential.axontrigger.com/demo)** · **[Manual, gallery and process flow](https://swaasthsewa.github.io/ActionPotential/)**
 ([manual PDF](docs/manual/ActionPotential-manual.pdf)) · **[For reviewers](docs/submission.md)** · **[Feature docs](docs/)**
 
 Kiroween 2026, **Frankenstein** category: cards, chats, mail and consent records stitched into one pipeline. MIT licence.
@@ -215,3 +215,8 @@ Docker image on every pull request.
 No pre-existing code: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) lists third-party items with their origin and
 licence, and `npm run check:licences` accepts only permissive licences. ActionPotential is released under the
 [MIT licence](LICENSE).
+
+## Other AI tools used
+
+Claude Opus and Gemini were used outside the repository, for reviews and planning documents. No code came from them:
+everything in the repository was built with Kiro.
