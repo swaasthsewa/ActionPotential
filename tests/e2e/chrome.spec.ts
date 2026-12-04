@@ -1,9 +1,11 @@
 // Shell chrome (tasks 14.2, 15.1, 15.2): CR1-R18.2, CR1-R18.3, CR1-R18.4, CR1-R19.1 to CR1-R19.4, CR1-R20.1, CR1-R20.2,
 // CR1-R20.4, CR1-R21.1, CR1-R22.1, CR1-R22.2, AC-R34.4, AC-R34.6, AC-R34.10. Runs in each Playwright project (1440, 360 and
 // 320 px). /signin and /demo need no account; the signed-in checks make a fresh owner.
+// CR-02 W5-03 (CR2-R32.7): the top bar on /demo for the three viewers: a visitor and a member of a real workspace get the
+// showcase nav as before, a member of a demo copy gets the member nav and Sign out, as on Today. WRITTEN IN WAVE 5, NOT RUN.
 import type { Locator, Page } from "@playwright/test";
 import { expect, expectNoHorizontalScroll, newOwner, test } from "./fixtures.ts";
-import { open } from "./demo-helpers.ts";
+import { open, persona } from "./demo-helpers.ts";
 
 const THEMES = [
   ["light", "Light"],
@@ -125,6 +127,43 @@ test("/demo is a showcase page: the showcase nav, the Simulated demo tag and the
   await expectNavRow(page, nav);
   await expect(bar(page).getByRole("button", { name: "Simulated demo" })).toBeVisible();
   await expect(strip(page)).toContainText("All contact names, quotes and phones here are sample data.");
+  // W5-03: still the visitor's bar: no Sign out and no "Search or jump".
+  await expect(nav.getByRole("button", { name: "Sign out" })).toHaveCount(0);
+  await expect(bar(page).getByRole("button", { name: /^Search or jump/ })).toHaveCount(0);
+});
+
+test("/demo in a demo copy has the app's own bar: the member nav and Sign out, as on Today, with the Simulated demo tag (CR2-R32.7)", async ({ page }) => {
+  await persona(page, "Owner");
+  const nav = page.getByRole("navigation", { name: "Main" });
+  const today = await nav.getByRole("link").allInnerTexts();
+  await open(page, "/demo");
+  await expectBar(page);
+  expect(await nav.getByRole("link").allInnerTexts()).toEqual(today);
+  await expect(nav.getByRole("link", { name: "Today" })).toBeVisible();
+  await expect(nav.getByRole("link", { name: "Consent" })).toBeVisible();
+  await expect(nav.locator("[aria-current=page]")).toHaveCount(0);
+  await expect(nav.getByRole("button", { name: "Sign out" })).toHaveCount(1);
+  for (const name of ["Product", "How it works", "Pricing", "Trust", "Kiro Lab", "Try the demo"]) await expect(nav.getByRole("link", { name, exact: true })).toHaveCount(0);
+  await expectNavRow(page, nav);
+  await expect(bar(page).getByRole("button", { name: /^Search or jump/ })).toBeVisible();
+  await expect(bar(page).getByRole("button", { name: "Simulated demo" })).toBeVisible();
+  await expect(strip(page)).toContainText("All contact names, quotes and phones here are sample data.");
+  // Other showcase pages keep the showcase nav inside a copy.
+  await open(page, "/trust");
+  await expect(nav.getByRole("link", { name: "Try the demo" })).toBeVisible();
+});
+
+test("/demo for a member of a real workspace is unchanged: the showcase nav, no Sign out (CR2-R32.7)", async ({ page }) => {
+  await newOwner(page);
+  await open(page, "/demo");
+  await expectBar(page);
+  const nav = page.getByRole("navigation", { name: "Main" });
+  for (const name of ["Product", "How it works", "Pricing", "Trust", "Kiro Lab"]) await expect(nav.getByRole("link", { name, exact: true })).toHaveCount(1);
+  await expect(nav.getByRole("link", { name: "Try the demo" })).toHaveAttribute("aria-current", "page");
+  await expect(nav.getByRole("link", { name: "Today" })).toHaveCount(0);
+  await expect(nav.getByRole("button", { name: "Sign out" })).toHaveCount(0);
+  await expect(bar(page).getByRole("button", { name: /^Search or jump/ })).toBeVisible();
+  await expect(bar(page).getByRole("button", { name: "Simulated demo" })).toBeVisible();
 });
 
 test("each theme is applied at once, fires aptheme, persists across a reload and is on <html> before first paint", async ({ page }) => {

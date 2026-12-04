@@ -140,6 +140,35 @@ test("the event packet: the recap, the staff table and the event's pipeline, pri
   await settled(page);
 });
 
+test("the owner's person export lists the person's reminders, without reminder or member ids (CR2-R11.3, W5-06)", async ({ page }) => {
+  await persona(page, "Owner");
+  await open(page, "/people");
+  await page.locator("main a[href^='/people/']").filter({ hasText: "Kabir Mehta" }).first().click();
+  await page.waitForURL(/\/people\/[0-9a-f-]{36}$/);
+  await settled(page);
+  const personId = new URL(page.url()).pathname.split("/").pop() ?? "";
+  const origin = new URL(page.url()).origin;
+  const dueOn = (await page.getByRole("region", { name: /^Add a reminder/ }).getByLabel("Due on").getAttribute("min")) ?? "";
+  for (const r of [{ kind: "call", note: "Ask about the export test order" }, { kind: "follow_up", note: "" }]) {
+    const res = await page.request.post("/api/reminders", { form: { personId, dueOn, ...r, back: `/people/${personId}` }, headers: { Origin: origin }, maxRedirects: 0 });
+    expect(res.status()).toBe(303);
+  }
+  const res = await page.request.get(`/api/people/${personId}/export`, { maxRedirects: 0 });
+  expect(res.status()).toBe(200);
+  expect(res.headers()["content-disposition"]).toMatch(/^attachment; filename="person-export-[0-9a-f]{8}-\d{4}-\d{2}-\d{2}\.json"$/);
+  const text = await res.text();
+  const data = JSON.parse(text) as { reminders: { title: string; kind: string; note: string | null; dueOn: string; state: string; createdAt: string; doneAt: string | null }[] };
+  const call = data.reminders.find((x) => x.note === "Ask about the export test order");
+  expect(call).toMatchObject({ title: "Call Kabir Mehta", kind: "call", dueOn, state: "open", doneAt: null });
+  expect(data.reminders.some((x) => x.kind === "follow_up" && x.title === "Follow up with Kabir Mehta" && x.note === null)).toBe(true);
+  for (const x of data.reminders) expect(Object.keys(x).sort()).toEqual(["createdAt", "doneAt", "dueOn", "kind", "note", "snoozedUntil", "state", "title"]);
+  const ids = await readOnly("SELECT id::text AS id, assignee_id::text AS assignee, created_by FROM reminders WHERE person_id = $1::uuid", [personId]);
+  // No id in the reminders. The member's id is elsewhere in the export by design: the signed receipts' capturedBy and the
+  // ledger events' actor, which the export copies as stored.
+  const reminders = JSON.stringify(data.reminders);
+  for (const row of ids) for (const v of [row.id, row.assignee, row.created_by]) if (v && /^[0-9a-f-]{36}$/.test(String(v))) expect(reminders.includes(String(v)), `the reminders hold ${String(v)}`).toBe(false);
+});
+
 test("as booth staff, the print pages are refused", async ({ page }) => {
   await persona(page, "Booth staff");
   for (const path of ["/exports/receipt/00000000-0000-4000-8000-000000000000", "/exports/event/00000000-0000-4000-8000-000000000000"]) {

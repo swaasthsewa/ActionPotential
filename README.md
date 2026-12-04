@@ -28,7 +28,7 @@ builds your own private copy of a sample business, Sharma Educational Supplies, 
 | Booth staff | "Sign in as booth staff" | Expo Mode at the Delhi Stationery Expo and the Pune Book Fair; no owner pages |
 | Admissions officer | "Sign in as admissions officer" | A college open house and a college fair, where students under 18 need a guardian; no owner pages |
 
-In a demo copy, the **Judge Mode** panel at the bottom right is a nine-step tour. The
+In a demo copy, the **Judge Mode** panel at the bottom right is an 11-step tour. The
 [manual](docs/manual/README.md) walks the same ground as four people would, one screenshot per step.
 
 ### The golden path

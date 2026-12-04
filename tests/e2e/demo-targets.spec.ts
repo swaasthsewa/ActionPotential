@@ -2,7 +2,7 @@
 // Demo_Copy (owner persona). Database checks are read-only (tests/e2e/db.ts) and look at that copy's rows only.
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
-import { captureAndRead, captureCard, demoAction, demoImport, open, openExpoEvent, persona } from "./demo-helpers.ts";
+import { captureAndRead, captureCard, demoAction, demoImport, open, openExpoEvent, persona, settled } from "./demo-helpers.ts";
 import { readOnly } from "./db.ts";
 
 test.describe.configure({ timeout: 240_000 });
@@ -143,3 +143,63 @@ test("0 duplicate people after importing the same person from chat, mailbox and 
   }
 });
 
+
+// CR-02 W5-05 (CR2-R33.2, CR1-R24.3): the Judge_Tour's capture steps open in the visitor's own copy. Step 9 opens Expo Mode for
+// that copy's booth event (the Delhi Stationery Expo; its id exists only in the copy, so the link goes through the read-only
+// /api/demo/open?to=expo), step 10 the paste box on /demo and step 11 the quick lead page. WRITTEN, NOT RUN (Z0 runs e2e).
+const judgeTour = (page: Page) => page.getByRole("complementary", { name: "Judge Mode tour" });
+
+async function tourStep(page: Page, n: number): Promise<void> {
+  const head = judgeTour(page).getByRole("button", { name: /^Judge Mode \(3-minute tour · \d+\/11\)$/ });
+  await expect(head).toBeVisible();
+  if ((await head.getAttribute("aria-expanded")) !== "true") await head.click();
+  await judgeTour(page).getByRole("link", { name: new RegExp(`^${n}\\. `) }).click();
+}
+
+async function expectCurrentStep(page: Page, n: number): Promise<void> {
+  const head = judgeTour(page).getByRole("button", { name: /^Judge Mode/ });
+  if ((await head.getAttribute("aria-expanded")) !== "true") await head.click();
+  await expect(judgeTour(page).getByRole("link", { name: new RegExp(`^${n}\\. `) })).toHaveAttribute("aria-current", "step");
+}
+
+test("Judge_Tour steps 9 to 11 in a copy: Expo Mode on the copy's booth event, the paste box, the quick lead (CR2-R33.2)", async ({ page }) => {
+  await persona(page, "Owner");
+  const booth = (await openExpoEvent(page)).split("/")[2]!;
+  // The panel starts folded off /demo and Today (CR2-R32.7), so open it to read the link.
+  const head = judgeTour(page).getByRole("button", { name: /^Judge Mode/ });
+  if ((await head.getAttribute("aria-expanded")) !== "true") await head.click();
+  await expect(judgeTour(page).getByRole("link", { name: /^9\. / })).toHaveAttribute("href", "/api/demo/open?to=expo");
+  await tourStep(page, 9);
+  await page.waitForURL((u) => u.pathname === `/capture/${booth}`);
+  await settled(page);
+  await expect(page.locator(".expo-status")).toBeVisible();
+  await expectCurrentStep(page, 9);
+
+  await tourStep(page, 10);
+  await page.waitForURL((u) => u.pathname === "/demo" && u.hash === "#paste");
+  await settled(page);
+  await expect(page.getByRole("region", { name: "Paste a chat and watch it stitch" }).getByRole("button", { name: "Paste and stitch" })).toBeVisible();
+  await expectCurrentStep(page, 10);
+
+  await tourStep(page, 11);
+  await page.waitForURL((u) => u.pathname === "/people/new");
+  await settled(page);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(/^People:\s?Add a person$/);
+  await expectCurrentStep(page, 11);
+});
+
+test("signed out, the Judge_Tour's links for steps 9 to 11 start an owner copy and open the step there (CR1-R24.3, CR2-R33.2)", async ({ page }) => {
+  const cases: { next: string; at: (u: URL) => boolean }[] = [
+    { next: "expo", at: (u) => /^\/capture\/[0-9a-f-]{36}$/.test(u.pathname) },
+    { next: "/demo#paste", at: (u) => u.pathname === "/demo" && u.hash === "#paste" },
+    { next: "/people/new", at: (u) => u.pathname === "/people/new" },
+  ];
+  for (const c of cases) {
+    await page.context().clearCookies();
+    await page.goto(`/demo?next=${encodeURIComponent(c.next)}`);
+    await page.getByRole("button", { name: "Sign in as owner" }).click();
+    await page.waitForURL(c.at);
+    await settled(page);
+    expect((await page.context().cookies()).some((k) => k.name === "ap_session"), c.next).toBe(true);
+  }
+});

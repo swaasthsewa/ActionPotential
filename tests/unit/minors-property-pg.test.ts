@@ -115,6 +115,22 @@ test(`Property 12: no draft to a minor without a guardian receipt for that purpo
         if (d.status === "waiting") counts[minor ? "minorWaiting" : "adultWaiting"] += 1;
       }
     }
+    // One fixed minor after the random ones (the random stream is unchanged, so earlier seeds replay as before): a guardian's
+    // follow-up receipt on email and a follow-up draft on email, which must wait. Each seed then reaches the minor-waiting
+    // branch; seed 126855909 had none.
+    {
+      const personId = randomUUID();
+      const personal = { name: "P12 fixed minor" };
+      await withWorkspace(s.client, w.ws, async (tx) => {
+        await tx.query("INSERT INTO people (id, workspace_id, display_name, minor_flag) VALUES ($1::uuid, $2::uuid, $3, true)", [personId, w.ws, personal.name]);
+        await tx.query("INSERT INTO identities (workspace_id, person_id, kind, value_normalised) VALUES ($1::uuid, $2::uuid, 'email', $3)", [w.ws, personId, `p12-fixed-${seed}@example.com`]);
+      });
+      await s.recorder.recordGuardianLink({ personId, channel: "email", noticeVersion: "n1", requestId: randomUUID(), guardian: { name: "P12 guardian", relation: "parent" }, personal }, w.ctx);
+      const d = await drafts.create({ personId, purpose: "follow_up", channel: "email", body: "A short note about admissions." }, w.ctx);
+      assert.equal(d.status, "waiting", "a minor's follow-up under a guardian's receipt on its channel waits");
+      counts.minorRequests += 1;
+      counts.minorWaiting += 1;
+    }
 
     // The whole workspace once more, from the stored rows: every draft for a minor that could go out is a follow-up under a
     // live guardian_link receipt on its channel. Revival drafts are follow-ups too, so the gate's own answer is the check.

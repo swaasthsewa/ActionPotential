@@ -22,7 +22,7 @@ import { JudgeTour } from "../components/shell/judge-tour.tsx";
 import { CommandPalette } from "../components/shell/command-palette.tsx";
 import { HashTarget } from "../components/shell/hash-target.tsx";
 import { shellInput } from "../components/shell/shell-context.ts";
-import { paletteView, showsJudgeTour } from "../components/shell/chrome-model.ts";
+import { paletteView, showsJudgeTour, tourMayStartOpen } from "../components/shell/chrome-model.ts";
 import { MAIN_ID } from "../src/platform/ui/bar.ts";
 import { OPS_ZONE_HEADER } from "../src/ops/zone.ts";
 
@@ -63,7 +63,8 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
     );
   }
   // CR1-R24.1, CR1-R24.4: the Judge_Tour on showcase pages for a visitor and in a demo copy, never in a real workspace. The
-  // shell input is the one TopBar and LegalStrip read (cached per request).
+  // shell input is the one TopBar and LegalStrip read (cached per request). W5-03 (CR2-R32.7): it may start open on /demo and
+  // Today only.
   const shell = await shellInput(path);
   const tour = showsJudgeTour(shell);
   const palette = paletteView(shell);
@@ -80,7 +81,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
         <LegalStrip path={path} />
         <Toaster />
         <HashTarget />
-        {tour ? <JudgeTour mode={shell.demo ? "copy" : "visitor"} /> : null}
+        {tour ? <JudgeTour mode={shell.demo ? "copy" : "visitor"} mayOpen={tourMayStartOpen(shell)} /> : null}
         {palette ? <CommandPalette entries={palette} /> : null}
         <ParallaxDriver />
       </body>

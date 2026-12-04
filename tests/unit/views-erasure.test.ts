@@ -119,6 +119,10 @@ function exportData(r: SignedReceipt): PersonExportData {
     facts: [{ id: "f1", kind: "role", value: "Buyer", quote: "I buy for the store", status: "confirmed", confidence: "high", sourceRef: null, createdAt: "2026-12-01T09:00:00.000Z" }],
     interactions: [{ id: "i1", channel: "email", direction: "inbound", occurredAt: "2026-12-01T09:00:00.000Z", summary: "Asked for a quote" }],
     drafts: [{ id: "d1", channel: "email", purpose: "follow_up", status: "waiting", body: "Hello", createdAt: "2026-12-01T09:00:00.000Z", outcome: null }],
+    reminders: [
+      { title: "Call Asha Rao", kind: "call", note: "Ask about the Diwali order", dueOn: "2026-12-03", snoozedUntil: null, state: "done", createdAt: "2026-12-01T09:00:00.000Z", doneAt: "2026-12-02T09:00:00.000Z" },
+      { title: "Follow up with Asha Rao", kind: "follow_up", note: null, dueOn: "2026-12-05", snoozedUntil: "2026-12-08", state: "open", createdAt: "2026-12-01T10:00:00.000Z", doneAt: null },
+    ],
     receipts: [pub],
     events: [{ id: "e1", workspaceId: WS, receiptId: r.id, seq: 1, kind: "granted", at: "2026-12-01T09:00:00.000Z", actor: `person:${PERSON}`, payloadDigest: r.payloadDigest, prevHash: "00", hash: "11" }],
     ledger: { head: { seq: 1, hash: "11" }, latestCheckpoint: null },
@@ -204,7 +208,29 @@ test("the printable export lists every section in words, never salts, and says w
   const d = exportData(r);
   const page = personExportPage(d, new Date("2026-12-02T10:00:00.000Z"));
   assert.equal(page.title, "Data held about Asha Rao");
-  assert.deepEqual(page.sections.map((s) => s.id), ["person", "identities", "receipts", "events", "facts", "interactions", "drafts", "ledger"]);
+  assert.deepEqual(page.sections.map((s) => s.id), ["person", "identities", "receipts", "events", "facts", "interactions", "drafts", "reminders", "ledger"]);
+  // CR2-R11.3 (W5-06): each reminder in words, in the format of the other sections.
+  const reminders = page.sections.find((s) => s.id === "reminders");
+  assert.equal(reminders?.heading, "Reminders");
+  assert.deepEqual(reminders?.items, [
+    [
+      { label: "Reminder", value: "Call Asha Rao" },
+      { label: "Note", value: "Ask about the Diwali order" },
+      { label: "Due", value: "3 Dec 2026" },
+      { label: "State", value: "Done" },
+      { label: "Created", value: "1 Dec 2026, 14:30 IST" },
+      { label: "Done", value: "2 Dec 2026, 14:30 IST" },
+    ],
+    [
+      { label: "Reminder", value: "Follow up with Asha Rao" },
+      { label: "Note", value: "No note" },
+      { label: "Due", value: "5 Dec 2026" },
+      { label: "State", value: "Open, snoozed until 8 Dec 2026" },
+      { label: "Created", value: "1 Dec 2026, 15:30 IST" },
+      { label: "Done", value: "Not done" },
+    ],
+  ]);
+  assert.equal(personExportPage({ ...d, reminders: [] }, new Date()).sections.find((s) => s.id === "reminders")?.empty, "No reminder is held.");
   const all = JSON.stringify(page);
   assert.ok(all.includes("asha@example.com") && all.includes("I buy for the store") && all.includes(r.payloadDigest));
   assert.equal(all.includes(Object.values(r.fieldSalts ?? {})[0] ?? "no-salt"), false, "no salt");

@@ -833,7 +833,6 @@ the code freeze on 2026-12-04 at 15:30 UTC.
   - Done when every capture starts with no agreement chosen, on first load and after every save, nothing about the
     agreement is read from or written to the phone's storage (the old per-event key is removed on load), and a capture
     with nothing chosen is still saved as not asked with the visitor QR offered.
-
 - [x] W5-07 Live smoke test for the Bedrock text and vision adapters
   - Verified 2026-12-04 on fix/w5-07-bedrock-smoke: unit 2934 of 2934 with Postgres; bedrock-live 14 of 14 (injected fetch; failed first with the script
     missing, and the workflow case with the workflow missing), config and bedrock unit green; lint, typecheck, check:copy
@@ -850,3 +849,73 @@ the code freeze on 2026-12-04 at 15:30 UTC.
     facts and fields without credentials, headers or prompts, exits 0 only when both pass and 2 when not configured, imports
     nothing under `tests/`, ships in the image, `docs/aws-setup.md` says how to run it, and the `bedrock-smoke` workflow runs
     it on the host in the web container through SSM.
+
+- [x] W5-02 Today's revival count matches /revival
+  - Verified 2026-12-04 on fix/w5-02-revival-count: Postgres `today-revival-count-pg` failed first (fresh copy: Today 0, /revival 1), then passed (fresh copy 1 = 1, +30 days 2 = 2, 1 protected left out); unit and Postgres today, views-today, today-dashboard, mcp-server, demo-seed-cases, demo-clock, deal-autopsy 30 of 30 with Postgres; lint, typecheck, check:copy, scan:secrets; e2e today, time-travel, deal-autopsy and demo-path at 1440, 360 and 320 px, 66 of 66.
+  - Zone: ZD · Size: S · Source: pre-submission check (fresh demo copy: Today 0, /revival 1; they drift further after +30 days)
+  - Files: `src/modules/today/index.ts`, `src/views/today-store.ts`, `src/views/revival-store.ts`, `tests/unit/today*.test.ts`,
+    `tests/unit/views-today.test.ts`, `tests/unit/mcp-server.test.ts` (the fake store), NEW `tests/unit/today-revival-count-pg.test.ts`, `tests/e2e/time-travel.spec.ts`
+  - _Requirements: AC-R9.4c, AC-R34.9, AC-R10.3c, CR1-R37.3, CR2-R31.2, CR2-R31.3_
+  - Zone check: unit today and views-today; Postgres `today-revival-count-pg`, `today-store-pg`; e2e `today.spec.ts`,
+    `time-travel.spec.ts`, `deal-autopsy.spec.ts`, `demo-path.spec.ts` (Z0)
+  - Done when Today's "Review revival queue (n)" and its "stalled deals are worth reviving" sentence take n from the one
+    count /revival lists its deals with (revivalRows over loadRevivalData), at the workspace Clock with the demo offset, so a
+    fresh demo copy and the same copy after +30 days show the same n on both pages.
+
+- [x] W5-04 Seed sample reminders and a draft campaign in each owner demo copy
+  - Verified 2026-12-04 on fix/w5-04-demo-seed: Postgres slot 3, demo-seed-samples-pg 4 of 4 (failed first with 0 reminders and 0 campaigns), demo-seed-cases-pg 9 of 9 and the other demo-copy Postgres tests green; owner copy median 219-228 ms before, 237-245 ms after; lint, typecheck, check:copy, scan:secrets. e2e written, not run (Z0).
+  - Zone: ZK · Size: S · Source: pre-submission review (Today shows no reminders, /campaigns says "No campaigns yet")
+  - Files: `src/modules/demo/index.ts`, `src/modules/demo/pg-store.ts`, `src/web-data.ts` (the copy's app base URL),
+    NEW `tests/unit/demo-seed-samples-pg.test.ts`, `tests/unit/demo-seed-cases-pg.test.ts`, `tests/e2e/reminders.spec.ts`,
+    `tests/e2e/campaigns.spec.ts` and the e2e specs whose Approval desk counts the seeded drafts change
+  - _Requirements: CR2-R31.4, AC-R13.7, AC-R13.8, AC-R13.1, AC-R10.5, CR2-R11.1, CR2-R11.2, CR2-R21.1, CR2-R27.2, CR2-R27.3, CR2-P4_
+  - Zone check: `node --experimental-strip-types --test tests/unit/demo-seed-samples-pg.test.ts tests/unit/demo-seed-cases-pg.test.ts`
+    through a Postgres slot; e2e `reminders.spec.ts`, `campaigns.spec.ts`, `demo-path.spec.ts`, `approvals.spec.ts` (Z0)
+  - Done when a fresh owner copy holds 2 open reminders (1 overdue by 2 days, 1 due tomorrow) written through the
+    reminder service, and 1 campaign (follow-up by email, Hot cards) whose first wave's drafts all wait on the Approval
+    desk, are labelled Simulated, pass the Consent_Gate and go only to the people who agreed to its purpose and channel;
+    no seeded draft starts a revival cooldown, nothing is sent, and the copy is made less than 300 ms slower.
+
+- [x] W5-06 A person's data export includes their reminders
+  - Verified 2026-12-04 on fix/w5-06-export-reminders: views-erasure 11 of 11 and erasure-pg 9 of 9 (both failed first on the missing reminders); Postgres erasure-pg, reminders-pg, receipt-erasure-pg and erasure-property-pg 19 of 19 on slot 4; today-reminders unit green; lint, typecheck, check:copy and scan:secrets clean; no SQL changed; e2e exports.spec.ts written, not run.
+  - Zone: ZD · Size: S · Source: parked item W1-D1 (`docs/parked.md`); the owner's person export (original task 35.2)
+  - Files: `src/modules/erasure/index.ts`, `src/modules/erasure/pg-store.ts`, `src/views/person-export.ts`,
+    `src/views/today-reminders.ts` (exports the existing title rule), `tests/unit/erasure-pg.test.ts`,
+    `tests/unit/views-erasure.test.ts`, `tests/e2e/exports.spec.ts`, `docs/parked.md` (the W1-D1 line)
+  - _Requirements: AC-R12.7, AC-R40.8, CR1-R42.1, CR2-R11.3_
+  - Zone check: unit views-erasure; Postgres erasure-pg
+  - Done when the owner's JSON and printable export list each of the person's reminders (the merged group's too) with
+    its title, kind, note, due day, snooze day, state, created and done times and no reminder, member or actor id; staff
+    are still refused; and erasing the person leaves no reminder row (erase_person, last restated in 0045, already
+    deletes them, so no migration).
+
+- [x] W5-03 /demo inside a demo copy looks like part of the app
+  - Verified 2026-12-04 on fix/w5-03-demo-chrome: unit shell-chrome 15/15, chrome-showcase-home 5/5, palette 21/21, demo
+    18/18, demo-paste 5/5, judge-tour 11/11, shell-components 10/10, check-copy 22/22 (the new cases failed first); lint,
+    typecheck, check:copy and scan:secrets clean; e2e demo, chrome and showcase specs written, not run (Z0 runs them).
+  - Zone: ZK · Size: S · Source: pre-submission review (a signed-in demo copy saw the public top bar and "Sign in as" on
+    /demo, and the Judge Mode panel opened over the role cards at narrow widths)
+  - Files: `components/shell/chrome-model.ts`, `components/shell/judge-tour.tsx` (one prop), `app/layout.tsx`,
+    `app/demo/page.tsx`, `src/views/demo.ts`; tests `tests/unit/shell-chrome.test.ts`, `tests/unit/demo.test.ts`,
+    `tests/unit/demo-paste.test.ts`, `tests/e2e/demo.spec.ts`, `tests/e2e/chrome.spec.ts`, `tests/e2e/showcase.spec.ts`
+  - _Requirements: CR2-R32.7 (replaces "persona buttons unchanged" in CR2-R32.5 for a demo copy), CR1-R19.2, CR1-R24.1,
+    CR1-R24.4, CR2-R26.3, CR2-R31.1_
+  - Zone check: unit shell-chrome, chrome-showcase-home, palette, demo, demo-paste; lint; typecheck; check:copy;
+    scan:secrets
+  - Done when, in a demo copy, /demo shows the member nav with Sign out and the three "Start a fresh copy as ..." buttons
+    with "This replaces your current demo copy." under them; a visitor and a member of a real workspace see /demo as
+    before; and the Judge Mode panel starts folded everywhere except /demo and Today on wide screens, so at 360 px it starts
+    as its header button alone and covers no primary button.
+
+- [x] W5-05 Judge Mode tour: own steps for paste-and-stitch and quick lead; the handshake step opens Expo Mode
+  - Verified 2026-12-04 on fix/w5-05-tour-steps: unit judge-tour 13 of 13 (7 failed first), demo-next 9 of 9 (1 failed first), lab 13 of 14 (step 9 failed first, then passed; the kiro-usage count test fails only because of the new task and criterion), consent-wallet 10 of 10, demo-next-pg 1 of 1 on slot 6; lint, typecheck, check:copy, scan:secrets; e2e judge-limits, demo-targets and showcase written, not run (Z0).
+  - Zone: Z0 · Size: S · Source: pre-submission review (step 9 bundled Expo capture, the handshake QR and the MCP
+    redaction, and its link landed on `/lab`)
+  - Files: `src/platform/judge-tour.ts`, `src/views/demo-next.ts`, `tests/unit/judge-tour.test.ts`,
+    `tests/unit/lab.test.ts`, `tests/unit/demo-next.test.ts`, `tests/e2e/judge-limits.spec.ts`,
+    `tests/e2e/demo-targets.spec.ts`, `tests/e2e/showcase.spec.ts`, `docs/demo.md`
+  - _Requirements: CR1-R24.1, CR1-R24.2, CR1-R24.3, CR2-R33.1, CR2-R33.2, CR2-R26.3, CR2-R20.1, CR1-R56.10_
+  - Zone check: unit judge-tour, lab and demo-next; e2e judge-limits, demo-targets and showcase (Z0)
+  - Done when the tour has 11 steps, step 9 opens Expo Mode for the copy's booth event (`/api/demo/open?to=expo`) and
+    still counts `/lab`, step 10 opens `/demo#paste` and step 11 opens `/people/new` in a copy, every `next` is on the
+    demo sign-in allow-list, and stored progress for steps 1 to 9 keeps its meaning.

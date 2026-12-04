@@ -24,6 +24,7 @@ import {
   type TourMode,
   type TourProgress,
 } from "../../src/platform/judge-tour.ts";
+import { tourStartsOpen } from "./chrome-model.ts";
 import "../../styles/judge-tour.css";
 import { TimeTravelPills } from "../showcase/time-travel.tsx";
 
@@ -44,7 +45,8 @@ function writeProgress(p: TourProgress): void {
   }
 }
 
-export function JudgeTour({ mode }: { mode: TourMode }) {
+/** `mayOpen` (W5-03, CR2-R32.7): this page is /demo or Today, where the panel may start open; elsewhere it starts folded. */
+export function JudgeTour({ mode, mayOpen }: { mode: TourMode; mayOpen: boolean }) {
   const ids = useId();
   const bodyId = `${ids}-body`;
   const head = useRef<HTMLButtonElement>(null);
@@ -60,7 +62,8 @@ export function JudgeTour({ mode }: { mode: TourMode }) {
   useEffect(() => {
     const p = readProgress();
     setProgress(p);
-    setOpen(startsOpen(p, window.matchMedia(TOUR_WIDE_QUERY).matches));
+    const wide = window.matchMedia(TOUR_WIDE_QUERY).matches;
+    setOpen(tourStartsOpen(mayOpen, wide, startsOpen(p, wide)));
     const locate = () => setCurrent(currentStep(window.location, mode));
     locate();
     window.addEventListener("hashchange", locate);
@@ -73,7 +76,7 @@ export function JudgeTour({ mode }: { mode: TourMode }) {
       window.removeEventListener("hashchange", locate);
       window.removeEventListener("storage", onStorage);
     };
-  }, [mode]);
+  }, [mode, mayOpen]);
 
   useEffect(() => {
     const strip = document.querySelector(".ap-legal");

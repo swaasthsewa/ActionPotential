@@ -8,6 +8,8 @@ import { randomUUID } from "node:crypto";
 import { withWorkspace } from "../../src/platform/tenancy/index.ts";
 import { verifyCheckpointSignature } from "../../src/modules/consent/checkpoint/index.ts";
 import { verifyReceipt } from "../../src/modules/consent/receipt/index.ts";
+import { createPgReminderStore } from "../../src/modules/next-action/reminders-pg-store.ts";
+import { actingAs, addDays, createReminderService, reminderToday } from "../../src/modules/next-action/reminders.ts";
 import { asRole, hasCode, openPool, skip, type Pool } from "./pg-helpers.ts";
 import { newTrustWorkspace, openAppPool, seedPerson, tablesHolding, tenantTables, trustServices } from "./trust-pg-fixtures.ts";
 
@@ -225,6 +227,55 @@ test("staff cannot erase, export or complete a request; the owner can export (AC
     assert.equal(d.events.length, p.receipts.length);
     assert.ok(d.ledger.head);
     assert.equal((await s.erasure.exportPerson({ ...w.ctx, role: "owner" }, randomUUID())).ok, false);
+  });
+});
+
+test("the owner's export lists the person's reminders without internal ids, and erasure leaves none (CR2-R11.3, AC-R40.8)", { skip }, async () => {
+  await withPools(async (app, admin) => {
+    const s = trustServices(app);
+    const w = await newTrustWorkspace(s.client);
+    const p = await seedPerson(s, w, `Rem${randomUUID().slice(0, 8)}`, 55);
+    const other = await seedPerson(s, w, `RemO${randomUUID().slice(0, 8)}`, 56);
+    const svc = createReminderService({ store: createPgReminderStore(s.client) });
+    const as = actingAs(w.ctx, w.staff);
+    const day = reminderToday(w.ctx, "Asia/Kolkata");
+    const call = await svc.schedule({ personId: p.id, dueOn: day, kind: "call", note: "Ask about the Diwali order" }, as);
+    const follow = await svc.schedule({ personId: p.id, dueOn: addDays(day, 3), kind: "follow_up", assigneeId: w.staff }, as);
+    await svc.done(call.id, as);
+    await svc.snooze(follow.id, addDays(day, 5), as);
+    await svc.schedule({ personId: other.id, dueOn: day, kind: "meeting", note: "Someone else's reminder" }, as);
+
+    const ex = await s.erasure.exportPerson({ ...w.ctx, role: "owner" }, p.id);
+    assert.ok(ex.ok);
+    const rows = ex.data.reminders;
+    assert.equal(rows.length, 2, "both of the person's reminders, not the other person's");
+    const [first, second] = rows;
+    assert.deepEqual(
+      { title: first.title, kind: first.kind, note: first.note, dueOn: first.dueOn, snoozedUntil: first.snoozedUntil, state: first.state },
+      { title: `Call ${p.name}`, kind: "call", note: "Ask about the Diwali order", dueOn: day, snoozedUntil: null, state: "done" },
+    );
+    assert.ok(first.doneAt && !Number.isNaN(Date.parse(first.doneAt)), "done time");
+    assert.equal(first.createdAt, call.createdAt);
+    assert.deepEqual(
+      { title: second.title, kind: second.kind, note: second.note, dueOn: second.dueOn, snoozedUntil: second.snoozedUntil, state: second.state, doneAt: second.doneAt },
+      { title: `Follow up with ${p.name}`, kind: "follow_up", note: null, dueOn: addDays(day, 3), snoozedUntil: addDays(day, 5), state: "open", doneAt: null },
+    );
+    assert.equal(second.createdAt, follow.createdAt);
+    // No reminder id, assignee or actor in the file (the JSON download is this data as is).
+    assert.deepEqual(Object.keys(first).sort(), ["createdAt", "doneAt", "dueOn", "kind", "note", "snoozedUntil", "state", "title"]);
+    const body = JSON.stringify(ex.data);
+    for (const id of [call.id, follow.id, w.staff]) assert.equal(body.includes(id), false, id);
+    assert.equal(body.includes("Someone else's reminder"), false);
+    // Staff are still refused.
+    assert.equal((await s.erasure.exportPerson({ ...w.ctx, role: "staff" }, p.id)).ok, false);
+
+    // Erasure: erase_person (0037, restated through 0045) deletes the reminders, so the export then lists none.
+    assert.ok((await s.erasure.eraseAsOwner({ ...w.ctx, role: "owner" }, p.id, w.owner)).ok);
+    assert.equal(await count(admin, "SELECT count(*)::int AS n FROM reminders WHERE workspace_id = $1::uuid AND person_id = $2::uuid", [w.ws, p.id]), 0);
+    const after = await s.erasure.exportPerson({ ...w.ctx, role: "owner" }, p.id);
+    assert.ok(after.ok);
+    assert.deepEqual(after.data.reminders, []);
+    assert.equal(await count(admin, "SELECT count(*)::int AS n FROM reminders WHERE workspace_id = $1::uuid AND person_id = $2::uuid", [w.ws, other.id]), 1, "the other person's reminder stays");
   });
 });
 

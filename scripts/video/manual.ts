@@ -59,7 +59,7 @@ export function markdown(books: BookFile[], url: string): string {
     "",
     `1. Open <${url}/demo> and choose a role. Each sign-in gets a private copy that is removed after 24 hours.`,
     '2. The demo actions on Today load the sample chat and mailbox, a visitor at the booth, and a tamper check of the ledger.',
-    "3. Judge Mode (the panel at the bottom right of a demo copy) is a nine-step tour of the same ground as this manual.",
+    "3. Judge Mode (the panel at the bottom right of a demo copy) is an 11-step tour of the same ground as this manual.",
     "",
     "This manual is made by `scripts/video/manual.ts` from the journeys in `tests/video/journeys.shot.ts`, which run against",
     "the live site like a user would. The same runs record the videos used in the submission video (`docs/video/README.md`).",

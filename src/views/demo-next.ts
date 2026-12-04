@@ -12,6 +12,8 @@ export const DEMO_NEXT_PATHS: readonly string[] = [
   "/?view=showcase#venn-stage",
   "/pipeline",
   "/people",
+  // CR2-R33.2 (W5-05): Judge_Tour step 11, the quick lead page.
+  "/people/new",
   "/revival",
   "/approvals",
   "/consent",

@@ -77,3 +77,20 @@ Today shows a "Demo actions" box in a demo copy.
   (at most 120 days ahead), so Today, reminders and the revival list move with it. They do nothing outside a demo copy.
 - **Paste and stitch.** `/demo` has a paste box with a sample Hinglish chat. Paste it to see the messages join the person
   their card already made, then "Draft a reply" to see a draft appear. With motion off, the end state shows at once.
+- **Judge Mode tour.** The panel lists 11 steps. Steps 1 and 2 are on the public showcase; every other step opens in your
+  own demo copy, made as the owner the first time you follow one.
+  1. Try the Hinglish playground and the X-ray curtain
+  2. Inspect the parallax Venn (Memory, Evidence, Consent)
+  3. Cross-filter the pipeline funnel into the Kanban board
+  4. Hover the facts on the axon and vein Stitch Board
+  5. Test the bounding-box reticle and the Sales and Audit lens
+  6. Move the clock 30 days, then the deal autopsy, Revive, and record what happened
+  7. Verify an export, then break the chain in the simulated tamper lab
+  8. Withdraw and erase details; the chain still verifies
+  9. Offline Expo capture in two taps (three at a college fair), the visitor handshake QR, then the MCP privacy redaction
+     on Kiro Lab. The link opens Expo Mode for the Delhi Stationery Expo in your copy; `/lab` still counts as this step.
+  10. Paste a chat and watch it stitch to Priya Nair (`/demo#paste`)
+  11. Add a quick lead (`/people/new`)
+
+  Steps 10 and 11 are new, and step 9 used to open `/lab`. Steps 1 to 9 kept their numbers, so ticks saved in your browser
+  before the change still mean the same steps.

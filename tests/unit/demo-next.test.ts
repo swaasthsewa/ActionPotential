@@ -30,6 +30,25 @@ test("allow-listed paths and keys parse; anything else is ignored", () => {
   }
 });
 
+test("the allow-list holds every Judge_Tour step target, and the tour's three W5-05 targets resolve inside a copy (CR2-R33.2)", async () => {
+  const { JUDGE_TOUR_STEPS } = await import("../../src/platform/judge-tour.ts");
+  for (const s of JUDGE_TOUR_STEPS) {
+    const n = parseDemoNext(s.next);
+    assert.ok(n, `step ${s.n}: ${s.next} is on the allow-list`);
+    if (n.kind === "path") assert.ok(DEMO_NEXT_PATHS.includes(s.next), `step ${s.n}`);
+  }
+  assert.deepEqual(parseDemoNext("/people/new"), { kind: "path", path: "/people/new" });
+  assert.deepEqual(parseDemoNext("/demo#paste"), { kind: "path", path: "/demo#paste" });
+  const l = lookups("ev-booth", {});
+  assert.equal(await resolveDemoNext({ kind: "expo" }, l), "/capture/ev-booth", "step 9: Expo Mode for this copy's booth event");
+  assert.equal(await resolveDemoNext({ kind: "path", path: "/demo#paste" }, l), "/demo#paste");
+  assert.equal(await resolveDemoNext({ kind: "path", path: "/people/new" }, l), "/people/new");
+  assert.equal(copyHref("expo"), "/api/demo/open?to=expo");
+  assert.equal(copyHref("/people/new"), "/people/new");
+  // Only the quick lead page joins the allow-list: other /people/<x> paths are still refused.
+  for (const bad of ["/people/new/x", "/people/new?x=1", "/people/news"]) assert.equal(parseDemoNext(bad), null, bad);
+});
+
 test("the people the keys open are in every owner copy of the seed", () => {
   const seed = buildSeed(new Date("2026-12-01T09:00:00.000Z"));
   const saved = seed.events.flatMap((e) => e.captures.filter((c) => c.savedAsPerson).map((c) => c.name));

@@ -16,13 +16,18 @@ export interface TodayStore {
   draftsWaiting(workspaceId: string): Promise<number>;
   /** Next-action facts for every Person in the Workspace. */
   people(workspaceId: string): Promise<TodayPersonFacts[]>;
+  /**
+   * CR2-R31.3 (W5-02): how many deals /revival lists for the Workspace at its Clock (demo offset included). The Postgres store
+   * answers with countRevivalCandidates (src/views/revival-store.ts), the count /revival's cards come from.
+   */
+  revivalCandidates(workspaceId: string, system?: () => Date): Promise<number>;
 }
 
 export interface TodaySummary {
   reviewsWaiting: number;
   /** People whose next action is a follow-up due within the week. */
   followUpsDue: number;
-  /** People whose next action is a revival. */
+  /** Deals /revival lists (CR2-R31.3), so the Today button and the Revival page show the same number. */
   revivalCandidates: number;
   draftsWaiting: number;
   /** One plain sentence of where things stand (AC-R34.9). */
@@ -44,21 +49,23 @@ export function todaySentence(c: Pick<TodaySummary, "reviewsWaiting" | "followUp
   return parts.length === 0 ? "Nothing needs you today" : parts.join("; ");
 }
 
-/** Counts follow the Next_Action_Engine, so the Today page and the person page never disagree. */
+/**
+ * Follow-ups follow the Next_Action_Engine, so the Today page and the person page never disagree. Revival candidates are the
+ * deals /revival lists (CR2-R31.3), read from the store, so the Today page and the Revival page never disagree.
+ */
 export async function todaySummary(store: TodayStore, ctx: WorkspaceContext, system?: () => Date): Promise<TodaySummary> {
   const at = now(ctx, system);
-  const [reviewsWaiting, draftsWaiting, people] = await Promise.all([
+  const [reviewsWaiting, draftsWaiting, people, revivalCandidates] = await Promise.all([
     store.reviewsWaiting(ctx.workspaceId),
     store.draftsWaiting(ctx.workspaceId),
     store.people(ctx.workspaceId),
+    store.revivalCandidates(ctx.workspaceId, system),
   ]);
   const weekEnd = at.getTime() + FOLLOW_UP_WEEK_DAYS * DAY_MS;
   let followUpsDue = 0;
-  let revivalCandidates = 0;
   for (const p of people) {
     const a = nextAction(p.facts, at);
     if (a.kind === "follow_up" && a.dueAt !== null && new Date(a.dueAt).getTime() <= weekEnd) followUpsDue++;
-    else if (a.kind === "revive") revivalCandidates++;
   }
   const counts = { reviewsWaiting, followUpsDue, revivalCandidates, draftsWaiting };
   return { ...counts, sentence: todaySentence(counts) };

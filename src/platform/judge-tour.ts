@@ -1,17 +1,21 @@
 // The Judge_Tour (CR-01 task 38.1; CR1-R24.1 to CR1-R24.4, Addendum 15.6 and 16.12). Pure and import-free, so the browser
-// island (components/shell/judge-tour.tsx) bundles it as is. It holds the 9 steps, where each one opens, which step the current
+// island (components/shell/judge-tour.tsx) bundles it as is. It holds the 11 steps, where each one opens, which step the current
 // page is, and the progress stored per browser under `ap-judge-tour`.
 //
 // A step's `next` is what the demo sign-in posts (src/views/demo-next.ts keeps the same allow-list): a path, or a key for a page
-// whose id exists only inside a demo copy (`stitch`, `card-xray`). Steps on public pages (the showcase and /lab) open straight
-// away for a visitor: those pages are the same without a copy. Every other step starts the visitor's demo copy first, as the
-// owner, and a copy that already exists is reused (16.12).
+// whose id exists only inside a demo copy (`stitch`, `card-xray`, `expo`). Steps on the public showcase open straight away for a
+// visitor: that page is the same without a copy. Every other step starts the visitor's demo copy first, as the owner, and a
+// copy that already exists is reused (16.12).
+//
+// CR2-R33.2 (W5-05): step 9 opens Expo Mode for the copy's booth event (it opened /lab; /lab still counts as step 9 for the MCP
+// redaction), and paste-and-stitch (10) and the quick lead (11) have their own steps. Steps 1 to 9 keep their numbers, so
+// progress stored before (step numbers in `done`) keeps its meaning and needs no migration.
 
 export const JUDGE_TOUR_KEY = "ap-judge-tour";
-export const TOUR_STEP_COUNT = 9;
+export const TOUR_STEP_COUNT = 11;
 
 export interface TourStep {
-  /** 1 to 9. */
+  /** 1 to 11. */
   n: number;
   text: string;
   /** Where the step is, in words, for the row's link. */
@@ -31,7 +35,9 @@ export const JUDGE_TOUR_STEPS: readonly TourStep[] = [
   { n: 6, text: "Move the clock 30 days, then the deal autopsy, Revive, and record what happened", where: "Revival and Approvals", next: "/revival", publicHref: null },
   { n: 7, text: "Verify an export, then break the chain in the simulated tamper lab", where: "Trust panel", next: "/consent#trust-panel", publicHref: null },
   { n: 8, text: "Withdraw and erase details; the chain still verifies", where: "Passport wallet", next: "/consent#passport-wallet", publicHref: null },
-  { n: 9, text: "Offline Expo capture in two taps (three at a college fair), the visitor handshake QR and the MCP privacy redaction", where: "Kiro Lab", next: "/lab", publicHref: "/lab" },
+  { n: 9, text: "Offline Expo capture in two taps (three at a college fair), the visitor handshake QR, then the MCP privacy redaction on Kiro Lab", where: "Expo Mode", next: "expo", publicHref: null },
+  { n: 10, text: "Paste a chat and watch it stitch to Priya Nair", where: "Paste and stitch", next: "/demo#paste", publicHref: null },
+  { n: 11, text: "Add a quick lead", where: "Quick lead", next: "/people/new", publicHref: null },
 ];
 
 /** Who is following the tour: a visitor without a copy, or a member of a demo copy. The panel is never shown otherwise. */
@@ -55,7 +61,8 @@ export function stepLink(step: TourStep, mode: TourMode): StepLink {
 
 /**
  * The step of the page being shown, or null. `/` counts as the showcase only for a visitor or with `?view=showcase` (a copy's
- * `/` is Today). A person's page is step 4, or step 5 at `#card-xray`; `/approvals` is part of step 6.
+ * `/` is Today). A person's page is step 4, or step 5 at `#card-xray`; `/approvals` is part of step 6; Expo Mode and /lab are
+ * step 9; `/demo` is step 10 at `#paste` only (without it, it is the persona page); the quick lead page `/people/new` is 11.
  */
 export function currentStep(loc: { pathname: string; search?: string; hash?: string }, mode: TourMode): number | null {
   const path = loc.pathname.length > 1 && loc.pathname.endsWith("/") ? loc.pathname.slice(0, -1) : loc.pathname;
@@ -66,6 +73,8 @@ export function currentStep(loc: { pathname: string; search?: string; hash?: str
     return hash === "#venn-stage" ? 2 : 1;
   }
   if (path === "/pipeline") return 3;
+  if (path === "/people/new") return 11;
+  if (path === "/demo") return hash === "#paste" ? 10 : null;
   if (/^\/people\/[^/]+$/.test(path)) return hash === "#card-xray" ? 5 : 4;
   if (path === "/revival" || path === "/approvals") return 6;
   if (path === "/consent") return hash === "#passport-wallet" ? 8 : 7;
@@ -108,7 +117,7 @@ export function setStepDone(p: TourProgress, n: number, done: boolean): TourProg
   return { ...p, done: (done ? [...rest, n] : rest).sort((a, b) => a - b) };
 }
 
-/** The header button's text: "Judge Mode (3-minute tour · n/9)", where n is the number of ticked steps. */
+/** The header button's text: "Judge Mode (3-minute tour · n/11)", where n is the number of ticked steps. */
 export const tourTitle = (p: TourProgress): string => `Judge Mode (3-minute tour · ${p.done.length}/${TOUR_STEP_COUNT})`;
 
 /**

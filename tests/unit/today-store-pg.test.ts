@@ -10,10 +10,11 @@ import type { TxClient } from "../../src/platform/tenancy/index.ts";
 import { createPgTodayStore, hotCaptureTimes, loadPersonFacts } from "../../src/views/today-store.ts";
 import { loadDuplicateRecords, loadReviewRecords } from "../../src/views/review-store.ts";
 import { createPgReviewActionStore } from "../../src/views/review-actions-store.ts";
-import { lastDraftTimes } from "../../src/views/revival-store.ts";
+import { countRevivalCandidates, lastDraftTimes } from "../../src/views/revival-store.ts";
 import { createIdentityResolver } from "../../src/modules/identity/index.ts";
 import { createPgIdentityStore } from "../../src/modules/identity/pg-store.ts";
 import { todaySummary } from "../../src/modules/today/index.ts";
+import { nextAction } from "../../src/modules/next-action/index.ts";
 import { asRole, newWorkspace, openPool, skip, type Pool } from "./pg-helpers.ts";
 
 const poolClient = (pool: Pool): TxClient => createPgTx(pool as unknown as PgPool).client;
@@ -136,7 +137,13 @@ test("a hot capture within 3 days makes a follow-up, and a person revived after 
 
     const s = await todaySummary(createPgTodayStore(client), { workspaceId: ws, clockOffsetDays: 0 });
     assert.equal(s.followUpsDue, 1, "the hot capture of yesterday");
-    assert.equal(s.revivalCandidates, 1, "the person revived 20 days ago is left out");
+    // AC-R10.5 still holds for the person's next action: the person revived 20 days ago is not a revive candidate there.
+    assert.equal(nextAction(f.get(ids.stalled)!, new Date()).kind, "revive");
+    assert.notEqual(nextAction(f.get(ids.revived)!, new Date()).kind, "revive", "the person revived 20 days ago is left out");
+    // CR2-R31.3 (W5-02): Today's revival count is the deals /revival lists. Both stalled deals are listed there (the Revive
+    // preflight refuses the recently revived one), so Today counts 2; it counted next actions of kind revive (1) before.
+    assert.equal(s.revivalCandidates, await countRevivalCandidates(client, ws));
+    assert.equal(s.revivalCandidates, 2);
   } finally {
     await pool.end();
   }

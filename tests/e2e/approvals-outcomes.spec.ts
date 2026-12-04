@@ -12,7 +12,7 @@
 // WRITTEN, NOT RUN YET (the lead runs Playwright at the phase gate).
 import type { Page } from "@playwright/test";
 import { expect, expectNoAxeViolationsInAllThemes, expectNoHorizontalScroll, test } from "./fixtures.ts";
-import { handOverLink, open, persona, settled } from "./demo-helpers.ts";
+import { draftsWaiting, handOverLink, open, persona, SAMPLE_CAMPAIGN_DRAFTS, SAMPLE_REMINDERS, settled } from "./demo-helpers.ts";
 import { I_SENT_IT_LABEL, OUTCOME_NOTICES, OUTCOME_REFUSALS, REMIND_LEGEND } from "../../src/modules/outcomes/index.ts";
 import { STRIP_EXPLAINER, STRIP_TITLE } from "../../src/views/approval-outcomes.ts";
 import { dayLabel } from "../../src/views/day-label.ts";
@@ -22,6 +22,11 @@ test.describe.configure({ timeout: 180_000 });
 const KABIR = "Kabir Mehta";
 const REASON_NOW = "Our new term prices start next month.";
 const REPLY = "Thank you, please share the new price list for 200 lab kits.";
+/**
+ * CR2-R31.4 (W5-04): an owner copy starts with the sample campaign's draft on the desk and the sample Reminders on Today (for
+ * other people than Kabir), so a check that Today has no reminder for Kabir looks at his items only.
+ */
+const kabirReminders = (page: Page) => page.getByRole("region", { name: "Reminders due" }).locator("li[data-reminder]").filter({ hasText: KABIR });
 
 /** Revives Kabir from /revival on the channel, approves the draft and hands it over. Returns the draft id. */
 async function handedOver(page: Page, channel: "whatsapp" | "email"): Promise<string> {
@@ -60,7 +65,7 @@ test("after hand-over: not sent yet, I sent it sets a reminder on Today, then Th
   const draftId = await handedOver(page, "whatsapp");
 
   // The draft left the open desk (AC-R11.5) and waits in "After hand-over" with the leaf pill and the strip.
-  await expect(sentence(page)).toHaveText("No drafts are waiting for you");
+  await expect(sentence(page)).toHaveText(draftsWaiting(SAMPLE_CAMPAIGN_DRAFTS));
   const card = closedCard(page, draftId);
   await expect(card.getByRole("heading", { level: 3 })).toHaveText(`${KABIR}: Follow-up by WhatsApp`);
   // CR2-P7: opening WhatsApp is not sending, so the pill says so and Today has no reminder yet.
@@ -75,7 +80,7 @@ test("after hand-over: not sent yet, I sent it sets a reminder on Today, then Th
   await expectNoHorizontalScroll(page);
   await expectNoAxeViolationsInAllThemes(page);
   await open(page, "/");
-  await expect(page.getByRole("region", { name: "Reminders due" })).toHaveCount(0);
+  await expect(kabirReminders(page)).toHaveCount(0);
   await open(page, "/approvals");
 
   // I sent it · remind me on …: its own route, with a radio group (3 days chosen to start with) and a date input (CR2-R19.2).
@@ -100,11 +105,12 @@ test("after hand-over: not sent yet, I sent it sets a reminder on Today, then Th
   await expect(sentLog).toContainText(`You marked it as sent. Today will remind you on ${due} to check whether they replied.`);
   await expect(card.locator(".app-status .status-badge")).toHaveText(`Sent · reminder on ${due}`);
   await open(page, "/");
-  await expect(page.getByRole("heading", { level: 1 })).toContainText("1 reminder is due this week");
+  await expect(page.getByRole("heading", { level: 1 })).toContainText(`${1 + SAMPLE_REMINDERS.length} reminders are due this week`);
   const reminders = page.getByRole("region", { name: "Reminders due" });
   await expect(reminders.getByRole("link", { name: KABIR, exact: true })).toHaveAttribute("href", /^\/people\/[0-9a-f-]{36}$/);
   // The one reminder shows once (the user reminder I sent it made), so its words are the reminder list's.
-  await expect(reminders).toContainText(/Due (today|tomorrow|on \d{1,2} [A-Z][a-z]{2} \d{4})/);
+  await expect(kabirReminders(page)).toHaveCount(1);
+  await expect(kabirReminders(page)).toContainText(/Due (today|tomorrow|on \d{1,2} [A-Z][a-z]{2} \d{4})/);
 
   // After I sent it the strip offers only what may replace it.
   await open(page, "/approvals");
@@ -154,7 +160,7 @@ test("after hand-over: not sent yet, I sent it sets a reminder on Today, then Th
 
   // The reply answered the reminder, so Today no longer lists it.
   await open(page, "/");
-  await expect(page.getByRole("region", { name: "Reminders due" })).toHaveCount(0);
+  await expect(kabirReminders(page)).toHaveCount(0);
 });
 
 test("Said a clear no: the log card and pill say so, and /revival no longer offers Revive for Kabir (CR1-P2)", async ({ page }) => {
@@ -211,5 +217,5 @@ test("I sent it on a chosen date: the pill names it and Today has no reminder th
   await expectNoAxeViolationsInAllThemes(page);
   // A month away is past this week, so Today lists no reminder for it yet.
   await open(page, "/");
-  await expect(page.getByRole("region", { name: "Reminders due" })).toHaveCount(0);
+  await expect(kabirReminders(page)).toHaveCount(0);
 });

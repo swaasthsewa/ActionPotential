@@ -6,6 +6,8 @@
 // reply" and the draft appearing (components/stitch/paste-stitch.tsx). A visitor starts an owner copy to paste; a member of
 // a real workspace is sent to Paste a chat on Imports, so nothing from this page lands in a real workspace.
 // CR-02 W2-K4 (CR2-R31.1): inside a demo copy, the time travel pills (components/showcase/time-travel.tsx).
+// CR-02 W5-03 (CR2-R32.7): inside a demo copy the shell shows the member top bar here (chrome-model.ts), and the persona buttons
+// read "Start a fresh copy as ..." with one line under them; they carry no `next`, so each one makes a new copy.
 import { AppPage } from "../../components/shell/app-page.tsx";
 import { PasteStitch } from "../../components/stitch/paste-stitch.tsx";
 import { TimeTravelPills } from "../../components/showcase/time-travel.tsx";
@@ -43,11 +45,11 @@ async function viewer(): Promise<Viewer> {
 
 export default async function DemoPage({ searchParams }: { searchParams?: Promise<{ error?: string; next?: string; pasted?: string; paste_error?: string }> }) {
   const q = (await searchParams) ?? {};
-  const view = demoPageView(demoEnabled());
+  const who = await viewer();
+  const view = demoPageView(demoEnabled(), who.kind);
   const error = demoErrorText(q.error);
   // CR-01 task 37.2: a showcase or Judge_Tour link carries the page to open in the new copy; only allow-listed values pass on.
-  const next = parseDemoNext(q.next) ? q.next : undefined;
-  const who = await viewer();
+  const next = view.carriesNext && parseDemoNext(q.next) ? q.next : undefined;
   let at = systemNow();
   let offset: number | null = null;
   let board: PasteBoardView | null = null;
@@ -89,12 +91,13 @@ export default async function DemoPage({ searchParams }: { searchParams?: Promis
               <form method="post" action="/api/auth/demo">
                 <input type="hidden" name="persona" value={p.persona} />
                 {next ? <input type="hidden" name="next" value={next} /> : null}
-                <button type="submit">Sign in as {p.label.toLowerCase()}</button>
+                <button type="submit">{p.button}</button>
               </form>
             </li>
           ))}
         </ul>
       ) : null}
+      {view.replaces ? <p className="app-muted">{view.replaces}</p> : null}
 
       {showPaste ? (
         <section id="paste" className="card pad demo-section demo-paste" aria-labelledby="demo-paste-h">
