@@ -297,3 +297,10 @@ export function ecsCredentialsUriFromEnv(): string | undefined {
   const v = process.env.AWS_CONTAINER_CREDENTIALS_RELATIVE_URI;
   return v === undefined || v === "" ? undefined : v;
 }
+
+/** The variables the Bedrock live smoke test reads (scripts/smoke/bedrock-live.ts, CR-02 W5-07). Not EnvShape keys: no process reads them. */
+export const BEDROCK_SMOKE_VARS = ["AWS_REGION", "AP_CREDENTIALS_SOURCE", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN", "AI_TEXT_MODEL_ID", "AI_VISION_MODEL_ID", "AP_SMOKE_CARD"] as const;
+
+export function bedrockSmokeEnvFromEnv(): Partial<Record<(typeof BEDROCK_SMOKE_VARS)[number], string>> {
+  return Object.fromEntries(BEDROCK_SMOKE_VARS.flatMap((k) => (process.env[k] === undefined ? [] : [[k, process.env[k]]])));
+}

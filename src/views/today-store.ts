@@ -16,7 +16,7 @@ import { LISTED_PERSON_SQL } from "../modules/identity/pg-store.ts";
 import { now } from "../platform/clock/index.ts";
 import { HOT_WINDOW_DAYS } from "../modules/next-action/index.ts";
 import { countReviewWaiting } from "./review-store.ts";
-import { lastDraftTimes } from "./revival-store.ts";
+import { countRevivalCandidates, lastDraftTimes } from "./revival-store.ts";
 import type { WorkspaceContext } from "../platform/clock/index.ts";
 import type { Reminder } from "../modules/next-action/contracts.ts";
 import { addDays, createReminderService, reminderToday, type ReminderFilter } from "../modules/next-action/reminders.ts";
@@ -185,6 +185,8 @@ export function createPgTodayStore(client: TxClient): PgTodayStore {
     reviewsWaiting: (ws) => countReviewWaiting(client, ws),
     draftsWaiting: (ws) => count(ws, "SELECT count(*) AS n FROM drafts WHERE workspace_id = $1::uuid AND status = 'waiting'"),
     people: async (ws) => (await loadPersonFacts(client, ws)).facts,
+    // CR2-R31.3: the deals /revival lists, through the same count.
+    revivalCandidates: (ws, system) => countRevivalCandidates(client, ws, system),
     quotedValue: async (ws, basisPersonIds) => {
       if (basisPersonIds.length === 0) return { minor: 0, deals: 0 };
       const rows = await withWorkspace(client, ws, async (tx) =>

@@ -1,7 +1,8 @@
 // Time travel in a demo copy (CR-02 W2-K4): CR2-R31.1, CR2-R31.2, CR2-P11 (the Postgres half is
 // tests/unit/demo-clock-pg.test.ts). The pills "+14 days", "+30 days" and "Reset" are on /demo inside a copy (and, once Z0
 // mounts them, in the Judge Mode panel). A reminder due in 10 days is overdue on Today after +14 days; Suresh Kulkarni's deal is
-// on Revival after +30 days; Reset brings both back. A real workspace's post is refused with fixed words and changes nothing.
+// on Revival after +30 days; Reset brings both back. CR2-R31.3 (W5-02): Today's "Review revival queue (n)" and /revival list the
+// same n, before and after +30 days. A real workspace's post is refused with fixed words and changes nothing.
 // Runs in each viewport project (desktop-1440, mobile-360, narrow-320) with axe in every theme. Needs DEMO_ENABLED=true.
 // Written in Wave 2 and not run by the zone (owner rule: local e2e runs only at the end of a wave, by Z0).
 import type { Page } from "@playwright/test";
@@ -74,6 +75,35 @@ test("after +30 days Suresh Kulkarni's quoted deal has gone quiet and is on Revi
   await open(page, "/revival");
   await expect(page.locator("li.autopsy-card").filter({ hasText: "Suresh Kulkarni" })).toHaveCount(1);
   await expectNoHorizontalScroll(page);
+  await press(page, "Reset");
+});
+
+/** Reads n from Today's "Review revival queue (n)", checks the h1 sentence says the same n, and that /revival lists n deals. */
+async function todayMatchesRevival(page: Page): Promise<number> {
+  await open(page, "/");
+  const button = page.getByRole("link", { name: /^Review revival queue \(\d+\)$/ });
+  await expect(button).toHaveAttribute("href", "/revival");
+  const n = Number(/\((\d+)\)$/.exec((await button.textContent()) ?? "")?.[1] ?? NaN);
+  expect(Number.isInteger(n)).toBe(true);
+  const sentence = page.locator(".today-title .today-sentence");
+  if (n > 0) await expect(sentence).toContainText(`${n} stalled ${n === 1 ? "deal is" : "deals are"} worth reviving`);
+  else await expect(sentence).not.toContainText("worth reviving");
+  await button.click();
+  await page.waitForURL((u) => u.pathname === "/revival");
+  await settled(page);
+  await expect(page.locator("li.autopsy-card")).toHaveCount(n);
+  await expect(page.getByRole("heading", { level: 1 })).toContainText(n === 0 ? "No stalled deals are worth reviving right now" : `${n} stalled ${n === 1 ? "deal is" : "deals are"} worth reviving`);
+  return n;
+}
+
+test("CR2-R31.3 (W5-02): Today's revival queue count is the number of deals /revival lists, before and after +30 days", async ({ page }) => {
+  await persona(page, "Owner");
+  const before = await todayMatchesRevival(page);
+  expect(before).toBeGreaterThan(0);
+  await press(page, "+30 days");
+  await expect(pills(page).getByRole("status")).toHaveText("The demo clock is 30 days ahead.");
+  const after = await todayMatchesRevival(page);
+  expect(after).toBeGreaterThan(before);
   await press(page, "Reset");
 });
 

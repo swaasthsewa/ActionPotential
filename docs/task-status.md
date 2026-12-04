@@ -13,7 +13,7 @@ Source: `.kiro/specs/action-potential-cr-02/tasks.md`.
 
 | Checkboxes | Ticked | Open | Total |
 |---|---|---|---|
-| Parent tasks | 83 | 3 | 86 |
+| Parent tasks | 87 | 3 | 90 |
 | Sub-tasks | 0 | 0 | 0 |
 
 | Task | Title | Status | Note |
@@ -104,6 +104,10 @@ Source: `.kiro/specs/action-potential-cr-02/tasks.md`.
 | W4-01 | Deploy and prove the golden path on the public URL ▶ video | Open |  |
 | W4-02 | Gallery screenshots and the screenshot book ▶ video | Open |  |
 | W4-03 | Kiro evidence, AI-tool disclosure, video, Devpost, tag ▶ video | Open |  |
+| W5-01 | Expo Mode: the agreement answer never carries over to the next visitor | Done | Verified 2026-12-04 on fix/expo-agreement-reset: unit 2920 of 2920 with Postgres; e2e expo, capture-modes and demo-path at 1440, 360 and 320 px (expo 36 passed); lint, typecheck and every check. |
+| W5-07 | Live smoke test for the Bedrock text and vision adapters | Done | Verified 2026-12-04 on fix/w5-07-bedrock-smoke: unit 2934 of 2934 with Postgres; bedrock-live 14 of 14 (injected fetch; failed first with the script |
+| W5-02 | Today's revival count matches /revival | Done | Verified 2026-12-04 on fix/w5-02-revival-count: Postgres `today-revival-count-pg` failed first (fresh copy: Today 0, /revival 1), then passed (fresh copy 1 = 1, +30 days 2 = 2, 1 protected left out); unit and Postgres t… |
+| W5-04 | Seed sample reminders and a draft campaign in each owner demo copy | Done | Verified 2026-12-04 on fix/w5-04-demo-seed: Postgres slot 3, demo-seed-samples-pg 4 of 4 (failed first with 0 reminders and 0 campaigns), demo-seed-cases-pg 9 of 9 and the other demo-copy Postgres tests green; owner cop… |
 
 ## CR-01 change request (audit fixes and AP Visual System v1)
 

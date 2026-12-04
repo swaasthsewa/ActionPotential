@@ -1,0 +1,58 @@
+name: bedrock-smoke
+# Live Bedrock smoke test on the host (CR-02 W5-07, CR2-R38.1, decisions D8 and OD-E). Manual only, on main: the deploy role
+# trusts only refs/heads/main. It sends one fixed command to the instance with SSM Run Command, the same path the deploy
+# workflow uses and the same role (no new permission): scripts/smoke/bedrock-live.ts runs inside the running web container,
+# with the instance role, against synthetic data only (a sample Hinglish chat and the repo's sample card). It does not change
+# AI_MODE or SANDBOX_MODE, the site or the database. The job prints the script's output, which holds no credentials, headers
+# or prompts, and fails when the script exits non-zero (1: a check failed; 2: not configured).
+#
+# Repository variables: AWS_DEPLOY_ROLE_ARN, AP_INSTANCE_ID, AWS_REGION (optional, default ap-south-1).
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      AWS_REGION: ${{ vars.AWS_REGION || 'ap-south-1' }}
+      INSTANCE_ID: ${{ vars.AP_INSTANCE_ID }}
+      ROLE_ARN: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+    steps:
+      - name: Check the branch and the repository variables
+        run: |
+          [ "$GITHUB_REF" = "refs/heads/main" ] || { echo "::error::Run this workflow on main (this run: $GITHUB_REF)."; exit 1; }
+          printf '%s' "$ROLE_ARN" | grep -Eq '^arn:aws[a-z-]*:iam::[0-9]{12}:role/actionpotential-github-deployer$' || { echo "::error::Set AWS_DEPLOY_ROLE_ARN to the stack output GitHubDeployRoleArn."; exit 1; }
+          [ -n "$INSTANCE_ID" ] || { echo "::error::Set the repository variable AP_INSTANCE_ID (stack output InstanceId)."; exit 1; }
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          role-session-name: actionpotential-bedrock-smoke-${{ github.run_id }}
+          aws-region: ${{ env.AWS_REGION }}
+      - name: Run scripts/smoke/bedrock-live.ts in the web container
+        run: |
+          COMMANDS=$(jq -n --arg region "$AWS_REGION" '[ "set -euo pipefail", "cd /opt/actionpotential",
+            "docker compose exec -T -e AWS_REGION=\($region) -e AP_CREDENTIALS_SOURCE=ec2 web node --experimental-strip-types scripts/smoke/bedrock-live.ts" ]')
+          CMD_ID=$(aws ssm send-command --region "$AWS_REGION" --instance-ids "$INSTANCE_ID" \
+            --document-name AWS-RunShellScript --comment "bedrock smoke" --timeout-seconds 300 \
+            --parameters "{\"commands\":$COMMANDS}" --query 'Command.CommandId' --output text)
+          echo "SSM command $CMD_ID sent"
+          for _ in $(seq 1 60); do
+            STATUS=$(aws ssm get-command-invocation --region "$AWS_REGION" --command-id "$CMD_ID" --instance-id "$INSTANCE_ID" --query Status --output text 2>/dev/null || echo Pending)
+            case "$STATUS" in Success|Failed|Cancelled|TimedOut) break ;; esac
+            sleep 5
+          done
+          for field in StandardOutputContent StandardErrorContent; do
+            echo "--- $field ---"
+            aws ssm get-command-invocation --region "$AWS_REGION" --command-id "$CMD_ID" --instance-id "$INSTANCE_ID" --query "$field" --output text
+          done
+          echo "status: $STATUS"
+          [ "$STATUS" = Success ]
