@@ -1686,3 +1686,38 @@ rollbacks. Also: `.dockerignore` now leaves out the screenshots, the manual, the
 
 **README (2026-12-04).** The owner to-do lines were moved from the README to `docs/submission.md`, so the README reads as
 the project's front page: the feature graph, the live demo, the manual and the gallery first, then how it was built.
+
+## Access for running the project end to end (2026-12-04, waiting for the owner)
+
+What the agent can do today, checked from its sandbox: push branches, open and merge pull requests, start workflows
+(`workflow_dispatch`) and read their logs; the GitHub token has admin on the repository. What it cannot do: read or set
+repository variables and secrets (the sandbox blocks those endpoints), or reach AWS at all (no credentials). The existing
+GitHub deploy role (`actionpotential-github-deployer`, OIDC, `main` only) can push the three images to ECR and send the
+deploy command to the one instance, nothing else.
+
+**1. App deploys.** The owner sets four repository variables once: `AWS_DEPLOY_ROLE_ARN`, `AP_INSTANCE_ID`, `PUBLIC_URL`
+(`https://13-234-126-183.sslip.io`, also used by the daily demo check, which fails while it is unset) and optionally
+`AWS_REGION`. Then the agent merges to `main`, starts the deploy workflow, and reads its result. No new AWS permission.
+
+**2. Infrastructure changes and SSM parameters** (the S3 CORS fix, the Transcribe permissions, the new model and Transcribe
+settings).
+- (A) A second GitHub OIDC role and an `infra` workflow that runs `cdk deploy` from `main` only, plus a narrow
+  `ssm:PutParameter` on `/actionpotential/*`. Pros: no stored keys, every change goes through a reviewed pull request and is
+  logged in CloudTrail and the Actions log. Cons: a role that can change the whole stack (CDK's default bootstrap gives
+  CloudFormation administrator rights). Impact: one more role in the stack; the owner runs one `cdk deploy` to create it;
+  reversible by deleting the role.
+- (B) The owner pastes short-lived AWS keys into the chat. Pros: works at once. Cons: keys in a chat and a sandbox, they
+  expire within hours, no link to a reviewed change. Rejected.
+- (C) Infrastructure stays manual: the owner runs `cdk deploy` when the stack changes. Pros: no new permission. Cons: one
+  manual step per infrastructure change (rare: two are pending now).
+- **Recommended: A,** with the mitigations: trust only `repo:swaasthsewa/ActionPotential:ref:refs/heads/main`; a GitHub
+  environment `infra` with the owner as required reviewer, so every infrastructure run waits for one click; session of one
+  hour; SSM writes limited to `/actionpotential/*` and never to the `*_SECRET` or `*_KEY` parameters. C until it exists.
+
+**3. Watching production.** A `status` workflow on the existing deploy role (no new permission): it sends a read-only
+command to the instance and returns `docker compose ps`, the last 200 log lines of each service and `/api/health`, with
+known secrets masked. Lets the agent find and fix production errors without the operator console, which needs the
+owner's TOTP.
+
+**Stays with the owner:** making the repository public, the Kiro screen recording, the voice-over, the AI tools list,
+the Devpost entry and choosing the commit for the `submission` tag.
