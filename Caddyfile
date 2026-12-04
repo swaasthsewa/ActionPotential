@@ -28,3 +28,11 @@
 http://{$DOMAIN} {
 	redir https://{$DOMAIN}{uri} permanent
 }
+
+# The address the site had before (PREVIOUS_SITE, SSM /actionpotential/PREVIOUS_SITE, for example 13-234-126-183.sslip.io):
+# Caddy keeps a certificate for it and sends every request on to the same path on DOMAIN. Receipts and drafts issued under
+# the old address carry it in their withdraw links, so those links must keep working (a person can always withdraw).
+# Without the parameter, docker-compose.yml sets http://localhost, which only the host itself can reach.
+{$PREVIOUS_SITE} {
+	redir https://{$DOMAIN}{uri} permanent
+}

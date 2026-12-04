@@ -20,6 +20,8 @@ services:
       - "443:443"
     environment:
       DOMAIN: ${DOMAIN}
+      # The old address, redirected to DOMAIN (Caddyfile); unset, a local-only placeholder.
+      PREVIOUS_SITE: ${PREVIOUS_SITE:-http://localhost}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
