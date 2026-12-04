@@ -666,3 +666,9 @@ Written on 2026-12-01 during the task status audit. The deploy itself happened o
   302 passed (6 skipped each).
 - **Final:** unit 2915 of 2915 with Postgres; infra 24 of 24; lint, typecheck, the Next.js 16 build and every check script
   pass; `npm audit --omit=dev` reports no vulnerability.
+
+### 2026-12-04 | Wave 5: pre-submission fixes
+
+- **W5-01** (CR2-R12.6, replaces AC-R3.3b): Expo Mode starts every capture with no agreement chosen and keeps no answer
+  on the phone; a device that stored one forgets it on load. A card with nothing chosen is still saved as not asked with
+  the visitor QR offered.

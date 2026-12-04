@@ -823,7 +823,8 @@ It adds to the original and CR-01 plans and does not change them, except that CR
 Fixes found after the Wave 4 release, one branch and one pull request each (`fix/<short-name>`), built test first, before
 the code freeze on 2026-12-04 at 15:30 UTC.
 
-- [ ] W5-01 Expo Mode: the agreement answer never carries over to the next visitor
+- [x] W5-01 Expo Mode: the agreement answer never carries over to the next visitor
+  - Verified 2026-12-04 on fix/expo-agreement-reset: unit 2920 of 2920 with Postgres; e2e expo, capture-modes and demo-path at 1440, 360 and 320 px (expo 36 passed); lint, typecheck and every check.
   - Zone: Z0 · Size: S · Source: owner review of Expo Mode, 2026-12-04
   - Files: `components/expo-capture.tsx`, `src/views/expo-consent.ts`; tests `tests/unit/expo-consent.test.ts`,
     `tests/e2e/expo.spec.ts`

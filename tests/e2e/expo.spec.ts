@@ -64,9 +64,10 @@ test("a card is captured in two taps, saved within a second, and synced", async 
   // A card given for a follow-up is not a not-asked save: no "Ask now".
   await expect(page.locator(".expo-ask")).toHaveCount(0);
 
-  // The answer stays selected for the next card at this Event (AC-R3.7a).
+  // CR2-R12.6 (W5-01) replaces AC-R3.3b: the answer does not stay selected for the next card, also after a reload; each
+  // visitor gives their own (this test asserted the old carry-over before).
   await page.reload();
-  await expect(page.getByRole("radio", { name: "They gave me their card for a follow-up" })).toBeChecked();
+  await expect(page.getByRole("radio", { name: "They gave me their card for a follow-up" })).not.toBeChecked();
 });
 
 test("CR2-R12.1: a save with no answer is never silent: 'Ask now' with the visitor QR one tap away, still in two taps", async ({ page }) => {

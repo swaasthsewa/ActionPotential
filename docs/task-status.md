@@ -13,7 +13,7 @@ Source: `.kiro/specs/action-potential-cr-02/tasks.md`.
 
 | Checkboxes | Ticked | Open | Total |
 |---|---|---|---|
-| Parent tasks | 83 | 4 | 87 |
+| Parent tasks | 84 | 3 | 87 |
 | Sub-tasks | 0 | 0 | 0 |
 
 | Task | Title | Status | Note |
@@ -104,7 +104,7 @@ Source: `.kiro/specs/action-potential-cr-02/tasks.md`.
 | W4-01 | Deploy and prove the golden path on the public URL ▶ video | Open |  |
 | W4-02 | Gallery screenshots and the screenshot book ▶ video | Open |  |
 | W4-03 | Kiro evidence, AI-tool disclosure, video, Devpost, tag ▶ video | Open |  |
-| W5-01 | Expo Mode: the agreement answer never carries over to the next visitor | Open |  |
+| W5-01 | Expo Mode: the agreement answer never carries over to the next visitor | Done | Verified 2026-12-04 on fix/expo-agreement-reset: unit 2920 of 2920 with Postgres; e2e expo, capture-modes and demo-path at 1440, 360 and 320 px (expo 36 passed); lint, typecheck and every check. |
 
 ## CR-01 change request (audit fixes and AP Visual System v1)
 
