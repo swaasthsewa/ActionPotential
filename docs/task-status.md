@@ -13,7 +13,7 @@ Source: `.kiro/specs/action-potential-cr-02/tasks.md`.
 
 | Checkboxes | Ticked | Open | Total |
 |---|---|---|---|
-| Parent tasks | 91 | 3 | 94 |
+| Parent tasks | 96 | 3 | 99 |
 | Sub-tasks | 0 | 0 | 0 |
 
 | Task | Title | Status | Note |
@@ -112,6 +112,11 @@ Source: `.kiro/specs/action-potential-cr-02/tasks.md`.
 | W5-03 | /demo inside a demo copy looks like part of the app | Done | Verified 2026-12-04 on fix/w5-03-demo-chrome: unit shell-chrome 15/15, chrome-showcase-home 5/5, palette 21/21, demo |
 | W5-05 | Judge Mode tour: own steps for paste-and-stitch and quick lead; the handshake step opens Expo Mode | Done | Verified 2026-12-04 on fix/w5-05-tour-steps: unit judge-tour 13 of 13 (7 failed first), demo-next 9 of 9 (1 failed first), lab 13 of 14 (step 9 failed first, then passed; the kiro-usage count test fails only because of… |
 | W5-08 | Public pages for the submission: no to-do lists, the latest screenshots, and the manual on GitHub Pages | Done | Verified 2026-12-04 on docs/submission-cleanup: gallery retaken from the live site on 72489b8 (72 screenshots, 31 |
+| W6-01 | Kiro Lab link in a demo copy: the member nav, the command palette and the tour's step 9 | Done | Verified 2026-12-04 on fix/w6-01-lab-link: unit shell-chrome 18 of 18 (3 failed first), judge-tour 15 of 15 (failed |
+| W6-05 | Today's reminder note counts the overdue ones as part of the due ones | Done | Verified 2026-12-04 on fix/w6-05-reminder-wording: unit today-reminders 8 of 8 (2 failed first), morning-brief 10 of 10, approval-outcomes 19 of 19; lint, typecheck, check:copy, scan:secrets; e2e reminders written, not… |
+| W6-02 | The home page X-ray slider starts at 52 on every page show and never cuts a panel to a sliver | Done | Verified 2026-12-04 on fix/w6-02-xray-start: unit curtain-view 11 of 11 (5 failed first: the 25 to 85 bounds, keys, |
+| W6-03 | Expo Mode: the folded Judge Mode panel no longer covers the agreement answers or the Capture button on phones | Done | Verified 2026-12-04 on fix/w6-03-judge-bar-expo: unit judge-tour 17/17 (the 4 new cases failed first), styles 15/15, |
+| W6-04 | The /demo staff cards say what is true, and their buttons start the copy in Expo Mode | Done | Verified 2026-12-04 on fix/w6-04-persona-copy: unit demo 20 of 20 (the 2 new W6-04 tests failed first), demo-paste 5 of 5, demo-next 9 of 9, demo-next-pg 1 of 1 and demo-seed-cases-pg on slot 4 (demo-next-pg failed firs… |
 
 ## CR-01 change request (audit fixes and AP Visual System v1)
 

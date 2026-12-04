@@ -189,6 +189,12 @@ test("booth staff and the admissions officer are staff: no owner pages, visitor 
   await expect(nav.getByRole("link", { name: "Today" })).toBeVisible();
   await expect(nav.getByRole("link", { name: "Consent" })).toHaveCount(0);
   await expect(nav.getByRole("link", { name: "Admin" })).toHaveCount(0);
+  // W6-01 (CR2-R5.4): staff in a demo copy get Kiro Lab as the last nav link too, and /lab opens for them.
+  await expect(nav.getByRole("link").last()).toHaveText("Kiro Lab");
+  await nav.getByRole("link", { name: "Kiro Lab", exact: true }).click();
+  await page.waitForURL((u) => u.pathname === "/lab");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("How Kiro built ActionPotential, and what its MCP server sees");
+  await page.goto("/");
   const actions = page.getByRole("region", { name: "Demo actions" });
   await expect(actions.getByRole("button", { name: "Simulate a visitor consenting at the booth" })).toBeVisible();
   await expect(actions.getByRole("button", { name: "Tamper with the ledger" })).toHaveCount(0);
@@ -305,7 +311,9 @@ test("in a demo copy /demo is part of the app: the member top bar and Sign out, 
   expect(await nav(page).getByRole("link").allInnerTexts()).toEqual(today);
   await expect(nav(page).getByRole("link", { name: "Today" })).not.toHaveAttribute("aria-current", /.*/);
   await expect(nav(page).getByRole("button", { name: "Sign out" })).toHaveCount(1);
-  for (const name of ["Product", "How it works", "Pricing", "Trust", "Kiro Lab", "Try the demo"]) await expect(nav(page).getByRole("link", { name, exact: true })).toHaveCount(0);
+  // W6-01 (CR2-R5.4): "Kiro Lab" left this list of showcase links: in a copy it is the member nav's last link, to /lab.
+  for (const name of ["Product", "How it works", "Pricing", "Trust", "Try the demo"]) await expect(nav(page).getByRole("link", { name, exact: true })).toHaveCount(0);
+  await expect(nav(page).getByRole("link").last()).toHaveText("Kiro Lab");
   await expect(page.locator("header#ap-topbar").getByRole("button", { name: "Simulated demo" })).toBeVisible();
   await expect(page.getByRole("contentinfo")).toContainText("All contact names, quotes and phones here are sample data.");
   // The three buttons offer a fresh copy, with one line under them.

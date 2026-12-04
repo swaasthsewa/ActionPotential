@@ -24,6 +24,14 @@ export interface TourStep {
   next: string;
   /** A visitor opens this public page directly; null when the step needs a demo copy. */
   publicHref: string | null;
+  /** W6-01 (CR2-R5.4): words at the end of `text` that are a second link of their own, beside the row's link. */
+  also?: StepAlso;
+}
+
+/** A second link in a step's text: `label` is the last words of the text, and `href` is a public page. */
+export interface StepAlso {
+  label: string;
+  href: string;
 }
 
 export const JUDGE_TOUR_STEPS: readonly TourStep[] = [
@@ -35,10 +43,20 @@ export const JUDGE_TOUR_STEPS: readonly TourStep[] = [
   { n: 6, text: "Move the clock 30 days, then the deal autopsy, Revive, and record what happened", where: "Revival and Approvals", next: "/revival", publicHref: null },
   { n: 7, text: "Verify an export, then break the chain in the simulated tamper lab", where: "Trust panel", next: "/consent#trust-panel", publicHref: null },
   { n: 8, text: "Withdraw and erase details; the chain still verifies", where: "Passport wallet", next: "/consent#passport-wallet", publicHref: null },
-  { n: 9, text: "Offline Expo capture in two taps (three at a college fair), the visitor handshake QR, then the MCP privacy redaction on Kiro Lab", where: "Expo Mode", next: "expo", publicHref: null },
+  { n: 9, text: "Offline Expo capture in two taps (three at a college fair), the visitor handshake QR, then the MCP privacy redaction on Kiro Lab", where: "Expo Mode", next: "expo", publicHref: null, also: { label: "Kiro Lab", href: "/lab" } },
   { n: 10, text: "Paste a chat and watch it stitch to Priya Nair", where: "Paste and stitch", next: "/demo#paste", publicHref: null },
   { n: 11, text: "Add a quick lead", where: "Quick lead", next: "/people/new", publicHref: null },
 ];
+
+/**
+ * A step's text split for the panel (W6-01, CR2-R5.4): `lead` is the row's link and `also` its own link after it.
+ * Step 9 opens Expo Mode and its last words "Kiro Lab" link to /lab; every other step is one link with its whole text.
+ */
+export function stepTextParts(step: TourStep): { lead: string; also: StepAlso | null } {
+  const also = step.also;
+  if (!also || !step.text.endsWith(` ${also.label}`)) return { lead: step.text, also: null };
+  return { lead: step.text.slice(0, -also.label.length - 1), also };
+}
 
 /** Who is following the tour: a visitor without a copy, or a member of a demo copy. The panel is never shown otherwise. */
 export type TourMode = "visitor" | "copy";
@@ -135,3 +153,20 @@ export function visitorNote(): string {
 
 /** The media query for "wide" above: below it the panel starts as the header button alone. */
 export const TOUR_WIDE_QUERY = "(min-width: 640px)";
+
+// W6-03 (CR2-R32.8): on phones the folded panel covered the agreement answers and the Capture button in Expo Mode.
+
+/** Expo Mode (`/capture/<event>`): below 768 px the folded panel is a pill at the bottom right (styles/judge-tour.css). */
+export const compactTour = (pathname: string): boolean => /^\/capture\/[^/]+\/?$/.test(pathname);
+
+/** The pill's visible words and the rest of the header, kept in the button's name as zero-size text. */
+export function titleParts(p: TourProgress): { lead: string; rest: string } {
+  const title = tourTitle(p);
+  const cut = title.indexOf(" (");
+  return { lead: title.slice(0, cut), rest: title.slice(cut) };
+}
+
+/** The folded panel's height: the 44 px header button (--layout-target) inside a 2 px border on each side. */
+export const TOUR_BAR_HEIGHT_PX = 44 + 2 * 2;
+/** Below 768 px, the room at the end of a page with the panel and its bottom scroll padding: the panel plus 16 px. */
+export const TOUR_PAGE_ROOM_PX = TOUR_BAR_HEIGHT_PX + 16;

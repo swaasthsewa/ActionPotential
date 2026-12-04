@@ -24,10 +24,10 @@ builds your own private copy of a sample business, Sharma Educational Supplies, 
 | Role | Button on `/demo` | What you can do |
 |---|---|---|
 | Owner | "Sign in as owner" | Everything: imports, revival, the Approval desk, campaigns, the consent ledger, admin and the demo actions |
-| Booth staff | "Sign in as booth staff" | Expo Mode at the Delhi Stationery Expo and the Pune Book Fair; no owner pages |
-| Admissions officer | "Sign in as admissions officer" | A college open house and a college fair, where students under 18 need a guardian; no owner pages |
+| Booth staff | "Sign in as booth staff" | Opens Expo Mode at the booth; sees the team's people and deals, with no settings, campaigns or consent ledger |
+| Admissions officer | "Sign in as admissions officer" | A school open house and a college fair, where students under 18 need a guardian; opens Expo Mode at the fair; the same limits as booth staff |
 
-In a demo copy, the **Judge Mode** panel at the bottom right is an 11-step tour. The
+In a demo copy, the **Judge Mode** panel at the bottom right is an 11-step tour, and the top bar links to **Kiro Lab**. The
 [manual](docs/manual/README.md) walks the same ground as four people would, one screenshot per step.
 
 ### The golden path

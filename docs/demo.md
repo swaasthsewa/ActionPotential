@@ -88,9 +88,12 @@ Today shows a "Demo actions" box in a demo copy.
   7. Verify an export, then break the chain in the simulated tamper lab
   8. Withdraw and erase details; the chain still verifies
   9. Offline Expo capture in two taps (three at a college fair), the visitor handshake QR, then the MCP privacy redaction
-     on Kiro Lab. The link opens Expo Mode for the Delhi Stationery Expo in your copy; `/lab` still counts as this step.
+     on Kiro Lab. The link opens Expo Mode for the Delhi Stationery Expo in your copy, and the words "Kiro Lab" are a
+     separate link to `/lab`, which still counts as this step.
   10. Paste a chat and watch it stitch to Priya Nair (`/demo#paste`)
   11. Add a quick lead (`/people/new`)
 
   Steps 10 and 11 are new, and step 9 used to open `/lab`. Steps 1 to 9 kept their numbers, so ticks saved in your browser
   before the change still mean the same steps.
+- **Kiro Lab in a demo copy.** Inside a demo copy, as the owner or as staff, the top bar's last link is "Kiro Lab" (`/lab`),
+  and the command palette lists it under Pages. A real workspace's top bar and palette do not show it.
