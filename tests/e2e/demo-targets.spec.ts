@@ -165,6 +165,9 @@ async function expectCurrentStep(page: Page, n: number): Promise<void> {
 test("Judge_Tour steps 9 to 11 in a copy: Expo Mode on the copy's booth event, the paste box, the quick lead (CR2-R33.2)", async ({ page }) => {
   await persona(page, "Owner");
   const booth = (await openExpoEvent(page)).split("/")[2]!;
+  // The panel starts folded off /demo and Today (CR2-R32.7), so open it to read the link.
+  const head = judgeTour(page).getByRole("button", { name: /^Judge Mode/ });
+  if ((await head.getAttribute("aria-expanded")) !== "true") await head.click();
   await expect(judgeTour(page).getByRole("link", { name: /^9\. / })).toHaveAttribute("href", "/api/demo/open?to=expo");
   await tourStep(page, 9);
   await page.waitForURL((u) => u.pathname === `/capture/${booth}`);
