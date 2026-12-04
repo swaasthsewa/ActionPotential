@@ -122,7 +122,9 @@ function personOf(lines: string[], read: Line[]): string | null {
  */
 const CURRENCY_AMOUNT = /(?:₹|\$|\b(?:Rs|INR|USD)\.?)\s?\d[\d,]*(?:\.\d+)?(?:\s?(?:lakhs?|lacs?|crores?|cr|l|k)\b)?(?:\s?\/-)?(?:\s(?:for|per)\s(?:\d+\s[a-z]+|(?!(?:the|a|an|this|that|these|those|our|your|my|it|all|each)\b)[a-z]+))?/gi;
 /** A number with an Indian unit and no currency mark: "12 lakh", "4.5L", "1.2 crore". "L" counts only as a capital: "5 l" is oil. */
-const UNIT_AMOUNT = /\b\d[\d,]*(?:\.\d+)?\s?(?:[Ll]akhs?|LAKHS?|[Ll]acs?|[Cc]rores?|CRORES?|L)\b/g;
+// The digit run is taken whole (a lookahead and a back-reference act as an atomic group) and only from its first digit
+// (not after a digit or "digit,"), so a long run like "1,1,1,..." is read once instead of once per digit with backtracking.
+const UNIT_AMOUNT = /(?<!\d)(?<!\d,)\b(?=(\d[\d,]*))\1(?:\.\d+)?\s?(?:[Ll]akhs?|LAKHS?|[Ll]acs?|[Cc]rores?|CRORES?|L)\b/g;
 
 /** Every amount in a text, in reading order, as typed. Where the two patterns overlap the earlier, then longer, match wins. */
 export function amountsIn(text: string): string[] {
