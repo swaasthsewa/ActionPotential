@@ -377,7 +377,7 @@ export async function publicDeps(): Promise<{ visitor: VisitorDeps; receipt: Rec
 // ---------- demo (tasks 25.2, 25.3) ----------
 
 import { demoAuthDeps } from "./auth-server.ts";
-import { createPgDemoStore, demoBoothEvent, demoPersonByName, isDemoCopy as readIsDemoCopy } from "./modules/demo/pg-store.ts";
+import { createPgDemoStore, demoBoothEvent, demoNextLookupsFor, isDemoCopy as readIsDemoCopy } from "./modules/demo/pg-store.ts";
 import type { DemoNextLookups } from "./views/demo-next.ts";
 import type { DemoStore } from "./modules/demo/index.ts";
 import type { DemoActionDeps } from "./modules/demo/actions.ts";
@@ -407,8 +407,7 @@ export async function demoStore(): Promise<DemoStore> {
 
 /** The copy-only pages a demo sign-in or a Judge_Tour step opens (src/views/demo-next.ts): Expo Mode and a sample person. */
 export async function demoNextLookups(workspaceId: string): Promise<DemoNextLookups> {
-  const client = await workspaceClient();
-  return { boothEvent: () => demoBoothEvent(client, workspaceId), personByName: (name) => demoPersonByName(client, workspaceId, name) };
+  return demoNextLookupsFor(await workspaceClient(), workspaceId);
 }
 
 /**

@@ -10,8 +10,8 @@ Open `/demo` and pick a role. Each click makes a new Demo_Copy and signs you in 
 | Role | Sees | Starts on |
 |---|---|---|
 | Owner | Everything: imports, the consent ledger, settings and the demo actions. All three events. | Today |
-| Booth staff | Expo Mode and the member pages, no owner pages. Delhi Stationery Expo and Pune Book Fair. | Today |
-| Admissions officer | A school open house (an institutional event), no owner pages. Greenfield School Open House only. | Events |
+| Booth staff | Expo Mode and the member pages (Today, Events, Imports, Review, People, Pipeline, Revival, Approvals); no settings, campaigns or consent ledger. Delhi Stationery Expo and Pune Book Fair. | Expo Mode at the Delhi Stationery Expo |
+| Admissions officer | The same pages as booth staff. Greenfield School Open House (an institutional event) and BrightFuture College Fair. | Expo Mode at the BrightFuture College Fair |
 
 Test credentials: there is no password. Each role signs in only with its button on `/demo`. The address of a demo user
 is `<role>-<first 8 characters of the copy's id>@demo.test`, and its password hash can never match, so password sign-in

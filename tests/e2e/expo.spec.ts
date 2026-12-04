@@ -23,7 +23,8 @@ const photo = () => ({ name: "card.png", mimeType: "image/png", buffer: Buffer.c
 async function openExpo(page: Page): Promise<string> {
   await page.goto("/demo");
   await page.getByRole("button", { name: "Sign in as booth staff" }).click();
-  await page.waitForURL((u) => u.pathname === "/");
+  // W6-04 (CR2-R32.8): the booth staff copy opens in Expo Mode.
+  await page.waitForURL(/\/capture\/[0-9a-f-]{36}$/);
   await page.goto("/events");
   await page.getByRole("link", { name: "Delhi Stationery Expo" }).click();
   await page.waitForURL(/\/events\/[0-9a-f-]{36}$/);
