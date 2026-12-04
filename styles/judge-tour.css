@@ -122,6 +122,31 @@
     bottom: 80px;
   }
 }
+/* W6-03 (CR2-R32.8). Below 768 px the page ends with room for the folded panel (its 48 px plus 16 px, TOUR_PAGE_ROOM_PX in
+   src/platform/judge-tour.ts), and a control scrolled into view or focused stops above it, as scroll-padding-top keeps
+   it under the top bar (styles/chrome.css). In Expo Mode the folded panel is a pill at the bottom right showing
+   "Judge Mode"; the rest of the header is zero-size text, so the button's name is unchanged. */
+@media (max-width: 767.98px) {
+  .has-judge-tour .ap-main {
+    padding-bottom: 64px;
+  }
+  :root:has(body.has-judge-tour) {
+    scroll-padding-bottom: 64px;
+  }
+  .ap-hud[data-compact] {
+    width: auto;
+    max-width: 160px;
+    border-radius: 999px;
+  }
+  .ap-hud[data-compact] .ap-hud-head {
+    white-space: nowrap;
+  }
+  .ap-hud[data-compact] .ap-hud-more {
+    font-size: 0;
+    line-height: 0;
+    letter-spacing: 0;
+  }
+}
 @media print {
   .ap-hud {
     display: none;

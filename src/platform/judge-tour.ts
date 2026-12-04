@@ -135,3 +135,20 @@ export function visitorNote(): string {
 
 /** The media query for "wide" above: below it the panel starts as the header button alone. */
 export const TOUR_WIDE_QUERY = "(min-width: 640px)";
+
+// W6-03 (CR2-R32.8): on phones the folded panel covered the agreement answers and the Capture button in Expo Mode.
+
+/** Expo Mode (`/capture/<event>`): below 768 px the folded panel is a pill at the bottom right (styles/judge-tour.css). */
+export const compactTour = (pathname: string): boolean => /^\/capture\/[^/]+\/?$/.test(pathname);
+
+/** The pill's visible words and the rest of the header, kept in the button's name as zero-size text. */
+export function titleParts(p: TourProgress): { lead: string; rest: string } {
+  const title = tourTitle(p);
+  const cut = title.indexOf(" (");
+  return { lead: title.slice(0, cut), rest: title.slice(cut) };
+}
+
+/** The folded panel's height: the 44 px header button (--layout-target) inside a 2 px border on each side. */
+export const TOUR_BAR_HEIGHT_PX = 44 + 2 * 2;
+/** Below 768 px, the room at the end of a page with the panel and its bottom scroll padding: the panel plus 16 px. */
+export const TOUR_PAGE_ROOM_PX = TOUR_BAR_HEIGHT_PX + 16;

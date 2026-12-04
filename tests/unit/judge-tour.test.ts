@@ -170,3 +170,46 @@ test("tour step 8 opens the Passport wallet on /consent (CR2-R5.3)", async () =>
   const { JUDGE_TOUR_STEPS } = await import("../../src/platform/judge-tour.ts");
   assert.equal(JUDGE_TOUR_STEPS.find((s) => s.n === 8)?.next, "/consent#passport-wallet");
 });
+
+// W6-03 (CR2-R32.8): on phones the folded panel covered the agreement answers and the Capture button in Expo Mode.
+test("W6-03: the folded panel is a compact pill on Expo Mode pages only (/capture/<event>)", async () => {
+  const { compactTour } = await import("../../src/platform/judge-tour.ts");
+  for (const p of ["/capture/0a1b", "/capture/0a1b/", "/capture/9c0e3c1e-1f2a-4b3c-8d4e-5f6a7b8c9d0e"]) assert.equal(compactTour(p), true, p);
+  for (const p of ["/", "/capture", "/captures/0a1b", "/events/0a1b", "/demo", "/lab", "/people/new"]) assert.equal(compactTour(p), false, p);
+});
+
+test("W6-03: the pill shows 'Judge Mode' and keeps the full header as its name: the two parts join to the title", async () => {
+  const { titleParts } = await import("../../src/platform/judge-tour.ts");
+  for (const p of [EMPTY_PROGRESS, { done: [1, 4, 9], open: true }]) {
+    const t = titleParts(p);
+    assert.equal(t.lead, "Judge Mode");
+    assert.equal(t.lead + t.rest, tourTitle(p));
+    assert.match(t.lead + t.rest, /^Judge Mode \(3-minute tour · \d+\/\d+\)$/);
+  }
+});
+
+test("W6-03: below 768 px the page ends with the panel's height plus 16 px of room, and the CSS uses that value", async () => {
+  const { TOUR_BAR_HEIGHT_PX, TOUR_PAGE_ROOM_PX } = await import("../../src/platform/judge-tour.ts");
+  // The folded panel: the 44 px header button (--layout-target) inside a 2 px border on each side.
+  assert.equal(TOUR_BAR_HEIGHT_PX, 44 + 2 * 2);
+  assert.equal(TOUR_PAGE_ROOM_PX, TOUR_BAR_HEIGHT_PX + 16);
+  const css = readFileSync(join(import.meta.dirname, "..", "..", "styles", "judge-tour.css"), "utf8");
+  const phone = css.slice(css.indexOf("@media (max-width: 767.98px)"));
+  assert.ok(css.includes("@media (max-width: 767.98px)"), "a rule below 768 px");
+  assert.match(phone, new RegExp(`\\.has-judge-tour \\.ap-main \\{[^}]*padding-bottom: ${TOUR_PAGE_ROOM_PX}px;`));
+  assert.match(phone, new RegExp(`:root:has\\(body\\.has-judge-tour\\) \\{[^}]*scroll-padding-bottom: ${TOUR_PAGE_ROOM_PX}px;`));
+  // The pill: at most 48 px tall (one 44 px header row in the 2 px border) and 160 px wide; the rest of the title is
+  // zero-size text that stays in the button's accessible name.
+  assert.match(phone, /\.ap-hud\[data-compact\] \{[^}]*width: auto;[^}]*max-width: 160px;/);
+  assert.match(phone, /\.ap-hud\[data-compact\] \.ap-hud-head \{[^}]*white-space: nowrap;/);
+  assert.match(phone, /\.ap-hud\[data-compact\] \.ap-hud-more \{[^}]*font-size: 0;/);
+  assert.doesNotMatch(phone, /\.ap-hud\[data-compact\] \.ap-hud-more \{[^}]*(display: none|visibility: hidden)/, "the hidden words stay in the name");
+});
+
+test("W6-03: the island marks the folded panel compact on /capture/* and keeps aria-expanded and aria-controls", () => {
+  const island = readFileSync(join(import.meta.dirname, "..", "..", "components", "shell", "judge-tour.tsx"), "utf8");
+  assert.match(island, /data-compact=\{compact && !shown \? "" : undefined\}/);
+  assert.match(island, /compactTour\(window\.location\.pathname\)/);
+  assert.match(island, /<button[^>]*aria-expanded=\{shown\} aria-controls=\{bodyId\}/);
+  assert.match(island, /<span className="ap-hud-more">\{title\.rest\}<\/span>/);
+});

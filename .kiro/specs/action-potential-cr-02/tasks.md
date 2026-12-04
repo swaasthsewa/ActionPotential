@@ -936,3 +936,20 @@ the code freeze on 2026-12-04 at 15:30 UTC.
 
 Fixes found in the last review before the `submission` tag, built together and merged in one pull request at the owner's
 request, each test first on its own branch (`fix/w6-0N-<short-name>`).
+
+- [x] W6-03 Expo Mode: the folded Judge Mode panel no longer covers the agreement answers or the Capture button on phones
+  - Verified 2026-12-04 on fix/w6-03-judge-bar-expo: unit judge-tour 17/17 (the 4 new cases failed first), styles 15/15,
+    shell-chrome 15/15, shell-components 10/10, consent-wallet 10/10, demo-next 9/9; lint, typecheck, check:copy and
+    scan:secrets clean; e2e expo spec written, not run (Z0 runs it at 1440, 360 and 320 px).
+  - Zone: ZK · Size: S · Source: pre-tag review (at 375, 360 and 320 px the folded full-width Judge Mode bar sat over the
+    "How did they agree?" options and the Capture button on `/capture/*`)
+  - Files: `src/platform/judge-tour.ts` (two helpers), `components/shell/judge-tour.tsx` (the compact flag and the title
+    split), `styles/judge-tour.css`; tests `tests/unit/judge-tour.test.ts`, `tests/e2e/expo.spec.ts`
+  - _Requirements: CR2-R32.8 (W6-03) (replaces the `min(330px, 92vw)` width of CR1-R24.1 for the folded panel on
+    `/capture/*` below 768 px), CR1-R24.1, CR2-R32.1, CR2-R32.6, CR2-R32.7_
+  - Zone check: unit judge-tour; lint; typecheck; check:copy; scan:secrets
+  - Done when, below 768 px on a page with the Judge_Tour, the page ends with bottom room of the panel's height plus 16 px
+    and a control scrolled into view stops above the panel; on `/capture/*` below 768 px the folded panel is a pill at
+    most 48 px tall and 160 px wide at the bottom right whose button keeps the name "Judge Mode (3-minute tour · n/11)",
+    `aria-expanded` and `aria-controls`, and still opens the full panel; at 360 and 320 px no agreement answer and not the
+    Capture button, each scrolled into view, meets the panel, and axe stays clean; at 1440 px nothing changes.

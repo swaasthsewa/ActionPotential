@@ -13,13 +13,14 @@ import {
   JUDGE_TOUR_KEY,
   JUDGE_TOUR_STEPS,
   TOUR_WIDE_QUERY,
+  compactTour,
   currentStep,
   parseProgress,
   serializeProgress,
   setStepDone,
   startsOpen,
   stepLink,
-  tourTitle,
+  titleParts,
   visitorNote,
   type TourMode,
   type TourProgress,
@@ -58,6 +59,8 @@ export function JudgeTour({ mode, mayOpen }: { mode: TourMode; mayOpen: boolean 
   // The legal strip is on screen: the panel folds to its header unless the visitor opened it there on purpose.
   const [tucked, setTucked] = useState(false);
   const [keepOpen, setKeepOpen] = useState(false);
+  // W6-03 (CR2-R32.8): in Expo Mode the folded panel is a pill below 768 px (styles/judge-tour.css), clear of the capture.
+  const [compact, setCompact] = useState(false);
 
   useEffect(() => {
     const p = readProgress();
@@ -65,6 +68,7 @@ export function JudgeTour({ mode, mayOpen }: { mode: TourMode; mayOpen: boolean 
     const wide = window.matchMedia(TOUR_WIDE_QUERY).matches;
     setOpen(tourStartsOpen(mayOpen, wide, startsOpen(p, wide)));
     const locate = () => setCurrent(currentStep(window.location, mode));
+    setCompact(compactTour(window.location.pathname));
     locate();
     window.addEventListener("hashchange", locate);
     // Another tab ticked a step: show the same progress here.
@@ -91,6 +95,7 @@ export function JudgeTour({ mode, mayOpen }: { mode: TourMode; mayOpen: boolean 
   }, []);
 
   const shown = open && (!tucked || keepOpen);
+  const title = titleParts(progress);
 
   const update = (p: TourProgress) => {
     setProgress(p);
@@ -125,9 +130,12 @@ export function JudgeTour({ mode, mayOpen }: { mode: TourMode; mayOpen: boolean 
   };
 
   return (
-    <aside className="ap-hud" aria-label="Judge Mode tour" onKeyDown={onKeyDown}>
+    <aside className="ap-hud" aria-label="Judge Mode tour" data-compact={compact && !shown ? "" : undefined} onKeyDown={onKeyDown}>
       <button ref={head} type="button" className="ap-hud-head" aria-expanded={shown} aria-controls={bodyId} onClick={toggle}>
-        <span>{tourTitle(progress)}</span>
+        <span>
+          {title.lead}
+          <span className="ap-hud-more">{title.rest}</span>
+        </span>
         <span className="ap-hud-arrow" aria-hidden="true">
           {shown ? "▾" : "▴"}
         </span>

@@ -10,6 +10,7 @@
 // with a single-use QR for /c/e/<event>?capture=<token> and its expiry in words, the booth QR one tap away; the visitor's own
 // browser opens it, answers, and the card then shows their receipt and draft; offline the dialog shows the booth QR and makes
 // the linked QR once the card syncs). Two browser contexts: the rep's phone and the visitor's. Written in Wave 2, not run in it.
+// W6-03 (CR2-R32.8): below 768 px the folded Judge Mode panel is a pill clear of the agreement answers and the Capture button.
 import { randomBytes } from "node:crypto";
 import type { Page } from "@playwright/test";
 import { expect, expectNoAxeViolationsInAllThemes, expectNoHorizontalScroll, test } from "./fixtures.ts";
@@ -312,6 +313,77 @@ test("Expo Mode and the event summary fit the viewport and pass axe in every the
   await page.goto(eventPath);
   await expect(page.getByRole("heading", { name: "Event summary" })).toBeVisible();
   await expect(page.getByText("5 people agreed only to a follow-up; ask before adding them to updates.")).toBeVisible();
+  await expectNoHorizontalScroll(page);
+  await expectNoAxeViolationsInAllThemes(page);
+});
+
+// W6-03 (CR2-R32.8): booth staff work in a demo copy, so the Judge Mode panel is on the capture screen. On a phone its folded
+// full-width bar sat over the agreement answers and the Capture button; below 768 px it is now a pill at the bottom right and a
+// control scrolled into view stops above it. At 1440 px the panel is unchanged.
+const tour = (page: Page) => page.getByRole("complementary", { name: "Judge Mode tour" });
+const tourHead = (page: Page) => tour(page).getByRole("button", { name: /^Judge Mode \(3-minute tour · \d+\/\d+\)$/ });
+type Box = { x: number; y: number; width: number; height: number };
+const overlaps = (a: Box, b: Box): boolean => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+
+test("CR2-R32.8: on a phone the folded Judge Mode panel is a pill clear of the agreement answers and the Capture button, and still opens", async ({ page }) => {
+  await openExpo(page);
+  const viewport = page.viewportSize() ?? { width: 1440, height: 900 };
+  const head = tourHead(page);
+  await expect(head).toBeVisible();
+  await expect(head).toHaveAttribute("aria-expanded", "false");
+  const bodyId = await head.getAttribute("aria-controls");
+  expect(bodyId, "the header button still names the body it opens").toBeTruthy();
+  const fullWidth = Math.min(330, viewport.width * 0.92);
+
+  if (viewport.width >= 768) {
+    // Desktop: nothing changes. The pill styles apply below 768 px only, so the folded panel keeps its full width.
+    await expect(tour(page)).toHaveAttribute("data-compact", "");
+    expect(Math.abs(((await tour(page).boundingBox())?.width ?? 0) - fullWidth)).toBeLessThan(1.5);
+    return;
+  }
+
+  // The pill: at most 48 px tall and 160 px wide, at the bottom right.
+  await expect(tour(page)).toHaveAttribute("data-compact", "");
+  const pill = await tour(page).boundingBox();
+  expect(pill, "the pill is drawn").not.toBeNull();
+  if (!pill) return;
+  expect(pill.height).toBeLessThanOrEqual(48);
+  expect(pill.width).toBeLessThanOrEqual(160);
+  expect(pill.x, "on the right").toBeGreaterThan(viewport.width / 2);
+  expect(viewport.width - (pill.x + pill.width), "at the right edge").toBeLessThanOrEqual(24);
+  expect(viewport.height - (pill.y + pill.height), "at the bottom edge").toBeLessThanOrEqual(24);
+
+  // Each agreement answer and the Capture button, scrolled until it just comes into view at the bottom of the screen, stops
+  // above the panel and is the element under its own centre.
+  const answers = page.getByRole("group", { name: "How did they agree?" });
+  const controls = [...(await answers.locator("label").all()), page.locator(".expo-shutter")];
+  expect(controls.length, "four answers and the Capture button").toBeGreaterThanOrEqual(3);
+  for (const c of controls) {
+    await c.evaluate((el) => el.scrollIntoView({ block: "end", behavior: "instant" }));
+    const box = await c.boundingBox();
+    const panel = await tour(page).boundingBox();
+    expect(box && panel, "both are drawn").toBeTruthy();
+    if (!box || !panel) continue;
+    expect(box.y + box.height, `${await c.innerText()} is on screen`).toBeLessThanOrEqual(viewport.height);
+    expect(overlaps(box, panel), `the Judge Mode panel is clear of "${await c.innerText()}"`).toBe(false);
+    const hit = await c.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      const under = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      return under !== null && el.contains(under);
+    });
+    expect(hit, `"${await c.innerText()}" is not covered`).toBe(true);
+  }
+
+  // Opening still works: the full panel with its steps, then Escape folds it back to the pill.
+  await head.click();
+  await expect(head).toHaveAttribute("aria-expanded", "true");
+  await expect(page.locator(`[id="${bodyId}"]`)).toBeVisible();
+  await expect(tour(page)).not.toHaveAttribute("data-compact");
+  expect(Math.abs(((await tour(page).boundingBox())?.width ?? 0) - fullWidth)).toBeLessThan(1.5);
+  await page.keyboard.press("Escape");
+  await expect(head).toHaveAttribute("aria-expanded", "false");
+  await expect(head).toBeFocused();
+  await expect(tour(page)).toHaveAttribute("data-compact", "");
   await expectNoHorizontalScroll(page);
   await expectNoAxeViolationsInAllThemes(page);
 });

@@ -543,6 +543,12 @@ ZE. **Wave:** W1.
    "This replaces your current demo copy." under them; a visitor and a member of a real workspace SHALL see `/demo` as
    before. THE Judge_Tour panel SHALL start folded on every page except `/demo` and Today, and at 360 px on every page.
    This replaces "persona buttons unchanged" in CR2-R32.5 for a demo copy.
+8. **CR2-R32.8** (W6-03) WHERE the Judge_Tour panel is shown and the screen is narrower than 768 px, THE page SHALL end
+   with bottom room of the panel's height plus 16 px, and a control scrolled into view SHALL stop above the panel. ON
+   `/capture/*` below 768 px, THE folded panel SHALL be a pill at most 48 px tall and 160 px wide at the bottom right,
+   whose button keeps the name "Judge Mode (3-minute tour · n/11)", `aria-expanded` and `aria-controls` and opens the
+   full panel; no agreement answer and not the Capture button SHALL be under it. This replaces the `min(330px, 92vw)`
+   width of CR1-R24.1 for the folded panel on `/capture/*` below 768 px.
 
 ### Requirement CR2-R33: Integration of Wave 2
 
