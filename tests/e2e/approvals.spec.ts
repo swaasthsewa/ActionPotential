@@ -141,7 +141,8 @@ test("a WhatsApp draft carries the policy reminder and hands over as a wa.me lin
   expect(await handOverLink(page, approved.getByRole("button", { name: "Open in WhatsApp" }))).toMatch(/^https:\/\/wa\.me\/919999901106\?text=/);
   // The browser follows the link out of the App (wa.me, then api.whatsapp.com; an error page when there is no network). The
   // page's CSP must allow it: form-action covers the redirect of the hand-over form.
-  await page.waitForURL((u) => u.hostname !== "localhost", { timeout: 15_000 });
+  // Leaving the App is the point; WhatsApp's own page may never finish loading, so the wait ends when the navigation commits.
+  await page.waitForURL((u) => u.hostname !== new URL(process.env.E2E_BASE_URL ?? "http://localhost").hostname, { timeout: 15_000, waitUntil: "commit" });
   expect(csp).toEqual([]);
 });
 
