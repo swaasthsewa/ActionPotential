@@ -14,7 +14,7 @@ It adds to the original and CR-01 plans and does not change them, except that CR
 - Wave 3: hardening and the long tail (ZL joins), gate G3;
 - Wave 4: release, gate G4.
 
-**86 tasks:** W0 8, W1 29, W2 31, W3 15, W4 3. 22 are marked ▶ video.
+**86 tasks:** W0 8, W1 29, W2 31, W3 15, W4 3. 22 are marked ▶ video. Wave 5 adds the pre-submission fixes, one task per fix.
 
 **Conventions:**
 
@@ -817,3 +817,19 @@ It adds to the original and CR-01 plans and does not change them, except that CR
   - Zone check: the judged-branch workflow
   - Done when the repo is public, the category is confirmed, the video is 3 minutes or less, and the `submission` tag
     and the `develop` branch exist.
+
+### Wave 5: pre-submission fixes
+
+Fixes found after the Wave 4 release, one branch and one pull request each (`fix/<short-name>`), built test first, before
+the code freeze on 2026-12-04 at 15:30 UTC.
+
+- [ ] W5-01 Expo Mode: the agreement answer never carries over to the next visitor
+  - Zone: Z0 · Size: S · Source: owner review of Expo Mode, 2026-12-04
+  - Files: `components/expo-capture.tsx`, `src/views/expo-consent.ts`; tests `tests/unit/expo-consent.test.ts`,
+    `tests/e2e/expo.spec.ts`
+  - _Requirements: CR2-R12.6, CR2-R12.1; supersedes AC-R3.3b; `.kiro/steering/compliance.md` (a basis belongs to one person)_
+  - Zone check: unit `expo-consent`; e2e `expo`, `capture-modes` and `demo-path` at 1440, 360 and 320 px
+  - Done when every capture starts with no agreement chosen, on first load and after every save, nothing about the
+    agreement is read from or written to the phone's storage (the old per-event key is removed on load), and a capture
+    with nothing chosen is still saved as not asked with the visitor QR offered.
+
