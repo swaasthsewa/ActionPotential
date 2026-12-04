@@ -265,11 +265,14 @@ test.describe("the X-ray curtain (CR1-R27)", () => {
     test(`at ${width} px every page show starts at 52, with nothing focused on load (CR2-R17.3)`, async ({ page }) => {
       await page.setViewportSize({ width, height: width > 640 ? 900 : 740 });
       await showcase(page);
+      // At 640 px and below the handle is hidden and the range input is the control (CR2-R17.2), so the handle's own
+      // value is read only where it shows.
+      const wide = width > 640;
       const atStart = async (when: string): Promise<void> => {
-        await expect(handle(page), when).toHaveAttribute("aria-valuenow", "52");
+        if (wide) await expect(handle(page), when).toHaveAttribute("aria-valuenow", "52");
         await expect(range(page), when).toHaveValue("52");
         expect(await xray(page), when).toBe("52%");
-        await expect(handle(page), when).not.toBeFocused();
+        if (wide) await expect(handle(page), when).not.toBeFocused();
         await expect(range(page), when).not.toBeFocused();
       };
       await atStart("on load");
@@ -277,7 +280,7 @@ test.describe("the X-ray curtain (CR1-R27)", () => {
       // Moved to the end, then away to another page and back: the browser does not restore the old value (autocomplete off).
       await range(page).focus();
       await page.keyboard.press("End");
-      await expect(handle(page)).toHaveAttribute("aria-valuenow", "85");
+      await expect(range(page)).toHaveValue("85");
       await page.goto("/how-it-works");
       await settled(page);
       await page.goBack();
@@ -295,7 +298,7 @@ test.describe("the X-ray curtain (CR1-R27)", () => {
       // persisted set: the dragged split goes back to 52 and the focused range lets go, so Page Down scrolls the page again.
       await range(page).focus();
       await page.keyboard.press("Home");
-      await expect(handle(page)).toHaveAttribute("aria-valuenow", "25");
+      await expect(range(page)).toHaveValue("25");
       await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })));
       await atStart("after a back-forward cache restore");
     });
