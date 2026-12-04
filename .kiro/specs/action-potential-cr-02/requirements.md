@@ -531,6 +531,11 @@ ZE. **Wave:** W1.
 1. **CR2-R33.1** (W2-Z1) THE nav SHALL show `/campaigns`, the Judge_Tour SHALL gain time-travel and handshake steps,
    `/lab` SHALL list the CR-02 spec, and `/docs` SHALL have a page per new feature (what it does, its limits,
    troubleshooting).
+2. **CR2-R33.2** (W5-05) THE Judge_Tour SHALL have 11 steps, with the header "Judge Mode (3-minute tour · n/11)": steps
+   1 to 9 keep their numbers, step 9 opens Expo Mode for the booth event of the visitor's demo copy (and `/lab` still
+   counts as step 9), step 10 "Paste a chat and watch it stitch to Priya Nair" opens `/demo#paste`, and step 11 "Add a
+   quick lead" opens `/people/new`, each in the visitor's demo copy. This replaces the "n/9" of CR1-R24.1 and the 9 steps
+   of CR1-R24.2.
 
 ### Part 3. Hardening and the long tail (Wave 3)
 

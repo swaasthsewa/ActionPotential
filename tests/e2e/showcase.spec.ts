@@ -21,7 +21,7 @@ const LAUNCH = ["Enter as founder", "Expo booth staff (one-hand app)", "Admissio
 const CYCLE = ["Today and Kanban", "The Stitch Board", "Autopsy and outcome desk", "Consent chain and Expo"];
 
 const tour = (page: Page): Locator => page.getByRole("complementary", { name: "Judge Mode tour" });
-const tourHead = (page: Page): Locator => tour(page).getByRole("button", { name: /^Judge Mode \(3-minute tour · \d\/9\)$/ });
+const tourHead = (page: Page): Locator => tour(page).getByRole("button", { name: /^Judge Mode \(3-minute tour · \d+\/11\)$/ });
 const launch = (page: Page): Locator => page.getByRole("region", { name: "Try in 3 minutes with sample data" });
 const cycle = (page: Page): Locator => page.getByRole("region", { name: "Explore every closed loop" });
 const sessionCookie = async (page: Page): Promise<string | undefined> => (await page.context().cookies()).find((c) => c.name === "ap_session")?.value;
@@ -161,19 +161,20 @@ test("a product cycle card starts a copy and opens its page; the Stitch Board ca
 test("Judge Mode: the header button toggles the panel, ticks persist across reloads, and the current step is highlighted", async ({ page }) => {
   await showcase(page);
   const head = tourHead(page);
-  await expect(head).toHaveText(/Judge Mode \(3-minute tour · 0\/9\)/);
+  // CR2-R33.2 (W5-05): 11 steps (was 9); ticking 1 and 9 still stores [1,9], as before.
+  await expect(head).toHaveText(/Judge Mode \(3-minute tour · 0\/11\)/);
   const steps = await openTour(page);
-  await expect(steps).toHaveCount(9);
+  await expect(steps).toHaveCount(11);
   await expect(tour(page).getByRole("link", { name: /^1\. Try the Hinglish playground/ })).toHaveAttribute("aria-current", "step");
   await tour(page).getByRole("checkbox", { name: /^1\. / }).check();
   await tour(page).getByRole("checkbox", { name: /^9\. / }).check();
-  await expect(head).toHaveText(/· 2\/9\)/);
+  await expect(head).toHaveText(/· 2\/11\)/);
   // Each row is one 44 px label holding the checkbox and the link.
   const box = await tour(page).locator(".ap-hud-step").first().boundingBox();
   expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
   await page.reload();
   await settled(page);
-  await expect(tourHead(page)).toHaveText(/· 2\/9\)/);
+  await expect(tourHead(page)).toHaveText(/· 2\/11\)/);
   await openTour(page);
   await expect(tour(page).getByRole("checkbox", { name: /^1\. / })).toBeChecked();
   await expect(tour(page).getByRole("checkbox", { name: /^9\. / })).toBeChecked();
@@ -221,10 +222,15 @@ test("Judge Mode: a step link signed out starts one demo copy and opens the step
   expect(await sessionCookie(page)).toBe(copy);
 });
 
-test("Judge Mode: /lab (step 9) links even before the page exists", async ({ page }) => {
+// CR2-R33.2 (W5-05): step 9 used to link to /lab; it now opens Expo Mode, whose event exists only in a copy, so a visitor's
+// link starts one, as do the new steps 10 (paste and stitch) and 11 (the quick lead).
+test("Judge Mode: steps 9 to 11 start a demo copy for a visitor: Expo Mode, the paste box and the quick lead", async ({ page }) => {
   await showcase(page);
   await openTour(page);
-  await expect(tour(page).getByRole("link", { name: /^9\. / })).toHaveAttribute("href", "/lab");
+  await expect(tour(page).getByRole("link", { name: /^9\. / })).toHaveAttribute("href", "/demo?next=expo");
+  await expect(tour(page).getByRole("link", { name: /^10\. Paste a chat and watch it stitch to Priya Nair$/ })).toHaveAttribute("href", "/demo?next=%2Fdemo%23paste");
+  await expect(tour(page).getByRole("link", { name: /^11\. Add a quick lead$/ })).toHaveAttribute("href", "/demo?next=%2Fpeople%2Fnew");
+  await expect(tour(page).locator(".ap-hud-note")).toHaveText("Steps 3 to 11 open in your own demo copy, made as the owner with sample data.");
 });
 
 test("nothing scrolls sideways at 320 px, and at 360 px the tour starts as its header button alone", async ({ page }) => {

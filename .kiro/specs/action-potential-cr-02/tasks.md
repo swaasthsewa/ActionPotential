@@ -817,3 +817,18 @@ It adds to the original and CR-01 plans and does not change them, except that CR
   - Zone check: the judged-branch workflow
   - Done when the repo is public, the category is confirmed, the video is 3 minutes or less, and the `submission` tag
     and the `develop` branch exist.
+
+### Wave 5: pre-submission fixes
+
+- [x] W5-05 Judge Mode tour: own steps for paste-and-stitch and quick lead; the handshake step opens Expo Mode
+  - Verified 2026-12-04 on fix/w5-05-tour-steps: unit judge-tour 13 of 13 (7 failed first), demo-next 9 of 9 (1 failed first), lab 13 of 14 (step 9 failed first, then passed; the kiro-usage count test fails only because of the new task and criterion), consent-wallet 10 of 10, demo-next-pg 1 of 1 on slot 6; lint, typecheck, check:copy, scan:secrets; e2e judge-limits, demo-targets and showcase written, not run (Z0).
+  - Zone: Z0 · Size: S · Source: pre-submission review (step 9 bundled Expo capture, the handshake QR and the MCP
+    redaction, and its link landed on `/lab`)
+  - Files: `src/platform/judge-tour.ts`, `src/views/demo-next.ts`, `tests/unit/judge-tour.test.ts`,
+    `tests/unit/lab.test.ts`, `tests/unit/demo-next.test.ts`, `tests/e2e/judge-limits.spec.ts`,
+    `tests/e2e/demo-targets.spec.ts`, `tests/e2e/showcase.spec.ts`, `docs/demo.md`
+  - _Requirements: CR1-R24.1, CR1-R24.2, CR1-R24.3, CR2-R33.1, CR2-R33.2, CR2-R26.3, CR2-R20.1, CR1-R56.10_
+  - Zone check: unit judge-tour, lab and demo-next; e2e judge-limits, demo-targets and showcase (Z0)
+  - Done when the tour has 11 steps, step 9 opens Expo Mode for the copy's booth event (`/api/demo/open?to=expo`) and
+    still counts `/lab`, step 10 opens `/demo#paste` and step 11 opens `/people/new` in a copy, every `next` is on the
+    demo sign-in allow-list, and stored progress for steps 1 to 9 keeps its meaning.

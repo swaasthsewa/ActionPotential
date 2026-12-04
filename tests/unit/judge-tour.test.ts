@@ -1,5 +1,7 @@
-// The Judge_Tour (CR-01 task 38.1): CR1-R24.1 (header text), CR1-R24.2 (the 9 steps of Addendum 15.6, the current step, progress
+// The Judge_Tour (CR-01 task 38.1): CR1-R24.1 (header text), CR1-R24.2 (the steps of Addendum 15.6, the current step, progress
 // under `ap-judge-tour`), CR1-R24.3 (a visitor's step starts a demo copy first), Addendum 16.12 (inside a copy, links go straight).
+// CR2-R33.2 (W5-05): 11 steps. Paste-and-stitch (10) and the quick lead (11) have their own steps, and step 9 opens Expo Mode
+// for the copy's booth event instead of /lab. The tests below that pinned 9 steps, step 9 on /lab and "n/9" now say so.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -20,19 +22,32 @@ import {
 } from "../../src/platform/judge-tour.ts";
 import { copyHref, demoStartHref, parseDemoNext } from "../../src/views/demo-next.ts";
 
-test("nine steps in the order and words of Addendum 15.6, numbered 1 to 9", () => {
-  assert.equal(TOUR_STEP_COUNT, 9);
-  assert.deepEqual(JUDGE_TOUR_STEPS.map((s) => s.n), [1, 2, 3, 4, 5, 6, 7, 8, 9]);
+test("eleven steps: the nine of Addendum 15.6 keep their numbers, then paste-and-stitch and the quick lead (CR2-R33.2)", () => {
+  assert.equal(TOUR_STEP_COUNT, 11);
+  assert.ok(TOUR_STEP_COUNT <= 11, "the tour stays at 11 steps or fewer");
+  assert.deepEqual(JUDGE_TOUR_STEPS.map((s) => s.n), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
   assert.equal(JUDGE_TOUR_STEPS[0].text, "Try the Hinglish playground and the X-ray curtain");
   assert.equal(JUDGE_TOUR_STEPS[1].text, "Inspect the parallax Venn (Memory, Evidence, Consent)");
   assert.equal(JUDGE_TOUR_STEPS[2].text, "Cross-filter the pipeline funnel into the Kanban board");
-  assert.equal(JUDGE_TOUR_STEPS[8].text, "Offline Expo capture in two taps (three at a college fair), the visitor handshake QR and the MCP privacy redaction");
-  // CR2-R33.1 (W2-Z1): time travel joins step 6 and the handshake QR step 9, so the tour keeps its nine steps.
+  // W5-05: step 9 now opens Expo Mode (the handshake QR is there); the MCP redaction is still part of it, on Kiro Lab.
+  assert.equal(JUDGE_TOUR_STEPS[8].text, "Offline Expo capture in two taps (three at a college fair), the visitor handshake QR, then the MCP privacy redaction on Kiro Lab");
+  assert.equal(JUDGE_TOUR_STEPS[8].where, "Expo Mode");
+  assert.equal(JUDGE_TOUR_STEPS[9].text, "Paste a chat and watch it stitch to Priya Nair");
+  assert.equal(JUDGE_TOUR_STEPS[10].text, "Add a quick lead");
+  // CR2-R33.1 (W2-Z1): time travel joins step 6 and the handshake QR step 9.
   assert.match(JUDGE_TOUR_STEPS[5].text, /^Move the clock 30 days/);
   assert.deepEqual(
     JUDGE_TOUR_STEPS.map((s) => s.next),
-    ["/?view=showcase", "/?view=showcase#venn-stage", "/pipeline", "stitch", "card-xray", "/revival", "/consent#trust-panel", "/consent#passport-wallet", "/lab"],
+    ["/?view=showcase", "/?view=showcase#venn-stage", "/pipeline", "stitch", "card-xray", "/revival", "/consent#trust-panel", "/consent#passport-wallet", "expo", "/demo#paste", "/people/new"],
   );
+});
+
+test("steps 1 to 9 keep their numbers and subjects, so progress stored before W5-05 keeps its meaning without a migration", () => {
+  // Ticks are stored as step numbers. Steps 1 to 9 keep their numbers and subjects (9 is still the Expo, handshake and
+  // redaction step), and 10 and 11 are new, so an old `done` list reads the same and needs no migration.
+  assert.deepEqual(parseProgress('{"done":[1,8,9],"open":true}'), { done: [1, 8, 9], open: true });
+  assert.deepEqual(parseProgress('{"done":[10,11],"open":false}'), { done: [10, 11], open: false });
+  assert.deepEqual(parseProgress('{"done":[11,12],"open":false}'), { done: [11], open: false }, "12 is not a step");
 });
 
 test("every step target is on the demo sign-in allow-list, so a step can always start a copy and open its page", () => {
@@ -43,13 +58,16 @@ test("a visitor opens the public steps straight away; the others start a demo co
   const links = JUDGE_TOUR_STEPS.map((s) => stepLink(s, "visitor"));
   assert.deepEqual(links[0], { kind: "link", href: "/" });
   assert.deepEqual(links[1], { kind: "link", href: "/#venn-stage" });
-  assert.deepEqual(links[8], { kind: "link", href: "/lab" }, "/lab is public and links even before it exists (phase G)");
-  for (const i of [2, 3, 4, 5, 6, 7]) {
+  // W5-05: step 9 now opens Expo Mode, whose event id exists only in a copy, so it starts one, like steps 10 and 11.
+  assert.deepEqual(links[8], { kind: "start", next: "expo", href: "/demo?next=expo" });
+  assert.deepEqual(links[9], { kind: "start", next: "/demo#paste", href: "/demo?next=%2Fdemo%23paste" });
+  assert.deepEqual(links[10], { kind: "start", next: "/people/new", href: "/demo?next=%2Fpeople%2Fnew" });
+  for (const i of [2, 3, 4, 5, 6, 7, 8, 9, 10]) {
     const l = links[i];
     assert.equal(l.kind, "start", `step ${i + 1}`);
     assert.equal(l.href, demoStartHref(JUDGE_TOUR_STEPS[i].next));
   }
-  assert.equal(visitorNote(), "Steps 3 to 8 open in your own demo copy, made as the owner with sample data.");
+  assert.equal(visitorNote(), "Steps 3 to 11 open in your own demo copy, made as the owner with sample data.");
 });
 
 test("inside a demo copy every step is a plain link: paths as they are, copy-only pages through the read-only open route", () => {
@@ -60,6 +78,11 @@ test("inside a demo copy every step is a plain link: paths as they are, copy-onl
   assert.equal(links[3].href, "/api/demo/open?to=stitch");
   assert.equal(links[4].href, "/api/demo/open?to=card-xray");
   assert.equal(links[2].href, "/pipeline");
+  // W5-05: Expo Mode for the copy's booth event goes through the read-only open route, which looks the event id up in the
+  // signed-in copy; the paste box and the quick lead page are the same path in every copy.
+  assert.equal(links[8].href, "/api/demo/open?to=expo");
+  assert.equal(links[9].href, "/demo#paste");
+  assert.equal(links[10].href, "/people/new");
 });
 
 test("the current step: the showcase is step 1 (2 at the Venn), a person's page step 4 (5 at the card X-ray), and so on", () => {
@@ -78,14 +101,27 @@ test("the current step: the showcase is step 1 (2 at the Venn), a person's page 
   assert.equal(currentStep({ pathname: "/consent" }, "copy"), 7);
   assert.equal(currentStep({ pathname: "/consent", hash: "#trust-panel" }, "copy"), 7);
   assert.equal(currentStep({ pathname: "/consent", hash: "#passport-wallet" }, "copy"), 8);
-  assert.equal(currentStep({ pathname: "/lab" }, "visitor"), 9);
+  assert.equal(currentStep({ pathname: "/lab" }, "visitor"), 9, "the MCP redaction on Kiro Lab is still part of step 9");
   assert.equal(currentStep({ pathname: "/capture/ev1" }, "copy"), 9);
   for (const p of ["/trust", "/pricing", "/features", "/demo", "/events"]) assert.equal(currentStep({ pathname: p }, "visitor"), null, p);
 });
 
-test("the header reads Judge Mode (3-minute tour · n/9), n being the ticked steps", () => {
-  assert.equal(tourTitle(EMPTY_PROGRESS), "Judge Mode (3-minute tour · 0/9)");
-  assert.equal(tourTitle({ done: [1, 4, 9], open: true }), "Judge Mode (3-minute tour · 3/9)");
+test("the current step for the new steps: /demo at #paste is step 10 and /people/new is step 11, never step 4 (W5-05)", () => {
+  assert.equal(currentStep({ pathname: "/demo", hash: "#paste" }, "copy"), 10);
+  assert.equal(currentStep({ pathname: "/demo", search: "?pasted=0a1b", hash: "#paste" }, "copy"), 10, "the stitch board after a paste");
+  assert.equal(currentStep({ pathname: "/demo", hash: "#paste" }, "visitor"), 10);
+  assert.equal(currentStep({ pathname: "/demo" }, "copy"), null, "the persona buttons are not a step");
+  assert.equal(currentStep({ pathname: "/demo", search: "?next=%2Fdemo%23paste" }, "visitor"), null);
+  assert.equal(currentStep({ pathname: "/people/new" }, "copy"), 11);
+  assert.equal(currentStep({ pathname: "/people/new/" }, "copy"), 11);
+  assert.equal(currentStep({ pathname: "/people/new", search: "?done=added&person=0a1b&method=staff_verbal" }, "copy"), 11, "the result of a quick lead");
+  assert.equal(currentStep({ pathname: "/people/0a1b" }, "copy"), 4, "a person's page is still step 4");
+});
+
+test("the header reads Judge Mode (3-minute tour · n/11), n being the ticked steps", () => {
+  assert.equal(tourTitle(EMPTY_PROGRESS), "Judge Mode (3-minute tour · 0/11)");
+  assert.equal(tourTitle({ done: [1, 4, 9], open: true }), "Judge Mode (3-minute tour · 3/11)");
+  assert.equal(tourTitle({ done: [10, 11], open: true }), "Judge Mode (3-minute tour · 2/11)");
 });
 
 test("progress is stored under ap-judge-tour and survives a round trip; ticking and unticking keep the other steps", () => {
@@ -96,7 +132,8 @@ test("progress is stored under ap-judge-tour and survives a round trip; ticking 
   assert.deepEqual(p.done, [1, 3]);
   p = setStepDone(p, 1, false);
   assert.deepEqual(p.done, [3]);
-  assert.deepEqual(setStepDone(p, 10, true), p, "an unknown step is ignored");
+  assert.deepEqual(setStepDone(p, 12, true), p, "an unknown step is ignored (12; 10 and 11 are steps since W5-05)");
+  assert.deepEqual(setStepDone(p, 11, true).done, [3, 11]);
   const stored = serializeProgress({ ...p, open: false });
   assert.equal(stored, '{"done":[3],"open":false}');
   assert.deepEqual(parseProgress(stored), { done: [3], open: false });
@@ -104,7 +141,8 @@ test("progress is stored under ap-judge-tour and survives a round trip; ticking 
 
 test("unreadable or hand-edited progress reads as no progress, never as an error", () => {
   for (const raw of [null, undefined, "", "not json", "[]", "42", "null", '{"done":"1"}']) assert.deepEqual(parseProgress(raw), { done: [], open: null }, String(raw));
-  assert.deepEqual(parseProgress('{"done":[9,1,1,0,10,2.5,"3"],"open":"yes"}'), { done: [1, 9], open: null });
+  // W5-05: 10 became a step, so the out-of-range number in this hand edit is now 12.
+  assert.deepEqual(parseProgress('{"done":[9,1,1,0,12,2.5,"3"],"open":"yes"}'), { done: [1, 9], open: null });
 });
 
 test("the panel starts as the visitor left it, else open on wide screens and folded to the header on phones", () => {

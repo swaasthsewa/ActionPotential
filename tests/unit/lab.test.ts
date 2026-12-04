@@ -296,9 +296,12 @@ test("/lab and its privacy check are public; the check is limited to 30 a minute
   assert.equal(g({ path: LAB_RUN_PATH, forwardedFor: "9.9.9.9" }).allowed, true, "the window resets");
 });
 
-test("Judge tour step 9 opens /lab for a visitor, and /lab is step 9", () => {
+// W5-05 (CR2-R33.2): step 9's link now opens Expo Mode in the visitor's copy (it used to open /lab), and its words still name
+// the MCP redaction on Kiro Lab, so /lab is still counted as step 9.
+test("Judge tour step 9 opens Expo Mode and names the MCP redaction on Kiro Lab, and /lab is still step 9", () => {
   const step = JUDGE_TOUR_STEPS.find((s) => s.n === 9);
-  assert.deepEqual([step?.next, step?.publicHref, step?.where], ["/lab", "/lab", "Kiro Lab"]);
+  assert.deepEqual([step?.next, step?.publicHref, step?.where], ["expo", null, "Expo Mode"]);
+  assert.match(step?.text ?? "", /MCP privacy redaction on Kiro Lab$/);
   assert.equal(currentStep({ pathname: "/lab" }, "visitor"), 9);
   assert.equal(currentStep({ pathname: "/lab", hash: "#privacy-check" }, "copy"), 9);
   assert.match(read("app/lab/page.tsx"), /id="privacy-check"/);
