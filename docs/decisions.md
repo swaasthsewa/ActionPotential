@@ -1729,3 +1729,7 @@ the role trusted only `repo:swaasthsewa/ActionPotential:ref:refs/heads/main`. Tu
 API had no effect. The role now trusts both forms, each as an exact `StringEquals` value, still for `main` only. Options
 weighed: (a) both exact subjects, chosen; (b) `StringLike` with a wildcard on the ids, rejected (wider than needed);
 (c) only the immutable form, rejected (a later GitHub change back to the default would break the deploy again).
+
+**Domain (owner, 2026-12-04).** The public address becomes `actionpotential.axontrigger.com` (the plan first named
+`actionpotential.axonstreak.com`). The old `13-234-126-183.sslip.io` stays as a redirect (`PREVIOUS_SITE`), because
+receipts and drafts issued under it carry it in their withdraw links.

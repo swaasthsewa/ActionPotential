@@ -4,7 +4,7 @@ The video is 3 minutes or less (PRD section 15.3; CR2-R47.3). The voice-over bel
 keeps it unchanged. What this page adds is how each section is shown on the live site, which clip or picture carries it,
 and how to record and cut them.
 
-Live site: <https://actionpotential.axonstreak.com>. Every product shot is a demo copy (sign in as the owner persona on `/demo`),
+Live site: <https://actionpotential.axontrigger.com>. Every product shot is a demo copy (sign in as the owner persona on `/demo`),
 so all names, quotes and numbers on screen are sample data.
 
 ## The feature graph
@@ -57,7 +57,7 @@ The clips are recorded from the live site by Playwright, one fresh demo copy per
 that shows each click, and the Judge Mode panel hidden:
 
 ```
-E2E_BASE_URL=https://actionpotential.axonstreak.com npx playwright test --config playwright.video.config.ts
+E2E_BASE_URL=https://actionpotential.axontrigger.com npx playwright test --config playwright.video.config.ts
 ```
 
 - Output: `video-out/shots/shot-2-whatsapp.webm` to `shot-7-lab.webm` (WebM, 1920 x 1080; the phone shot 412 x 915).
@@ -81,7 +81,7 @@ Four journeys play the product the way its users do, each person in their own br
 | 4. A college fair | Neha (admissions officer), Aarav (16, phone), Kavita (his mother, phone) | The age question, the guardian link, the mother agrees, the admissions update addressed to her |
 
 ```
-E2E_BASE_URL=https://actionpotential.axonstreak.com npx playwright test --config playwright.video.config.ts --project=journeys --repeat-each=2
+E2E_BASE_URL=https://actionpotential.axontrigger.com npx playwright test --config playwright.video.config.ts --project=journeys --repeat-each=2
 node --experimental-strip-types scripts/video/manual.ts
 ```
 
@@ -107,5 +107,5 @@ The gallery (`docs/gallery/`, W4-02) is the screenshot book: every key page in t
 1440 px, and the phone pages at 360 px. It is taken from the live site once Wave 3 is live:
 
 ```
-node --experimental-strip-types scripts/gallery.ts https://actionpotential.axonstreak.com docs/gallery
+node --experimental-strip-types scripts/gallery.ts https://actionpotential.axontrigger.com docs/gallery
 ```
