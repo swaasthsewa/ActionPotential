@@ -1,7 +1,7 @@
 // The screenshot book as a manual (docs/manual): builds docs/manual/README.md and docs/manual/ActionPotential-manual.pdf
 // from the steps the user journeys recorded (tests/video/journeys.shot.ts writes video-out/manual/<journey>.json and the
 // screenshots in docs/manual/img). Run the journeys first:
-//   E2E_BASE_URL=https://13-234-126-183.sslip.io npx playwright test --config playwright.video.config.ts --project=journeys
+//   E2E_BASE_URL=https://actionpotential.axontrigger.com npx playwright test --config playwright.video.config.ts --project=journeys
 //   node --experimental-strip-types scripts/video/manual.ts [publicUrl]
 // The PDF is printed by Chromium from the same words and pictures, so the two never differ.
 import { readFileSync, readdirSync, writeFileSync } from "node:fs";
@@ -145,7 +145,7 @@ async function main(url: string): Promise<void> {
 }
 
 if (isMain(import.meta.url)) {
-  main((process.argv[2] ?? "https://13-234-126-183.sslip.io").replace(/\/+$/, "")).catch((e) => {
+  main((process.argv[2] ?? "https://actionpotential.axontrigger.com").replace(/\/+$/, "")).catch((e) => {
     console.error(e instanceof Error ? e.message : String(e));
     process.exit(1);
   });

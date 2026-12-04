@@ -6,7 +6,7 @@ what the scans of the live site found.
 
 ## Live site scans
 
-Public URL: <https://13-234-126-183.sslip.io>.
+Public URL: <https://actionpotential.axontrigger.com> (until 2026-12-04: <https://13-234-126-183.sslip.io>, which now redirects there).
 
 ### Scan 1: the Wave 2 build (2026-12-03, about 22:15 UTC)
 
@@ -121,3 +121,13 @@ local recordings (`docs/gallery`, `docs/manual`, `docs/video`, `video-out`, `*.w
   also sent it to S3, which refused it); two card batch checks expect the S3 site's answer; the WhatsApp hand-over wait ends
   when the navigation commits.
 - Golden demo path and card review: 36 passed, 3 skipped (the no-script batch, parked) at 1440, 360 and 320 px.
+
+## Moving to actionpotential.axontrigger.com (owner decision, 2026-12-04)
+
+- The plan first named `axonstreak.com`; it moved to `axontrigger.com` the same day. `axontrigger.com` is registered with
+  Namecheap name servers.
+- Done in code: the old address redirects to the new one once `PREVIOUS_SITE` is set (PR #60); every link in the README,
+  the manual and the video docs points at the new address (PR #61, merged).
+- Still to do: the `actionpotential` A record, then the stack, the three parameters, a deploy and `PUBLIC_URL`. Until the
+  A record exists, links to the new address do not open; the old address keeps serving the site.
+- Steps: `docs/aws-setup.md`, "Moving to a new domain".
