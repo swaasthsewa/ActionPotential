@@ -163,7 +163,10 @@ test("the owner's person export lists the person's reminders, without reminder o
   expect(data.reminders.some((x) => x.kind === "follow_up" && x.title === "Follow up with Kabir Mehta" && x.note === null)).toBe(true);
   for (const x of data.reminders) expect(Object.keys(x).sort()).toEqual(["createdAt", "doneAt", "dueOn", "kind", "note", "snoozedUntil", "state", "title"]);
   const ids = await readOnly("SELECT id::text AS id, assignee_id::text AS assignee, created_by FROM reminders WHERE person_id = $1::uuid", [personId]);
-  for (const row of ids) for (const v of [row.id, row.assignee, row.created_by]) if (v && /^[0-9a-f-]{36}$/.test(String(v))) expect(text.includes(String(v)), `the export holds ${String(v)}`).toBe(false);
+  // No id in the reminders. The member's id is elsewhere in the export by design: the signed receipts' capturedBy and the
+  // ledger events' actor, which the export copies as stored.
+  const reminders = JSON.stringify(data.reminders);
+  for (const row of ids) for (const v of [row.id, row.assignee, row.created_by]) if (v && /^[0-9a-f-]{36}$/.test(String(v))) expect(reminders.includes(String(v)), `the reminders hold ${String(v)}`).toBe(false);
 });
 
 test("as booth staff, the print pages are refused", async ({ page }) => {
