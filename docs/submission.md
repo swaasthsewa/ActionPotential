@@ -40,6 +40,20 @@ Run: <https://github.com/swaasthsewa/ActionPotential/actions/runs/47218909457>
 Expected on Wave 3: the four Wave 3 failures above pass; the three sign-up specs and the database spec still cannot run
 remotely.
 
+**Result (run 47218909457, Wave 3 build, 2026-12-03 23:30 UTC):** the golden demo path failed at step AC-R46.8 at all three
+widths, and 24 of the 28 wider failures have the same cause. Expo Mode cards stay "waiting to sync" because the browser's
+upload to S3 is refused:
+- The page signs each upload with `If-None-Match: *` (no overwrite), so the browser asks S3 first whether it may send that
+  header.
+- The live bucket's CORS rule allows only `content-type` (checked with curl: a preflight with `content-type` answers 200,
+  with `if-none-match` 403). The repo's stack allows both, so the bucket still has an older rule: the infra stack was not
+  redeployed with Wave 3.
+- **Fix (owner):** `cd infra && npx cdk deploy -c domain=13-234-126-183.sslip.io` (with the other `-c` values from
+  `docs/aws-setup.md`). No code change. Then run scan 2 again.
+
+The other 4 failures are the expected remote-only cases (three sign-up specs, one database spec). Everything that does not
+upload a card or a voice note passed.
+
 ## Order of work
 
 | # | Step | Who | Needs | Done when |
