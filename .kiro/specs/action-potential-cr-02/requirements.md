@@ -327,6 +327,9 @@ ZE. **Wave:** W1.
    number SHALL be used in every copy that states it (at most three).
 2. **CR2-R17.2** (W1-K2) THE showcase curtain's range input SHALL stay visible and keyboard usable below 640 px and at
    Motion_Level off.
+3. **CR2-R17.3** (W6-02) THE showcase curtain's split SHALL run from 25 to 85% (replacing the 10 to 92% of CR1-R27.2), so
+   each panel always shows readable text, and SHALL start at 52% on every page show, including a page restored from the
+   back-forward cache and a browser's restored form values; nothing SHALL focus the handle or the range input on load.
 
 ### Part 2. Features, journeys and one shell (Wave 2)
 

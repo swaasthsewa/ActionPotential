@@ -4,9 +4,12 @@
 // Type-only imports, so the browser island can bundle it.
 import type { CurtainSample } from "../../components/showcase/types.ts";
 
-/** The split is the share of the width the raw-input panel covers, in percent (CR1-R27.2). */
-export const SPLIT_MIN = 10;
-export const SPLIT_MAX = 92;
+/**
+ * The split is the share of the width the raw-input panel covers, in percent (CR1-R27.2). It runs from 25 to 85 (CR2-R17.3,
+ * W6-02; it was 10 to 92), so at either end the narrower panel still shows whole lines of readable text.
+ */
+export const SPLIT_MIN = 25;
+export const SPLIT_MAX = 85;
 export const SPLIT_START = 52;
 /** One arrow key press moves the split this far. */
 export const SPLIT_STEP = 5;
@@ -15,7 +18,7 @@ export const SPLIT_PAGE = 20;
 /** The custom property on the curtain that the clip-path, the divider and the handle read (styles/pages/showcase-islands.css). */
 export const SPLIT_VAR = "--xray";
 
-/** Holds a split inside 10 to 92, rounded to a tenth so a drag stays smooth. A broken value goes back to the start. */
+/** Holds a split inside 25 to 85, rounded to a tenth so a drag stays smooth. A broken value goes back to the start. */
 export function clampSplit(n: number): number {
   if (!Number.isFinite(n)) return SPLIT_START;
   return Math.round(Math.min(SPLIT_MAX, Math.max(SPLIT_MIN, n)) * 10) / 10;

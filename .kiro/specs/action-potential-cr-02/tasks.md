@@ -936,3 +936,18 @@ the code freeze on 2026-12-04 at 15:30 UTC.
 
 Fixes found in the last review before the `submission` tag, built together and merged in one pull request at the owner's
 request, each test first on its own branch (`fix/w6-0N-<short-name>`).
+
+- [x] W6-02 The home page X-ray slider starts at 52 on every page show and never cuts a panel to a sliver
+  - Verified 2026-12-04 on fix/w6-02-xray-start: unit curtain-view 11 of 11 (5 failed first: the 25 to 85 bounds, keys,
+    pointer, reveal and the page-show reset), showcase-curtain-css 5 of 5; lint, typecheck, check:copy and scan:secrets
+    clean; e2e showcase-islands.spec.ts written, not run (Z0).
+  - Zone: ZK · Size: S · Source: owner screenshot (the "X-ray split position" slider at its far left, the raw-input panel
+    cut to a sliver with half-cut text)
+  - Files: `src/views/curtain.ts`, `components/showcase/xray-curtain.tsx`, `tests/unit/curtain-view.test.ts`,
+    `tests/e2e/showcase-islands.spec.ts`
+  - _Requirements: CR2-R17.3 (replaces the 10 to 92% range of CR1-R27.2), CR1-R27.1, CR1-R27.2, CR2-R17.2_
+  - Zone check: unit curtain-view and showcase-curtain-css; lint; typecheck; check:copy; scan:secrets; e2e
+    showcase-islands at 1440, 360 and 320 (Z0)
+  - Done when the split runs from 25 to 85, a page restored from the back-forward cache starts again at 52 with neither
+    the handle nor the range focused, the range input has `autoComplete="off"` so no browser restores an old value, nothing
+    focuses the handle on load, and at 25 the raw panel's first message line is visible and not cut mid-word at 1440 px.
