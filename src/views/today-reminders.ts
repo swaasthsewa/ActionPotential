@@ -243,10 +243,13 @@ export function userRemindersView(data: TodayUserReminders | null | undefined): 
   const due = open.filter((i) => i.reminder.dueOn <= data.today).map((i) => itemView(i, data.today));
   const upcoming = open.filter((i) => i.reminder.dueOn > data.today).map((i) => itemView(i, data.today));
   const overdue = due.filter((d) => d.overdue).length;
+  // The overdue ones are part of the due ones, as in the morning brief ("3 reminders are due, 1 of them overdue.").
+  const count = plural(due.length, "reminder is", "reminders are");
+  const dueWords = overdue === 0 ? `${count} due today.` : overdue === due.length ? `${count} overdue.` : `${count} due, ${overdue} of them overdue.`;
   const note =
     due.length === 0
       ? `Nothing is due today. ${plural(upcoming.length, "reminder is", "reminders are")} coming up this week.`
-      : `${plural(due.length, "reminder is", "reminders are")} due${overdue > 0 ? `, ${overdue} overdue` : " today"}. Done clears one; Snooze hides it until the day you pick.`;
+      : `${dueWords} Done clears one; Snooze hides it until the day you pick.`;
   return { due, upcoming, note, weekIcsHref: WEEK_ICS_PATH, total: due.length + upcoming.length };
 }
 

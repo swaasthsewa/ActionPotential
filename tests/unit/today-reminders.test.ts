@@ -73,13 +73,26 @@ test("Today lists due reminders overdue first, each with Done, Snooze 1 day, 3 d
   assert.equal(first.snoozeMin, "2026-12-05");
   assert.equal(first.snoozeMax, addDays(TODAY, 731));
   assert.equal(v.weekIcsHref, "/api/reminders/week.ics");
-  assert.equal(v.note, "2 reminders are due, 1 overdue. Done clears one; Snooze hides it until the day you pick.");
+  assert.equal(v.note, "2 reminders are due, 1 of them overdue. Done clears one; Snooze hides it until the day you pick.");
   assert.equal(userRemindersView(data([])), null);
   assert.equal(userRemindersView(undefined), null);
   const later = userRemindersView(data([{ reminder: rem("00000000-0000-4000-8000-000000000005", "2026-12-05"), name: "", withdrawn: true }]));
   assert.equal(later?.note, "Nothing is due today. 1 reminder is coming up this week.");
   assert.equal(later?.upcoming[0]?.name, "Someone in your people list");
   assert.equal(later?.upcoming[0]?.withdrawn, true);
+});
+
+test("the note counts the overdue reminders as part of the due ones, never as extra ones (W6-05, CR2-R21.1)", () => {
+  const TAIL = " Done clears one; Snooze hides it until the day you pick.";
+  const due = (...days: string[]) =>
+    userRemindersView(data(days.map((d, i) => ({ reminder: rem(`00000000-0000-4000-8000-00000000001${i}`, d), name: `Person ${i}`, withdrawn: false }))))?.note;
+  // The fresh owner copy: one 2 days overdue and one due tomorrow; only the overdue one is due.
+  assert.equal(due("2026-12-02", "2026-12-05"), `1 reminder is overdue.${TAIL}`);
+  assert.equal(due("2026-12-02"), `1 reminder is overdue.${TAIL}`);
+  assert.equal(due("2026-12-01", "2026-12-03"), `2 reminders are overdue.${TAIL}`);
+  assert.equal(due("2026-12-01", TODAY, TODAY), `3 reminders are due, 1 of them overdue.${TAIL}`);
+  assert.equal(due(TODAY, TODAY, "2026-12-06"), `2 reminders are due today.${TAIL}`);
+  assert.equal(due(TODAY), `1 reminder is due today.${TAIL}`);
 });
 
 const dashboard = (userReminders?: TodayUserReminders, legacy = 0): TodayDashboard => ({

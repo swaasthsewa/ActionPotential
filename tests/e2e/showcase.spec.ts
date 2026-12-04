@@ -231,6 +231,8 @@ test("Judge Mode: steps 9 to 11 start a demo copy for a visitor: Expo Mode, the 
   await showcase(page);
   await openTour(page);
   await expect(tour(page).getByRole("link", { name: /^9\. / })).toHaveAttribute("href", "/demo?next=expo");
+  // W6-01 (CR2-R5.4): /lab is public, so a visitor's "Kiro Lab" link in step 9 opens it straight away.
+  await expect(tour(page).getByRole("link", { name: "Kiro Lab", exact: true })).toHaveAttribute("href", "/lab");
   await expect(tour(page).getByRole("link", { name: /^10\. Paste a chat and watch it stitch to Priya Nair$/ })).toHaveAttribute("href", "/demo?next=%2Fdemo%23paste");
   await expect(tour(page).getByRole("link", { name: /^11\. Add a quick lead$/ })).toHaveAttribute("href", "/demo?next=%2Fpeople%2Fnew");
   await expect(tour(page).locator(".ap-hud-note")).toHaveText("Steps 3 to 11 open in your own demo copy, made as the owner with sample data.");
