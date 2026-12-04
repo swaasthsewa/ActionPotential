@@ -14,7 +14,7 @@ It adds to the original and CR-01 plans and does not change them, except that CR
 - Wave 3: hardening and the long tail (ZL joins), gate G3;
 - Wave 4: release, gate G4.
 
-**86 tasks:** W0 8, W1 29, W2 31, W3 15, W4 3. 22 are marked ▶ video.
+**86 tasks:** W0 8, W1 29, W2 31, W3 15, W4 3. 22 are marked ▶ video. Wave 5 adds the pre-submission fixes, one task per fix.
 
 **Conventions:**
 
@@ -820,6 +820,19 @@ It adds to the original and CR-01 plans and does not change them, except that CR
 
 ### Wave 5: pre-submission fixes
 
+Fixes found after the Wave 4 release, one branch and one pull request each (`fix/<short-name>`), built test first, before
+the code freeze on 2026-12-04 at 15:30 UTC.
+
+- [x] W5-01 Expo Mode: the agreement answer never carries over to the next visitor
+  - Verified 2026-12-04 on fix/expo-agreement-reset: unit 2920 of 2920 with Postgres; e2e expo, capture-modes and demo-path at 1440, 360 and 320 px (expo 36 passed); lint, typecheck and every check.
+  - Zone: Z0 · Size: S · Source: owner review of Expo Mode, 2026-12-04
+  - Files: `components/expo-capture.tsx`, `src/views/expo-consent.ts`; tests `tests/unit/expo-consent.test.ts`,
+    `tests/e2e/expo.spec.ts`
+  - _Requirements: CR2-R12.6, CR2-R12.1; supersedes AC-R3.3b; `.kiro/steering/compliance.md` (a basis belongs to one person)_
+  - Zone check: unit `expo-consent`; e2e `expo`, `capture-modes` and `demo-path` at 1440, 360 and 320 px
+  - Done when every capture starts with no agreement chosen, on first load and after every save, nothing about the
+    agreement is read from or written to the phone's storage (the old per-event key is removed on load), and a capture
+    with nothing chosen is still saved as not asked with the visitor QR offered.
 - [x] W5-02 Today's revival count matches /revival
   - Verified 2026-12-04 on fix/w5-02-revival-count: Postgres `today-revival-count-pg` failed first (fresh copy: Today 0, /revival 1), then passed (fresh copy 1 = 1, +30 days 2 = 2, 1 protected left out); unit and Postgres today, views-today, today-dashboard, mcp-server, demo-seed-cases, demo-clock, deal-autopsy 30 of 30 with Postgres; lint, typecheck, check:copy, scan:secrets. The e2e case in `time-travel.spec.ts` is written, not run (Z0).
   - Zone: ZD · Size: S · Source: pre-submission check (fresh demo copy: Today 0, /revival 1; they drift further after +30 days)
