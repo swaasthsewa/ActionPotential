@@ -41,7 +41,7 @@ function server(opts: { leak?: boolean } = {}): { server: McpServer; scopes: str
   const scope = {
     ctx: { workspaceId: WS, clockOffsetDays: 0 },
     sandbox: true,
-    today: { reviewsWaiting: async () => 1, draftsWaiting: async () => 0, people: async () => [] },
+    today: { reviewsWaiting: async () => 1, draftsWaiting: async () => 0, people: async () => [], revivalCandidates: async () => 0 },
     events: { recent: async () => [] },
     // The MCP_Server's people port (CR2-R39.1) over the shared matching rule; the Postgres finder matches in SQL.
     people: {
