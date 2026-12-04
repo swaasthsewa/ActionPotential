@@ -12,6 +12,7 @@ by the app: you approve each message and send it from your own WhatsApp or mail.
 
 Kiroween 2026, **Frankenstein** category. MIT licence.
 
+- **[Watch the video](https://youtu.be/SOnc8O7MAqk):** the product in three minutes.
 - **[Try the live demo](https://actionpotential.axontrigger.com/demo):** pick a role and get your own private copy of a
   sample business. No account, no password and no payment.
 - **[The manual](manual/):** four journeys and six people, one step and one screenshot at a time

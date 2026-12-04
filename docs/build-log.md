@@ -710,3 +710,5 @@ Written on 2026-12-01 during the task status audit. The deploy itself happened o
   live site on 30a0063, so they show the Kiro Lab link, the new staff cards and the new reminder note.
 - **W6-06** (CR2-R47.3): `docs/README.md` indexes the 22 docs, the manual and its PDF in four groups, so the README's
   "Feature docs" link opens an index on GitHub; a unit test checks every relative link in both READMEs resolves.
+- **Submission links:** the video (<https://youtu.be/SOnc8O7MAqk>) is linked from the README, the reviewers page and the
+  GitHub Pages home; the README names the other AI tools used, as on Devpost.
