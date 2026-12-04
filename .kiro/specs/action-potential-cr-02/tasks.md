@@ -943,6 +943,8 @@ request, each test first on its own branch (`fix/w6-0N-<short-name>`).
     10 of 10, demo-next 9 of 9, spec-sync 7 of 7; lint, typecheck, check:copy, scan:secrets; lab and task-status fail
     only on the new task and criterion counts (Z0); e2e chrome, demo, palette, judge-limits, demo-targets and showcase
     written, not run (Z0).
+    Integrated on fix/w6-04-persona-copy: unit 2961 of 2961 with Postgres; e2e at 1440, 360 and 320 px, 24 specs, 474 passed
+    after three test fixes (role-card forms only, the handle read above 640 px, staff buttons' next in a copy).
   - Zone: Z0 · Size: S · Source: owner review before the tag (in a demo copy a judge could not reach `/lab`: tour step 9
     opens Expo Mode and the member nav had no Kiro Lab link)
   - Files: `components/shell/chrome-model.ts`, `src/platform/judge-tour.ts`, `components/shell/judge-tour.tsx`,
@@ -958,6 +960,8 @@ request, each test first on its own branch (`fix/w6-0N-<short-name>`).
 
 - [x] W6-05 Today's reminder note counts the overdue ones as part of the due ones
   - Verified 2026-12-04 on fix/w6-05-reminder-wording: unit today-reminders 8 of 8 (2 failed first), morning-brief 10 of 10, approval-outcomes 19 of 19; lint, typecheck, check:copy, scan:secrets; e2e reminders written, not run (Z0).
+    Integrated on fix/w6-04-persona-copy: unit 2961 of 2961 with Postgres; e2e at 1440, 360 and 320 px, 24 specs, 474 passed
+    after three test fixes (role-card forms only, the handle read above 640 px, staff buttons' next in a copy).
   - Zone: ZD · Size: S · Source: owner review ("1 reminder is due, 1 overdue" reads as two reminders)
   - Files: `src/views/today-reminders.ts`, `tests/unit/today-reminders.test.ts`, `tests/e2e/reminders.spec.ts`
   - _Requirements: CR2-R21.1_
@@ -970,6 +974,8 @@ request, each test first on its own branch (`fix/w6-0N-<short-name>`).
   - Verified 2026-12-04 on fix/w6-02-xray-start: unit curtain-view 11 of 11 (5 failed first: the 25 to 85 bounds, keys,
     pointer, reveal and the page-show reset), showcase-curtain-css 5 of 5; lint, typecheck, check:copy and scan:secrets
     clean; e2e showcase-islands.spec.ts written, not run (Z0).
+    Integrated on fix/w6-04-persona-copy: unit 2961 of 2961 with Postgres; e2e at 1440, 360 and 320 px, 24 specs, 474 passed
+    after three test fixes (role-card forms only, the handle read above 640 px, staff buttons' next in a copy).
   - Zone: ZK · Size: S · Source: owner screenshot (the "X-ray split position" slider at its far left, the raw-input panel
     cut to a sliver with half-cut text)
   - Files: `src/views/curtain.ts`, `components/showcase/xray-curtain.tsx`, `tests/unit/curtain-view.test.ts`,
@@ -985,6 +991,8 @@ request, each test first on its own branch (`fix/w6-0N-<short-name>`).
   - Verified 2026-12-04 on fix/w6-03-judge-bar-expo: unit judge-tour 17/17 (the 4 new cases failed first), styles 15/15,
     shell-chrome 15/15, shell-components 10/10, consent-wallet 10/10, demo-next 9/9; lint, typecheck, check:copy and
     scan:secrets clean; e2e expo spec written, not run (Z0 runs it at 1440, 360 and 320 px).
+    Integrated on fix/w6-04-persona-copy: unit 2961 of 2961 with Postgres; e2e at 1440, 360 and 320 px, 24 specs, 474 passed
+    after three test fixes (role-card forms only, the handle read above 640 px, staff buttons' next in a copy).
   - Zone: ZK · Size: S · Source: pre-tag review (at 375, 360 and 320 px the folded full-width Judge Mode bar sat over the
     "How did they agree?" options and the Capture button on `/capture/*`)
   - Files: `src/platform/judge-tour.ts` (two helpers), `components/shell/judge-tour.tsx` (the compact flag and the title
@@ -1000,6 +1008,8 @@ request, each test first on its own branch (`fix/w6-0N-<short-name>`).
 
 - [x] W6-04 The /demo staff cards say what is true, and their buttons start the copy in Expo Mode
   - Verified 2026-12-04 on fix/w6-04-persona-copy: unit demo 20 of 20 (the 2 new W6-04 tests failed first), demo-paste 5 of 5, demo-next 9 of 9, demo-next-pg 1 of 1 and demo-seed-cases-pg on slot 4 (demo-next-pg failed first: the admissions officer's Expo Mode resolved to /events); lint, typecheck, check:copy, scan:secrets; lab and task-status fail only on the new task and criterion counts; e2e demo, expo, settings, minors and capture-modes updated, not run (Z0).
+    Integrated on fix/w6-04-persona-copy: unit 2961 of 2961 with Postgres; e2e at 1440, 360 and 320 px, 24 specs, 474 passed
+    after three test fixes (role-card forms only, the handle read above 640 px, staff buttons' next in a copy).
   - Zone: Z0 · Size: S · Source: owner review before the `submission` tag (the booth-staff and admissions officer cards
     said "No owner pages" while the copy opened on Today or Events with Pipeline, Revival and Approvals in the nav)
   - Files: `src/views/demo.ts`, `app/demo/page.tsx`, `src/modules/demo/pg-store.ts`, `src/web-data.ts`,
