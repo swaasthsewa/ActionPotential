@@ -83,3 +83,32 @@ upload a card or a voice note passed.
 | Category (Frankenstein); bonus entries | Owner: confirm against the rules page |
 | `submission` tag before the deadline; `develop` branch | Step 10 |
 | AWS stack runs until at least 2027-01-31; alarms, budget alert, daily demo check | Owner: the daily demo check needs the repository variable `PUBLIC_URL` |
+
+## Owner items moved out of the README
+
+The README is now the public face of the project, so the owner to-do lines were taken out of it. They still need doing
+before the tag:
+
+| Item | Where it goes when done |
+|---|---|
+| Demo video link (3:00 or less) | A "Watch the video" link next to "Try the live demo" at the top of the README, and on Devpost |
+| The list of AI tools other than Kiro used in the period (including any used for the PRD) | A short "Other AI tools used" section at the end of the README; the hackathon asks for it (AC-R22.4) |
+| Two hook screenshots and the demo prompt with Kiro's answer | Under "How Kiro was used" in the README (from the Kiro screen recording, `docs/video/README.md`) |
+| The category, confirmed against the live rules page | The README says Frankenstein; change it there if the rules say otherwise |
+
+## Faster deploys
+
+The Wave 2 deploy took about an hour, and almost all of it was the image build: `npm run build` ran for 1,809 seconds on
+the laptop, because the images are built for the ARM64 (Graviton) host and Docker Desktop emulates ARM64 on an x86
+machine. The host part (migrations, pull, restart, health check) took a few minutes.
+
+| Option | How | Time | Notes |
+|---|---|---|---|
+| A. The deploy workflow (recommended) | Actions tab, "deploy", Run workflow on `main` | About 10 minutes: a native ARM64 runner builds in a few minutes | Already in the repo (`.github/workflows/deploy.yml`). Needs two repository variables once: `AWS_DEPLOY_ROLE_ARN` (stack output `GitHubDeployRoleArn`) and `AP_INSTANCE_ID` (stack output `InstanceId`); optional `PUBLIC_URL`. No AWS keys are stored: it signs in through GitHub OIDC |
+| B. Redeploy an image already in ECR | `SKIP_BUILD=1 scripts/deploy/push-and-deploy.sh <instance-id> <tag>`, or the workflow's `image_tag` input | A few minutes | For a rollback or a config-only change; no build |
+| C. Laptop build | `scripts/deploy/push-and-deploy.sh <instance-id>` | About an hour on x86, minutes on an ARM64 Mac | What was used so far |
+
+What goes to AWS: the Docker build context is trimmed by `.dockerignore`. `.env`, `.git`, tests, the PRD and `infra/`
+(except `parameters.json`) never leave the machine. Since this change the screenshots, the manual, the video stills and any
+local recordings (`docs/gallery`, `docs/manual`, `docs/video`, `video-out`, `*.webm`, `*.pdf`) are left out too: about
+20 MB that was going into the image and up to ECR three times. A test (`tests/unit/lab.test.ts`) keeps them out.

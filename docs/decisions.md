@@ -1674,3 +1674,15 @@ zone's main design choices:
 every take shows the same steps on a fresh demo copy and can be redone after each deploy. The default theme is Kiroween, to
 match the feature graph (`docs/video/feature-graph.html`); `VIDEO_THEME=light` records the light theme. The voice-over stays
 the PRD's (section 15.3).
+
+**Deploy speed (2026-12-04).** The laptop deploy took about an hour, 30 minutes of it `npm run build` under ARM64
+emulation. Options: (A) the existing deploy workflow on a native ARM64 GitHub runner, about 10 minutes, needs two
+repository variables and runs only from `main`; (B) `SKIP_BUILD=1` to redeploy an image already in ECR, minutes, no build;
+(C) build on the EC2 host, rejected: a 2-vCPU, 4 GB host would build slowly and starve the live site of memory; (D) one image
+for web, worker and scheduler instead of three ECR repositories, saving about 3 minutes of pushes, deferred: it touches
+the compose file, the deploy script, IAM and the infra tests the day before the deadline. Recommended A, with B for
+rollbacks. Also: `.dockerignore` now leaves out the screenshots, the manual, the video stills and local recordings, which
+`!docs` had been putting into the image.
+
+**README (2026-12-04).** The owner to-do lines were moved from the README to `docs/submission.md`, so the README reads as
+the project's front page: the feature graph, the live demo, the manual and the gallery first, then how it was built.
