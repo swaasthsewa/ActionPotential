@@ -919,3 +919,15 @@ the code freeze on 2026-12-04 at 15:30 UTC.
   - Done when the tour has 11 steps, step 9 opens Expo Mode for the copy's booth event (`/api/demo/open?to=expo`) and
     still counts `/lab`, step 10 opens `/demo#paste` and step 11 opens `/people/new` in a copy, every `next` is on the
     demo sign-in allow-list, and stored progress for steps 1 to 9 keeps its meaning.
+
+- [x] W5-08 Public pages for the submission: no to-do lists, the latest screenshots, and the manual on GitHub Pages
+  - Verified 2026-12-04 on docs/submission-cleanup: gallery retaken from the live site on 72489b8 (72 screenshots, 31
+    changed); journeys 4 of 4 against the live site and the manual rebuilt (40 steps, PDF); process flow re-rendered
+    (unchanged); lint, check:copy, scan:secrets and the unit suite.
+  - Zone: Z0 · Size: S · Source: owner request before the submission tag
+  - Files: `README.md`, `docs/submission.md`, `docs/video/README.md`, `docs/aws-setup.md`, `docs/decisions.md`,
+    `docs/gallery/*`, `docs/manual/*`, NEW `site/`, NEW `.github/workflows/pages.yml`
+  - _Requirements: CR2-R47.3, CR1-R48.1, AC-R48.3_
+  - Zone check: the `pages` workflow publishes <https://swaasthsewa.github.io/ActionPotential/>
+  - Done when no public page holds an owner to-do list, the gallery and manual show the deployed build, and the manual,
+    gallery, process flow and reviewers page are served from GitHub Pages.

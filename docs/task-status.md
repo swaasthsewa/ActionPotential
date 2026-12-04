@@ -13,7 +13,7 @@ Source: `.kiro/specs/action-potential-cr-02/tasks.md`.
 
 | Checkboxes | Ticked | Open | Total |
 |---|---|---|---|
-| Parent tasks | 90 | 3 | 93 |
+| Parent tasks | 91 | 3 | 94 |
 | Sub-tasks | 0 | 0 | 0 |
 
 | Task | Title | Status | Note |
@@ -111,6 +111,7 @@ Source: `.kiro/specs/action-potential-cr-02/tasks.md`.
 | W5-06 | A person's data export includes their reminders | Done | Verified 2026-12-04 on fix/w5-06-export-reminders: views-erasure 11 of 11 and erasure-pg 9 of 9 (both failed first on the missing reminders); Postgres erasure-pg, reminders-pg, receipt-erasure-pg and erasure-property-pg… |
 | W5-03 | /demo inside a demo copy looks like part of the app | Done | Verified 2026-12-04 on fix/w5-03-demo-chrome: unit shell-chrome 15/15, chrome-showcase-home 5/5, palette 21/21, demo |
 | W5-05 | Judge Mode tour: own steps for paste-and-stitch and quick lead; the handshake step opens Expo Mode | Done | Verified 2026-12-04 on fix/w5-05-tour-steps: unit judge-tour 13 of 13 (7 failed first), demo-next 9 of 9 (1 failed first), lab 13 of 14 (step 9 failed first, then passed; the kiro-usage count test fails only because of… |
+| W5-08 | Public pages for the submission: no to-do lists, the latest screenshots, and the manual on GitHub Pages | Done | Verified 2026-12-04 on docs/submission-cleanup: gallery retaken from the live site on 72489b8 (72 screenshots, 31 |
 
 ## CR-01 change request (audit fixes and AP Visual System v1)
 

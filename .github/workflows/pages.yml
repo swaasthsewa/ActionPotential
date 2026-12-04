@@ -1,0 +1,60 @@
+name: pages
+# Publishes the manual, the screenshot gallery and the process flow to GitHub Pages
+# (https://swaasthsewa.github.io/ActionPotential/). Runs on a push to main that changes them, or by hand. It only copies
+# files that are already public in this repository (site/, docs/manual, docs/gallery, the process-flow PNGs in docs/video
+# and docs/submission.md as the reviewers page) and builds them with GitHub's Jekyll action. No secret and no AWS access.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "site/**"
+      - "docs/manual/**"
+      - "docs/gallery/**"
+      - "docs/video/*.png"
+      - "docs/submission.md"
+      - ".github/workflows/pages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - name: Assemble the site
+        run: |
+          set -euo pipefail
+          mkdir -p _src/process-flow
+          cp -R site/. _src/
+          cp -R docs/manual _src/manual
+          cp -R docs/gallery _src/gallery
+          cp docs/video/feature-graph.png docs/video/feature-graph-step-*.png _src/process-flow/
+          # The reviewers page: docs/submission.md, with its links to other docs pointed at GitHub.
+          { printf -- '---\ntitle: For reviewers\n---\n\n[Home](./) · [Manual](manual/) · [Gallery](gallery/) · [Process flow](process-flow.html)\n\n'
+            sed -E 's#\]\(([a-z-]+)\.md\)#](https://github.com/swaasthsewa/ActionPotential/blob/main/docs/\1.md)#g' docs/submission.md
+          } > _src/reviewers.md
+      - uses: actions/configure-pages@v5
+      - uses: actions/jekyll-build-pages@v1
+        with:
+          source: ./_src
+          destination: ./_site
+      - uses: actions/upload-pages-artifact@v3
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-24.04
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

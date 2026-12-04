@@ -1687,7 +1687,7 @@ rollbacks. Also: `.dockerignore` now leaves out the screenshots, the manual, the
 **README (2026-12-04).** The owner to-do lines were moved from the README to `docs/submission.md`, so the README reads as
 the project's front page: the feature graph, the live demo, the manual and the gallery first, then how it was built.
 
-## Access for running the project end to end (2026-12-04, waiting for the owner)
+## Access for running the project end to end (2026-12-04)
 
 What the agent can do today, checked from its sandbox: push branches, open and merge pull requests, start workflows
 (`workflow_dispatch`) and read their logs; the GitHub token has admin on the repository. What it cannot do: read or set
@@ -1772,3 +1772,17 @@ build log; flip to live only for a workspace that has gone live, once C exists.
 The `bedrock-smoke` workflow runs the smoke test in the web container on the host through SSM, with the deploy role (no new
 permission). The video says it in one line (docs/video/README.md): the demo's AI is a Simulator, labelled *Simulated*, and
 the same checks pass on Amazon Bedrock, shown by a 3-second cut of the smoke run's result.
+
+**Public pages for the submission (2026-12-04).** The owner asked that the public notes hold no to-do list and that the
+manual and gallery be hosted. Options weighed for `docs/submission.md`, which held the plan and the owner's to-do:
+- (A) Rewrite it as a page for reviewers: what was tested on the live site, the real-AI check, how to repeat it, where to
+  read more. Pros: reviewers get the evidence in one place; nothing stale. Cons: the scan history moves to the build log
+  and git history. Chosen.
+- (B) Delete it. Pros: less to keep up. Cons: the evidence for the golden path and real AI is spread over the build log.
+- (C) Keep it. Cons: an owner to-do list and finished plans on a public page. Rejected.
+
+Hosting: a `pages` workflow publishes `site/` (home and process flow), `docs/manual`, `docs/gallery` and the reviewers page
+to GitHub Pages with GitHub's Jekyll action, on a push to main that changes them. Rejected: publishing the whole `docs/`
+folder from the branch (its links into `.kiro/` and the code break outside GitHub). `docs/video/README.md` keeps the
+script and how the clips are made, without the owner's instructions; the owner's remaining steps were given in the chat.
+
