@@ -505,6 +505,10 @@ ZE. **Wave:** W1.
 1. **CR2-R31.1** (W2-K4) THE judge bar SHALL offer +14 days, +30 days and Reset, which set `clock_offset_days` on demo
    copies only; anywhere else the action SHALL be refused (CR2-P11).
 2. **CR2-R31.2** (W2-K4) Today, Revival and Reminders SHALL move with the offset.
+3. **CR2-R31.3** (W5-02) THE Today revival count (the "Review revival queue (n)" button and the "stalled deals are worth
+   reviving" sentence) SHALL be the number of deals `/revival` lists for the same workspace at the same workspace time,
+   demo offset included, read through the one count both pages share. This replaces the Next_Action_Engine `revive` count
+   AC-R9.4c used for that number; the person page's next action is unchanged.
 
 ### Requirement CR2-R32: One shell
 

@@ -3,6 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { personFacts, revivedAfter, todayPageView, type OpportunityRaw, type PersonRaw } from "../../src/views/today.ts";
 import { todaySummary, type TodayStore } from "../../src/modules/today/index.ts";
+import { nextAction } from "../../src/modules/next-action/index.ts";
 import type { Opportunity } from "../../src/modules/revival/index.ts";
 
 const AT = new Date("2026-03-10T12:00:00Z");
@@ -22,7 +23,7 @@ const none: OpportunityRaw = { opportunities: [], stallReasons: {}, ctx };
 test("a reply owed makes a follow-up; no Basis makes a review; withdrawn makes no contact", async () => {
   const facts = personFacts([person("a", { lastDirection: "inbound" }), person("b", { hasFollowUpBasis: false }), person("c", { status: "withdrawn" })], none, system);
   assert.equal(facts[0].facts.awaitingMyReply, true);
-  const store: TodayStore = { reviewsWaiting: async () => 2, draftsWaiting: async () => 1, people: async () => facts };
+  const store: TodayStore = { reviewsWaiting: async () => 2, draftsWaiting: async () => 1, people: async () => facts, revivalCandidates: async () => 0 };
   const s = await todaySummary(store, ctx, system);
   assert.equal(s.followUpsDue, 1);
   assert.equal(s.reviewsWaiting, 2);
@@ -34,10 +35,12 @@ test("a stalled, well-scored open deal is a revival candidate and carries its sc
   const [f] = personFacts([person("a")], o, system);
   assert.equal(f.facts.opportunity?.stalled, true);
   assert.ok((f.facts.opportunity?.revivalScore ?? 0) > 0);
-  const store: TodayStore = { reviewsWaiting: async () => 0, draftsWaiting: async () => 0, people: async () => [f] };
+  const store: TodayStore = { reviewsWaiting: async () => 0, draftsWaiting: async () => 0, people: async () => [f], revivalCandidates: async () => 0 };
   const s = await todaySummary(store, ctx, system);
   assert.equal(f.facts.opportunity?.revivalScore, 77);
-  assert.equal(s.revivalCandidates, 1);
+  // The person's next action is a revive; Today's revival count is /revival's own (CR2-R31.3), so it is the store's 0 here.
+  assert.equal(nextAction(f.facts, AT).kind, "revive");
+  assert.equal(s.revivalCandidates, 0);
 });
 
 test("a minor or a clear no is excluded from revival, and a fresh deal is not stalled", () => {
@@ -63,7 +66,7 @@ test("page: error, empty, ready", async () => {
 test("CR1-R5.2: a hot capture within 3 days makes a follow-up due the next day; an older one does not", async () => {
   const facts = personFacts([person("a", { hotEventTimes: [daysAgo(2)] }), person("b", { hotEventTimes: [daysAgo(4)] })], none, system);
   assert.deepEqual(facts[0].facts.hotEventTimes, [daysAgo(2)]);
-  const store: TodayStore = { reviewsWaiting: async () => 0, draftsWaiting: async () => 0, people: async () => facts };
+  const store: TodayStore = { reviewsWaiting: async () => 0, draftsWaiting: async () => 0, people: async () => facts, revivalCandidates: async () => 0 };
   assert.equal((await todaySummary(store, ctx, system)).followUpsDue, 1);
 });
 
@@ -74,8 +77,9 @@ test("CR1-R5.2: a Draft after the deal went quiet is its last revival, so the pe
   assert.equal(facts[0].facts.lastRevivedAt, daysAgo(20), "a Draft after the last interaction is a revival");
   assert.equal(facts[1].facts.lastRevivedAt, null, "a Draft before the last interaction is not");
   assert.equal(facts[2].facts.lastRevivedAt, null);
-  const store: TodayStore = { reviewsWaiting: async () => 0, draftsWaiting: async () => 0, people: async () => facts };
-  assert.equal((await todaySummary(store, ctx, system)).revivalCandidates, 2, "the person revived 20 days ago drops out");
+  const store: TodayStore = { reviewsWaiting: async () => 0, draftsWaiting: async () => 0, people: async () => facts, revivalCandidates: async () => 0 };
+  assert.deepEqual(facts.map((x) => nextAction(x.facts, AT).kind === "revive"), [false, true, true], "the person revived 20 days ago drops out");
+  assert.equal((await todaySummary(store, ctx, system)).revivalCandidates, 0, "Today's revival count is the store's /revival count (CR2-R31.3)");
 });
 
 test("revivedAfter: later Draft only, no deal means no revival, unreadable times fail closed", () => {

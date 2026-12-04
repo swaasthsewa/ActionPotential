@@ -817,3 +817,17 @@ It adds to the original and CR-01 plans and does not change them, except that CR
   - Zone check: the judged-branch workflow
   - Done when the repo is public, the category is confirmed, the video is 3 minutes or less, and the `submission` tag
     and the `develop` branch exist.
+
+### Wave 5: pre-submission fixes
+
+- [x] W5-02 Today's revival count matches /revival
+  - Verified 2026-12-04 on fix/w5-02-revival-count: Postgres `today-revival-count-pg` failed first (fresh copy: Today 0, /revival 1), then passed (fresh copy 1 = 1, +30 days 2 = 2, 1 protected left out); unit and Postgres today, views-today, today-dashboard, mcp-server, demo-seed-cases, demo-clock, deal-autopsy 30 of 30 with Postgres; lint, typecheck, check:copy, scan:secrets. The e2e case in `time-travel.spec.ts` is written, not run (Z0).
+  - Zone: ZD · Size: S · Source: pre-submission check (fresh demo copy: Today 0, /revival 1; they drift further after +30 days)
+  - Files: `src/modules/today/index.ts`, `src/views/today-store.ts`, `src/views/revival-store.ts`, `tests/unit/today*.test.ts`,
+    `tests/unit/views-today.test.ts`, `tests/unit/mcp-server.test.ts` (the fake store), NEW `tests/unit/today-revival-count-pg.test.ts`, `tests/e2e/time-travel.spec.ts`
+  - _Requirements: AC-R9.4c, AC-R34.9, AC-R10.3c, CR1-R37.3, CR2-R31.2, CR2-R31.3_
+  - Zone check: unit today and views-today; Postgres `today-revival-count-pg`, `today-store-pg`; e2e `today.spec.ts`,
+    `time-travel.spec.ts`, `deal-autopsy.spec.ts`, `demo-path.spec.ts` (Z0)
+  - Done when Today's "Review revival queue (n)" and its "stalled deals are worth reviving" sentence take n from the one
+    count /revival lists its deals with (revivalRows over loadRevivalData), at the workspace Clock with the demo offset, so a
+    fresh demo copy and the same copy after +30 days show the same n on both pages.
