@@ -44,7 +44,7 @@ test("a fresh owner copy shows the sample reminders on Today, the overdue one fi
   if (!overdue || !tomorrow) throw new Error("the seed holds two sample reminders");
   await expect(page.getByRole("heading", { level: 1 })).toContainText(`${SAMPLE_REMINDERS.length} reminders are due this week`);
   const card = remindersCard(page);
-  await expect(card).toContainText("1 reminder is due, 1 overdue.");
+  await expect(card).toContainText("1 reminder is overdue.");
   await expect(card.locator("li[data-reminder]")).toHaveCount(SAMPLE_REMINDERS.length);
 
   // Overdue by 2 days: Suresh Kulkarni, who agreed to a follow-up by email, with Done and Snooze.

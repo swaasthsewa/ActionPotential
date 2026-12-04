@@ -17,6 +17,7 @@ import {
   setStepDone,
   startsOpen,
   stepLink,
+  stepTextParts,
   tourTitle,
   visitorNote,
 } from "../../src/platform/judge-tour.ts";
@@ -212,4 +213,31 @@ test("W6-03: the island marks the folded panel compact on /capture/* and keeps a
   assert.match(island, /compactTour\(window\.location\.pathname\)/);
   assert.match(island, /<button[^>]*aria-expanded=\{shown\} aria-controls=\{bodyId\}/);
   assert.match(island, /<span className="ap-hud-more">\{title\.rest\}<\/span>/);
+});
+
+// ---------- W6-01 (CR2-R5.4): step 9 opens Expo Mode and still offers Kiro Lab as its own link ----------
+test("W6-01: step 9's text shows Kiro Lab as a separate link to /lab, while the row still opens Expo Mode (CR2-R5.4, CR2-R33.2)", () => {
+  const nine = JUDGE_TOUR_STEPS[8];
+  assert.equal(nine.next, "expo", "the row still opens Expo Mode");
+  assert.deepEqual(stepLink(nine, "copy"), { kind: "link", href: "/api/demo/open?to=expo" });
+  const parts = stepTextParts(nine);
+  assert.deepEqual(parts.also, { label: "Kiro Lab", href: "/lab" });
+  assert.equal(parts.lead, "Offline Expo capture in two taps (three at a college fair), the visitor handshake QR, then the MCP privacy redaction on");
+  assert.equal(`${parts.lead} ${parts.also?.label}`, nine.text, "the words read as before");
+  // /lab is public, so the Kiro Lab link is the same for a visitor and inside a copy, and it is still step 9.
+  assert.equal(currentStep({ pathname: "/lab" }, "copy"), 9);
+  // Every other step is one link with its whole text.
+  for (const s of JUDGE_TOUR_STEPS.filter((x) => x.n !== 9)) assert.deepEqual(stepTextParts(s), { lead: s.text, also: null }, `step ${s.n}`);
+  assert.equal(TOUR_STEP_COUNT, 11);
+});
+
+test("W6-01: the island renders a step's second link beside the row's link, never inside it (CR2-R5.4)", () => {
+  const island = readFileSync(join(import.meta.dirname, "..", "..", "components", "shell", "judge-tour.tsx"), "utf8");
+  assert.match(island, /stepTextParts\(s\)/);
+  assert.match(island, /<a className="ap-hud-also" href=\{parts\.also\.href\}>\s*\{parts\.also\.label\}\s*<\/a>/);
+  // The row's link closes before the second link opens: no link inside a link.
+  const row = island.slice(island.indexOf('<a className="ap-hud-link"'), island.indexOf('<a className="ap-hud-also"'));
+  assert.match(row, /<\/a>/, "the row's link ends before Kiro Lab");
+  const css = readFileSync(join(import.meta.dirname, "..", "..", "styles", "judge-tour.css"), "utf8");
+  assert.match(css, /\.ap-hud-also \{[^}]*text-decoration: underline;/);
 });

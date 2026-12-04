@@ -102,6 +102,16 @@
   color: inherit;
   text-decoration: underline;
 }
+/* W6-01: a step with a second link (step 9's "Kiro Lab") keeps both links in one line of text, the second underlined. */
+.ap-hud-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.ap-hud-also {
+  color: inherit;
+  text-decoration: underline;
+}
 .ap-hud-n {
   font-weight: 900;
 }

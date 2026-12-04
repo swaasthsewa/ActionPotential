@@ -169,6 +169,8 @@ test("Judge_Tour steps 9 to 11 in a copy: Expo Mode on the copy's booth event, t
   const head = judgeTour(page).getByRole("button", { name: /^Judge Mode/ });
   if ((await head.getAttribute("aria-expanded")) !== "true") await head.click();
   await expect(judgeTour(page).getByRole("link", { name: /^9\. / })).toHaveAttribute("href", "/api/demo/open?to=expo");
+  // W6-01 (CR2-R5.4): step 9's words "Kiro Lab" are a link of their own to /lab, beside the row's link to Expo Mode.
+  await expect(judgeTour(page).getByRole("link", { name: "Kiro Lab", exact: true })).toHaveAttribute("href", "/lab");
   await tourStep(page, 9);
   await page.waitForURL((u) => u.pathname === `/capture/${booth}`);
   await settled(page);

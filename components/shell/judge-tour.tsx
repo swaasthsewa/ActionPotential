@@ -20,6 +20,7 @@ import {
   setStepDone,
   startsOpen,
   stepLink,
+  stepTextParts,
   titleParts,
   visitorNote,
   type TourMode,
@@ -146,13 +147,24 @@ export function JudgeTour({ mode, mayOpen }: { mode: TourMode; mayOpen: boolean 
             const link = stepLink(s, mode);
             const isCurrent = current === s.n;
             const done = progress.done.includes(s.n);
+            const parts = stepTextParts(s);
+            const row = (
+              <a className="ap-hud-link" href={link.href} aria-current={isCurrent ? "step" : undefined} onClick={link.kind === "start" ? startCopy(link.next) : undefined}>
+                <span className="ap-hud-n">{s.n}.</span> {parts.lead}
+              </a>
+            );
             return (
               <li key={s.n}>
                 <label className={isCurrent ? "ap-hud-step current" : "ap-hud-step"} data-step={s.n}>
                   <input type="checkbox" checked={done} onChange={(e) => update(setStepDone(progress, s.n, e.currentTarget.checked))} />
-                  <a className="ap-hud-link" href={link.href} aria-current={isCurrent ? "step" : undefined} onClick={link.kind === "start" ? startCopy(link.next) : undefined}>
-                    <span className="ap-hud-n">{s.n}.</span> {s.text}
-                  </a>
+                  {/* W6-01 (CR2-R5.4): step 9 opens Expo Mode, and its words "Kiro Lab" are a link of their own to /lab. */}
+                  {parts.also ? (
+                    <span className="ap-hud-text">
+                      {row} <a className="ap-hud-also" href={parts.also.href}>{parts.also.label}</a>
+                    </span>
+                  ) : (
+                    row
+                  )}
                 </label>
               </li>
             );

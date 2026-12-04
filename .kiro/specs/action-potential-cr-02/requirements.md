@@ -154,6 +154,10 @@ except that CR-01 task 51 is split into checkboxes that the CR-02 tasks tick (Ad
 2. **CR2-R5.2** (W0-06) THE demo deep-link allow-list SHALL include `/admin?tab=integrations` and
    `/trust#trust-passport-h`.
 3. **CR2-R5.3** (W0-06) THE Judge_Tour step 8 SHALL keep `/consent#passport-wallet`.
+4. **CR2-R5.4** (W6-01) WHEN a member of a demo copy (owner or staff) is signed in, THE member nav SHALL end with a "Kiro
+   Lab" link to `/lab` and THE command palette SHALL list it as a page; a real workspace's nav and palette SHALL stay as
+   they are. THE Judge_Tour step 9 SHALL keep opening Expo Mode and SHALL show the words "Kiro Lab" in its text as a
+   separate link to `/lab`. This adds to CR1-R19.2 and CR1-R47.1 for a demo copy and to the step 9 of CR2-R33.2.
 
 ### Requirement CR2-R6: V1 page wrapper
 
@@ -327,6 +331,9 @@ ZE. **Wave:** W1.
    number SHALL be used in every copy that states it (at most three).
 2. **CR2-R17.2** (W1-K2) THE showcase curtain's range input SHALL stay visible and keyboard usable below 640 px and at
    Motion_Level off.
+3. **CR2-R17.3** (W6-02) THE showcase curtain's split SHALL run from 25 to 85% (replacing the 10 to 92% of CR1-R27.2), so
+   each panel always shows readable text, and SHALL start at 52% on every page show, including a page restored from the
+   back-forward cache and a browser's restored form values; nothing SHALL focus the handle or the range input on load.
 
 ### Part 2. Features, journeys and one shell (Wave 2)
 
