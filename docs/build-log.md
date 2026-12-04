@@ -666,3 +666,18 @@ Written on 2026-12-01 during the task status audit. The deploy itself happened o
   302 passed (6 skipped each).
 - **Final:** unit 2915 of 2915 with Postgres; infra 24 of 24; lint, typecheck, the Next.js 16 build and every check script
   pass; `npm audit --omit=dev` reports no vulnerability.
+
+### 2026-12-04 | Wave 5: pre-submission fixes
+
+- **W5-01** (CR2-R12.6, replaces AC-R3.3b): Expo Mode starts every capture with no agreement chosen and keeps no answer
+  on the phone; a device that stored one forgets it on load. A card with nothing chosen is still saved as not asked with
+  the visitor QR offered.
+- **W5-07** (CR2-R38.1, D8, OD-E): `scripts/smoke/bedrock-live.ts` checks live Bedrock text (chat_extract) and vision
+  (card_read, card_extract) with the app's adapter and Gateway checks on synthetic data; the `bedrock-smoke` workflow runs
+  it in the web container on the host. The site stays on the Simulators for judging (owner decision A).
+- **W5-02** (CR2-R31.3): Today's "Review revival queue (n)" and its revival sentence read `countRevivalCandidates`, the
+  same rows `/revival` lists, so a fresh demo copy shows 1 on both pages and 2 after the clock moves 30 days.
+- **W5-04** (CR2-R31.4): each owner demo copy now starts with two sample reminders (one 2 days overdue, one due tomorrow)
+  and one follow-up campaign whose first wave waits on the Approval desk, written through the reminder and campaign
+  services so the Consent_Gate decides each draft.
+- **W5-06** (CR2-R11.3): a person's data export now lists their reminders, and erasure is checked to remove them.

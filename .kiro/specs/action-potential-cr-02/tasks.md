@@ -14,7 +14,7 @@ It adds to the original and CR-01 plans and does not change them, except that CR
 - Wave 3: hardening and the long tail (ZL joins), gate G3;
 - Wave 4: release, gate G4.
 
-**86 tasks:** W0 8, W1 29, W2 31, W3 15, W4 3. 22 are marked ▶ video.
+**86 tasks:** W0 8, W1 29, W2 31, W3 15, W4 3. 22 are marked ▶ video. Wave 5 adds the pre-submission fixes, one task per fix.
 
 **Conventions:**
 
@@ -819,6 +819,62 @@ It adds to the original and CR-01 plans and does not change them, except that CR
     and the `develop` branch exist.
 
 ### Wave 5: pre-submission fixes
+
+Fixes found after the Wave 4 release, one branch and one pull request each (`fix/<short-name>`), built test first, before
+the code freeze on 2026-12-04 at 15:30 UTC.
+
+- [x] W5-01 Expo Mode: the agreement answer never carries over to the next visitor
+  - Verified 2026-12-04 on fix/expo-agreement-reset: unit 2920 of 2920 with Postgres; e2e expo, capture-modes and demo-path at 1440, 360 and 320 px (expo 36 passed); lint, typecheck and every check.
+  - Zone: Z0 · Size: S · Source: owner review of Expo Mode, 2026-12-04
+  - Files: `components/expo-capture.tsx`, `src/views/expo-consent.ts`; tests `tests/unit/expo-consent.test.ts`,
+    `tests/e2e/expo.spec.ts`
+  - _Requirements: CR2-R12.6, CR2-R12.1; supersedes AC-R3.3b; `.kiro/steering/compliance.md` (a basis belongs to one person)_
+  - Zone check: unit `expo-consent`; e2e `expo`, `capture-modes` and `demo-path` at 1440, 360 and 320 px
+  - Done when every capture starts with no agreement chosen, on first load and after every save, nothing about the
+    agreement is read from or written to the phone's storage (the old per-event key is removed on load), and a capture
+    with nothing chosen is still saved as not asked with the visitor QR offered.
+- [x] W5-07 Live smoke test for the Bedrock text and vision adapters
+  - Verified 2026-12-04 on fix/w5-07-bedrock-smoke: unit 2934 of 2934 with Postgres; bedrock-live 14 of 14 (injected fetch; failed first with the script
+    missing, and the workflow case with the workflow missing), config and bedrock unit green; lint, typecheck, check:copy
+    and scan:secrets clean. The live run on the host is the `bedrock-smoke` workflow after the deploy (docs/build-log.md).
+  - Zone: ZL · Size: S · Source: OD-E Live AI (docs/decisions.md, "the India geo inference profile after a smoke test");
+    W3-L4; modelled on the W3-E10 Transcribe smoke test · Decision: D8 (live adapters behind config, smoke-tested by the
+    owner before they are switched on)
+  - Files: `scripts/smoke/bedrock-live.ts`, `.github/workflows/bedrock-smoke.yml`, `tests/unit/bedrock-live.test.ts`,
+    `docs/aws-setup.md`
+  - _Requirements: CR2-R38.1_
+  - Zone check: unit bedrock-live (injected fetch); the `bedrock-smoke` run on the host
+  - Done when `scripts/smoke/bedrock-live.ts` sends chat_extract over a synthetic Hinglish chat and one sample card through
+    card_read and card_extract with the live adapters and the Gateway's checks, prints the model, latency, tokens, checks,
+    facts and fields without credentials, headers or prompts, exits 0 only when both pass and 2 when not configured, imports
+    nothing under `tests/`, ships in the image, `docs/aws-setup.md` says how to run it, and the `bedrock-smoke` workflow runs
+    it on the host in the web container through SSM.
+
+- [x] W5-02 Today's revival count matches /revival
+  - Verified 2026-12-04 on fix/w5-02-revival-count: Postgres `today-revival-count-pg` failed first (fresh copy: Today 0, /revival 1), then passed (fresh copy 1 = 1, +30 days 2 = 2, 1 protected left out); unit and Postgres today, views-today, today-dashboard, mcp-server, demo-seed-cases, demo-clock, deal-autopsy 30 of 30 with Postgres; lint, typecheck, check:copy, scan:secrets; e2e today, time-travel, deal-autopsy and demo-path at 1440, 360 and 320 px, 66 of 66.
+  - Zone: ZD · Size: S · Source: pre-submission check (fresh demo copy: Today 0, /revival 1; they drift further after +30 days)
+  - Files: `src/modules/today/index.ts`, `src/views/today-store.ts`, `src/views/revival-store.ts`, `tests/unit/today*.test.ts`,
+    `tests/unit/views-today.test.ts`, `tests/unit/mcp-server.test.ts` (the fake store), NEW `tests/unit/today-revival-count-pg.test.ts`, `tests/e2e/time-travel.spec.ts`
+  - _Requirements: AC-R9.4c, AC-R34.9, AC-R10.3c, CR1-R37.3, CR2-R31.2, CR2-R31.3_
+  - Zone check: unit today and views-today; Postgres `today-revival-count-pg`, `today-store-pg`; e2e `today.spec.ts`,
+    `time-travel.spec.ts`, `deal-autopsy.spec.ts`, `demo-path.spec.ts` (Z0)
+  - Done when Today's "Review revival queue (n)" and its "stalled deals are worth reviving" sentence take n from the one
+    count /revival lists its deals with (revivalRows over loadRevivalData), at the workspace Clock with the demo offset, so a
+    fresh demo copy and the same copy after +30 days show the same n on both pages.
+
+- [x] W5-04 Seed sample reminders and a draft campaign in each owner demo copy
+  - Verified 2026-12-04 on fix/w5-04-demo-seed: Postgres slot 3, demo-seed-samples-pg 4 of 4 (failed first with 0 reminders and 0 campaigns), demo-seed-cases-pg 9 of 9 and the other demo-copy Postgres tests green; owner copy median 219-228 ms before, 237-245 ms after; lint, typecheck, check:copy, scan:secrets. e2e written, not run (Z0).
+  - Zone: ZK · Size: S · Source: pre-submission review (Today shows no reminders, /campaigns says "No campaigns yet")
+  - Files: `src/modules/demo/index.ts`, `src/modules/demo/pg-store.ts`, `src/web-data.ts` (the copy's app base URL),
+    NEW `tests/unit/demo-seed-samples-pg.test.ts`, `tests/unit/demo-seed-cases-pg.test.ts`, `tests/e2e/reminders.spec.ts`,
+    `tests/e2e/campaigns.spec.ts` and the e2e specs whose Approval desk counts the seeded drafts change
+  - _Requirements: CR2-R31.4, AC-R13.7, AC-R13.8, AC-R13.1, AC-R10.5, CR2-R11.1, CR2-R11.2, CR2-R21.1, CR2-R27.2, CR2-R27.3, CR2-P4_
+  - Zone check: `node --experimental-strip-types --test tests/unit/demo-seed-samples-pg.test.ts tests/unit/demo-seed-cases-pg.test.ts`
+    through a Postgres slot; e2e `reminders.spec.ts`, `campaigns.spec.ts`, `demo-path.spec.ts`, `approvals.spec.ts` (Z0)
+  - Done when a fresh owner copy holds 2 open reminders (1 overdue by 2 days, 1 due tomorrow) written through the
+    reminder service, and 1 campaign (follow-up by email, Hot cards) whose first wave's drafts all wait on the Approval
+    desk, are labelled Simulated, pass the Consent_Gate and go only to the people who agreed to its purpose and channel;
+    no seeded draft starts a revival cooldown, nothing is sent, and the copy is made less than 300 ms slower.
 
 - [x] W5-06 A person's data export includes their reminders
   - Verified 2026-12-04 on fix/w5-06-export-reminders: views-erasure 11 of 11 and erasure-pg 9 of 9 (both failed first on the missing reminders); Postgres erasure-pg, reminders-pg, receipt-erasure-pg and erasure-property-pg 19 of 19 on slot 4; today-reminders unit green; lint, typecheck, check:copy and scan:secrets clean; no SQL changed; e2e exports.spec.ts written, not run.

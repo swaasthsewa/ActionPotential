@@ -2,8 +2,25 @@
 // as a Demo_Persona, which gives it a private Demo_Copy of the seed (DEMO_ENABLED=true), so tests never share data.
 import type { Locator, Page } from "@playwright/test";
 import { expect } from "./fixtures.ts";
+import { DEMO_SAMPLES } from "../../src/modules/demo/index.ts";
 
 export type Persona = "Owner" | "Booth staff" | "Admissions officer";
+
+/**
+ * CR2-R31.4 (W5-04): an owner copy starts with the sample campaign's first wave on the Approval desk: one waiting email
+ * follow-up for Rohan Mehta, the one person with a Hot card who agreed to it. A spec that counts the desk adds it; one that
+ * reads "the" draft on the desk leaves it out with `notSampleCampaign`.
+ */
+export const SAMPLE_CAMPAIGN_DRAFTS = 1;
+/** The desk's sentence part for `n` waiting drafts, as approvalsSentence words it. */
+export const draftsWaiting = (n: number): string => `${n} ${n === 1 ? "draft is" : "drafts are"} waiting for your approval`;
+/** Words every sample campaign draft holds, and no other draft a spec makes. */
+export const SAMPLE_CAMPAIGN_LINE = "Reply here if you would like a copy";
+if (!DEMO_SAMPLES.campaign.body.includes(SAMPLE_CAMPAIGN_LINE)) throw new Error("SAMPLE_CAMPAIGN_LINE is not in the sample campaign's template");
+/** The same cards without the sample campaign's drafts. */
+export const notSampleCampaign = (cards: Locator): Locator => cards.filter({ hasNotText: SAMPLE_CAMPAIGN_LINE });
+/** The sample Reminders on an owner copy's Today: one overdue by 2 days, one due tomorrow. */
+export const SAMPLE_REMINDERS = DEMO_SAMPLES.reminders;
 
 /** Signs in as a Demo_Persona from /demo and waits for the landing page. */
 export async function persona(page: Page, label: Persona = "Owner"): Promise<void> {
