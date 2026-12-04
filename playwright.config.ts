@@ -4,7 +4,7 @@
 import { defineConfig } from "@playwright/test";
 
 const port = Number(process.env.E2E_PORT ?? 3000);
-// E2E_BASE_URL runs the suite against a deployed site (task 30.2), for example https://13-234-126-183.sslip.io; then no local
+// E2E_BASE_URL runs the suite against a deployed site (task 30.2), for example https://actionpotential.axonstreak.com; then no local
 // server or Worker is started. Without it, the app and the Worker are started on localhost.
 const remote = process.env.E2E_BASE_URL?.replace(/\/+$/, "");
 const baseURL = remote ?? `http://localhost:${port}`;

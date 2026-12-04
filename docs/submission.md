@@ -6,7 +6,7 @@ what the scans of the live site found.
 
 ## Live site scans
 
-Public URL: <https://13-234-126-183.sslip.io>.
+Public URL: <https://actionpotential.axonstreak.com> (until 2026-12-04: <https://13-234-126-183.sslip.io>, which now redirects there).
 
 ### Scan 1: the Wave 2 build (2026-12-03, about 22:15 UTC)
 

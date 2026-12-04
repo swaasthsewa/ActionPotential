@@ -1,7 +1,7 @@
 // Records the product shots of the submission video (docs/video/README.md) from a running site, one clip per shot, at
 // 1920 x 1080 (the Expo shot at a phone size). Not part of the test suites: `npm test` and `playwright.config.ts` never load
 // tests/video. Usage:
-//   E2E_BASE_URL=https://13-234-126-183.sslip.io npx playwright test --config playwright.video.config.ts
+//   E2E_BASE_URL=https://actionpotential.axonstreak.com npx playwright test --config playwright.video.config.ts
 // Clips land in video-out/shots/<shot>.webm (not committed). Each shot runs in a fresh demo copy, slowed down so a viewer can
 // follow, with a visible pointer.
 import { defineConfig } from "@playwright/test";

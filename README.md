@@ -8,7 +8,7 @@ person with the exact line behind every fact, and drafts a respectful follow-up 
 them. Every agreement is a signed receipt the buyer can withdraw in one tap, and nothing is ever sent by the app: you
 approve each message and send it from your own WhatsApp or mail.
 
-**[Try the live demo](https://13-234-126-183.sslip.io/demo)** · **[Read the manual](docs/manual/README.md)**
+**[Try the live demo](https://actionpotential.axonstreak.com/demo)** · **[Read the manual](docs/manual/README.md)**
 ([PDF](docs/manual/ActionPotential-manual.pdf)) · **[Screenshot gallery](docs/gallery/README.md)** ·
 **[Feature docs](docs/)**
 
@@ -18,7 +18,7 @@ Kiroween 2026, **Frankenstein** category: cards, chats, mail and consent records
 
 ## Try it in two minutes
 
-Open **<https://13-234-126-183.sslip.io/demo>** and pick a role. No account, no password and no payment: each button
+Open **<https://actionpotential.axonstreak.com/demo>** and pick a role. No account, no password and no payment: each button
 builds your own private copy of a sample business, Sharma Educational Supplies, with sample data only. It is deleted after
 24 hours. The AI is simulated and labelled *Simulated*, and nothing is sent to anyone.
 
@@ -93,7 +93,7 @@ merging and testing between waves.
 | MCP | [`.kiro/settings/mcp.json`](.kiro/settings/mcp.json) | Read-only Postgres, a browser, fetch and GitHub while building |
 | Kiro Power | [`power/`](power) | The ActionPotential MCP server with the `event-follow-up` and `consent-audit` skills |
 
-The site's own **[Kiro Lab](https://13-234-126-183.sslip.io/lab)** page lists the specs, hooks and agents with their
+The site's own **[Kiro Lab](https://actionpotential.axonstreak.com/lab)** page lists the specs, hooks and agents with their
 counts. Every session is in the [build log](docs/build-log.md), and every design choice, with the options weighed, is in
 [decisions](docs/decisions.md).
 

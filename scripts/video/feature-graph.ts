@@ -59,7 +59,7 @@ async function main(host: string): Promise<void> {
 }
 
 if (isMain(import.meta.url)) {
-  main(process.argv[2] ?? "13-234-126-183.sslip.io").catch((e) => {
+  main(process.argv[2] ?? "actionpotential.axonstreak.com").catch((e) => {
     console.error(e instanceof Error ? e.message : String(e));
     process.exit(1);
   });

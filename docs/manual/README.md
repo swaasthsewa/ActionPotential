@@ -4,7 +4,7 @@ ActionPotential turns the conversations a business already has, at events, on Wh
 is allowed to send. This manual walks through it the way its users do: four journeys, six people, one step and one
 screenshot at a time.
 
-Every screenshot was taken on the live site, <https://13-234-126-183.sslip.io>, in demo copies: sign in on `/demo` as the owner, booth staff or
+Every screenshot was taken on the live site, <https://actionpotential.axonstreak.com>, in demo copies: sign in on `/demo` as the owner, booth staff or
 the admissions officer to get your own private copy of a sample business. The visitor, the student and the parent use
 the public pages, with no account. All names, numbers and addresses are sample data, and AI output in a demo copy comes
 from the Simulator and is labelled *Simulated*. Nothing is sent by ActionPotential: every message opens in the user's own
@@ -298,7 +298,7 @@ Neha runs a college's stall at a college fair. Aarav, 16, wants to hear about ad
 
 ## Try it yourself
 
-1. Open <https://13-234-126-183.sslip.io/demo> and choose a role. Each sign-in gets a private copy that is removed after a few hours.
+1. Open <https://actionpotential.axonstreak.com/demo> and choose a role. Each sign-in gets a private copy that is removed after 24 hours.
 2. The demo actions on Today load the sample chat and mailbox, a visitor at the booth, and a tamper check of the ledger.
 3. Judge Mode (the panel at the bottom right of a demo copy) is a nine-step tour of the same ground as this manual.
 
