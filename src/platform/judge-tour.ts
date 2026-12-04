@@ -24,6 +24,14 @@ export interface TourStep {
   next: string;
   /** A visitor opens this public page directly; null when the step needs a demo copy. */
   publicHref: string | null;
+  /** W6-01 (CR2-R5.4): words at the end of `text` that are a second link of their own, beside the row's link. */
+  also?: StepAlso;
+}
+
+/** A second link in a step's text: `label` is the last words of the text, and `href` is a public page. */
+export interface StepAlso {
+  label: string;
+  href: string;
 }
 
 export const JUDGE_TOUR_STEPS: readonly TourStep[] = [
@@ -35,10 +43,20 @@ export const JUDGE_TOUR_STEPS: readonly TourStep[] = [
   { n: 6, text: "Move the clock 30 days, then the deal autopsy, Revive, and record what happened", where: "Revival and Approvals", next: "/revival", publicHref: null },
   { n: 7, text: "Verify an export, then break the chain in the simulated tamper lab", where: "Trust panel", next: "/consent#trust-panel", publicHref: null },
   { n: 8, text: "Withdraw and erase details; the chain still verifies", where: "Passport wallet", next: "/consent#passport-wallet", publicHref: null },
-  { n: 9, text: "Offline Expo capture in two taps (three at a college fair), the visitor handshake QR, then the MCP privacy redaction on Kiro Lab", where: "Expo Mode", next: "expo", publicHref: null },
+  { n: 9, text: "Offline Expo capture in two taps (three at a college fair), the visitor handshake QR, then the MCP privacy redaction on Kiro Lab", where: "Expo Mode", next: "expo", publicHref: null, also: { label: "Kiro Lab", href: "/lab" } },
   { n: 10, text: "Paste a chat and watch it stitch to Priya Nair", where: "Paste and stitch", next: "/demo#paste", publicHref: null },
   { n: 11, text: "Add a quick lead", where: "Quick lead", next: "/people/new", publicHref: null },
 ];
+
+/**
+ * A step's text split for the panel (W6-01, CR2-R5.4): `lead` is the row's link and `also` its own link after it.
+ * Step 9 opens Expo Mode and its last words "Kiro Lab" link to /lab; every other step is one link with its whole text.
+ */
+export function stepTextParts(step: TourStep): { lead: string; also: StepAlso | null } {
+  const also = step.also;
+  if (!also || !step.text.endsWith(` ${also.label}`)) return { lead: step.text, also: null };
+  return { lead: step.text.slice(0, -also.label.length - 1), also };
+}
 
 /** Who is following the tour: a visitor without a copy, or a member of a demo copy. The panel is never shown otherwise. */
 export type TourMode = "visitor" | "copy";

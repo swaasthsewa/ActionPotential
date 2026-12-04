@@ -8,6 +8,8 @@
 // CR2-R33.2 (W5-05): 11 steps. Step 9's link opens Expo Mode for the copy's booth event, and its MCP redaction is on Kiro Lab,
 // still step 9, so the run opens /lab from there; the same sample chat pasted again is the earlier import, not a refusal.
 // WRITTEN, NOT RUN on the W5-05 branch (Z0 runs e2e at the gate).
+// CR-02 W6-01 (CR2-R5.4): the run reaches /lab through step 9's own "Kiro Lab" link instead of typing the address.
+// WRITTEN, NOT RUN on the W6-01 branch.
 import type { BrowserContext, Locator, Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
 import { settled } from "./demo-helpers.ts";
@@ -78,8 +80,13 @@ async function runTour(page: Page, run = 1): Promise<void> {
   await step(page, 8, (u) => u.pathname === "/consent");
   await step(page, 9, (u) => /^\/capture\/[0-9a-f-]{36}$/.test(u.pathname));
   await expect(page.locator(".expo-status")).toBeVisible();
-  // The rest of step 9: the MCP privacy redaction on Kiro Lab, which the panel still counts as step 9.
-  await page.goto("/lab#privacy-check");
+  // The rest of step 9: the MCP privacy redaction on Kiro Lab, which the panel still counts as step 9. W6-01: the words
+  // "Kiro Lab" in the step are their own link to /lab.
+  await openTour(page);
+  const labLink = tour(page).getByRole("link", { name: "Kiro Lab", exact: true });
+  await expect(labLink).toHaveAttribute("href", "/lab");
+  await labLink.click();
+  await page.waitForURL((u) => u.pathname === "/lab");
   await settled(page);
   await expect(page.locator("[data-limit]")).toHaveCount(0);
   await openTour(page);

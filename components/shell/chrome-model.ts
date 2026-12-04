@@ -2,7 +2,7 @@
 // CR1-R24.1, CR1-R24.4, CR1-R25.1; task 46.1, CR1-R47.1, the command palette). Pure, so each case is unit tested; top-bar.tsx,
 // legal-strip.tsx and app/layout.tsx (the Judge_Tour and the command palette) render the result.
 import type { Role } from "../../src/platform/auth/roles.ts";
-import { navLinks, showsNav, type NavLink } from "../nav-model.ts";
+import { isCurrentPath, navLinks, showsNav, type NavLink } from "../nav-model.ts";
 import { isShowcasePath, showcaseLinks, type ShowcaseLink } from "../showcase-nav.ts";
 import { paletteEntries, type PaletteEntry } from "../../src/views/palette.ts";
 
@@ -79,6 +79,15 @@ export function tourMayStartOpen(input: ShellInput): boolean {
 export const tourStartsOpen = (here: boolean, wide: boolean, asLeft: boolean): boolean => here && wide && asLeft;
 
 /**
+ * CR-02 W6-01 (CR2-R5.4): the member nav as this viewer sees it. In a demo copy (owner or staff) it ends with Kiro Lab, the
+ * public /lab page, so a judge inside a copy can reach it from every page; a real workspace's nav is `navLinks` as before.
+ */
+export function memberLinks(input: ShellInput, role: Role): NavLink[] {
+  const links = navLinks(role, input.path ?? "");
+  return input.demo ? [...links, { href: "/lab", label: "Kiro Lab", current: isCurrentPath("/lab", input.path ?? "") }] : links;
+}
+
+/**
  * Showcase pages get the showcase nav, whoever is looking, except `/`, which is Today for a member (`isShowcaseView`). Other
  * pages get the member nav when a member is signed in and the
  * page is one with member navigation (`showsNav`). Everyone else (sign-in, the visitor form, the receipt, Expo Mode, the
@@ -88,17 +97,18 @@ export function topBarView(input: ShellInput): TopBarView {
   const simulated = isSampleContext(input);
   const palette = input.role !== null;
   if (input.path && isShowcaseView(input)) return { nav: { kind: "showcase", links: showcaseLinks(input.path) }, simulated, palette };
-  if (input.path && input.role && (showsNav(input.path) || isDemoPageInCopy(input))) return { nav: { kind: "member", links: navLinks(input.role, input.path) }, simulated, palette };
+  if (input.path && input.role && (showsNav(input.path) || isDemoPageInCopy(input))) return { nav: { kind: "member", links: memberLinks(input, input.role) }, simulated, palette };
   return { nav: { kind: "none" }, simulated, palette };
 }
 
 /**
  * The command palette's pages and actions (CR1-R47.1), or null for a visitor: the palette is for signed-in members only. The
- * pages are the member nav the role sees (with the /admin tabs for an owner), whatever page this is.
+ * pages are the member nav the role sees (with the /admin tabs for an owner), whatever page this is; in a demo copy that
+ * includes Kiro Lab (W6-01).
  */
 export function paletteView(input: ShellInput): PaletteEntry[] | null {
   if (!input.role) return null;
-  return paletteEntries(input.role, navLinks(input.role, input.path ?? ""));
+  return paletteEntries(input.role, memberLinks(input, input.role));
 }
 
 export const SIMULATED_DEMO_LABEL = "Simulated demo";

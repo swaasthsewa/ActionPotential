@@ -937,6 +937,25 @@ the code freeze on 2026-12-04 at 15:30 UTC.
 Fixes found in the last review before the `submission` tag, built together and merged in one pull request at the owner's
 request, each test first on its own branch (`fix/w6-0N-<short-name>`).
 
+- [x] W6-01 Kiro Lab link in a demo copy: the member nav, the command palette and the tour's step 9
+  - Verified 2026-12-04 on fix/w6-01-lab-link: unit shell-chrome 18 of 18 (3 failed first), judge-tour 15 of 15 (failed
+    first: stepTextParts missing, then the island test), palette 21 of 21, chrome-showcase-home 5 of 5, shell-components
+    10 of 10, demo-next 9 of 9, spec-sync 7 of 7; lint, typecheck, check:copy, scan:secrets; lab and task-status fail
+    only on the new task and criterion counts (Z0); e2e chrome, demo, palette, judge-limits, demo-targets and showcase
+    written, not run (Z0).
+  - Zone: Z0 · Size: S · Source: owner review before the tag (in a demo copy a judge could not reach `/lab`: tour step 9
+    opens Expo Mode and the member nav had no Kiro Lab link)
+  - Files: `components/shell/chrome-model.ts`, `src/platform/judge-tour.ts`, `components/shell/judge-tour.tsx`,
+    `styles/judge-tour.css`, `tests/unit/shell-chrome.test.ts`, `tests/unit/judge-tour.test.ts`,
+    `tests/e2e/chrome.spec.ts`, `tests/e2e/demo.spec.ts`, `tests/e2e/palette.spec.ts`, `tests/e2e/judge-limits.spec.ts`,
+    `tests/e2e/demo-targets.spec.ts`, `tests/e2e/showcase.spec.ts`, `docs/demo.md`
+  - _Requirements: CR2-R5.4 (adds to CR1-R19.2, CR1-R47.1 and CR2-R33.2 for a demo copy), CR1-R24.1, CR2-R32.7_
+  - Zone check: unit shell-chrome, judge-tour, palette and chrome-showcase-home; lint; typecheck; check:copy;
+    scan:secrets; e2e chrome, demo, palette, judge-limits, demo-targets and showcase (Z0)
+  - Done when, in a demo copy, the owner's and staff's member nav ends with "Kiro Lab" (`/lab`) and the command palette
+    lists it, a real workspace's nav and palette are unchanged, and tour step 9 still opens Expo Mode while the words
+    "Kiro Lab" in its text are a separate link to `/lab`.
+
 - [x] W6-05 Today's reminder note counts the overdue ones as part of the due ones
   - Verified 2026-12-04 on fix/w6-05-reminder-wording: unit today-reminders 8 of 8 (2 failed first), morning-brief 10 of 10, approval-outcomes 19 of 19; lint, typecheck, check:copy, scan:secrets; e2e reminders written, not run (Z0).
   - Zone: ZD · Size: S · Source: owner review ("1 reminder is due, 1 overdue" reads as two reminders)
