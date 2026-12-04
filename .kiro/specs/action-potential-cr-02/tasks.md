@@ -931,3 +931,8 @@ the code freeze on 2026-12-04 at 15:30 UTC.
   - Zone check: the `pages` workflow publishes <https://swaasthsewa.github.io/ActionPotential/>
   - Done when no public page holds an owner to-do list, the gallery and manual show the deployed build, and the manual,
     gallery, process flow and reviewers page are served from GitHub Pages.
+
+### Wave 6: pre-tag fixes
+
+Fixes found in the last review before the `submission` tag, built together and merged in one pull request at the owner's
+request, each test first on its own branch (`fix/w6-0N-<short-name>`).
