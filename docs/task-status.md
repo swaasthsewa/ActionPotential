@@ -13,7 +13,7 @@ Source: `.kiro/specs/action-potential-cr-02/tasks.md`.
 
 | Checkboxes | Ticked | Open | Total |
 |---|---|---|---|
-| Parent tasks | 96 | 3 | 99 |
+| Parent tasks | 97 | 3 | 100 |
 | Sub-tasks | 0 | 0 | 0 |
 
 | Task | Title | Status | Note |
@@ -117,6 +117,7 @@ Source: `.kiro/specs/action-potential-cr-02/tasks.md`.
 | W6-02 | The home page X-ray slider starts at 52 on every page show and never cuts a panel to a sliver | Done | Verified 2026-12-04 on fix/w6-02-xray-start: unit curtain-view 11 of 11 (5 failed first: the 25 to 85 bounds, keys, |
 | W6-03 | Expo Mode: the folded Judge Mode panel no longer covers the agreement answers or the Capture button on phones | Done | Verified 2026-12-04 on fix/w6-03-judge-bar-expo: unit judge-tour 17/17 (the 4 new cases failed first), styles 15/15, |
 | W6-04 | The /demo staff cards say what is true, and their buttons start the copy in Expo Mode | Done | Verified 2026-12-04 on fix/w6-04-persona-copy: unit demo 20 of 20 (the 2 new W6-04 tests failed first), demo-paste 5 of 5, demo-next 9 of 9, demo-next-pg 1 of 1 and demo-seed-cases-pg on slot 4 (demo-next-pg failed firs… |
+| W6-06 | An index for docs/, and a check that the README's links resolve | Done | Verified 2026-12-04 on fix/w6-06-docs-index: unit docs-index 3 of 3 (all 3 failed first, with no docs/README.md); lab, |
 
 ## CR-01 change request (audit fixes and AP Visual System v1)
 

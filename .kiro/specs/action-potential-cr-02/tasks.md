@@ -1022,3 +1022,14 @@ request, each test first on its own branch (`fix/w6-0N-<short-name>`).
   - Done when the booth staff and admissions officer buttons on /demo send `next` "expo", as a visitor and in a demo copy,
     and open Expo Mode on the copy's latest trade show (booth staff) or its college fair (admissions officer); the owner
     button is unchanged; and both cards name only the pages staff cannot open.
+
+- [x] W6-06 An index for docs/, and a check that the README's links resolve
+  - Verified 2026-12-04 on fix/w6-06-docs-index: unit docs-index 3 of 3 (all 3 failed first, with no docs/README.md); lab,
+    task-status and spec-sync green; lint, check:copy and scan:secrets clean.
+  - Zone: Z0 · Size: S · Source: owner review of the README before the `submission` tag
+  - Files: NEW `docs/README.md`, NEW `tests/unit/docs-index.test.ts`
+  - _Requirements: CR2-R47.3_
+  - Zone check: unit `docs-index`
+  - Done when GitHub shows an index at `docs/` that lists the 22 pages, the manual and its PDF in four groups with one
+    line each and relative links only, and a unit test fails if a relative link in `README.md` or `docs/README.md` points
+    at a file that does not exist.
