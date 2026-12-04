@@ -708,3 +708,5 @@ Written on 2026-12-01 during the task status audit. The deploy itself happened o
   "3 reminders are due, 1 of them overdue."), as the morning brief does.
 - **Screens after Wave 6:** the gallery (72 screenshots) and the manual (4 journeys, 40 steps, PDF) were retaken from the
   live site on 30a0063, so they show the Kiro Lab link, the new staff cards and the new reminder note.
+- **W6-06** (CR2-R47.3): `docs/README.md` indexes the 22 docs, the manual and its PDF in four groups, so the README's
+  "Feature docs" link opens an index on GitHub; a unit test checks every relative link in both READMEs resolves.
