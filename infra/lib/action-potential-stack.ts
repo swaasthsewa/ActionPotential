@@ -56,6 +56,13 @@ export const GITHUB_OIDC_HOST = "token.actions.githubusercontent.com";
 export const GITHUB_REPOSITORY = "swaasthsewa/ActionPotential";
 export const GITHUB_DEPLOY_REF = "refs/heads/main";
 export const GITHUB_DEPLOY_SUBJECT = `repo:${GITHUB_REPOSITORY}:ref:${GITHUB_DEPLOY_REF}`;
+// GitHub's immutable subject (repository setting `use_immutable_subject`, on for this repository and not switchable off): the
+// owner and the repository are named with their numeric ids, so a renamed or re-created repository cannot reuse the trust.
+// Read from GET /repos/swaasthsewa/ActionPotential/actions/oidc/customization/sub (sub_claim_prefix) on 2026-12-04.
+export const GITHUB_IMMUTABLE_REPOSITORY = "swaasthsewa@252626859/ActionPotential@1478157522";
+export const GITHUB_DEPLOY_SUBJECT_IMMUTABLE = `repo:${GITHUB_IMMUTABLE_REPOSITORY}:ref:${GITHUB_DEPLOY_REF}`;
+/** Both forms, each an exact match: the token carries one of them, depending on the repository's subject setting. */
+export const GITHUB_DEPLOY_SUBJECTS = [GITHUB_DEPLOY_SUBJECT, GITHUB_DEPLOY_SUBJECT_IMMUTABLE];
 export const GITHUB_DEPLOY_ROLE_NAME = "actionpotential-github-deployer";
 export const DEPLOY_DOCUMENT = "AWS-RunShellScript";
 // A public DNS name: labels of letters, digits and hyphens, at least one dot, no scheme, port, path or wildcard.
@@ -375,7 +382,7 @@ SCRIPT`,
         {
           StringEquals: {
             [`${GITHUB_OIDC_HOST}:aud`]: "sts.amazonaws.com",
-            [`${GITHUB_OIDC_HOST}:sub`]: GITHUB_DEPLOY_SUBJECT,
+            [`${GITHUB_OIDC_HOST}:sub`]: GITHUB_DEPLOY_SUBJECTS,
           },
         },
         "sts:AssumeRoleWithWebIdentity",
