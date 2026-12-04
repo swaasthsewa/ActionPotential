@@ -1734,7 +1734,7 @@ weighed: (a) both exact subjects, chosen; (b) `StringLike` with a wildcard on th
 `actionpotential.axonstreak.com`). The old `13-234-126-183.sslip.io` stays as a redirect (`PREVIOUS_SITE`), because
 receipts and drafts issued under it carry it in their withdraw links.
 
-**Real AI on the public site during judging (2026-12-04, waiting for the owner).** The owner has Bedrock access
+**Real AI on the public site during judging (2026-12-04, owner chose A).** The owner has Bedrock access
 (`in.anthropic.claude-haiku-4-5-20251001-v1:0` answers in ap-south-1) and asked that real AI be tested before any deploy,
 so that what the Simulators show matches what real AI does and causes no harm. Facts from the code:
 - The AI choice is site-wide. `selectPorts` (src/platform/ports/index.ts) uses Bedrock when `SANDBOX_MODE=false` and
@@ -1767,3 +1767,8 @@ Options:
 **Recommended: A** for the submission, with C recorded as post-hackathon work. Mitigations: set both cost parameters to
 numbers before the next deploy; merge W5-07 early, deploy, run the smoke test on the host and record its output in the
 build log; flip to live only for a workspace that has gone live, once C exists.
+
+**Owner: A.** The owner set the cost parameters to 0.099 and 0.495 (`AI_MODE=simulator`, `SANDBOX_MODE=true`) and chose A.
+The `bedrock-smoke` workflow runs the smoke test in the web container on the host through SSM, with the deploy role (no new
+permission). The video says it in one line (docs/video/README.md): the demo's AI is a Simulator, labelled *Simulated*, and
+the same checks pass on Amazon Bedrock, shown by a 3-second cut of the smoke run's result.

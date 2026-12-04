@@ -261,6 +261,9 @@ ZE. **Wave:** W1.
 5. **CR2-R12.5** (W1-E5) A capture with no readable name SHALL be kept for review; for a minor, no contact field SHALL
    be kept, only the photo until reviewed, then deleted (CR2-P5); a card with phone and email SHALL record a basis per
    channel.
+6. **CR2-R12.6** (W5-01) Expo Mode SHALL start every capture with no agreement answer chosen, on first load and after
+   every save, and SHALL NOT keep the answer on the phone, because a basis belongs to the one person who gave it
+   (`compliance.md`). This replaces AC-R3.3b, which preselected the last answer used at the event.
 
 ### Requirement CR2-R13: Visitor and guardian loops
 

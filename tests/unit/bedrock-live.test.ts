@@ -271,3 +271,16 @@ test("the image ships scripts/ and prompts/: .dockerignore leaves them in and th
   assert.match(docker, /^COPY \. \.$/m);
   assert.match(docker, /^COPY --from=build --chown=node:node \/app \.\/$/m);
 });
+
+// ---------- the host run ----------
+
+test("the bedrock-smoke workflow is manual, on main, and runs the script in the web container with the instance role", () => {
+  const wf = readFileSync(join(ROOT, ".github", "workflows", "bedrock-smoke.yml"), "utf8");
+  assert.match(wf, /^on:\n {2}workflow_dispatch:\s*$/m, "manual only");
+  assert.doesNotMatch(wf, /^\s+(push|pull_request|schedule):/m);
+  assert.match(wf, /\[ "\$GITHUB_REF" = "refs\/heads\/main" \]/);
+  assert.match(wf, /role\/actionpotential-github-deployer\$/, "the deploy role, no new one");
+  assert.match(wf, /docker compose exec -T -e AWS_REGION=\\\(\$region\) -e AP_CREDENTIALS_SOURCE=ec2 web node --experimental-strip-types scripts\/smoke\/bedrock-live\.ts/);
+  assert.doesNotMatch(wf, /AI_MODE=|SANDBOX_MODE=/, "it never switches the site's AI");
+  assert.match(wf, /\[ "\$STATUS" = Success \]/, "fails when the script fails");
+});

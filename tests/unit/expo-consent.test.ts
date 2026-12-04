@@ -4,17 +4,33 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { AGREEMENTS, AGREEMENT_LABELS } from "../../src/modules/capture/index.ts";
-import { AGREEMENT_CHOICES, ASK_NOW, agreementHint, asksNow, rememberedAgreement, storedAgreement, tapsToSaved } from "../../src/views/expo-consent.ts";
+import { readFileSync } from "node:fs";
+import { AGREEMENT_CHOICES, ASK_NOW, agreementHint, asksNow, nextCaptureState, storedAgreement, tapsToSaved } from "../../src/views/expo-consent.ts";
 
 test("the answers are the capture module's, in its order and with its labels", () => {
   assert.deepEqual(AGREEMENT_CHOICES.map((a) => a.value), [...AGREEMENTS]);
   for (const a of AGREEMENT_CHOICES) assert.equal(a.label, AGREEMENT_LABELS[a.value]);
 });
 
-test("CR2-R12.1: nothing is preselected on a new event; an answer chosen at this event before is kept", () => {
-  assert.equal(rememberedAgreement(null), null);
-  assert.equal(rememberedAgreement("maybe"), null);
-  for (const a of AGREEMENTS) assert.equal(rememberedAgreement(a), a);
+// CR-02 W5-01 (CR2-R12.6): the answer chosen earlier at an event was kept as the next visitor's default (rememberedAgreement,
+// tested here before); a basis belongs to one person, so every capture now starts with nothing chosen.
+test("CR2-R12.6: after a save the next capture starts with no agreement, no age answer, no note and no tag", () => {
+  for (const before of [...AGREEMENTS, null]) {
+    assert.deepEqual(nextCaptureState(), { agreement: null, adult: null, guardianContact: "", note: "", tag: null });
+    assert.equal(nextCaptureState().agreement, null, `after a ${String(before)} save`);
+  }
+  // With nothing chosen the next card is saved as not asked and the visitor QR is offered (CR2-R12.1 unchanged).
+  assert.equal(storedAgreement(nextCaptureState().agreement, false), "not_asked");
+  assert.equal(asksNow(nextCaptureState().agreement, false), true);
+  assert.match(agreementHint(nextCaptureState().agreement), /^Nothing chosen:/);
+});
+
+test("CR2-R12.6: Expo Mode keeps no agreement on the phone: it only removes the old per-event key", () => {
+  const src = readFileSync(new URL("../../components/expo-capture.tsx", import.meta.url), "utf8");
+  assert.doesNotMatch(src, /setItem\(agreeKey/, "the answer is never written");
+  assert.doesNotMatch(src, /getItem\(agreeKey/, "the answer is never read");
+  assert.match(src, /localStorage\.removeItem\(agreeKey\)/, "devices that stored one forget it");
+  assert.match(src, /nextCaptureState\(\)/, "the reset after a save uses the shared helper");
 });
 
 test("CR2-R12.1: no answer is stored as not asked and shows 'Ask now'; a minor is never asked here", () => {

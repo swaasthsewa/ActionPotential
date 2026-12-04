@@ -48,6 +48,12 @@ Suggested order inside Kiro (about 15 seconds):
    expo I should follow up first ...") and show the ranked answer (8 seconds). The same recording gives the README its
    missing hook screenshots and the demo prompt with Kiro's answer.
 
+Note on real AI (decision "Real AI on the public site during judging", owner chose A): the live site answers with the
+Simulators, so every AI value in the clips carries the *Simulated* label. Say so once, at the end of 0:15–0:45, in about
+3 seconds: "In the demo a Simulator stands in for the model; the same checks pass on Amazon Bedrock." Over it, cut to
+the `bedrock-smoke` run in GitHub Actions (the green run and the smoke script's pass lines for text and vision). Take that
+cut from the run named in `docs/build-log.md`. Do not show live model output as if the demo produced it.
+
 Note on the voice-over at 1:40: it says "three taps". The product says two taps, and three at a college fair, where the age
 question is added. The line stays as the PRD wrote it, and it remains true as an upper bound.
 

@@ -1,7 +1,7 @@
 // The agreement answer in Expo Mode (CR-02 W1-E1; CR2-R12.1, AC-R3.7a, AC-R3.7b). Pure: no I/O, no React, no Node built-ins,
 // because the phone (components/expo-capture.tsx) runs it.
-// "Not asked" is no longer a silent default. Nothing is chosen on a new event (an answer chosen earlier at the same event is
-// kept, as before). The answer stays optional and outside the tap limit (AC-R3.7b): the shutter and the tag still save, plus
+// "Not asked" is no longer a silent default. Nothing is chosen for any capture (CR-02 W5-01, CR2-R12.6: an answer chosen
+// for one visitor is never the next visitor's default). The answer stays optional and outside the tap limit (AC-R3.7b): the shutter and the tag still save, plus
 // the age answer at a college fair, so at most three taps (AC-R3.7a). A capture saved with no answer, or with "Not asked",
 // is stored as not asked, and the page then says "No follow-up will be drafted. Ask now" with the visitor QR (the event's
 // booth QR) one tap away, so staff can let the visitor choose for themselves at once.
@@ -26,9 +26,10 @@ export const VISITOR_QR_LABEL = "Visitor QR code that opens the booth form for t
 /** When the page has no booth QR to show (it could not be drawn): the event page has the printed one. */
 export const NO_VISITOR_QR = "The visitor QR could not be drawn here. Open the event page for the printed booth QR.";
 
-/** The answer kept for this event on this phone, or null (nothing chosen yet) for anything else. */
-export function rememberedAgreement(stored: string | null): Agreement | null {
-  return stored === "not_asked" || stored === "card_given" || stored === "staff_verbal" ? stored : null;
+/** What the next capture starts with after a save (CR-02 W5-01, CR2-R12.6): every visitor is asked again, so nothing from
+ * the last one carries over. A basis belongs to one person, so the agreement starts empty too and is never kept on the phone. */
+export function nextCaptureState(): { agreement: Agreement | null; adult: boolean | null; guardianContact: string; note: string; tag: null } {
+  return { agreement: null, adult: null, guardianContact: "", note: "", tag: null };
 }
 
 /** What is stored for a capture: no answer is "not asked"; a minor has no agreement at all (AC-R38.2). */
