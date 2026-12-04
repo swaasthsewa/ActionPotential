@@ -36,6 +36,7 @@ function fakeServer(opts: { throwOnToday?: boolean } = {}) {
       },
       draftsWaiting: async () => 0,
       people: async () => [],
+      revivalCandidates: async () => 0,
     },
     events: { recent: async () => [] },
     people: untouched,
