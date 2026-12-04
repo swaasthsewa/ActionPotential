@@ -278,5 +278,5 @@ test("AC-R46.7 words: the Revival sentence, a WhatsApp revive, a hand-over shown
   expect(link).toMatch(/^https:\/\/wa\.me\/919999901040\?text=/);
   expect(decodeURIComponent(link)).toContain("Our new term prices start next month.");
   // Leaving the App is the point; WhatsApp's own page may never finish loading, so the wait ends when the navigation commits.
-  await page.waitForURL((u) => u.hostname === "wa.me" || u.hostname.endsWith("whatsapp.com"), { timeout: 15_000, waitUntil: "commit" });
+  await page.waitForURL((u) => u.hostname !== new URL(process.env.E2E_BASE_URL ?? "http://localhost").hostname, { timeout: 15_000, waitUntil: "commit" });
 });

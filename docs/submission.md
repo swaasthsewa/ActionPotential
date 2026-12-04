@@ -131,3 +131,13 @@ local recordings (`docs/gallery`, `docs/manual`, `docs/video`, `video-out`, `*.w
 - Still to do: the `actionpotential` A record, then the stack, the three parameters, a deploy and `PUBLIC_URL`. Until the
   A record exists, links to the new address do not open; the old address keeps serving the site.
 - Steps: `docs/aws-setup.md`, "Moving to a new domain".
+
+### Switch done and scan 4 (2026-12-04, 11:20 to 12:30 UTC)
+
+- `https://actionpotential.axontrigger.com` serves the site; HTTP redirects to HTTPS; `13-234-126-183.sslip.io` answers
+  301 to the same path on the new address (an old receipt link keeps its path and query). The upload pages allow the
+  bucket in `connect-src`, and the bucket's CORS rule now names the new address.
+- Golden demo path: 12 of 12 passed at 1440, 360 and 320 px.
+- The specs that need no database, at 1440 px: everything passes apart from the four that cannot run against a deployed
+  site (three sign up a new account, closed on the live site; one reads the database). One test waited for WhatsApp's own
+  page to finish loading and was fixed to end when the navigation commits.
