@@ -175,7 +175,7 @@ function mcpServer(limits: PlanLimits | null) {
   const scope = {
     ctx: { workspaceId: WS, clockOffsetDays: 0 },
     limits: async () => limits,
-    today: { reviewsWaiting: async () => (ran++, 0), draftsWaiting: async () => 0, people: async () => [] },
+    today: { reviewsWaiting: async () => (ran++, 0), draftsWaiting: async () => 0, people: async () => [], revivalCandidates: async () => 0 },
     // `today` also lists the recent Events (CR2-R39.1).
     events: { recent: async () => [] },
   } as unknown as McpScope;
