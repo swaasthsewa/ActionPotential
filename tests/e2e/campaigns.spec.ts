@@ -4,9 +4,11 @@
 // double submit makes no second wave), CR2-R27.3 (progress per wave; the desk link filtered by the campaign). axe in four
 // themes and no horizontal scroll in each Playwright project (1440, 360 and 320 px). Data: a Demo_Copy (owner persona; its
 // seed holds follow-up consents by WhatsApp from its booth-form visitors). WRITTEN FOR WAVE 2, NOT RUN (Z0 runs e2e at the gate).
+// CR-02 W5-04 (CR2-R31.4): a fresh owner copy already holds the sample campaign with its first wave launched. WRITTEN, NOT RUN.
 import type { Page } from "@playwright/test";
 import { expect, expectNoAxeViolationsInAllThemes, expectNoHorizontalScroll, test, withoutAppScript } from "./fixtures.ts";
-import { open, persona, settled } from "./demo-helpers.ts";
+import { open, persona, SAMPLE_CAMPAIGN_DRAFTS, SAMPLE_CAMPAIGN_LINE, settled } from "./demo-helpers.ts";
+import { DEMO_SAMPLES } from "../../src/modules/demo/index.ts";
 
 test.describe.configure({ timeout: 150_000 });
 
@@ -31,6 +33,47 @@ async function newCampaign(page: Page, name: string): Promise<string> {
   await settled(page);
   return new URL(page.url()).pathname;
 }
+
+test("a fresh owner copy lists the sample campaign; its first wave's draft waits on the desk, Simulated, for the consented only (CR2-R31.4)", async ({ page }) => {
+  const sample = DEMO_SAMPLES.campaign;
+  await persona(page, "Owner");
+  await open(page, "/campaigns");
+  await expect(heading(page)).toHaveText(/^Campaigns:\s?1 campaign$/);
+  const row = page.getByRole("row", { name: new RegExp(`^${sample.name}`) });
+  await expect(row.getByRole("cell")).toHaveText(["Follow-up about their conversation with you · Email", "1 wave", String(SAMPLE_CAMPAIGN_DRAFTS), "0"]);
+  await expectNoHorizontalScroll(page);
+  await expectNoAxeViolationsInAllThemes(page);
+
+  await row.getByRole("link", { name: sample.name }).click();
+  await page.waitForURL(/\/campaigns\/[0-9a-f-]{36}$/);
+  await settled(page);
+  await expect(heading(page)).toHaveText(new RegExp(`^Campaign:\\s?${sample.name}$`));
+  // The Consent_Gate's counts for the Hot cards: Rohan Mehta agreed on the booth form; Priya Nair gave her card only.
+  await expect(page.locator(".campaign-counts")).toHaveText("1 eligible · 1 no agreement to a follow-up");
+  const wave = page.getByRole("region", { name: "Progress per wave" }).getByRole("row", { name: /Wave 1/ });
+  await expect(wave).toContainText(`${SAMPLE_CAMPAIGN_DRAFTS} waiting · 0 approved · 0 opened · 0 sent`);
+  await expectNoHorizontalScroll(page);
+  await expectNoAxeViolationsInAllThemes(page);
+
+  await page.locator("main").getByRole("link", { name: "Open its drafts on the Approval desk" }).click();
+  await page.waitForURL(/\/approvals\?campaign=[0-9a-f-]{36}$/);
+  await settled(page);
+  const drafts = page.locator("main li.desk-card");
+  await expect(drafts).toHaveCount(SAMPLE_CAMPAIGN_DRAFTS);
+  const draft = drafts.filter({ hasText: "Rohan Mehta" });
+  await expect(draft.getByRole("heading", { level: 2 })).toHaveText("Rohan Mehta: Follow-up by Email");
+  await expect(draft.locator(".app-status")).toHaveText("Waiting for you");
+  await expect(draft).toContainText("Allowed: they agreed to this kind of message on this channel");
+  await expect(draft).toContainText(`Subject: ${sample.subject}`);
+  await expect(draft.locator("pre.app-draft")).toContainText(SAMPLE_CAMPAIGN_LINE);
+  await expect(draft.locator(".sim-tag").first()).toHaveText("Simulated");
+  await expect(draft.locator(".app-footer-text")).toContainText("To stop further messages, open your receipt and withdraw:");
+  // Nothing was handed over or sent, and no one else has a draft from it.
+  await expect(draft.getByRole("button", { name: "Open in email" })).toHaveCount(0);
+  for (const name of ["Priya Nair", "Kabir Mehta", "Suresh Kulkarni", "Vikram Desai", "Ananya Rao", "Aarav Patel"]) await expect(drafts.filter({ hasText: name })).toHaveCount(0);
+  await expectNoHorizontalScroll(page);
+  await expectNoAxeViolationsInAllThemes(page);
+});
 
 test("the owner builds an audience with live counts, and the page passes axe at every width (CR2-R27.1)", async ({ page }) => {
   await persona(page, "Owner");

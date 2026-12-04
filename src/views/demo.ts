@@ -5,6 +5,7 @@ import { DEMO_PERSONAS, PERSONA_LABELS, type DemoPersona } from "../modules/demo
 import { DEMO_ACTIONS, DEMO_ACTION_LABELS, importSampleChat, importSampleMailbox, simulateVisitorConsent, tamperWithLedger, withdrawAsVisitor, type DemoAction, type DemoActionDeps } from "../modules/demo/actions.ts";
 import type { Role } from "../platform/auth/roles.ts";
 import type { WorkspaceContext } from "../platform/clock/index.ts";
+import type { PasteViewer } from "./demo-paste.ts";
 
 export const PERSONA_HINTS: Record<DemoPersona, string> = {
   owner: "Sees everything: imports, the consent ledger, settings and the demo actions.",
@@ -15,16 +16,32 @@ export const PERSONA_HINTS: Record<DemoPersona, string> = {
 export interface DemoPageView {
   enabled: boolean;
   sentence: string;
-  personas: { persona: DemoPersona; label: string; hint: string }[];
+  personas: { persona: DemoPersona; label: string; hint: string; button: string }[];
+  /** CR2-R32.7: the one line under the buttons in a demo copy; null for everyone else. */
+  replaces: string | null;
+  /** Whether the buttons pass `next` on to the sign-in. Not in a demo copy, where each button makes a fresh copy. */
+  carriesNext: boolean;
 }
 
-export function demoPageView(enabled: boolean): DemoPageView {
+export const REPLACES_COPY = "This replaces your current demo copy.";
+
+/**
+ * The persona page for this viewer (`viewer()` in app/demo/page.tsx). CR-02 W5-03 (CR2-R32.7): a member of a demo copy is
+ * offered a fresh copy, so the buttons say so; a visitor and a member of a real workspace see them as before.
+ */
+export function demoPageView(enabled: boolean, viewer: PasteViewer = "visitor"): DemoPageView {
+  const inCopy = viewer === "copy";
   return {
     enabled,
     sentence: enabled
       ? "Pick a role. Each click makes your own private copy of a sample business, with sample data only, deleted after 24 hours."
       : "The demo is switched off on this site.",
-    personas: DEMO_PERSONAS.map((p) => ({ persona: p, label: PERSONA_LABELS[p], hint: PERSONA_HINTS[p] })),
+    personas: DEMO_PERSONAS.map((p) => {
+      const label = PERSONA_LABELS[p];
+      return { persona: p, label, hint: PERSONA_HINTS[p], button: `${inCopy ? "Start a fresh copy as" : "Sign in as"} ${label.toLowerCase()}` };
+    }),
+    replaces: enabled && inCopy ? REPLACES_COPY : null,
+    carriesNext: !inCopy,
   };
 }
 

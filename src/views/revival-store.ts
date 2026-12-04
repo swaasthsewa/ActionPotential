@@ -4,7 +4,7 @@ import { createPgOpportunityStore } from "../modules/revival/pg-store.ts";
 import { detectStalled } from "../modules/revival/index.ts";
 import { createPgRevivalStore } from "../job-deps.ts";
 import { loadWorkspaceContext } from "../modules/scheduler-jobs/pg-store.ts";
-import type { RevivalData, ReviveDeps, ReviveNoticeClock, ReviveThread } from "./revival.ts";
+import { revivalRows, type RevivalData, type ReviveDeps, type ReviveNoticeClock, type ReviveThread } from "./revival.ts";
 import { chipsFor, type AutopsyData, type AutopsyDraft, type AutopsyInteraction, type AutopsyPerson, type PersonAutopsyRecords } from "./deal-autopsy.ts";
 import type { PromiseRecord, QuoteRecord, SpecRecord, VisitRecord } from "../modules/revival/why-now.ts";
 import { rupeeAmountsIn } from "./money.ts";
@@ -42,6 +42,15 @@ export async function loadRevivalData(client: TxClient, workspaceId: string): Pr
     });
   }
   return { opportunities, stallReasons, stallSimulated, names, people, ctx };
+}
+
+/**
+ * CR2-R31.3 (W5-02): how many deals /revival lists for the workspace at its Clock (demo offset included): the rows of
+ * revivalRows, which dealAutopsyPageView turns into the page's cards. Protected people (withdrawn, erased, minors) and zero
+ * scores are left out there. Today's "Review revival queue (n)" reads this count, so the two pages cannot drift apart.
+ */
+export async function countRevivalCandidates(client: TxClient, workspaceId: string, system?: () => Date): Promise<number> {
+  return revivalRows(await loadRevivalData(client, workspaceId), system).length;
 }
 
 /**

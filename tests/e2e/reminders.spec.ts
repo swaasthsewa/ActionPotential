@@ -5,7 +5,7 @@
 // Written in Wave 2 and not run by the zone (owner rule: local e2e runs only at the end of a wave, by Z0).
 import type { Page } from "@playwright/test";
 import { expect, expectNoAxeViolationsInAllThemes, expectNoHorizontalScroll, test, withoutAppScript } from "./fixtures.ts";
-import { open, persona, settled } from "./demo-helpers.ts";
+import { open, persona, SAMPLE_REMINDERS, settled } from "./demo-helpers.ts";
 
 const KABIR = "Kabir Mehta";
 
@@ -36,6 +36,34 @@ async function addReminder(page: Page, personId: string, fields: { kind: string;
 }
 
 const remindersCard = (page: Page) => page.getByRole("region", { name: "Reminders due" });
+
+test("a fresh owner copy shows the sample reminders on Today, the overdue one first, with nothing made by the judge (CR2-R31.4)", async ({ page }) => {
+  await persona(page, "Owner");
+  await open(page, "/");
+  const [overdue, tomorrow] = SAMPLE_REMINDERS;
+  if (!overdue || !tomorrow) throw new Error("the seed holds two sample reminders");
+  await expect(page.getByRole("heading", { level: 1 })).toContainText(`${SAMPLE_REMINDERS.length} reminders are due this week`);
+  const card = remindersCard(page);
+  await expect(card).toContainText("1 reminder is due, 1 overdue.");
+  await expect(card.locator("li[data-reminder]")).toHaveCount(SAMPLE_REMINDERS.length);
+
+  // Overdue by 2 days: Suresh Kulkarni, who agreed to a follow-up by email, with Done and Snooze.
+  const late = card.locator("li[data-reminder][data-overdue=true]");
+  await expect(late).toHaveCount(1);
+  await expect(late.getByRole("link", { name: overdue.person, exact: true })).toHaveAttribute("href", /^\/people\/[0-9a-f-]{36}$/);
+  await expect(late).toContainText("Follow up");
+  await expect(late).toContainText(/Overdue since \d{1,2} [A-Z][a-z]{2} \d{4}/);
+  await expect(late).toContainText(overdue.note);
+  for (const name of [`Done: Follow up with ${overdue.person}`, `Snooze 1 day: Follow up with ${overdue.person}`]) await expect(late.getByRole("button", { name })).toBeVisible();
+
+  // Due tomorrow: coming up this week, with its calendar file.
+  const next = card.locator("li[data-reminder]").filter({ has: page.getByRole("link", { name: tomorrow.person, exact: true }) });
+  await expect(next).toContainText("Call");
+  await expect(next).toContainText("Due tomorrow");
+  await expect(next.getByRole("link", { name: `Add to calendar: Call ${tomorrow.person}` })).toHaveAttribute("href", /^\/api\/reminders\/[0-9a-f-]{36}\/ics$/);
+  await expectNoHorizontalScroll(page);
+  await expectNoAxeViolationsInAllThemes(page);
+});
 
 test("the person page form adds a reminder; Today lists it with Done and Snooze; Snooze 1 day hides it", async ({ page }) => {
   await persona(page, "Owner");

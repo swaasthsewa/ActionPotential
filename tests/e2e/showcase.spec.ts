@@ -215,11 +215,14 @@ test("Judge Mode: a step link signed out starts one demo copy and opens the step
   await settled(page);
   await expect(page.getByRole("heading", { level: 1, name: H1 })).toBeVisible();
   expect(await sessionCookie(page), "one copy for the whole tour").toBe(copy);
-  // A showcase sign-in posted again from the persona page reuses the live owner copy too.
+  // W5-03 (CR2-R32.7): inside the copy the persona page is part of the app and offers a fresh copy instead: its buttons carry
+  // no `next`, so nothing is reused from there (before W5-03, "Sign in as owner" with `next` reused this copy).
   await page.goto("/demo?next=%2Fpipeline");
-  await page.getByRole("button", { name: "Sign in as owner" }).click();
-  await page.waitForURL((u) => u.pathname === "/pipeline");
-  expect(await sessionCookie(page)).toBe(copy);
+  await settled(page);
+  await expect(page.getByRole("button", { name: "Start a fresh copy as owner", exact: true })).toBeVisible();
+  await expect(page.getByText("This replaces your current demo copy.", { exact: true })).toBeVisible();
+  await expect(page.locator('main form[action="/api/auth/demo"] input[name=next]')).toHaveCount(0);
+  expect(await sessionCookie(page), "opening the persona page changes nothing").toBe(copy);
 });
 
 // CR2-R33.2 (W5-05): step 9 used to link to /lab; it now opens Expo Mode, whose event exists only in a copy, so a visitor's

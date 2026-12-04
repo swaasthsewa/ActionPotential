@@ -67,6 +67,11 @@ export interface PersonExportData {
   facts: { id: string; kind: string; value: unknown; quote: string | null; status: string; confidence: string | null; sourceRef: string | null; createdAt: string }[];
   interactions: { id: string; channel: string; direction: string; occurredAt: string; summary: string | null }[];
   drafts: { id: string; channel: string; purpose: string; status: string; body: string; createdAt: string; outcome: string | null }[];
+  /**
+   * The person's reminders (CR2-R11.3, W5-06): the title as Today shows it, kind, note, due and snooze days (YYYY-MM-DD), state,
+   * and created and done times. No reminder, assignee or actor id.
+   */
+  reminders: { title: string; kind: string; note: string | null; dueOn: string; snoozedUntil: string | null; state: "open" | "done"; createdAt: string; doneAt: string | null }[];
   receipts: PublicReceipt[];
   events: ConsentEvent[];
   ledger: { head: { seq: number; hash: string } | null; latestCheckpoint: Pick<LedgerCheckpoint, "seq" | "headHash" | "at" | "keyId" | "signature"> | null };

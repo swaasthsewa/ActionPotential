@@ -241,6 +241,9 @@ ZA. **Wave:** W1. **Decision:** D5.
    number of open Reminders (CR2-P13).
 2. **CR2-R11.2** (W1-D1) `scheduleReminder`, `listReminders`, `snooze` and `done` SHALL write an audit row per change,
    and the engine's single next action SHALL be unchanged.
+3. **CR2-R11.3** (W5-06) WHEN an Owner exports a Person (AC-R40.8), THE export SHALL list the Person's Reminders, and those
+   of everyone merged into them, with title, kind, note, due day, snooze day, state, created and done times and no
+   reminder, member or actor id. New: closes the W1-D1 parked item; AC-R40.8 and CR1-R42.1 are unchanged otherwise.
 
 ### Requirement CR2-R12: Expo Mode reliability
 
@@ -261,6 +264,9 @@ ZE. **Wave:** W1.
 5. **CR2-R12.5** (W1-E5) A capture with no readable name SHALL be kept for review; for a minor, no contact field SHALL
    be kept, only the photo until reviewed, then deleted (CR2-P5); a card with phone and email SHALL record a basis per
    channel.
+6. **CR2-R12.6** (W5-01) Expo Mode SHALL start every capture with no agreement answer chosen, on first load and after
+   every save, and SHALL NOT keep the answer on the phone, because a basis belongs to the one person who gave it
+   (`compliance.md`). This replaces AC-R3.3b, which preselected the last answer used at the event.
 
 ### Requirement CR2-R13: Visitor and guardian loops
 
@@ -505,6 +511,17 @@ ZE. **Wave:** W1.
 1. **CR2-R31.1** (W2-K4) THE judge bar SHALL offer +14 days, +30 days and Reset, which set `clock_offset_days` on demo
    copies only; anywhere else the action SHALL be refused (CR2-P11).
 2. **CR2-R31.2** (W2-K4) Today, Revival and Reminders SHALL move with the offset.
+3. **CR2-R31.3** (W5-02) THE Today revival count (the "Review revival queue (n)" button and the "stalled deals are worth
+   reviving" sentence) SHALL be the number of deals `/revival` lists for the same workspace at the same workspace time,
+   demo offset included, read through the one count both pages share. This replaces the Next_Action_Engine `revive` count
+   AC-R9.4c used for that number; the person page's next action is unchanged.
+4. **CR2-R31.4** (W5-04) WHEN an owner Demo_Copy is created, THE Demo_Service SHALL also write, in the copy's one
+   transaction, two sample Reminders for seeded people through the reminder service (one 2 days overdue, one due
+   tomorrow, dated from the Clock) and one follow-up campaign by email to the Hot cards with its first wave launched
+   through the campaign launch, so the Consent_Gate decides each draft: one waiting draft, labelled Simulated, per person
+   who agreed to that Purpose and channel, none for anyone else, none that starts a revival cooldown (AC-R10.5), and
+   nothing sent. This adds to the seed contents of AC-R13.7 and replaces the empty Approval desk an owner copy started
+   with.
 
 ### Requirement CR2-R32: One shell
 
@@ -521,6 +538,11 @@ ZE. **Wave:** W1.
 5. **CR2-R32.5** (W2-K6) `/demo` SHALL use `AppPage` with the persona buttons unchanged.
 6. **CR2-R32.6** (W2-B6, W2-C6, W2-E9, W2-F5, W2-G6, W2-I3, W2-K6) EVERY converted page SHALL pass axe in four themes
    at 1440, 360 and 320 px with no horizontal page scroll.
+7. **CR2-R32.7** (W5-03) WHEN a member of a demo copy opens `/demo`, THE App SHALL show the member top bar with Sign out
+   and label the persona buttons "Start a fresh copy as owner", "... as booth staff" and "... as admissions officer", with
+   "This replaces your current demo copy." under them; a visitor and a member of a real workspace SHALL see `/demo` as
+   before. THE Judge_Tour panel SHALL start folded on every page except `/demo` and Today, and at 360 px on every page.
+   This replaces "persona buttons unchanged" in CR2-R32.5 for a demo copy.
 
 ### Requirement CR2-R33: Integration of Wave 2
 

@@ -116,5 +116,7 @@ test("the board's motion is CSS that runs once and ends where the off level star
   assert.doesNotMatch(board, /style=\{/, "no inline styles (CSP)");
   const page = readFileSync("app/demo/page.tsx", "utf8");
   assert.match(page, /<AppPage\s+kicker="Demo"\s+title="Try ActionPotential"/);
-  assert.match(page, /Sign in as \{p\.label\.toLowerCase\(\)\}/, "the persona buttons are unchanged");
+  // W5-03 (CR2-R32.7): the button text comes from demoPageView, which keeps "Sign in as ..." for a visitor and a member
+  // (tests/unit/demo.test.ts) and says "Start a fresh copy as ..." in a demo copy.
+  assert.match(page, /<button type="submit">\{p\.button\}<\/button>/, "the persona buttons take their text from the view");
 });
