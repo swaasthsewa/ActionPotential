@@ -10,8 +10,8 @@ Open `/demo` and pick a role. Each click makes a new Demo_Copy and signs you in 
 | Role | Sees | Starts on |
 |---|---|---|
 | Owner | Everything: imports, the consent ledger, settings and the demo actions. All three events. | Today |
-| Booth staff | Expo Mode and the member pages, no owner pages. Delhi Stationery Expo and Pune Book Fair. | Today |
-| Admissions officer | A school open house (an institutional event), no owner pages. Greenfield School Open House only. | Events |
+| Booth staff | Expo Mode and the member pages (Today, Events, Imports, Review, People, Pipeline, Revival, Approvals); no settings, campaigns or consent ledger. Delhi Stationery Expo and Pune Book Fair. | Expo Mode at the Delhi Stationery Expo |
+| Admissions officer | The same pages as booth staff. Greenfield School Open House (an institutional event) and BrightFuture College Fair. | Expo Mode at the BrightFuture College Fair |
 
 Test credentials: there is no password. Each role signs in only with its button on `/demo`. The address of a demo user
 is `<role>-<first 8 characters of the copy's id>@demo.test`, and its password hash can never match, so password sign-in
@@ -88,9 +88,12 @@ Today shows a "Demo actions" box in a demo copy.
   7. Verify an export, then break the chain in the simulated tamper lab
   8. Withdraw and erase details; the chain still verifies
   9. Offline Expo capture in two taps (three at a college fair), the visitor handshake QR, then the MCP privacy redaction
-     on Kiro Lab. The link opens Expo Mode for the Delhi Stationery Expo in your copy; `/lab` still counts as this step.
+     on Kiro Lab. The link opens Expo Mode for the Delhi Stationery Expo in your copy, and the words "Kiro Lab" are a
+     separate link to `/lab`, which still counts as this step.
   10. Paste a chat and watch it stitch to Priya Nair (`/demo#paste`)
   11. Add a quick lead (`/people/new`)
 
   Steps 10 and 11 are new, and step 9 used to open `/lab`. Steps 1 to 9 kept their numbers, so ticks saved in your browser
   before the change still mean the same steps.
+- **Kiro Lab in a demo copy.** Inside a demo copy, as the owner or as staff, the top bar's last link is "Kiro Lab" (`/lab`),
+  and the command palette lists it under Pages. A real workspace's top bar and palette do not show it.

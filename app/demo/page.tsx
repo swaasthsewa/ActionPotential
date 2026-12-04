@@ -7,7 +7,9 @@
 // a real workspace is sent to Paste a chat on Imports, so nothing from this page lands in a real workspace.
 // CR-02 W2-K4 (CR2-R31.1): inside a demo copy, the time travel pills (components/showcase/time-travel.tsx).
 // CR-02 W5-03 (CR2-R32.7): inside a demo copy the shell shows the member top bar here (chrome-model.ts), and the persona buttons
-// read "Start a fresh copy as ..." with one line under them; they carry no `next`, so each one makes a new copy.
+// read "Start a fresh copy as ..." with one line under them; they carry no `next` from the link, so each one makes a new copy.
+// CR-02 W6-04 (CR2-R32.9): the booth staff and admissions officer buttons send their own `next` "expo", in and out of a copy,
+// so their copy opens in Expo Mode; a staff sign-in never keeps a copy (reusesCopy is for the owner only).
 import { AppPage } from "../../components/shell/app-page.tsx";
 import { PasteStitch } from "../../components/stitch/paste-stitch.tsx";
 import { TimeTravelPills } from "../../components/showcase/time-travel.tsx";
@@ -84,17 +86,21 @@ export default async function DemoPage({ searchParams }: { searchParams?: Promis
     >
       {view.enabled ? (
         <ul className="app-list">
-          {view.personas.map((p) => (
-            <li key={p.persona} className="app-card">
-              <h2>{p.label}</h2>
-              <p>{p.hint}</p>
-              <form method="post" action="/api/auth/demo">
-                <input type="hidden" name="persona" value={p.persona} />
-                {next ? <input type="hidden" name="next" value={next} /> : null}
-                <button type="submit">{p.button}</button>
-              </form>
-            </li>
-          ))}
+          {view.personas.map((p) => {
+            // CR-02 W6-04 (CR2-R32.9): a `next` from the link first, else the persona's own (Expo Mode for the two staff roles).
+            const sent = next ?? p.next;
+            return (
+              <li key={p.persona} className="app-card">
+                <h2>{p.label}</h2>
+                <p>{p.hint}</p>
+                <form method="post" action="/api/auth/demo">
+                  <input type="hidden" name="persona" value={p.persona} />
+                  {sent ? <input type="hidden" name="next" value={sent} /> : null}
+                  <button type="submit">{p.button}</button>
+                </form>
+              </li>
+            );
+          })}
         </ul>
       ) : null}
       {view.replaces ? <p className="app-muted">{view.replaces}</p> : null}

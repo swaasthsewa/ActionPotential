@@ -3,6 +3,7 @@
 // 320 px). /signin and /demo need no account; the signed-in checks make a fresh owner.
 // CR-02 W5-03 (CR2-R32.7): the top bar on /demo for the three viewers: a visitor and a member of a real workspace get the
 // showcase nav as before, a member of a demo copy gets the member nav and Sign out, as on Today. WRITTEN IN WAVE 5, NOT RUN.
+// CR-02 W6-01 (CR2-R5.4): a demo copy's member nav ends with Kiro Lab (/lab); a real workspace's has none. WRITTEN, NOT RUN.
 import type { Locator, Page } from "@playwright/test";
 import { expect, expectNoHorizontalScroll, newOwner, test } from "./fixtures.ts";
 import { open, persona } from "./demo-helpers.ts";
@@ -110,6 +111,8 @@ test("a signed-in member gets the member nav with the current page and Sign out"
   await expect(nav.getByRole("link", { name: "People" })).not.toHaveAttribute("aria-current", /.*/);
   await expect(nav.getByRole("link", { name: "Admin" })).toBeVisible();
   await expect(nav.getByRole("link", { name: "Settings" })).toHaveCount(0);
+  // W6-01 (CR2-R5.4): Kiro Lab is in a demo copy's member nav only, never a real workspace's.
+  await expect(nav.getByRole("link", { name: "Kiro Lab" })).toHaveCount(0);
   await expect(nav.getByRole("button", { name: "Sign out" })).toHaveCount(1);
   await expectNavRow(page, nav);
 
@@ -143,7 +146,10 @@ test("/demo in a demo copy has the app's own bar: the member nav and Sign out, a
   await expect(nav.getByRole("link", { name: "Consent" })).toBeVisible();
   await expect(nav.locator("[aria-current=page]")).toHaveCount(0);
   await expect(nav.getByRole("button", { name: "Sign out" })).toHaveCount(1);
-  for (const name of ["Product", "How it works", "Pricing", "Trust", "Kiro Lab", "Try the demo"]) await expect(nav.getByRole("link", { name, exact: true })).toHaveCount(0);
+  // W6-01 (CR2-R5.4): "Kiro Lab" left this list of showcase links: in a copy it is the member nav's last link, to /lab.
+  for (const name of ["Product", "How it works", "Pricing", "Trust", "Try the demo"]) await expect(nav.getByRole("link", { name, exact: true })).toHaveCount(0);
+  await expect(nav.getByRole("link", { name: "Kiro Lab", exact: true })).toHaveAttribute("href", "/lab");
+  await expect(nav.getByRole("link").last()).toHaveText("Kiro Lab");
   await expectNavRow(page, nav);
   await expect(bar(page).getByRole("button", { name: /^Search or jump/ })).toBeVisible();
   await expect(bar(page).getByRole("button", { name: "Simulated demo" })).toBeVisible();

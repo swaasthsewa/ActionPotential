@@ -154,6 +154,10 @@ except that CR-01 task 51 is split into checkboxes that the CR-02 tasks tick (Ad
 2. **CR2-R5.2** (W0-06) THE demo deep-link allow-list SHALL include `/admin?tab=integrations` and
    `/trust#trust-passport-h`.
 3. **CR2-R5.3** (W0-06) THE Judge_Tour step 8 SHALL keep `/consent#passport-wallet`.
+4. **CR2-R5.4** (W6-01) WHEN a member of a demo copy (owner or staff) is signed in, THE member nav SHALL end with a "Kiro
+   Lab" link to `/lab` and THE command palette SHALL list it as a page; a real workspace's nav and palette SHALL stay as
+   they are. THE Judge_Tour step 9 SHALL keep opening Expo Mode and SHALL show the words "Kiro Lab" in its text as a
+   separate link to `/lab`. This adds to CR1-R19.2 and CR1-R47.1 for a demo copy and to the step 9 of CR2-R33.2.
 
 ### Requirement CR2-R6: V1 page wrapper
 
@@ -327,6 +331,9 @@ ZE. **Wave:** W1.
    number SHALL be used in every copy that states it (at most three).
 2. **CR2-R17.2** (W1-K2) THE showcase curtain's range input SHALL stay visible and keyboard usable below 640 px and at
    Motion_Level off.
+3. **CR2-R17.3** (W6-02) THE showcase curtain's split SHALL run from 25 to 85% (replacing the 10 to 92% of CR1-R27.2), so
+   each panel always shows readable text, and SHALL start at 52% on every page show, including a page restored from the
+   back-forward cache and a browser's restored form values; nothing SHALL focus the handle or the range input on load.
 
 ### Part 2. Features, journeys and one shell (Wave 2)
 
@@ -543,6 +550,17 @@ ZE. **Wave:** W1.
    "This replaces your current demo copy." under them; a visitor and a member of a real workspace SHALL see `/demo` as
    before. THE Judge_Tour panel SHALL start folded on every page except `/demo` and Today, and at 360 px on every page.
    This replaces "persona buttons unchanged" in CR2-R32.5 for a demo copy.
+8. **CR2-R32.8** (W6-03) WHERE the Judge_Tour panel is shown and the screen is narrower than 768 px, THE page SHALL end
+   with bottom room of the panel's height plus 16 px, and a control scrolled into view SHALL stop above the panel. ON
+   `/capture/*` below 768 px, THE folded panel SHALL be a pill at most 48 px tall and 160 px wide at the bottom right,
+   whose button keeps the name "Judge Mode (3-minute tour · n/11)", `aria-expanded` and `aria-controls` and opens the
+   full panel; no agreement answer and not the Capture button SHALL be under it. This replaces the `min(330px, 92vw)`
+   width of CR1-R24.1 for the folded panel on `/capture/*` below 768 px.
+9. **CR2-R32.9** (W6-04) WHEN booth staff or the admissions officer is chosen on `/demo`, by a visitor or in a demo
+   copy, THE App SHALL start the new copy in Expo Mode: booth staff on the copy's latest trade show, the admissions
+   officer on its college fair (a `next` carried by a link to `/demo` still wins). Each staff card SHALL name only pages
+   staff cannot open. This replaces the first page of these two personas (Today and Events) for the `/demo` buttons,
+   and "No owner pages" on their cards.
 
 ### Requirement CR2-R33: Integration of Wave 2
 

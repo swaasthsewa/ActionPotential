@@ -22,11 +22,14 @@ export const notSampleCampaign = (cards: Locator): Locator => cards.filter({ has
 /** The sample Reminders on an owner copy's Today: one overdue by 2 days, one due tomorrow. */
 export const SAMPLE_REMINDERS = DEMO_SAMPLES.reminders;
 
-/** Signs in as a Demo_Persona from /demo and waits for the landing page. */
+/**
+ * Signs in as a Demo_Persona from /demo and waits for the landing page: Today for the owner, Expo Mode for booth staff and
+ * the admissions officer (CR-02 W6-04, CR2-R32.9; their buttons send `next` "expo").
+ */
 export async function persona(page: Page, label: Persona = "Owner"): Promise<void> {
   await page.goto("/demo");
   await page.getByRole("button", { name: `Sign in as ${label.toLowerCase()}` }).click();
-  await page.waitForURL((u) => u.pathname === (label === "Admissions officer" ? "/events" : "/"));
+  await page.waitForURL((u) => (label === "Owner" ? u.pathname === "/" : /^\/capture\/[0-9a-f-]{36}$/.test(u.pathname)));
   await settled(page);
 }
 

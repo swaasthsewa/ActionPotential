@@ -931,3 +931,94 @@ the code freeze on 2026-12-04 at 15:30 UTC.
   - Zone check: the `pages` workflow publishes <https://swaasthsewa.github.io/ActionPotential/>
   - Done when no public page holds an owner to-do list, the gallery and manual show the deployed build, and the manual,
     gallery, process flow and reviewers page are served from GitHub Pages.
+
+### Wave 6: pre-tag fixes
+
+Fixes found in the last review before the `submission` tag, built together and merged in one pull request at the owner's
+request, each test first on its own branch (`fix/w6-0N-<short-name>`).
+
+- [x] W6-01 Kiro Lab link in a demo copy: the member nav, the command palette and the tour's step 9
+  - Verified 2026-12-04 on fix/w6-01-lab-link: unit shell-chrome 18 of 18 (3 failed first), judge-tour 15 of 15 (failed
+    first: stepTextParts missing, then the island test), palette 21 of 21, chrome-showcase-home 5 of 5, shell-components
+    10 of 10, demo-next 9 of 9, spec-sync 7 of 7; lint, typecheck, check:copy, scan:secrets; lab and task-status fail
+    only on the new task and criterion counts (Z0); e2e chrome, demo, palette, judge-limits, demo-targets and showcase
+    written, not run (Z0).
+    Integrated on fix/w6-04-persona-copy: unit 2961 of 2961 with Postgres; e2e at 1440, 360 and 320 px, 24 specs, 474 passed
+    after three test fixes (role-card forms only, the handle read above 640 px, staff buttons' next in a copy).
+  - Zone: Z0 · Size: S · Source: owner review before the tag (in a demo copy a judge could not reach `/lab`: tour step 9
+    opens Expo Mode and the member nav had no Kiro Lab link)
+  - Files: `components/shell/chrome-model.ts`, `src/platform/judge-tour.ts`, `components/shell/judge-tour.tsx`,
+    `styles/judge-tour.css`, `tests/unit/shell-chrome.test.ts`, `tests/unit/judge-tour.test.ts`,
+    `tests/e2e/chrome.spec.ts`, `tests/e2e/demo.spec.ts`, `tests/e2e/palette.spec.ts`, `tests/e2e/judge-limits.spec.ts`,
+    `tests/e2e/demo-targets.spec.ts`, `tests/e2e/showcase.spec.ts`, `docs/demo.md`
+  - _Requirements: CR2-R5.4 (adds to CR1-R19.2, CR1-R47.1 and CR2-R33.2 for a demo copy), CR1-R24.1, CR2-R32.7_
+  - Zone check: unit shell-chrome, judge-tour, palette and chrome-showcase-home; lint; typecheck; check:copy;
+    scan:secrets; e2e chrome, demo, palette, judge-limits, demo-targets and showcase (Z0)
+  - Done when, in a demo copy, the owner's and staff's member nav ends with "Kiro Lab" (`/lab`) and the command palette
+    lists it, a real workspace's nav and palette are unchanged, and tour step 9 still opens Expo Mode while the words
+    "Kiro Lab" in its text are a separate link to `/lab`.
+
+- [x] W6-05 Today's reminder note counts the overdue ones as part of the due ones
+  - Verified 2026-12-04 on fix/w6-05-reminder-wording: unit today-reminders 8 of 8 (2 failed first), morning-brief 10 of 10, approval-outcomes 19 of 19; lint, typecheck, check:copy, scan:secrets; e2e reminders written, not run (Z0).
+    Integrated on fix/w6-04-persona-copy: unit 2961 of 2961 with Postgres; e2e at 1440, 360 and 320 px, 24 specs, 474 passed
+    after three test fixes (role-card forms only, the handle read above 640 px, staff buttons' next in a copy).
+  - Zone: ZD · Size: S · Source: owner review ("1 reminder is due, 1 overdue" reads as two reminders)
+  - Files: `src/views/today-reminders.ts`, `tests/unit/today-reminders.test.ts`, `tests/e2e/reminders.spec.ts`
+  - _Requirements: CR2-R21.1_
+  - Zone check: unit today-reminders; lint; typecheck; check:copy; scan:secrets; e2e reminders (Z0)
+  - Done when the note on Today reads "1 reminder is overdue." or "2 reminders are overdue." when every due one is
+    overdue, "3 reminders are due, 1 of them overdue." when some are, and "… due today." when none are, each followed by
+    "Done clears one; Snooze hides it until the day you pick."
+
+- [x] W6-02 The home page X-ray slider starts at 52 on every page show and never cuts a panel to a sliver
+  - Verified 2026-12-04 on fix/w6-02-xray-start: unit curtain-view 11 of 11 (5 failed first: the 25 to 85 bounds, keys,
+    pointer, reveal and the page-show reset), showcase-curtain-css 5 of 5; lint, typecheck, check:copy and scan:secrets
+    clean; e2e showcase-islands.spec.ts written, not run (Z0).
+    Integrated on fix/w6-04-persona-copy: unit 2961 of 2961 with Postgres; e2e at 1440, 360 and 320 px, 24 specs, 474 passed
+    after three test fixes (role-card forms only, the handle read above 640 px, staff buttons' next in a copy).
+  - Zone: ZK · Size: S · Source: owner screenshot (the "X-ray split position" slider at its far left, the raw-input panel
+    cut to a sliver with half-cut text)
+  - Files: `src/views/curtain.ts`, `components/showcase/xray-curtain.tsx`, `tests/unit/curtain-view.test.ts`,
+    `tests/e2e/showcase-islands.spec.ts`
+  - _Requirements: CR2-R17.3 (replaces the 10 to 92% range of CR1-R27.2), CR1-R27.1, CR1-R27.2, CR2-R17.2_
+  - Zone check: unit curtain-view and showcase-curtain-css; lint; typecheck; check:copy; scan:secrets; e2e
+    showcase-islands at 1440, 360 and 320 (Z0)
+  - Done when the split runs from 25 to 85, a page restored from the back-forward cache starts again at 52 with neither
+    the handle nor the range focused, the range input has `autoComplete="off"` so no browser restores an old value, nothing
+    focuses the handle on load, and at 25 the raw panel's first message line is visible and not cut mid-word at 1440 px.
+
+- [x] W6-03 Expo Mode: the folded Judge Mode panel no longer covers the agreement answers or the Capture button on phones
+  - Verified 2026-12-04 on fix/w6-03-judge-bar-expo: unit judge-tour 17/17 (the 4 new cases failed first), styles 15/15,
+    shell-chrome 15/15, shell-components 10/10, consent-wallet 10/10, demo-next 9/9; lint, typecheck, check:copy and
+    scan:secrets clean; e2e expo spec written, not run (Z0 runs it at 1440, 360 and 320 px).
+    Integrated on fix/w6-04-persona-copy: unit 2961 of 2961 with Postgres; e2e at 1440, 360 and 320 px, 24 specs, 474 passed
+    after three test fixes (role-card forms only, the handle read above 640 px, staff buttons' next in a copy).
+  - Zone: ZK · Size: S · Source: pre-tag review (at 375, 360 and 320 px the folded full-width Judge Mode bar sat over the
+    "How did they agree?" options and the Capture button on `/capture/*`)
+  - Files: `src/platform/judge-tour.ts` (two helpers), `components/shell/judge-tour.tsx` (the compact flag and the title
+    split), `styles/judge-tour.css`; tests `tests/unit/judge-tour.test.ts`, `tests/e2e/expo.spec.ts`
+  - _Requirements: CR2-R32.8 (W6-03) (replaces the `min(330px, 92vw)` width of CR1-R24.1 for the folded panel on
+    `/capture/*` below 768 px), CR1-R24.1, CR2-R32.1, CR2-R32.6, CR2-R32.7_
+  - Zone check: unit judge-tour; lint; typecheck; check:copy; scan:secrets
+  - Done when, below 768 px on a page with the Judge_Tour, the page ends with bottom room of the panel's height plus 16 px
+    and a control scrolled into view stops above the panel; on `/capture/*` below 768 px the folded panel is a pill at
+    most 48 px tall and 160 px wide at the bottom right whose button keeps the name "Judge Mode (3-minute tour · n/11)",
+    `aria-expanded` and `aria-controls`, and still opens the full panel; at 360 and 320 px no agreement answer and not the
+    Capture button, each scrolled into view, meets the panel, and axe stays clean; at 1440 px nothing changes.
+
+- [x] W6-04 The /demo staff cards say what is true, and their buttons start the copy in Expo Mode
+  - Verified 2026-12-04 on fix/w6-04-persona-copy: unit demo 20 of 20 (the 2 new W6-04 tests failed first), demo-paste 5 of 5, demo-next 9 of 9, demo-next-pg 1 of 1 and demo-seed-cases-pg on slot 4 (demo-next-pg failed first: the admissions officer's Expo Mode resolved to /events); lint, typecheck, check:copy, scan:secrets; lab and task-status fail only on the new task and criterion counts; e2e demo, expo, settings, minors and capture-modes updated, not run (Z0).
+    Integrated on fix/w6-04-persona-copy: unit 2961 of 2961 with Postgres; e2e at 1440, 360 and 320 px, 24 specs, 474 passed
+    after three test fixes (role-card forms only, the handle read above 640 px, staff buttons' next in a copy).
+  - Zone: Z0 · Size: S · Source: owner review before the `submission` tag (the booth-staff and admissions officer cards
+    said "No owner pages" while the copy opened on Today or Events with Pipeline, Revival and Approvals in the nav)
+  - Files: `src/views/demo.ts`, `app/demo/page.tsx`, `src/modules/demo/pg-store.ts`, `src/web-data.ts`,
+    `src/views/demo-next.ts`, `docs/demo.md`, tests `tests/unit/demo.test.ts`, `tests/unit/demo-next-pg.test.ts`,
+    `tests/e2e/demo-helpers.ts`, `tests/e2e/demo.spec.ts`, `tests/e2e/expo.spec.ts`,
+    `tests/e2e/settings.spec.ts`, `tests/e2e/minors.spec.ts`, `tests/e2e/capture-modes.spec.ts`
+  - _Requirements: CR2-R32.9 (W6-04), CR2-R32.7, CR1-R25.4, AC-R46.1, AC-R13.2c, AC-R35.2_
+  - Zone check: unit demo, demo-paste and demo-next-pg (Postgres); lint; typecheck; check:copy; scan:secrets; e2e demo,
+    expo, settings, minors, capture-modes and the specs that sign in as staff through the `persona` helper (Z0)
+  - Done when the booth staff and admissions officer buttons on /demo send `next` "expo", as a visitor and in a demo copy,
+    and open Expo Mode on the copy's latest trade show (booth staff) or its college fair (admissions officer); the owner
+    button is unchanged; and both cards name only the pages staff cannot open.

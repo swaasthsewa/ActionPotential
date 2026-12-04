@@ -20,7 +20,7 @@ it serves and the tasks it depends on). The original spec's `.config.kiro` recor
 |---|---|---|---|---|---|
 | [ActionPotential](https://github.com/swaasthsewa/ActionPotential/tree/main/.kiro/specs/action-potential) | 46 | 427 (AC-R ids) | 15 (AC-P1 to AC-P14, with AC-P8 split in two) | 58 | 117 |
 | [Change request 01](https://github.com/swaasthsewa/ActionPotential/tree/main/.kiro/specs/action-potential-cr-01) | 60 | 222 (CR1-R ids) | 12 (CR1-P1 to CR1-P12) | 66 | 113 |
-| [Change request 02](https://github.com/swaasthsewa/ActionPotential/tree/main/.kiro/specs/action-potential-cr-02) | 47 | 134 (CR2-R ids) | 13 (CR2-P1 to CR2-P13) | 94 | 0 |
+| [Change request 02](https://github.com/swaasthsewa/ActionPotential/tree/main/.kiro/specs/action-potential-cr-02) | 47 | 138 (CR2-R ids) | 13 (CR2-P1 to CR2-P13) | 99 | 0 |
 
 - Tests name the requirement ids they cover in a comment at the top of the file.
 - `npm run spec:sync` (hook H8) reports the tasks and tests that cite each changed requirement id.

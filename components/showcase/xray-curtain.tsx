@@ -2,12 +2,15 @@
 // The X-ray curtain island on the public showcase (CR-01 task 37.4; CR1-R27.1 to CR1-R27.4, Addendum 15.14 D1 "X-ray curtain").
 // The raw-input panel (plum) lies over the stitched card and is clipped at --xray, the split. A spark divider and a 46 px
 // handle mark the split. The handle is a role="slider": arrow keys move it in 5% steps, Page Up and Page Down in 20%, Home and
-// End jump to 10% and 92%, and a pointer drags it with pointer capture. The labelled range input moves the same split. The
+// End jump to 25% and 85%, and a pointer drags it with pointer capture. The labelled range input moves the same split. The
 // split is written to --xray on the curtain through the CSSOM (style.setProperty), never through a style attribute.
 // At the off motion level and below 640 px (CR-02 W1-K2; CR2-R17.2, CR1-R27.3), styles/pages/showcase-islands.css hides the
 // handle and the divider, and the range input replaces them: it stays visible with its label and hint, full width and 44 px
 // high, and the keyboard (arrows, Home, End, Page Up, Page Down) or a finger moves the split. Every value from the sample is a
 // React text node (CR1-P6). The words are built in src/views/curtain.ts.
+// Every page show starts at 52% (CR2-R17.3, W6-02): the range input has autocomplete off, so a browser does not restore an
+// old value into it on reload or Back, and a page restored from the back-forward cache (which keeps the dragged split and
+// the focus) puts the split back and drops focus from the handle or the range, so a later Page Down scrolls the page.
 import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, type FocusEvent, type KeyboardEvent, type PointerEvent } from "react";
 import type { CurtainSample } from "./types.ts";
 import {
@@ -170,6 +173,18 @@ export function XrayCurtain({ sample }: { sample: CurtainSample }) {
     };
   }, []);
 
+  useEffect(() => {
+    const onShow = (e: PageTransitionEvent) => {
+      if (!e.persisted) return;
+      const focused = document.activeElement;
+      if (focused instanceof HTMLElement && (focused === handle.current || focused.id === rangeId)) focused.blur();
+      setDragging(false);
+      apply(SPLIT_START);
+    };
+    window.addEventListener("pageshow", onShow);
+    return () => window.removeEventListener("pageshow", onShow);
+  }, [apply, rangeId]);
+
   const fromPointer = (clientX: number) => {
     const box = wrap.current?.getBoundingClientRect();
     const n = box ? splitFromPointer(clientX, box.left, box.width) : null;
@@ -239,6 +254,7 @@ export function XrayCurtain({ sample }: { sample: CurtainSample }) {
             max={SPLIT_MAX}
             step={1}
             value={now}
+            autoComplete="off"
             aria-valuetext={splitText(split)}
             aria-describedby={hintId}
             onChange={(e) => apply(Number(e.currentTarget.value))}

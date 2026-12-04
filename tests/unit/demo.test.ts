@@ -7,7 +7,12 @@ import {
   type DemoActionDeps,
 } from "../../src/modules/demo/actions.ts";
 import { buildSeed } from "../../seed/index.ts";
-import { demoErrorText, demoPageView, runDemoAction } from "../../src/views/demo.ts";
+import { demoErrorText, demoPageView, PERSONA_HINTS, runDemoAction } from "../../src/views/demo.ts";
+import { parseDemoNext, reusesCopy } from "../../src/views/demo-next.ts";
+import { navLinks } from "../../components/nav-model.ts";
+import { isOwnerPage, STAFF_ACTIONS } from "../../src/platform/auth/roles.ts";
+import { campaignOwnerOnly } from "../../src/views/campaigns.ts";
+import { readFileSync } from "node:fs";
 import { createKeyService } from "../../src/platform/keys/index.ts";
 import { eventToken, STANDARD_NOTICE, type EventRow } from "../../src/views/events.ts";
 import type { EventContext, ReceiptDeps, TokenKind, VisitorDeps } from "../../src/views/public-consent.ts";
@@ -309,7 +314,8 @@ test("W5-03: in a demo copy the persona buttons start a fresh copy, with one lin
   const copy = demoPageView(true, "copy");
   assert.deepEqual(copy.personas.map((p) => p.button), ["Start a fresh copy as owner", "Start a fresh copy as booth staff", "Start a fresh copy as admissions officer"]);
   assert.equal(copy.replaces, "This replaces your current demo copy.");
-  // Each button makes a new copy, so it never carries `next` (with `next`, the owner sign-in would keep the current copy).
+  // Each button makes a new copy, so a `next` from the link is not carried (with `next`, the owner sign-in would keep the
+  // current copy). W6-04: the staff buttons still send their own "expo", which never keeps a copy (reusesCopy is owner only).
   assert.equal(copy.carriesNext, false);
   assert.equal(copy.sentence, visitor.sentence);
   assert.deepEqual(copy.personas.map((p) => [p.persona, p.label, p.hint]), visitor.personas.map((p) => [p.persona, p.label, p.hint]));
@@ -317,4 +323,38 @@ test("W5-03: in a demo copy the persona buttons start a fresh copy, with one lin
   const off = demoPageView(false, "copy");
   assert.equal(off.enabled, false);
   assert.equal(off.replaces, null, "no buttons, so no line under them");
+});
+
+// ---------- W6-04 (CR2-R32.9): the staff cards say what is true, and their buttons open Expo Mode ----------
+test("W6-04: the booth staff and admissions officer buttons start the copy in Expo Mode, as a visitor and in a copy; the owner's carry nothing (CR2-R32.9)", () => {
+  for (const viewer of ["visitor", "member", "copy"] as const) {
+    const view = demoPageView(true, viewer);
+    assert.deepEqual(view.personas.map((p) => [p.persona, p.next]), [["owner", null], ["booth_staff", "expo"], ["admissions_officer", "expo"]], viewer);
+  }
+  // "expo" is on the sign-in allow-list, and a staff persona with `next` always makes a new copy.
+  assert.deepEqual(parseDemoNext("expo"), { kind: "expo" });
+  for (const persona of ["booth_staff", "admissions_officer"]) {
+    assert.equal(reusesCopy({ persona, next: { kind: "expo" }, member: { role: "owner", demoCopy: true } }), false, persona);
+  }
+  // The page sends a `next` carried by the link first, then the persona's own; the owner button in a copy sends none.
+  const page = readFileSync("app/demo/page.tsx", "utf8");
+  assert.match(page, /const sent = next \?\? p\.next;/);
+  assert.match(page, /\{sent \? <input type="hidden" name="next" value=\{sent\} \/> : null\}/);
+});
+
+test("W6-04: the staff cards name only the pages staff cannot open (CR2-R32.9, AC-R35.2)", () => {
+  const ending = "Sees the team's people and deals, with no settings, campaigns or consent ledger.";
+  assert.equal(PERSONA_HINTS.booth_staff, `Opens Expo Mode to capture cards at the booth. ${ending}`);
+  assert.equal(
+    PERSONA_HINTS.admissions_officer,
+    `Runs a school open house and a college fair, and opens Expo Mode at the fair, where students under 18 need a guardian's consent first. ${ending}`,
+  );
+  for (const p of ["booth_staff", "admissions_officer"] as const) assert.doesNotMatch(PERSONA_HINTS[p], /owner pages/, p);
+  // Staff open People, Pipeline and Imports from their nav; settings (/admin), campaigns and the consent ledger are refused.
+  const staffNav = navLinks("staff", "/").map((l) => l.href);
+  for (const href of ["/people", "/pipeline", "/imports"]) assert.ok(staffNav.includes(href), href);
+  for (const href of ["/admin", "/campaigns", "/consent"]) assert.ok(!staffNav.includes(href), href);
+  assert.ok(isOwnerPage("/admin") && isOwnerPage("/consent"));
+  assert.notEqual(campaignOwnerOnly("staff"), null);
+  assert.ok(STAFF_ACTIONS.includes("import"), "staff may import, so the cards do not say imports are closed");
 });

@@ -31,6 +31,7 @@ import { moveStage } from "../pipeline/pg-store.ts";
 import { createPgPersonWriter } from "../../views/public-store.ts";
 import type { PersonWriter } from "../../views/public-consent.ts";
 import type { DemoCampaignSample, DemoCopyPlan, DemoSamples, DemoStore } from "./index.ts";
+import type { DemoNextLookups } from "../../views/demo-next.ts";
 import { createCampaign, createPgLaunchStore } from "../campaigns/pg-store.ts";
 import { launchWave } from "../campaigns/launch.ts";
 import { createPgAudienceReader } from "../consent/audience-pg.ts";
@@ -122,6 +123,27 @@ export async function isDemoCopy(client: TxClient, workspaceId: string): Promise
 export async function demoPersonByName(client: TxClient, workspaceId: string, name: string): Promise<string | null> {
   return withWorkspace(client, workspaceId, async (tx) => {
     const r = rowsOf(await tx.query("SELECT id FROM people WHERE workspace_id = $1::uuid AND display_name = $2 ORDER BY created_at, id LIMIT 1", [workspaceId, name]))[0];
+    return r ? String(r.id) : null;
+  });
+}
+
+/** The copy-only pages a demo sign-in or a Judge_Tour step opens (src/views/demo-next.ts): Expo Mode and a sample person. */
+export function demoNextLookupsFor(client: TxClient, workspaceId: string): DemoNextLookups {
+  return { boothEvent: () => demoExpoEvent(client, workspaceId), personByName: (name) => demoPersonByName(client, workspaceId, name) };
+}
+
+/**
+ * The Event Expo Mode opens on in a demo copy (CR-02 W6-04, CR2-R32.9): the most recent trade show, as demoBoothEvent; in a
+ * copy without one (the admissions officer's), the most recent college fair, where Expo Mode asks each visitor's age.
+ */
+export async function demoExpoEvent(client: TxClient, workspaceId: string): Promise<string | null> {
+  return withWorkspace(client, workspaceId, async (tx) => {
+    const r = rowsOf(
+      await tx.query(
+        "SELECT id FROM events WHERE workspace_id = $1::uuid AND kind IN ('trade_show', 'college_fair') ORDER BY kind = 'trade_show' DESC, ends_on DESC NULLS LAST, created_at DESC LIMIT 1",
+        [workspaceId],
+      ),
+    )[0];
     return r ? String(r.id) : null;
   });
 }

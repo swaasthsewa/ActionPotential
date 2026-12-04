@@ -693,3 +693,16 @@ Written on 2026-12-01 during the task status audit. The deploy itself happened o
 - **W5-08** (CR2-R47.3): public pages cleaned for the submission. `docs/submission.md` is now a page for reviewers, the
   owner to-do lists are gone, the gallery and manual were retaken from the live site on 72489b8, and a `pages` workflow
   publishes the manual, gallery and process flow to GitHub Pages.
+
+### 2026-12-04 | Wave 6: pre-tag fixes
+
+- **W6-01** (CR2-R5.4): in a demo copy the member top bar ends with "Kiro Lab" and the command palette lists it, for
+  owner and staff; tour step 9 still opens Expo Mode, and its words "Kiro Lab" are a separate link to `/lab`.
+- **W6-02** (CR2-R17.3): the home page X-ray split runs from 25 to 85 (was 10 to 92) and every page show starts at 52;
+  the range input has autocomplete off, and a back-forward cache restore resets the split and drops focus.
+- **W6-03** (CR2-R32.8): in Expo Mode on phones the folded Judge Mode panel is a pill at the bottom right, and below
+  768 px pages with the panel leave room at the end and scroll controls clear of it.
+- **W6-04** (CR2-R32.9): the /demo staff cards name only what staff cannot open (settings, campaigns, consent ledger),
+  and their buttons open the new copy in Expo Mode (the college fair for the admissions officer).
+- **W6-05** (CR2-R21.1): Today's reminder note counts overdue reminders within the due ones ("1 reminder is overdue.",
+  "3 reminders are due, 1 of them overdue."), as the morning brief does.

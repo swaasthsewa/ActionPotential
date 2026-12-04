@@ -221,7 +221,11 @@ test("Judge Mode: a step link signed out starts one demo copy and opens the step
   await settled(page);
   await expect(page.getByRole("button", { name: "Start a fresh copy as owner", exact: true })).toBeVisible();
   await expect(page.getByText("This replaces your current demo copy.", { exact: true })).toBeVisible();
-  await expect(page.locator('main form[action="/api/auth/demo"] input[name=next]')).toHaveCount(0);
+  // The link's `next` is not carried inside a copy. W6-04 (CR2-R32.9): the owner's button sends none, so it makes a new copy;
+  // the staff buttons send their own "expo".
+  const sent = (p: string) => page.locator(`main .app-list form[action="/api/auth/demo"]:has(input[name=persona][value=${p}]) input[name=next]`);
+  await expect(sent("owner")).toHaveCount(0);
+  for (const p of ["booth_staff", "admissions_officer"]) await expect(sent(p)).toHaveValue("expo");
   expect(await sessionCookie(page), "opening the persona page changes nothing").toBe(copy);
 });
 
@@ -231,6 +235,8 @@ test("Judge Mode: steps 9 to 11 start a demo copy for a visitor: Expo Mode, the 
   await showcase(page);
   await openTour(page);
   await expect(tour(page).getByRole("link", { name: /^9\. / })).toHaveAttribute("href", "/demo?next=expo");
+  // W6-01 (CR2-R5.4): /lab is public, so a visitor's "Kiro Lab" link in step 9 opens it straight away.
+  await expect(tour(page).getByRole("link", { name: "Kiro Lab", exact: true })).toHaveAttribute("href", "/lab");
   await expect(tour(page).getByRole("link", { name: /^10\. Paste a chat and watch it stitch to Priya Nair$/ })).toHaveAttribute("href", "/demo?next=%2Fdemo%23paste");
   await expect(tour(page).getByRole("link", { name: /^11\. Add a quick lead$/ })).toHaveAttribute("href", "/demo?next=%2Fpeople%2Fnew");
   await expect(tour(page).locator(".ap-hud-note")).toHaveText("Steps 3 to 11 open in your own demo copy, made as the owner with sample data.");

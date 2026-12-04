@@ -6,13 +6,14 @@ import assert from "node:assert/strict";
 import { createPgTx, type PgPool } from "../../src/platform/tenancy/pg-tx.ts";
 import type { TxClient } from "../../src/platform/tenancy/index.ts";
 import { signInAsPersona } from "../../src/modules/demo/index.ts";
-import { createPgDemoStore, demoBoothEvent, demoPersonByName } from "../../src/modules/demo/pg-store.ts";
+import { createPgDemoStore, demoBoothEvent, demoNextLookupsFor, demoPersonByName } from "../../src/modules/demo/pg-store.ts";
 import { parseDemoNext, resolveDemoNext, type DemoNextLookups } from "../../src/views/demo-next.ts";
 import { asRole, openPool, skip, type Pool } from "./pg-helpers.ts";
 
 const MASTER = "test-master-key-not-a-secret-0123456789";
 const as = (pool: Pool, role: string): Pick<TxClient, "query"> => ({ query: (sql, params) => asRole(pool, role, null, (q) => q(sql, params as unknown[])) as never });
-const lookups = (client: TxClient, ws: string): DemoNextLookups => ({ boothEvent: () => demoBoothEvent(client, ws), personByName: (n) => demoPersonByName(client, ws, n) });
+// The lookups the demo routes use (src/web-data.ts demoNextLookups).
+const lookups = (client: TxClient, ws: string): DemoNextLookups => demoNextLookupsFor(client, ws);
 const target = (raw: string) => {
   const n = parseDemoNext(raw);
   assert.ok(n, raw);
@@ -46,6 +47,13 @@ test("each copy-only target opens the page in the visitor's own copy, and a copy
     const staffExpo = staff.plan.events.find((e) => e.key === "expo");
     assert.ok(staffExpo);
     assert.equal(await resolveDemoNext(target("expo"), lookups(client, staff.plan.workspace.id)), `/capture/${staffExpo.id}`);
+    // W6-04 (CR2-R32.9): the admissions officer's copy has no trade show, so Expo Mode opens on its college fair.
+    const officer = await signInAsPersona(store, "admissions_officer", { masterKey: MASTER });
+    const fair = officer.plan.events.find((e) => e.key === "college_fair");
+    assert.ok(fair);
+    assert.equal(await resolveDemoNext(target("expo"), lookups(client, officer.plan.workspace.id)), `/capture/${fair.id}`);
+    // The booth visitor of the demo actions stays a trade show: the officer's copy still has none.
+    assert.equal(await demoBoothEvent(client, officer.plan.workspace.id), null);
     // The booth-staff copy has its own Priya Nair (the earlier expo's saved card) but not the owner's cases, so the card X-ray
     // target falls back to /people.
     const staffPriya = await demoPersonByName(client, staff.plan.workspace.id, "Priya Nair");

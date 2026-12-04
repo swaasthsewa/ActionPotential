@@ -14,10 +14,11 @@ import { open, settled } from "./demo-helpers.ts";
 
 test.describe.configure({ timeout: 120_000 });
 
+// W6-04 (CR2-R32.9): booth staff and the admissions officer start in Expo Mode, the owner on Today.
 async function persona(page: Page, label: "Owner" | "Booth staff" | "Admissions officer"): Promise<void> {
   await page.goto("/demo");
   await page.getByRole("button", { name: `Sign in as ${label.toLowerCase()}` }).click();
-  await page.waitForURL((u) => u.pathname === (label === "Admissions officer" ? "/events" : "/"));
+  await page.waitForURL((u) => (label === "Owner" ? u.pathname === "/" : /^\/capture\/[0-9a-f-]{36}$/.test(u.pathname)));
 }
 
 async function act(page: Page, label: string): Promise<void> {
@@ -78,6 +79,14 @@ test("the demo page offers three roles and the owner lands on Today with the dem
   await expect(page.getByRole("heading", { level: 1, name: "Demo: Try ActionPotential" })).toBeVisible();
   await expect(page.locator("main .ap-page-lede")).toHaveText(/^Pick a role\. Each click makes your own private copy/);
   for (const r of ["owner", "booth staff", "admissions officer"]) await expect(page.getByRole("button", { name: `Sign in as ${r}` })).toBeVisible();
+  // W6-04 (CR2-R32.9): the staff buttons send "expo" unless the link to /demo carries its own `next`; the owner's sends none.
+  // The role cards only: the paste box's own "Start a demo copy to paste" form also posts persona owner, with its own next.
+  const sentNext = (p: string): Locator => page.locator(`main .app-list form[action="/api/auth/demo"]:has(input[name=persona][value=${p}]) input[name=next]`);
+  await expect(sentNext("owner")).toHaveCount(0);
+  for (const p of ["booth_staff", "admissions_officer"]) await expect(sentNext(p)).toHaveValue("expo");
+  await page.goto("/demo?next=%2Fpipeline");
+  for (const p of ["owner", "booth_staff", "admissions_officer"]) await expect(sentNext(p)).toHaveValue("/pipeline");
+  await page.goto("/demo");
   // W5-03: a visitor's page is as before: no fresh-copy wording, no time travel, the showcase nav and no Sign out.
   await expect(page.getByRole("button", { name: /^Start a fresh copy as / })).toHaveCount(0);
   await expect(page.getByText(REPLACES)).toHaveCount(0);
@@ -162,11 +171,31 @@ test("two demo sign-ins get two private copies with different signing keys", asy
 });
 
 test("booth staff and the admissions officer are staff: no owner pages, visitor actions only", async ({ page, browser }) => {
+  // W6-04 (CR2-R32.9): each staff card names only the pages staff cannot open, and its button opens Expo Mode.
+  await page.goto("/demo");
+  const card = (name: string): Locator => page.locator("main li.app-card").filter({ has: page.getByRole("heading", { level: 2, name, exact: true }) });
+  const STAFF_SEES = "Sees the team's people and deals, with no settings, campaigns or consent ledger.";
+  await expect(card("Booth staff").locator("p")).toHaveText(`Opens Expo Mode to capture cards at the booth. ${STAFF_SEES}`);
+  await expect(card("Admissions officer").locator("p")).toHaveText(
+    `Runs a school open house and a college fair, and opens Expo Mode at the fair, where students under 18 need a guardian's consent first. ${STAFF_SEES}`,
+  );
   await persona(page, "Booth staff");
+  await settled(page);
+  await expect(page.getByRole("heading", { level: 1, name: /^Expo Mode/ })).toContainText("Delhi Stationery Expo");
+  // Today, Pipeline, People and Imports are open to staff; the demo actions are on Today.
+  await open(page, "/");
   const nav = page.getByRole("navigation", { name: "Main" });
+  for (const name of ["Today", "People", "Pipeline", "Imports"]) await expect(nav.getByRole("link", { name, exact: true })).toBeVisible();
+  await expect(nav.getByRole("link", { name: "Campaigns" })).toHaveCount(0);
   await expect(nav.getByRole("link", { name: "Today" })).toBeVisible();
   await expect(nav.getByRole("link", { name: "Consent" })).toHaveCount(0);
   await expect(nav.getByRole("link", { name: "Admin" })).toHaveCount(0);
+  // W6-01 (CR2-R5.4): staff in a demo copy get Kiro Lab as the last nav link too, and /lab opens for them.
+  await expect(nav.getByRole("link").last()).toHaveText("Kiro Lab");
+  await nav.getByRole("link", { name: "Kiro Lab", exact: true }).click();
+  await page.waitForURL((u) => u.pathname === "/lab");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("How Kiro built ActionPotential, and what its MCP server sees");
+  await page.goto("/");
   const actions = page.getByRole("region", { name: "Demo actions" });
   await expect(actions.getByRole("button", { name: "Simulate a visitor consenting at the booth" })).toBeVisible();
   await expect(actions.getByRole("button", { name: "Tamper with the ledger" })).toHaveCount(0);
@@ -178,6 +207,11 @@ test("booth staff and the admissions officer are staff: no owner pages, visitor 
   const other = await otherBrowser(browser, "10.77.0.3");
   const p2 = await other.newPage();
   await persona(p2, "Admissions officer");
+  await settled(p2);
+  // W6-04: Expo Mode on the college fair, which asks each visitor's age; the open house is on Events.
+  await expect(p2.getByRole("heading", { level: 1, name: /^Expo Mode/ })).toContainText("BrightFuture College Fair");
+  await expect(p2.getByRole("group", { name: "Ask: Are you 18 or older?" })).toBeVisible();
+  await open(p2, "/events");
   await expect(p2.getByText("Greenfield School Open House", { exact: false }).first()).toBeVisible();
   await other.close();
 });
@@ -278,14 +312,21 @@ test("in a demo copy /demo is part of the app: the member top bar and Sign out, 
   expect(await nav(page).getByRole("link").allInnerTexts()).toEqual(today);
   await expect(nav(page).getByRole("link", { name: "Today" })).not.toHaveAttribute("aria-current", /.*/);
   await expect(nav(page).getByRole("button", { name: "Sign out" })).toHaveCount(1);
-  for (const name of ["Product", "How it works", "Pricing", "Trust", "Kiro Lab", "Try the demo"]) await expect(nav(page).getByRole("link", { name, exact: true })).toHaveCount(0);
+  // W6-01 (CR2-R5.4): "Kiro Lab" left this list of showcase links: in a copy it is the member nav's last link, to /lab.
+  for (const name of ["Product", "How it works", "Pricing", "Trust", "Try the demo"]) await expect(nav(page).getByRole("link", { name, exact: true })).toHaveCount(0);
+  await expect(nav(page).getByRole("link").last()).toHaveText("Kiro Lab");
   await expect(page.locator("header#ap-topbar").getByRole("button", { name: "Simulated demo" })).toBeVisible();
   await expect(page.getByRole("contentinfo")).toContainText("All contact names, quotes and phones here are sample data.");
   // The three buttons offer a fresh copy, with one line under them.
   for (const r of ROLES) await expect(page.getByRole("button", { name: `Start a fresh copy as ${r}`, exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: /^Sign in as / })).toHaveCount(0);
   await expect(page.getByText(REPLACES, { exact: true })).toHaveCount(1);
-  await expect(page.locator('main form[action="/api/auth/demo"] input[name=next]')).toHaveCount(0);
+  // The link's `next` (/pipeline) is not carried. W6-04 (CR2-R32.9): the owner button sends none, so it makes a new copy;
+  // the two staff buttons send their own "expo", so the fresh copy opens in Expo Mode.
+  await expect(page.locator('main form[action="/api/auth/demo"]:has(input[name=persona][value=owner]) input[name=next]')).toHaveCount(0);
+  for (const p of ["booth_staff", "admissions_officer"]) {
+    await expect(page.locator(`main form[action="/api/auth/demo"]:has(input[name=persona][value=${p}]) input[name=next]`)).toHaveValue("expo");
+  }
   // Time travel and paste-and-stitch stay as they are.
   const clock = page.getByRole("region", { name: "Time travel" });
   for (const name of ["+14 days", "+30 days", "Reset"]) await expect(clock.getByRole("button", { name })).toBeVisible();
@@ -295,10 +336,13 @@ test("in a demo copy /demo is part of the app: the member top bar and Sign out, 
   await expectNoAxeViolationsInAllThemes(page);
 
   // A fresh copy replaces the current one: a new session, as booth staff (no owner pages).
+  // W6-04 (CR2-R32.9): the new copy opens in Expo Mode at its Delhi expo.
   await page.getByRole("button", { name: "Start a fresh copy as booth staff", exact: true }).click();
-  await page.waitForURL((u) => u.pathname === "/");
+  await page.waitForURL((u) => /^\/capture\/[0-9a-f-]{36}$/.test(u.pathname));
   await settled(page);
   expect(await sessionCookie(page)).not.toBe(copy);
+  await expect(page.getByRole("heading", { level: 1, name: /^Expo Mode/ })).toContainText("Delhi Stationery Expo");
+  await open(page, "/");
   await expect(nav(page).getByRole("link", { name: "Today" })).toHaveAttribute("aria-current", "page");
   await expect(nav(page).getByRole("link", { name: "Consent" })).toHaveCount(0);
   await open(page, "/demo");

@@ -44,16 +44,19 @@ const SAMPLE: CurtainSample = {
   simulated: true,
 };
 
-test("the split runs from 10 to 92 and starts at 52 (CR1-R27.2)", () => {
-  assert.deepEqual([SPLIT_MIN, SPLIT_MAX, SPLIT_START, SPLIT_STEP, SPLIT_VAR], [10, 92, 52, 5, "--xray"]);
-  assert.equal(clampSplit(0), 10);
-  assert.equal(clampSplit(9.99), 10);
-  assert.equal(clampSplit(120), 92);
+// CR2-R17.3 (W6-02) replaces the 10 to 92 of CR1-R27.2: at 10 the raw panel was a sliver with half-cut text.
+test("the split runs from 25 to 85 and starts at 52 (CR1-R27.2, CR2-R17.3)", () => {
+  assert.deepEqual([SPLIT_MIN, SPLIT_MAX, SPLIT_START, SPLIT_STEP, SPLIT_VAR], [25, 85, 52, 5, "--xray"]);
+  assert.equal(clampSplit(0), 25);
+  assert.equal(clampSplit(24.99), 25);
+  assert.equal(clampSplit(120), 85);
+  assert.equal(clampSplit(85.01), 85);
   assert.equal(clampSplit(33.333), 33.3);
   assert.equal(clampSplit(Number.NaN), 52);
   assert.equal(clampSplit(Number.POSITIVE_INFINITY), 52);
   assert.equal(splitCss(52), "52%");
-  assert.equal(splitCss(200), "92%");
+  assert.equal(splitCss(200), "85%");
+  assert.equal(splitCss(10), "25%");
   assert.equal(splitNow(47.6), 48);
   assert.equal(splitText(52), "Raw input covers 52% of the card, stitched output 48%");
 });
@@ -65,23 +68,24 @@ test("arrow keys move 5%, Page keys 20%, Home and End jump to the ends; other ke
   assert.equal(keySplit(52, "ArrowDown"), 47);
   assert.equal(keySplit(52, "PageUp"), 72);
   assert.equal(keySplit(52, "PageDown"), 32);
-  assert.equal(keySplit(52, "Home"), 10);
-  assert.equal(keySplit(52, "End"), 92);
-  assert.equal(keySplit(90, "ArrowRight"), 92, "stops at the end");
-  assert.equal(keySplit(12, "ArrowLeft"), 10, "stops at the start");
-  assert.equal(keySplit(92, "PageUp"), 92);
+  assert.equal(keySplit(52, "Home"), 25);
+  assert.equal(keySplit(52, "End"), 85);
+  assert.equal(keySplit(82, "ArrowRight"), 85, "stops at the end");
+  assert.equal(keySplit(27, "ArrowLeft"), 25, "stops at the start");
+  assert.equal(keySplit(85, "PageUp"), 85);
+  assert.equal(keySplit(32, "PageDown"), 25);
   for (const k of ["Tab", "Enter", " ", "a", "Escape"]) assert.equal(keySplit(52, k), null, k);
-  // Pressing Right from the start 8 times reaches the end and stays there.
+  // Pressing Right from the start 12 times reaches the end and stays there.
   let s = SPLIT_START;
   for (let i = 0; i < 12; i++) s = keySplit(s, "ArrowRight") ?? s;
-  assert.equal(s, 92);
+  assert.equal(s, 85);
 });
 
-test("a pointer sets the split from its place across the curtain, held inside 10 to 92", () => {
+test("a pointer sets the split from its place across the curtain, held inside 25 to 85", () => {
   assert.equal(splitFromPointer(300, 100, 400), 50);
-  assert.equal(splitFromPointer(100, 100, 400), 10);
-  assert.equal(splitFromPointer(0, 100, 400), 10);
-  assert.equal(splitFromPointer(999, 100, 400), 92);
+  assert.equal(splitFromPointer(100, 100, 400), 25);
+  assert.equal(splitFromPointer(0, 100, 400), 25);
+  assert.equal(splitFromPointer(999, 100, 400), 85);
   assert.equal(splitFromPointer(233.3, 100, 400), 33.3);
   assert.equal(splitFromPointer(300, 100, 0), null, "a curtain with no width");
   assert.equal(splitFromPointer(Number.NaN, 100, 400), null);
@@ -90,7 +94,7 @@ test("a pointer sets the split from its place across the curtain, held inside 10
 test("a focused link under the raw panel moves the curtain back to uncover it, and only then", () => {
   assert.equal(revealSplit(80, 60), 58, "the link starts at 60%: the curtain moves to just before it");
   assert.equal(revealSplit(40, 60), 40, "already visible");
-  assert.equal(revealSplit(92, 5), 10, "never below the minimum");
+  assert.equal(revealSplit(85, 5), 25, "never below the minimum");
   assert.equal(revealSplit(70, Number.NaN), 70);
 });
 
@@ -162,6 +166,23 @@ test("the island: a slider handle with its ARIA, a labelled range, the split thr
   assert.match(src, /style\.setProperty\(SPLIT_VAR, splitCss\(/);
   assert.match(src, /setPointerCapture\(e\.pointerId\)/);
   assert.doesNotMatch(src, /dangerouslySetInnerHTML|innerHTML|insertAdjacentHTML|style=\{/);
+});
+
+test("every page show starts at 52: a page back from the back-forward cache resets the split and drops focus; no restored range value; no focus on load (CR2-R17.3)", () => {
+  const src = readFileSync(join(import.meta.dirname, "..", "..", "components", "showcase", "xray-curtain.tsx"), "utf8");
+  // Firefox restores a range input's old value on reload and Back unless autocomplete is off.
+  assert.match(src, /type="range"[^>]*autoComplete="off"/);
+  // The back-forward cache keeps the dragged split and the focus; pageshow with persisted puts both back.
+  assert.match(src, /addEventListener\("pageshow", /);
+  assert.match(src, /removeEventListener\("pageshow", /);
+  const show = src.slice(src.indexOf("const onShow"), src.indexOf('addEventListener("pageshow"'));
+  assert.match(show, /if \(!e\.persisted\) return;/);
+  assert.match(show, /apply\(SPLIT_START\)/);
+  assert.match(show, /\.blur\(\)/);
+  // Nothing focuses the handle or the range on load: no autoFocus, and the one focus() call is the pointer drag's.
+  assert.doesNotMatch(src, /autoFocus|autofocus/);
+  assert.equal(src.match(/\.focus\(/g)?.length, 1);
+  assert.ok(src.slice(src.indexOf("const onPointerDown"), src.indexOf("const onPointerMove")).includes("handle.current?.focus({ preventScroll: true });"));
 });
 
 test("the stylesheet clips the raw panel at --xray; below 640 px and at off the range replaces the handle (CR1-R27.3, CR2-R17.2)", () => {

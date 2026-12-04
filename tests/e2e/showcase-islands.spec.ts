@@ -3,7 +3,9 @@
 //   Venn: every region by click, Enter and Space fills the inspector; parallax at full and 640 px and wider only.
 //   X-ray curtain: arrow keys, Home and End, the range input and a pointer drag move one split (--xray through the CSSOM);
 //   at 360 px, 320 px and the off motion level the handle and divider hide and the labelled range input, visible and 44 px
-//   high, moves the split from the keyboard (CR2-R17.2).
+//   high, moves the split from the keyboard (CR2-R17.2). The split runs from 25 to 85 and every page show starts at 52: on
+//   load, after leaving and coming back, and after a back-forward cache restore; nothing focuses the handle or the range on
+//   load, and at 25 the raw panel's first message is whole at 1440 px (CR2-R17.3, W6-02).
 //   Playground: the three presets, the first loaded on page load (also in the server render,
 //   before any of the App's script), HTML input shown as text with no
 //   dialog, and no network request on run.
@@ -152,18 +154,18 @@ async function rangeOnly(page: Page, label: string, width: number): Promise<void
   await expect(range(page), label).toHaveValue("53");
   expect(await xray(page), label).toBe("53%");
   await page.keyboard.press("Home");
-  await expect(range(page), label).toHaveValue("10");
-  expect(await xray(page), label).toBe("10%");
+  await expect(range(page), label).toHaveValue("25");
+  expect(await xray(page), label).toBe("25%");
   await page.keyboard.press("End");
-  await expect(range(page), label).toHaveValue("92");
-  expect(await xray(page), label).toBe("92%");
+  await expect(range(page), label).toHaveValue("85");
+  expect(await xray(page), label).toBe("85%");
   // The raw panel still lies over the stitched card and is clipped at the split, so the range changes what is shown.
   expect(await curtain(page).locator(".curtain-before").evaluate((el) => getComputedStyle(el).clipPath), label).not.toBe("none");
   await expect(curtain(page).getByText("Raw input: WhatsApp .txt + scanned card + .eml"), label).toBeVisible();
   await page.keyboard.press("Home");
   await expect(curtain(page).getByRole("link", { name: "Draft revival" }), label).toBeVisible();
   // Still only the island's one CSSOM write, no style attribute anywhere else.
-  expect(await curtain(page).locator("[style]").evaluateAll((els) => els.map((e) => e.getAttribute("style"))), label).toEqual(["--xray: 10%;"]);
+  expect(await curtain(page).locator("[style]").evaluateAll((els) => els.map((e) => e.getAttribute("style"))), label).toEqual(["--xray: 25%;"]);
 }
 
 test.describe("the X-ray curtain (CR1-R27)", () => {
@@ -171,8 +173,8 @@ test.describe("the X-ray curtain (CR1-R27)", () => {
     await page.setViewportSize({ width: 1280, height: 900 });
     await showcase(page);
     await expect(curtain(page).locator(".kicker")).toHaveText("Before and after X-ray slider");
-    await expect(handle(page)).toHaveAttribute("aria-valuemin", "10");
-    await expect(handle(page)).toHaveAttribute("aria-valuemax", "92");
+    await expect(handle(page)).toHaveAttribute("aria-valuemin", "25");
+    await expect(handle(page)).toHaveAttribute("aria-valuemax", "85");
     await expect(handle(page)).toHaveAttribute("aria-valuenow", "52");
     await expect(range(page)).toHaveValue("52");
     const box = await handle(page).boundingBox();
@@ -187,12 +189,12 @@ test.describe("the X-ray curtain (CR1-R27)", () => {
     await page.keyboard.press("ArrowLeft");
     await expect(handle(page)).toHaveAttribute("aria-valuenow", "47");
     await page.keyboard.press("Home");
-    await expect(handle(page)).toHaveAttribute("aria-valuenow", "10");
-    expect(await xray(page)).toBe("10%");
+    await expect(handle(page)).toHaveAttribute("aria-valuenow", "25");
+    expect(await xray(page)).toBe("25%");
     await page.keyboard.press("End");
-    await expect(handle(page)).toHaveAttribute("aria-valuenow", "92");
+    await expect(handle(page)).toHaveAttribute("aria-valuenow", "85");
     await page.keyboard.press("ArrowRight");
-    await expect(handle(page)).toHaveAttribute("aria-valuenow", "92");
+    await expect(handle(page)).toHaveAttribute("aria-valuenow", "85");
 
     await range(page).fill("30");
     await expect(handle(page)).toHaveAttribute("aria-valuenow", "30");
@@ -226,7 +228,7 @@ test.describe("the X-ray curtain (CR1-R27)", () => {
     await handle(page).focus();
     await page.keyboard.press("End");
     await after.getByRole("link", { name: "Open Stitch Board" }).focus();
-    await expect.poll(async () => Number(await handle(page).getAttribute("aria-valuenow"))).toBeLessThan(92);
+    await expect.poll(async () => Number(await handle(page).getAttribute("aria-valuenow"))).toBeLessThan(85);
   });
 
   test("a pointer drags the handle with pointer capture, across the curtain and past its ends", async ({ page }) => {
@@ -241,11 +243,11 @@ test.describe("the X-ray curtain (CR1-R27)", () => {
     await page.mouse.move(wrap.x + wrap.width * 0.25, h.y + h.height / 2, { steps: 8 });
     await expect.poll(async () => Number(await handle(page).getAttribute("aria-valuenow"))).toBeLessThanOrEqual(26);
     expect(Number(await handle(page).getAttribute("aria-valuenow"))).toBeGreaterThanOrEqual(24);
-    // The capture keeps the drag going outside the curtain; the split stops at 92.
+    // The capture keeps the drag going outside the curtain; the split stops at 85.
     await page.mouse.move(wrap.x + wrap.width + 200, h.y + 300, { steps: 8 });
-    await expect(handle(page)).toHaveAttribute("aria-valuenow", "92");
+    await expect(handle(page)).toHaveAttribute("aria-valuenow", "85");
     await page.mouse.up();
-    await expect(range(page)).toHaveValue("92");
+    await expect(range(page)).toHaveValue("85");
     await expect(handle(page)).toBeFocused();
   });
 
@@ -258,6 +260,91 @@ test.describe("the X-ray curtain (CR1-R27)", () => {
       await expectNoHorizontalScroll(page);
     });
   }
+
+  for (const width of [1440, 360, 320]) {
+    test(`at ${width} px every page show starts at 52, with nothing focused on load (CR2-R17.3)`, async ({ page }) => {
+      await page.setViewportSize({ width, height: width > 640 ? 900 : 740 });
+      await showcase(page);
+      // At 640 px and below the handle is hidden and the range input is the control (CR2-R17.2), so the handle's own
+      // value is read only where it shows.
+      const wide = width > 640;
+      const atStart = async (when: string): Promise<void> => {
+        if (wide) await expect(handle(page), when).toHaveAttribute("aria-valuenow", "52");
+        await expect(range(page), when).toHaveValue("52");
+        expect(await xray(page), when).toBe("52%");
+        if (wide) await expect(handle(page), when).not.toBeFocused();
+        await expect(range(page), when).not.toBeFocused();
+      };
+      await atStart("on load");
+
+      // Moved to the end, then away to another page and back: the browser does not restore the old value (autocomplete off).
+      await range(page).focus();
+      await page.keyboard.press("End");
+      await expect(range(page)).toHaveValue("85");
+      await page.goto("/how-it-works");
+      await settled(page);
+      await page.goBack();
+      await settled(page);
+      await expect.poll(() => xray(page)).toBe("52%");
+      await atStart("after Back");
+      await page.goForward();
+      await settled(page);
+      await page.goBack();
+      await settled(page);
+      await expect.poll(() => xray(page)).toBe("52%");
+      await atStart("after Forward and Back");
+
+      // Playwright's Chromium runs without the back-forward cache, so a cache restore is the pageshow event it fires, with
+      // persisted set: the dragged split goes back to 52 and the focused range lets go, so Page Down scrolls the page again.
+      await range(page).focus();
+      await page.keyboard.press("Home");
+      await expect(range(page)).toHaveValue("25");
+      await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })));
+      await atStart("after a back-forward cache restore");
+    });
+  }
+
+  test("at the minimum the raw panel's first message is visible and no word of its first line is cut, at 1440 px (CR2-R17.3)", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await showcase(page);
+    await range(page).focus();
+    await page.keyboard.press("Home");
+    await expect(handle(page)).toHaveAttribute("aria-valuenow", "25");
+    await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running"), undefined, { timeout: 5_000 });
+    const first = curtain(page).locator(".curtain-before .curtain-bubble").first();
+    await first.scrollIntoViewIfNeeded();
+    await expect(first.locator(".curtain-meta")).toBeVisible();
+    await expect(first.locator(".curtain-text")).toBeVisible();
+    // The raw panel is clipped at --xray of its own width (clip-path: inset(0 calc(100% - var(--xray)) 0 0)). The words of a
+    // line are measured with a Range over the text, not the span's box (a grid item as wide as its column): the first line
+    // of the time and author and of the message ends inside the clip, so no word on it is cut.
+    const lines = await curtain(page).locator(".curtain-before").evaluate((panel) => {
+      const box = panel.getBoundingClientRect();
+      const clipRight = box.left + (box.width * parseFloat(getComputedStyle(panel.closest(".curtain-wrap") ?? panel).getPropertyValue("--xray"))) / 100;
+      const bubble = panel.querySelector(".curtain-bubble");
+      return [".curtain-meta", ".curtain-text"].map((sel) => {
+        const el = bubble?.querySelector(sel);
+        const range = document.createRange();
+        if (el) range.selectNodeContents(el);
+        const rects = [...range.getClientRects()].filter((r) => r.width > 0);
+        const top = Math.min(...rects.map((r) => r.top));
+        const firstLine = rects.filter((r) => Math.abs(r.top - top) < 2);
+        return {
+          sel,
+          text: el?.textContent ?? "",
+          left: Math.min(...firstLine.map((r) => r.left)),
+          right: Math.max(...firstLine.map((r) => r.right)),
+          panelLeft: box.left,
+          clipRight,
+        };
+      });
+    });
+    for (const l of lines) {
+      expect(l.text.trim().length, `${l.sel} has text`).toBeGreaterThan(0);
+      expect(l.left, `${l.sel} starts inside the raw panel`).toBeGreaterThanOrEqual(l.panelLeft);
+      expect(l.right, `${l.sel}: the first line "${l.text}" ends inside the clip at 25%`).toBeLessThanOrEqual(l.clipRight);
+    }
+  });
 
   test("at the off level the handle and divider hide and the range input is visible and keyboard usable (CR2-R17.2)", async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 900 });
