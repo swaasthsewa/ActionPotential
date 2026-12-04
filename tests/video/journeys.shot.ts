@@ -144,6 +144,9 @@ test("journey 1: the owner's morning", async ({ browser }, info) => {
     await settled(page);
     await page.getByLabel("Campaign name").fill(pick(run, ["Expo thank you", "New term catalogue"]));
     await page.getByLabel("Message").fill("Hello {name}, thank you for visiting our stall. The new term catalogue is ready; reply if you would like a copy.");
+    // An email campaign also needs a subject.
+    const subject = page.getByLabel("Email subject");
+    if (await subject.count()) await subject.fill("Our new term catalogue");
     await page.locator("#campaign-counts").scrollIntoViewIfNeeded().catch(() => undefined);
     await book.step(page, SANJAY, "Plan a campaign", "A campaign goes only to people who agreed to that purpose on that channel. The counts show who is eligible and why the others are left out.");
     await page.getByRole("button", { name: "Save campaign" }).click();
