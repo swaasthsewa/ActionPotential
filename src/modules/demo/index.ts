@@ -9,6 +9,9 @@ import { now, type WorkspaceContext } from "../../platform/clock/index.ts";
 import { newSession, type NewSession } from "../../platform/auth/session.ts";
 import type { Role } from "../../platform/auth/roles.ts";
 import { eventToken, noticeFor, type EventKind } from "../../views/events.ts";
+import type { Channel, ConsentPurpose } from "../consent/types.ts";
+import type { ReminderKind } from "../next-action/contracts.ts";
+import type { CampaignFilter } from "../campaigns/index.ts";
 
 export const DEMO_PERSONAS = ["owner", "booth_staff", "admissions_officer"] as const;
 export type DemoPersona = (typeof DEMO_PERSONAS)[number];
@@ -68,8 +71,58 @@ export interface DemoCopyPlan {
   stalledDeal: SeedStalledDeal | null;
   /** The dashboard cases (CR1-R49.1): all in the owner's copy, the minor's in the admissions officer's (casesFor). */
   cases: SeedCase[];
+  /** The sample Reminders and campaign (CR2-R31.4): only the owner's copy, which holds the cases they are about. */
+  samples: DemoSamples | null;
   createdAt: string;
 }
+
+/** A sample Reminder for a seeded person, due `dueInDays` from the copy's Clock (negative: overdue). */
+export interface DemoReminderSample {
+  person: string;
+  dueInDays: number;
+  kind: ReminderKind;
+  note: string;
+}
+
+/** The sample campaign, its first wave launched when the copy is made. Subject and body hold no number (the number check). */
+export interface DemoCampaignSample {
+  name: string;
+  purpose: ConsentPurpose;
+  channel: Channel;
+  filter: CampaignFilter;
+  subject: string;
+  body: string;
+}
+
+export interface DemoSamples {
+  reminders: DemoReminderSample[];
+  campaign: DemoCampaignSample;
+}
+
+/**
+ * CR2-R31.4: what an owner copy shows on Today's reminder list, on /campaigns and on the Approval desk before the judge makes
+ * anything. Suresh Kulkarni (seed case owes_reply) asked 2 days ago whether the quote holds for two lots, and his card is a
+ * follow-up basis by email; Rohan Mehta (hot_capture) needs drawing instrument boxes. The campaign is a follow-up by email to
+ * the people whose card was tagged Hot: follow-up by email is what most seeded people agreed to (Kabir Mehta, Vikram Desai,
+ * Suresh Kulkarni, Rohan Mehta), and the Hot filter keeps it small. Rohan Mehta agreed on the booth form and gets a draft;
+ * Priya Nair gave her card without agreeing to messages, so the Consent_Gate leaves her out. The filter also keeps it away
+ * from the people with an open quoted or negotiating deal: any draft made after a deal went quiet starts the 90-day revival
+ * cooldown (AC-R10.5), and Kabir Mehta's revival must stay open in every fresh copy.
+ */
+export const DEMO_SAMPLES: DemoSamples = {
+  reminders: [
+    { person: "Suresh Kulkarni", dueInDays: -2, kind: "follow_up", note: "Send the revised catalogue and the price for two lots" },
+    { person: "Rohan Mehta", dueInDays: 1, kind: "call", note: "Call about the drawing instrument boxes" },
+  ],
+  campaign: {
+    name: "New term catalogue",
+    purpose: "follow_up",
+    channel: "email",
+    filter: { tag: "hot" },
+    subject: "The new term catalogue",
+    body: "Hello {name}, the new term catalogue is ready. Reply here if you would like a copy.",
+  },
+};
 
 export interface PlanDeps {
   /** The consent master key, used only to derive each Event's public token (the same derivation the Events page uses). */
@@ -135,6 +188,7 @@ export function planDemoCopy(persona: DemoPersona, ctx: Pick<WorkspaceContext, "
     events,
     stalledDeal: persona === "owner" ? s.stalledDeal : null,
     cases: casesFor(persona, s.cases),
+    samples: persona === "owner" ? DEMO_SAMPLES : null,
     createdAt: at.toISOString(),
   };
 }

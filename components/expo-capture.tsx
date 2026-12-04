@@ -49,7 +49,7 @@ import { BACK_WORDS, offersBack } from "../src/views/expo-sides.ts";
 import { BADGE_FALLBACK_WORDS, parseBadgeQr, type BadgeContact } from "../src/modules/cards/badge-qr.ts";
 import { MAX_VOICE_SECONDS } from "../src/modules/capture/voice-note.ts";
 import { createUploader } from "../src/platform/storage/browser-upload.ts";
-import { AGREEMENT_CHOICES, ASK_NOW, HIDE_VISITOR_QR, NO_VISITOR_QR, SHOW_VISITOR_QR, VISITOR_QR_LABEL, VISITOR_QR_NOTE, agreementHint, asksNow, rememberedAgreement, storedAgreement, type Agreement } from "../src/views/expo-consent.ts";
+import { AGREEMENT_CHOICES, ASK_NOW, HIDE_VISITOR_QR, NO_VISITOR_QR, SHOW_VISITOR_QR, VISITOR_QR_LABEL, VISITOR_QR_NOTE, agreementHint, asksNow, nextCaptureState, storedAgreement, type Agreement } from "../src/views/expo-consent.ts";
 import { SYNC_RETRY_SECONDS, syncAnswerKind, syncBanner } from "../src/views/expo-sync.ts";
 import { BoothQrImage } from "./booth-qr-image.tsx";
 import { HandshakeQr } from "./expo/handshake-qr.tsx";
@@ -382,7 +382,9 @@ export function ExpoCapture({ eventId, demo, workspaceMedianSeconds, askAge = fa
   }, [sync]);
 
   useEffect(() => {
-    setAgreement(rememberedAgreement(localStorage.getItem(agreeKey)));
+    // CR2-R12.6 (W5-01): nothing is chosen for a new capture, and an answer an older version kept on this phone is forgotten.
+    setAgreement(null);
+    localStorage.removeItem(agreeKey);
     setTimings(parseDeviceTimings(localStorage.getItem(TIMINGS_KEY)));
     setOnline(navigator.onLine);
     const found = readSupport();
@@ -536,7 +538,6 @@ export function ExpoCapture({ eventId, demo, workspaceMedianSeconds, askAge = fa
     await putQueued(q);
     // The next capture's clock starts right after this save (CR1-R43.2).
     startedAt.current = systemNow();
-    if (!minor && agreement !== null) localStorage.setItem(agreeKey, agreement);
     // CR2-R12.1: a not-asked save is never silent; the visitor QR is one tap away.
     setAskNow(asksNow(agreement, minor));
     setQrOpen(false);
@@ -549,12 +550,14 @@ export function ExpoCapture({ eventId, demo, workspaceMedianSeconds, askAge = fa
     setSaved(`Saved: ${TAG_LABELS[t]}${audio ? ", with a voice note" : ""}. ${offline ? "It will be sent when you are back online." : "Sending now."}`);
     if (offline) toast(SAVED_OFFLINE);
     clearShot();
-    setNote("");
-    setTag(null);
     setVoice(null);
-    // Every visitor is asked again.
-    setAdult(null);
-    setGuardianContact("");
+    // Every visitor is asked again, the agreement included (CR2-R12.6): nothing from this visitor carries over.
+    const next = nextCaptureState();
+    setAgreement(next.agreement);
+    setAdult(next.adult);
+    setGuardianContact(next.guardianContact);
+    setNote(next.note);
+    setTag(next.tag);
     await reload();
     void sync();
   }

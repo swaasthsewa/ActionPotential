@@ -29,7 +29,7 @@ function setup(opts: { sandbox?: boolean; status?: "active" | "withdrawn" | "era
   const scope: McpScope = {
     ctx: { ...CTX, clockOffsetDays: opts.clockOffsetDays ?? CTX.clockOffsetDays },
     sandbox: opts.sandbox ?? false,
-    today: { reviewsWaiting: async () => 2, draftsWaiting: async () => 1, people: async () => [] },
+    today: { reviewsWaiting: async () => 2, draftsWaiting: async () => 1, people: async () => [], revivalCandidates: async () => 0 },
     events: {
       recent: async (...args) => {
         eventCalls.push(args);

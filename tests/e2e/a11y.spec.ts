@@ -6,7 +6,7 @@
 // W2-C6 (CR2-R20.5, CR2-R32.6): Review, People, a Person, /people/new, the Pipeline and Revival on AppPage.
 import type { Page } from "@playwright/test";
 import { expect, expectNoAxeViolationsInAllThemes, expectNoHorizontalScroll, test } from "./fixtures.ts";
-import { captureAndRead, demoAction, demoImport, open, openExpoEvent, persona, settled } from "./demo-helpers.ts";
+import { captureAndRead, demoAction, demoImport, draftsWaiting, open, openExpoEvent, persona, SAMPLE_CAMPAIGN_DRAFTS, settled } from "./demo-helpers.ts";
 
 test.describe.configure({ timeout: 180_000 });
 
@@ -62,7 +62,8 @@ test("Revival, Approvals (with a waiting and a blocked draft), Consent and Admin
   await check(page, "/revival", /^Revival › Deal autopsy/);
   await demoAction(page, "Simulate a visitor consenting at the booth");
   await page.waitForURL(/\/c\/r\//);
-  await check(page, "/approvals", /^Approvals:\s?1 draft is waiting for your approval$/);
+  // The booth draft and the sample campaign's draft the owner copy starts with (CR2-R31.4).
+  await check(page, "/approvals", new RegExp(`^Approvals:\\s?${draftsWaiting(1 + SAMPLE_CAMPAIGN_DRAFTS)}$`));
   // The shortcut hint and the open "Keyboard shortcuts" list pass too.
   await page.locator("details.desk-keys-list").getByText("Keyboard shortcuts", { exact: true }).click();
   await check(page, null, /^Approvals: /);
@@ -70,7 +71,7 @@ test("Revival, Approvals (with a waiting and a blocked draft), Consent and Admin
   await page.waitForURL(/withdrawn=/);
   await open(page, "/approvals");
   await expect(page.locator(".app-status").filter({ hasText: /^Blocked$/ })).toHaveCount(1);
-  await check(page, null, /^Approvals:\s?1 is blocked$/);
+  await check(page, null, new RegExp(`^Approvals:\\s?${draftsWaiting(SAMPLE_CAMPAIGN_DRAFTS)}; 1 is blocked$`));
   // The manual composer (W2-B4) for the seed's Kabir Mehta.
   await open(page, "/people");
   await page.locator("main").getByRole("link", { name: "Kabir Mehta" }).first().click();

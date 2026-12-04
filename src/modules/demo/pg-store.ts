@@ -7,8 +7,11 @@
 // The owner's copy also holds the dashboard cases (CR1-R49.1, loadSeedCases). They go through the App's own writers: the
 // PersonWriter (with its audit rows), the BasisRecorder (signed receipts appended to the ledger), the withdrawal service and the
 // pipeline's stage move, all joining the copy's one transaction.
+// CR2-R31.4 (W5-04): then the sample Reminders (the reminder service) and the sample campaign (createCampaign and launchWave,
+// so the Consent_Gate decides each draft), in the same transaction. The campaign needs `appBaseUrl` for its drafts' receipt
+// link; without it (the Kiro Lab sandbox, most tests) only the Reminders are written.
 import { randomUUID } from "node:crypto";
-import { withWorkspace, type TxClient } from "../../platform/tenancy/index.ts";
+import { withWorkspace, type TxClient, type TxRunner } from "../../platform/tenancy/index.ts";
 import { createPgAuditWriter, recordAudit } from "../../platform/audit/index.ts";
 import { createKeyService } from "../../platform/keys/index.ts";
 import { cardLineBox, cardPng } from "../../platform/simulators/card-photo.ts";
@@ -27,7 +30,14 @@ import { upsertOrganisation } from "../people/organisations.ts";
 import { moveStage } from "../pipeline/pg-store.ts";
 import { createPgPersonWriter } from "../../views/public-store.ts";
 import type { PersonWriter } from "../../views/public-consent.ts";
-import type { DemoCopyPlan, DemoStore } from "./index.ts";
+import type { DemoCampaignSample, DemoCopyPlan, DemoSamples, DemoStore } from "./index.ts";
+import { createCampaign, createPgLaunchStore } from "../campaigns/pg-store.ts";
+import { launchWave } from "../campaigns/launch.ts";
+import { createPgAudienceReader } from "../consent/audience-pg.ts";
+import { createPgComposer } from "../drafts/compose-pg.ts";
+import { ownIdentifiers } from "../../ops/contracts.ts";
+import { createPgReminderStore } from "../next-action/reminders-pg-store.ts";
+import { actingAs, addDays, createReminderService, reminderToday } from "../next-action/reminders.ts";
 import { parseGuardianContact, type GuardianStore } from "../guardian/index.ts";
 import { createMinorPerson, createPgGuardianStore } from "../guardian/pg-store.ts";
 
@@ -49,7 +59,7 @@ export function dealHistory(d: SeedStalledDeal): { channel: "email" | "whatsapp"
   return d.history.map((h, i) => ({ ...h, at: new Date(last - (n - 1 - i) * 6 * DAY_MS).toISOString() }));
 }
 
-export function createPgDemoStore(app: TxClient, auth: Pick<TxClient, "query">, opts: { masterKey?: string } = {}): DemoStore {
+export function createPgDemoStore(app: TxClient, auth: Pick<TxClient, "query">, opts: { masterKey?: string; appBaseUrl?: string } = {}): DemoStore {
   return {
     async create(plan: DemoCopyPlan) {
       const w = plan.workspace;
@@ -82,6 +92,11 @@ export function createPgDemoStore(app: TxClient, auth: Pick<TxClient, "query">, 
         if (plan.stalledDeal && opts.masterKey) await loadStalledDeal(tx, app, plan, member, plan.stalledDeal, opts.masterKey);
         // After the stalled deal, so its rows and its two receipts come first, as before the cases were added.
         if (plan.cases.length > 0 && opts.masterKey) await loadSeedCases(tx, app, plan, member, opts.masterKey);
+        // After the cases, whose people the samples are about. The campaign's drafts need the copy's address for their link.
+        if (plan.samples && opts.masterKey) {
+          await loadSampleReminders(app, plan, member, plan.samples);
+          if (opts.appBaseUrl) await loadSampleCampaign(app, plan, member, plan.samples.campaign, opts.appBaseUrl);
+        }
         await recordAudit(tx, { workspaceId: w.id, clockOffsetDays: 0 }, { actor: member, action: "demo.create", entity: "workspace", entityId: w.id, before: null, after: { persona: plan.persona, events: plan.events.length, cases: plan.cases.length } });
       });
       await auth.query("SELECT demo_create_user($1::uuid, $2, $3::uuid)", [plan.member.userId, plan.member.email, w.id]);
@@ -411,4 +426,58 @@ async function recordCaseBasis(d: CaseDeps, c: SeedCase, person: string, email: 
   ];
   if (p.organisation) personal.organisation = p.organisation;
   await d.recorder.recordSelfQr({ personId: person, noticeVersion: event.noticeVersion, personal, ticks, evidenceRef: `event:${event.id};form:${randomUUID()}` }, d.ctx);
+}
+
+// ---- The sample Reminders and campaign (CR2-R31.4) ----
+
+/** A seeded person of the copy, by the seed's name; the sample is about them, so a missing one is a broken seed. */
+async function samplePerson(app: TxClient, ws: string, name: string): Promise<string> {
+  const id = await demoPersonByName(app, ws, name);
+  if (!id) throw new Error("a demo sample names a person the copy does not hold");
+  return id;
+}
+
+/**
+ * The sample Reminders, through the reminder service on the copy's client (reminders-pg-store.ts: the person check, the row and
+ * its audit row). The rules refuse a day before today, so an overdue reminder is set on the day it fell due, with the Clock of
+ * that day, as it would have been; one due later is set now. Every date is from the copy's Clock reading (plan.createdAt).
+ */
+async function loadSampleReminders(app: TxClient, plan: DemoCopyPlan, member: string, samples: DemoSamples): Promise<void> {
+  const ws = plan.workspace.id;
+  const store = createPgReminderStore(app);
+  const ctx = actingAs({ workspaceId: ws, clockOffsetDays: 0 }, member);
+  for (const r of samples.reminders) {
+    const setOn = Math.min(0, r.dueInDays);
+    const system = () => new Date(Date.parse(plan.createdAt) + setOn * DAY_MS);
+    const dueOn = addDays(reminderToday(ctx, plan.workspace.timezone, system), r.dueInDays - setOn);
+    await createReminderService({ store, system }).schedule({ personId: await samplePerson(app, ws, r.person), dueOn, kind: r.kind, note: r.note }, ctx);
+  }
+}
+
+/**
+ * The sample campaign: saved as the owner saves one (createCampaign, with its audit row), then its first wave launched through
+ * launchWave on the copy's client, so the audience comes from eligibleAudience and each draft from composeDraft, which asks the
+ * Consent_Gate again at the insert: a person without a follow-up basis on the channel gets no draft. The drafts wait on the
+ * Approval desk and nothing is sent. They are the seed's sample text, so they are labelled Simulated like the seed's other
+ * sample output (AC-R13.1).
+ */
+async function loadSampleCampaign(app: TxClient, plan: DemoCopyPlan, member: string, c: DemoCampaignSample, appBaseUrl: string): Promise<void> {
+  const ws = plan.workspace.id;
+  const ctx = { workspaceId: ws, clockOffsetDays: 0 };
+  const id = await createCampaign(app, ctx, member, { name: c.name, purpose: c.purpose, channel: c.channel, filter: c.filter, template: { subject: c.channel === "email" ? c.subject : null, body: c.body } });
+  // Every step joins the copy's one transaction, already open on `app`.
+  const joined: TxRunner = { run: (workspaceId, fn) => withWorkspace(app, workspaceId, () => fn()) };
+  const compose = createPgComposer({ client: app, appBaseUrl, actor: member });
+  const r = await launchWave(
+    {
+      inTransaction: (workspaceId, fn) => joined.run(workspaceId, fn),
+      store: createPgLaunchStore(app),
+      audience: createPgAudienceReader({ client: app, runner: joined }),
+      compose: (input, at) => compose({ ...input, simulated: true }, at),
+      ownIdentifiers,
+    },
+    { campaignId: id, wave: 1, actor: member },
+    ctx,
+  );
+  if (!r.ok) throw new Error(`the sample campaign's first wave was not launched (${r.code})`);
 }

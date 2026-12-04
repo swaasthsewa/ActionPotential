@@ -3,6 +3,7 @@
 import type { PersonExportData } from "../modules/erasure/index.ts";
 import { CHANNEL_WORDS, METHOD_WORDS, PURPOSE_WORDS } from "./public-consent.ts";
 import type { Channel, ConsentPurpose, Method } from "../modules/consent/types.ts";
+import { dayLabel } from "./day-label.ts";
 
 export interface ExportRow {
   label: string;
@@ -10,7 +11,7 @@ export interface ExportRow {
 }
 
 export interface ExportSection {
-  id: "person" | "identities" | "receipts" | "events" | "facts" | "interactions" | "drafts" | "ledger";
+  id: "person" | "identities" | "receipts" | "events" | "facts" | "interactions" | "drafts" | "reminders" | "ledger";
   heading: string;
   /** Shown when the section has no rows. */
   empty: string;
@@ -138,6 +139,19 @@ export function personExportPage(d: PersonExportData, generated: Date): PersonEx
           { label: "Channel", value: x.channel },
           { label: "Status", value: x.status },
           { label: "Text", value: x.body },
+        ]),
+      },
+      {
+        id: "reminders",
+        heading: "Reminders",
+        empty: "No reminder is held.",
+        items: d.reminders.map((r) => [
+          { label: "Reminder", value: r.title },
+          { label: "Note", value: r.note ?? "No note" },
+          { label: "Due", value: dayLabel(r.dueOn) },
+          { label: "State", value: r.state === "done" ? "Done" : r.snoozedUntil ? `Open, snoozed until ${dayLabel(r.snoozedUntil)}` : "Open" },
+          { label: "Created", value: fmt(r.createdAt) },
+          { label: "Done", value: r.doneAt ? fmt(r.doneAt) : "Not done" },
         ]),
       },
       {

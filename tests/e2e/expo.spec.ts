@@ -64,9 +64,10 @@ test("a card is captured in two taps, saved within a second, and synced", async 
   // A card given for a follow-up is not a not-asked save: no "Ask now".
   await expect(page.locator(".expo-ask")).toHaveCount(0);
 
-  // The answer stays selected for the next card at this Event (AC-R3.7a).
+  // CR2-R12.6 (W5-01) replaces AC-R3.3b: the answer does not stay selected for the next card, also after a reload; each
+  // visitor gives their own (this test asserted the old carry-over before).
   await page.reload();
-  await expect(page.getByRole("radio", { name: "They gave me their card for a follow-up" })).toBeChecked();
+  await expect(page.getByRole("radio", { name: "They gave me their card for a follow-up" })).not.toBeChecked();
 });
 
 test("CR2-R12.1: a save with no answer is never silent: 'Ask now' with the visitor QR one tap away, still in two taps", async ({ page }) => {
@@ -441,4 +442,20 @@ test("CR2-R23.1 offline: the dialog says the linked QR needs the card on the ser
   await expect(dialog.locator(".expo-hs-expiry")).toHaveText(/^Works once, until /);
   await dialog.getByRole("button", { name: "Close" }).click();
   await expect(dialog).toBeHidden();
+});
+
+test("CR2-R12.6: the agreement never carries over: after a 'card given' save the next card has nothing chosen, also after a reload", async ({ page }) => {
+  await openExpo(page);
+  const agree = page.getByRole("group", { name: "How did they agree?" });
+  const hint = page.locator("#expo-agree-hint");
+  const nothing = "Nothing chosen: the card is saved as not asked, and no follow-up is drafted.";
+  await agree.getByRole("radio", { name: "They gave me their card for a follow-up" }).check();
+  await capture(page, "Hot");
+  for (const radio of await agree.getByRole("radio").all()) await expect(radio).not.toBeChecked();
+  await expect(hint).toHaveText(nothing);
+  await page.reload();
+  await expect(page.locator(".expo[data-ready=true]")).toBeVisible();
+  for (const radio of await page.getByRole("group", { name: "How did they agree?" }).getByRole("radio").all()) await expect(radio).not.toBeChecked();
+  await expect(page.locator("#expo-agree-hint")).toHaveText(nothing);
+  expect(await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith("ap-expo-agree:"))), "no answer is kept on the phone").toEqual([]);
 });

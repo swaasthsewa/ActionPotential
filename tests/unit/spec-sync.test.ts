@@ -76,8 +76,10 @@ test("every CR-02 criterion is cited by a CR-02 task, and every CR-02 task cites
   assert.deepEqual(r.uncovered, []);
   const cites = taskCitations(tasks);
   const ids = [...tasks.matchAll(/^- \[[ xX]\] (W\d-[A-Z]*\d+) /gm)].map((m) => m[1]);
-  assert.equal(ids.length, 86, "86 CR-02 tasks");
-  assert.equal(new Set(ids).size, 86, "task ids are unique");
+  // The plan's 86 tasks are Waves 0 to 4; Wave 5 holds the pre-submission fixes (W5-01 on), added one per fix.
+  assert.equal(ids.filter((id) => !id.startsWith("W5-")).length, 86, "86 CR-02 tasks in Waves 0 to 4");
+  assert.ok(ids.filter((id) => id.startsWith("W5-")).every((id) => /^W5-\d{2}$/.test(id)), "Wave 5 fixes are W5-01, W5-02 ...");
+  assert.equal(new Set(ids).size, ids.length, "task ids are unique");
   for (const id of ids) assert.ok((cites[id] ?? []).some((c) => c.startsWith("CR2-")), `${id} cites a CR2 id`);
   assert.equal((tasks.match(/^- \[[ xX]\] W\d-[A-Z]*\d+ .* ▶ video$/gm) ?? []).length, 22, "22 tasks marked ▶ video");
 });
