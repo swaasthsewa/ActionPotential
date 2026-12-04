@@ -11,6 +11,7 @@ import {
   isSampleContext,
   isShowcaseView,
   legalStripView,
+  paletteView,
   showsJudgeTour,
   topBarView,
   tourMayStartOpen,
@@ -153,7 +154,8 @@ test("W5-03: /demo in a demo copy gets the member nav with Sign out, as on Today
       const v = topBarView(copy(path, role));
       assert.equal(v.nav.kind, "member", `${role} ${path}`);
       if (v.nav.kind === "member") {
-        assert.deepEqual(v.nav.links.map((l) => l.href), navLinks(role, "/").map((l) => l.href), "the same links as on Today");
+        // W6-01 (CR2-R5.4): Today in a copy now ends with Kiro Lab, so "the same links as on Today" includes it.
+        assert.deepEqual(v.nav.links.map((l) => l.href), [...navLinks(role, "/").map((l) => l.href), "/lab"], "the same links as on Today");
         assert.deepEqual(v.nav.links.filter((l) => l.current), [], "no nav link is /demo");
       }
       assert.equal(v.simulated, true, "the Simulated demo tag stays");
@@ -208,4 +210,48 @@ test("W5-03: the panel starts folded everywhere else and below 640 px; on /demo 
   assert.equal(tourStartsOpen(true, true, startsOpen(left(null), true)), true);
   assert.equal(tourStartsOpen(true, true, startsOpen(left(true), true)), true);
   assert.equal(tourStartsOpen(true, true, startsOpen(left(false), true)), false);
+});
+
+// ---------- W6-01 (CR2-R5.4): Kiro Lab in a demo copy's member nav and command palette ----------
+const LAB = { href: "/lab", label: "Kiro Lab", current: false };
+
+test("W6-01: in a demo copy the member nav ends with Kiro Lab for the owner and for staff (CR2-R5.4, CR1-R19.2)", () => {
+  for (const role of ["owner", "staff"] as const) {
+    for (const path of ["/", "/people", "/people/abc", "/pipeline", "/demo"]) {
+      const v = topBarView(copy(path, role));
+      assert.equal(v.nav.kind, "member", `${role} ${path}`);
+      if (v.nav.kind !== "member") continue;
+      assert.deepEqual(v.nav.links, [...navLinks(role, path), LAB], `${role} ${path}: the member links, then Kiro Lab last`);
+      assert.equal(v.nav.links.filter((l) => l.href === "/lab").length, 1, "one Kiro Lab link");
+    }
+  }
+});
+
+test("W6-01: a real workspace's member nav has no Kiro Lab link and is as before (CR2-R5.4, AC-R35.1)", () => {
+  for (const role of ["owner", "staff"] as const) {
+    for (const path of ["/", "/people", "/pipeline"]) {
+      const v = topBarView({ path, role, demo: false });
+      assert.equal(v.nav.kind, "member", `${role} ${path}`);
+      if (v.nav.kind !== "member") continue;
+      assert.deepEqual(v.nav.links, navLinks(role, path), `${role} ${path}`);
+      assert.ok(!v.nav.links.some((l) => l.href === "/lab"), `${role} ${path}: no Kiro Lab`);
+    }
+  }
+});
+
+test("W6-01: in a demo copy the command palette lists Kiro Lab as a page, after the nav pages; a real workspace's does not (CR2-R5.4, CR1-R47.1)", () => {
+  for (const role of ["owner", "staff"] as const) {
+    for (const path of ["/", "/people/abc", "/capture/ev", "/pricing"]) {
+      const entries = paletteView(copy(path, role)) ?? [];
+      const lab = entries.filter((e) => e.href === "/lab");
+      assert.equal(lab.length, 1, `${role} ${path}: one Kiro Lab entry`);
+      assert.equal(lab[0]?.kind, "page");
+      assert.equal(lab[0]?.label, "Kiro Lab");
+      const pages = entries.filter((e) => e.kind === "page" && !e.id.startsWith("page:admin:")).map((e) => e.href);
+      assert.equal(pages[pages.length - 1], "/lab", `${role} ${path}: Kiro Lab is the last nav page`);
+    }
+    const real = paletteView({ path: "/people", role, demo: false }) ?? [];
+    assert.ok(real.length > 0);
+    assert.ok(!real.some((e) => e.href === "/lab"), `${role}: no Kiro Lab in a real workspace's palette`);
+  }
 });

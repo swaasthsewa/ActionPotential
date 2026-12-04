@@ -149,6 +149,18 @@ test("axe finds nothing with the palette open, in every theme", async ({ page })
   await expectNoAxeViolationsInAllThemes(page);
 });
 
+// CR-02 W6-01 (CR2-R5.4): in a demo copy the palette lists Kiro Lab as a page. WRITTEN, NOT RUN.
+test("in a demo copy typing Kiro finds the Kiro Lab page, and Enter opens /lab", async ({ page }) => {
+  await signedIn(page);
+  await page.keyboard.press("Control+k");
+  await expect(combobox(page)).toBeFocused();
+  await combobox(page).fill("Kiro");
+  await expect(listbox(page).getByRole("group", { name: "Pages" }).getByRole("option", { name: "Kiro Lab" })).toHaveCount(1);
+  expect(await activeOption(page)).toBe("Kiro Lab");
+  await page.keyboard.press("Enter");
+  await page.waitForURL((u) => u.pathname === "/lab");
+});
+
 test("a signed-out visitor gets no palette and no button, and Ctrl K does nothing", async ({ page }) => {
   await open(page, "/");
   await hydrated(page);
