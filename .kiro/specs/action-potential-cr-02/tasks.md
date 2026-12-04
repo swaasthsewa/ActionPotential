@@ -936,3 +936,13 @@ the code freeze on 2026-12-04 at 15:30 UTC.
 
 Fixes found in the last review before the `submission` tag, built together and merged in one pull request at the owner's
 request, each test first on its own branch (`fix/w6-0N-<short-name>`).
+
+- [x] W6-05 Today's reminder note counts the overdue ones as part of the due ones
+  - Verified 2026-12-04 on fix/w6-05-reminder-wording: unit today-reminders 8 of 8 (2 failed first), morning-brief 10 of 10, approval-outcomes 19 of 19; lint, typecheck, check:copy, scan:secrets; e2e reminders written, not run (Z0).
+  - Zone: ZD · Size: S · Source: owner review ("1 reminder is due, 1 overdue" reads as two reminders)
+  - Files: `src/views/today-reminders.ts`, `tests/unit/today-reminders.test.ts`, `tests/e2e/reminders.spec.ts`
+  - _Requirements: CR2-R21.1_
+  - Zone check: unit today-reminders; lint; typecheck; check:copy; scan:secrets; e2e reminders (Z0)
+  - Done when the note on Today reads "1 reminder is overdue." or "2 reminders are overdue." when every due one is
+    overdue, "3 reminders are due, 1 of them overdue." when some are, and "… due today." when none are, each followed by
+    "Done clears one; Snooze hides it until the day you pick."
