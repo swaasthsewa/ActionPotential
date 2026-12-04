@@ -113,12 +113,21 @@ What goes to AWS: the Docker build context is trimmed by `.dockerignore`. `.env`
 local recordings (`docs/gallery`, `docs/manual`, `docs/video`, `video-out`, `*.webm`, `*.pdf`) are left out too: about
 20 MB that was going into the image and up to ECR three times. A test (`tests/unit/lab.test.ts`) keeps them out.
 
+### Scan 3: after the infra and app deploys (2026-12-04, about 10:10 to 11:00 UTC)
+
+- The deploy workflow ran in 4 minutes (build on a native ARM64 runner, push, migrate, restart, health over HTTPS).
+- Card photo uploads work on the live site: the browser's PUT to S3 answers 200 and the card syncs.
+- Three test-only problems were fixed: on a remote run the tests no longer add an `X-Forwarded-For` header (the browser
+  also sent it to S3, which refused it); two card batch checks expect the S3 site's answer; the WhatsApp hand-over wait ends
+  when the navigation commits.
+- Golden demo path and card review: 36 passed, 3 skipped (the no-script batch, parked) at 1440, 360 and 320 px.
+
 ## Moving to actionpotential.axontrigger.com (owner decision, 2026-12-04)
 
-- Done: the old address redirects to the new one once `PREVIOUS_SITE` is set (PR #60, merged); every link in the README,
-  the manual and the video docs points at the new address in PR #61, held until the new address serves the site.
-- XX  to resolve. Switching before that would send the old address to a name that does not resolve and take the site down.
-- Steps: `docs/aws-setup.md`, "Moving to a new domain".- The plan moved from `axonstreak.com` to `axontrigger.com` the same day. `axontrigger.com` is registered (Namecheap name
-  servers); the switch waits for the `actionpotential` A record, because switching before it resolves would send the old
-  address to a name that does not exist and take the site down.
-
+- The plan first named `axonstreak.com`; it moved to `axontrigger.com` the same day. `axontrigger.com` is registered with
+  Namecheap name servers.
+- Done in code: the old address redirects to the new one once `PREVIOUS_SITE` is set (PR #60); every link in the README,
+  the manual and the video docs points at the new address (PR #61, merged).
+- Still to do: the `actionpotential` A record, then the stack, the three parameters, a deploy and `PUBLIC_URL`. Until the
+  A record exists, links to the new address do not open; the old address keeps serving the site.
+- Steps: `docs/aws-setup.md`, "Moving to a new domain".
