@@ -18,7 +18,10 @@ export const test = base.extend<{ clientIp: string }>({
     await use(`10.${b[0]}.${b[1]}.${b[2] || 1}`);
   },
   context: async ({ context, clientIp }, use) => {
-    await context.setExtraHTTPHeaders({ "x-forwarded-for": clientIp });
+    // Locally only. Against a deployed site (E2E_BASE_URL) Caddy replaces X-Forwarded-For with the real address, so the header
+    // does nothing there, and the browser would also send it on its direct uploads to S3, whose CORS rule allows only the two
+    // headers the presigned URL signs: S3 then refuses the upload (found on the live site, 2026-12-04).
+    if (!process.env.E2E_BASE_URL) await context.setExtraHTTPHeaders({ "x-forwarded-for": clientIp });
     await use(context);
   },
 });

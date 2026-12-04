@@ -277,5 +277,6 @@ test("AC-R46.7 words: the Revival sentence, a WhatsApp revive, a hand-over shown
   const link = await handOverLink(page, approved.getByRole("button", { name: "Open in WhatsApp" }));
   expect(link).toMatch(/^https:\/\/wa\.me\/919999901040\?text=/);
   expect(decodeURIComponent(link)).toContain("Our new term prices start next month.");
-  await page.waitForURL((u) => u.hostname !== "localhost", { timeout: 15_000 });
+  // Leaving the App is the point; WhatsApp's own page may never finish loading, so the wait ends when the navigation commits.
+  await page.waitForURL((u) => u.hostname === "wa.me" || u.hostname.endsWith("whatsapp.com"), { timeout: 15_000, waitUntil: "commit" });
 });

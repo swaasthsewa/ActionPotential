@@ -253,6 +253,9 @@ test("ticking card_given records it on every card of the batch", async ({ page }
 });
 
 test("with JavaScript off a batch starts by its number of cards, confirms on its page and takes the photos a few per post", async ({ page, browser, clientIp }) => {
+  // Parked (docs/parked.md): on a site with S3 the photos go straight to the bucket from the page's script, so without
+  // JavaScript the batch cannot take photos there. Locally (no S3) the plain form posts still work and are tested here.
+  test.skip(!!process.env.E2E_BASE_URL, "no-script photo upload is not available on a site with S3 uploads");
   await persona(page, "Owner");
   const eventPath = await openExpoEvent(page);
   const off = await browser.newContext({ storageState: await page.context().storageState(), javaScriptEnabled: false, extraHTTPHeaders: { "x-forwarded-for": clientIp } });
@@ -298,12 +301,14 @@ test("the routes refuse a batch over 200 cards, a photo before the confirm, and 
     headers: { origin, accept: "application/json" },
   });
   expect(early.status()).toBe(422);
-  expect(await early.json()).toMatchObject({ ok: false, code: "not_confirmed" });
+  // On a site with S3 (a deployed one, E2E_BASE_URL) photos arrive by object key only, so a posted file is refused first.
+  expect(await early.json()).toMatchObject({ ok: false, code: process.env.E2E_BASE_URL ? "no_files" : "not_confirmed" });
   const wrong = await page.request.post(`/api/captures?batch=${body.batchId}&event=${randomUUIDish()}`, {
     multipart: { index: "0", image: { name: photo.name, mimeType: photo.mimeType, buffer: photo.buffer } },
     headers: { origin, accept: "application/json" },
   });
-  expect(wrong.status()).toBe(404);
+  // On a site with S3 the posted file is refused before the event is looked up (nothing is found or changed either way).
+  expect(wrong.status()).toBe(process.env.E2E_BASE_URL ? 422 : 404);
 });
 
 test("in a demo copy, Upload 12 sample cards opens a batch that is read only after its confirm", async ({ page }) => {

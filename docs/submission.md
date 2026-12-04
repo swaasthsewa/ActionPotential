@@ -112,3 +112,12 @@ What goes to AWS: the Docker build context is trimmed by `.dockerignore`. `.env`
 (except `parameters.json`) never leave the machine. Since this change the screenshots, the manual, the video stills and any
 local recordings (`docs/gallery`, `docs/manual`, `docs/video`, `video-out`, `*.webm`, `*.pdf`) are left out too: about
 20 MB that was going into the image and up to ECR three times. A test (`tests/unit/lab.test.ts`) keeps them out.
+
+### Scan 3: after the infra and app deploys (2026-12-04, about 10:10 to 11:00 UTC)
+
+- The deploy workflow ran in 4 minutes (build on a native ARM64 runner, push, migrate, restart, health over HTTPS).
+- Card photo uploads work on the live site: the browser's PUT to S3 answers 200 and the card syncs.
+- Three test-only problems were fixed: on a remote run the tests no longer add an `X-Forwarded-For` header (the browser
+  also sent it to S3, which refused it); two card batch checks expect the S3 site's answer; the WhatsApp hand-over wait ends
+  when the navigation commits.
+- Golden demo path and card review: 36 passed, 3 skipped (the no-script batch, parked) at 1440, 360 and 320 px.
