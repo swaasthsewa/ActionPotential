@@ -6,7 +6,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join, resolve, sep } from "node:path";
+import { fileURLToPath } from "node:url";
 import { leaksPrompt } from "../../src/platform/ai-gateway/index.ts";
 import { DEFAULT_TEXT_MODEL_ID, DEFAULT_VISION_MODEL_ID } from "../../src/platform/ai-live/models.ts";
 import { BEDROCK_SMOKE_VARS, bedrockSmokeEnvFromEnv } from "../../src/platform/config/index.ts";
@@ -18,7 +19,7 @@ const SECRET = ["wJalr", "XUtnFEMI", "K7MDENG", "bPxRfiCYBEDROCKKEY"].join("/");
 const SESSION = ["session", "example", "bedrock"].join("-");
 const KEYS = { AWS_REGION: "ap-south-1", AWS_ACCESS_KEY_ID: KEY_ID, AWS_SECRET_ACCESS_KEY: SECRET, AWS_SESSION_TOKEN: SESSION };
 const NOW = new Date("2026-12-04T09:30:00Z");
-const ROOT = resolve(dirname(new URL(import.meta.url).pathname), "../..");
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 
 // ---------- the environment ----------
 
@@ -256,7 +257,7 @@ test("the smoke test imports nothing under tests/ (the image leaves tests/ out)"
     const file = todo.pop()!;
     if (seen.has(file)) continue;
     seen.add(file);
-    assert.ok(!file.startsWith(join(ROOT, "tests") + "/"), `imports ${file}`);
+    assert.ok(!file.startsWith(join(ROOT, "tests") + sep), `imports ${file}`);
     const text = readFileSync(file, "utf8");
     for (const m of text.matchAll(/(?:from|import\()\s*["'](\.{1,2}\/[^"']+)["']/g)) todo.push(resolve(dirname(file), m[1]!));
   }
