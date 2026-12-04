@@ -7,7 +7,7 @@ import {
   type DemoActionDeps,
 } from "../../src/modules/demo/actions.ts";
 import { buildSeed } from "../../seed/index.ts";
-import { demoErrorText, runDemoAction } from "../../src/views/demo.ts";
+import { demoErrorText, demoPageView, runDemoAction } from "../../src/views/demo.ts";
 import { createKeyService } from "../../src/platform/keys/index.ts";
 import { eventToken, STANDARD_NOTICE, type EventRow } from "../../src/views/events.ts";
 import type { EventContext, ReceiptDeps, TokenKind, VisitorDeps } from "../../src/views/public-consent.ts";
@@ -295,4 +295,26 @@ test("tamper works for a ledger with several events, whichever event is changed"
   const t = await tamperWithLedger(deps, CTX);
   assert.ok(t.ok && !t.verification.ok && t.verification.firstBreakSeq === t.changed.seq);
   assert.ok((await b.store.allEvents(WS)).length >= 3);
+});
+
+// ---------- W5-03 (CR2-R32.7): /demo for each viewer ----------
+test("W5-03: in a demo copy the persona buttons start a fresh copy, with one line under them; a visitor and a member see them as before (CR2-R32.7)", () => {
+  const visitor = demoPageView(true, "visitor");
+  assert.deepEqual(visitor.personas.map((p) => p.button), ["Sign in as owner", "Sign in as booth staff", "Sign in as admissions officer"]);
+  assert.equal(visitor.replaces, null);
+  assert.equal(visitor.carriesNext, true, "a visitor's sign-in still opens the page `next` names");
+  assert.deepEqual(demoPageView(true, "member"), visitor, "a member of a real workspace is unchanged");
+  assert.deepEqual(demoPageView(true), visitor, "the default viewer is a visitor");
+
+  const copy = demoPageView(true, "copy");
+  assert.deepEqual(copy.personas.map((p) => p.button), ["Start a fresh copy as owner", "Start a fresh copy as booth staff", "Start a fresh copy as admissions officer"]);
+  assert.equal(copy.replaces, "This replaces your current demo copy.");
+  // Each button makes a new copy, so it never carries `next` (with `next`, the owner sign-in would keep the current copy).
+  assert.equal(copy.carriesNext, false);
+  assert.equal(copy.sentence, visitor.sentence);
+  assert.deepEqual(copy.personas.map((p) => [p.persona, p.label, p.hint]), visitor.personas.map((p) => [p.persona, p.label, p.hint]));
+
+  const off = demoPageView(false, "copy");
+  assert.equal(off.enabled, false);
+  assert.equal(off.replaces, null, "no buttons, so no line under them");
 });

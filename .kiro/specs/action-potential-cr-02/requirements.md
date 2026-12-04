@@ -521,6 +521,11 @@ ZE. **Wave:** W1.
 5. **CR2-R32.5** (W2-K6) `/demo` SHALL use `AppPage` with the persona buttons unchanged.
 6. **CR2-R32.6** (W2-B6, W2-C6, W2-E9, W2-F5, W2-G6, W2-I3, W2-K6) EVERY converted page SHALL pass axe in four themes
    at 1440, 360 and 320 px with no horizontal page scroll.
+7. **CR2-R32.7** (W5-03) WHEN a member of a demo copy opens `/demo`, THE App SHALL show the member top bar with Sign out
+   and label the persona buttons "Start a fresh copy as owner", "... as booth staff" and "... as admissions officer", with
+   "This replaces your current demo copy." under them; a visitor and a member of a real workspace SHALL see `/demo` as
+   before. THE Judge_Tour panel SHALL start folded on every page except `/demo` and Today, and at 360 px on every page.
+   This replaces "persona buttons unchanged" in CR2-R32.5 for a demo copy.
 
 ### Requirement CR2-R33: Integration of Wave 2
 

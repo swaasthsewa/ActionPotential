@@ -9,10 +9,15 @@ import {
   LEGAL_TEXT,
   SAMPLE_DATA_TEXT,
   isSampleContext,
+  isShowcaseView,
   legalStripView,
+  showsJudgeTour,
   topBarView,
+  tourMayStartOpen,
+  tourStartsOpen,
   type ShellInput,
 } from "../../components/shell/chrome-model.ts";
+import { startsOpen } from "../../src/platform/judge-tour.ts";
 import { BAR_HEIGHT_VAR, MAIN_ID, TOP_BAR_ID, barHeightValue } from "../../src/platform/ui/bar.ts";
 
 const visitor = (path: string | null): ShellInput => ({ path, role: null, demo: false });
@@ -136,4 +141,71 @@ test("/campaigns is in the owner nav since ZH's pages shipped (CR2-R5.1, CR2-R33
   assert.ok(nav.navLinks("owner", "/").some((l) => l.href === "/campaigns"));
   assert.ok(!nav.navLinks("staff", "/").some((l) => l.href === "/campaigns"));
   assert.deepEqual(Object.keys(nav.navLinks("owner", "/")[0] ?? {}).sort(), ["current", "href", "label"]);
+});
+
+// ---------- W5-03 (CR2-R32.7): /demo inside a demo copy, and where the Judge_Tour starts open ----------
+const copy = (path: string | null, role: "owner" | "staff" = "owner"): ShellInput => ({ path, role, demo: true });
+const real = (path: string | null): ShellInput => ({ path, role: "owner", demo: false });
+
+test("W5-03: /demo in a demo copy gets the member nav with Sign out, as on Today; a visitor and a real member keep the showcase nav (CR2-R32.7, CR1-R19.2)", () => {
+  for (const role of ["owner", "staff"] as const) {
+    for (const path of ["/demo", "/demo/"]) {
+      const v = topBarView(copy(path, role));
+      assert.equal(v.nav.kind, "member", `${role} ${path}`);
+      if (v.nav.kind === "member") {
+        assert.deepEqual(v.nav.links.map((l) => l.href), navLinks(role, "/").map((l) => l.href), "the same links as on Today");
+        assert.deepEqual(v.nav.links.filter((l) => l.current), [], "no nav link is /demo");
+      }
+      assert.equal(v.simulated, true, "the Simulated demo tag stays");
+      assert.equal(v.palette, true);
+      assert.equal(isShowcaseView(copy(path, role)), false);
+      assert.equal(isSampleContext(copy(path, role)), true);
+      assert.equal(showsJudgeTour(copy(path, role)), true);
+      assert.equal(legalStripView(copy(path, role)).sample, SAMPLE_DATA_TEXT);
+    }
+  }
+  // Unchanged: a visitor and a member of a real workspace get the showcase nav on /demo.
+  for (const input of [visitor("/demo"), real("/demo"), { path: "/demo", role: "staff", demo: false } as ShellInput]) {
+    const v = topBarView(input);
+    assert.equal(v.nav.kind, "showcase", String(input.role));
+    assert.ok(v.nav.kind === "showcase" && v.nav.links.some((l) => l.href === "/demo" && l.current));
+    assert.equal(v.simulated, true);
+    assert.equal(isShowcaseView(input), true);
+  }
+  assert.equal(topBarView(visitor("/demo")).palette, false);
+  assert.equal(showsJudgeTour(real("/demo")), false);
+  // Other showcase pages stay showcase pages inside a copy.
+  for (const p of ["/trust", "/pricing", "/lab", "/features", "/how-it-works"]) assert.equal(topBarView(copy(p)).nav.kind, "showcase", p);
+});
+
+test("W5-03: the Judge_Tour may start open on /demo and on Today only (CR2-R32.7)", () => {
+  for (const p of ["/demo", "/demo/"]) {
+    assert.equal(tourMayStartOpen(visitor(p)), true, `visitor ${p}`);
+    assert.equal(tourMayStartOpen(copy(p)), true, `copy ${p}`);
+  }
+  // Today is / for a signed-in member of a demo copy; signed out, / is the showcase home, not Today.
+  assert.equal(tourMayStartOpen(copy("/")), true);
+  assert.equal(tourMayStartOpen(copy("/", "staff")), true);
+  assert.equal(tourMayStartOpen(visitor("/")), false);
+  for (const p of ["/trust", "/pricing", "/lab", "/features", "/how-it-works"]) assert.equal(tourMayStartOpen(visitor(p)), false, `visitor ${p}`);
+  for (const p of ["/pipeline", "/people/abc", "/revival", "/consent", "/events", "/capture/ev", "/trust", "/lab", "/demox", "/demo/x", null]) {
+    assert.equal(tourMayStartOpen(copy(p)), false, `copy ${String(p)}`);
+  }
+  // No tour in a real workspace, so never open there.
+  for (const p of ["/", "/demo", "/people"]) assert.equal(tourMayStartOpen(real(p)), false, `real ${p}`);
+});
+
+test("W5-03: the panel starts folded everywhere else and below 640 px; on /demo and Today it opens as the judge left it (CR2-R32.7, CR1-R24.1)", () => {
+  const left = (open: boolean | null) => ({ done: [], open });
+  for (const open of [null, true, false]) {
+    for (const wide of [true, false]) {
+      assert.equal(tourStartsOpen(false, wide, startsOpen(left(open), wide)), false, `elsewhere, open ${String(open)}, wide ${wide}`);
+      // At 360 px the panel is its header button alone, even if it was left open, so it covers no primary button.
+      if (!wide) assert.equal(tourStartsOpen(true, wide, startsOpen(left(open), wide)), false, `narrow, open ${String(open)}`);
+    }
+  }
+  // On /demo and Today on a wide screen: open the first time, then as the judge left it (still kept under ap-judge-tour).
+  assert.equal(tourStartsOpen(true, true, startsOpen(left(null), true)), true);
+  assert.equal(tourStartsOpen(true, true, startsOpen(left(true), true)), true);
+  assert.equal(tourStartsOpen(true, true, startsOpen(left(false), true)), false);
 });

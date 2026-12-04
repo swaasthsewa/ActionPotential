@@ -817,3 +817,23 @@ It adds to the original and CR-01 plans and does not change them, except that CR
   - Zone check: the judged-branch workflow
   - Done when the repo is public, the category is confirmed, the video is 3 minutes or less, and the `submission` tag
     and the `develop` branch exist.
+
+### Wave 5: pre-submission fixes
+
+- [x] W5-03 /demo inside a demo copy looks like part of the app
+  - Verified 2026-12-04 on fix/w5-03-demo-chrome: unit shell-chrome 15/15, chrome-showcase-home 5/5, palette 21/21, demo
+    18/18, demo-paste 5/5, judge-tour 11/11, shell-components 10/10, check-copy 22/22 (the new cases failed first); lint,
+    typecheck, check:copy and scan:secrets clean; e2e demo, chrome and showcase specs written, not run (Z0 runs them).
+  - Zone: ZK · Size: S · Source: pre-submission review (a signed-in demo copy saw the public top bar and "Sign in as" on
+    /demo, and the Judge Mode panel opened over the role cards at narrow widths)
+  - Files: `components/shell/chrome-model.ts`, `components/shell/judge-tour.tsx` (one prop), `app/layout.tsx`,
+    `app/demo/page.tsx`, `src/views/demo.ts`; tests `tests/unit/shell-chrome.test.ts`, `tests/unit/demo.test.ts`,
+    `tests/unit/demo-paste.test.ts`, `tests/e2e/demo.spec.ts`, `tests/e2e/chrome.spec.ts`, `tests/e2e/showcase.spec.ts`
+  - _Requirements: CR2-R32.7 (replaces "persona buttons unchanged" in CR2-R32.5 for a demo copy), CR1-R19.2, CR1-R24.1,
+    CR1-R24.4, CR2-R26.3, CR2-R31.1_
+  - Zone check: unit shell-chrome, chrome-showcase-home, palette, demo, demo-paste; lint; typecheck; check:copy;
+    scan:secrets
+  - Done when, in a demo copy, /demo shows the member nav with Sign out and the three "Start a fresh copy as ..." buttons
+    with "This replaces your current demo copy." under them; a visitor and a member of a real workspace see /demo as
+    before; and the Judge Mode panel starts folded everywhere except /demo and Today on wide screens, so at 360 px it starts
+    as its header button alone and covers no primary button.

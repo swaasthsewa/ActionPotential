@@ -4,9 +4,13 @@
 // they were, and the paste box: the sample chat joins the copy's Priya Nair and "Draft a reply" leaves a waiting draft.
 // CR-02 W2-E6: "Upload 12 sample cards" is a demo action for every role. Time travel is tests/e2e/time-travel.spec.ts.
 // The CR-02 parts were written in Wave 2 and not run by the zone (owner rule: local e2e runs only at the end of a wave, by Z0).
-import type { Browser, Page } from "@playwright/test";
-import { expect, expectNoAxeViolationsInAllThemes, expectNoHorizontalScroll, test } from "./fixtures.ts";
-import { open } from "./demo-helpers.ts";
+// CR-02 W5-03 (CR2-R32.7): /demo for the three viewers. A visitor and a member of a real workspace see it as before; inside a
+// demo copy it has the member top bar with Sign out and "Start a fresh copy as ..." buttons with one line under them. The
+// Judge Mode panel starts folded except on /demo and Today (wide screens), and at 360 px it covers no button on /demo.
+// WRITTEN IN WAVE 5, NOT RUN BY THE HELPER (Z0 runs e2e at three widths).
+import type { Browser, Locator, Page } from "@playwright/test";
+import { expect, expectNoAxeViolationsInAllThemes, expectNoHorizontalScroll, newOwner, test } from "./fixtures.ts";
+import { open, settled } from "./demo-helpers.ts";
 
 test.describe.configure({ timeout: 120_000 });
 
@@ -30,11 +34,56 @@ async function waitFinished(page: Page): Promise<void> {
 
 const otherBrowser = async (browser: Browser, ip: string) => browser.newContext({ extraHTTPHeaders: { "x-forwarded-for": ip } });
 
+const REPLACES = "This replaces your current demo copy.";
+const ROLES = ["owner", "booth staff", "admissions officer"] as const;
+const nav = (page: Page): Locator => page.getByRole("navigation", { name: "Main" });
+const tour = (page: Page): Locator => page.getByRole("complementary", { name: "Judge Mode tour" });
+const tourHead = (page: Page): Locator => tour(page).getByRole("button", { name: /^Judge Mode \(3-minute tour · \d+\/\d+\)$/ });
+const sessionCookie = async (page: Page): Promise<string | undefined> => (await page.context().cookies()).find((c) => c.name === "ap_session")?.value;
+/** TOUR_WIDE_QUERY in src/platform/judge-tour.ts: below 640 px the panel starts as its header button alone. */
+const isWide = (page: Page): boolean => (page.viewportSize()?.width ?? 0) >= 640;
+
+/** Waits until the tour island has read its stored state, then checks whether it is open. */
+async function expectTour(page: Page, open: boolean): Promise<void> {
+  // The islands have hydrated once the theme switch has pressed one button; before that the panel is always folded.
+  await expect(page.getByRole("group", { name: "Theme" }).locator('[aria-pressed="true"]')).toHaveCount(1);
+  await expect(tourHead(page)).toBeVisible();
+  await expect(tourHead(page)).toHaveAttribute("aria-expanded", open ? "true" : "false");
+}
+
+/** Each visible button in main, scrolled to the middle of the screen, is the element under its own centre: the panel is not over it. */
+async function expectButtonsClear(page: Page): Promise<void> {
+  const buttons = await page.locator("main").getByRole("button").all();
+  expect(buttons.length).toBeGreaterThan(0);
+  for (const b of buttons) {
+    if (!(await b.isVisible())) continue;
+    await b.evaluate((el) => el.scrollIntoView({ block: "center" }));
+    const clear = await b.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      return hit !== null && el.contains(hit);
+    });
+    expect(clear, `${await b.innerText()} is not covered`).toBe(true);
+    const panel = await tour(page).boundingBox();
+    const box = await b.boundingBox();
+    if (panel && box) {
+      const overlap = box.x < panel.x + panel.width && panel.x < box.x + box.width && box.y < panel.y + panel.height && panel.y < box.y + box.height;
+      expect(overlap, `the Judge Mode panel is clear of ${await b.innerText()}`).toBe(false);
+    }
+  }
+}
+
 test("the demo page offers three roles and the owner lands on Today with the demo actions", async ({ page }) => {
   await page.goto("/demo");
   await expect(page.getByRole("heading", { level: 1, name: "Demo: Try ActionPotential" })).toBeVisible();
   await expect(page.locator("main .ap-page-lede")).toHaveText(/^Pick a role\. Each click makes your own private copy/);
   for (const r of ["owner", "booth staff", "admissions officer"]) await expect(page.getByRole("button", { name: `Sign in as ${r}` })).toBeVisible();
+  // W5-03: a visitor's page is as before: no fresh-copy wording, no time travel, the showcase nav and no Sign out.
+  await expect(page.getByRole("button", { name: /^Start a fresh copy as / })).toHaveCount(0);
+  await expect(page.getByText(REPLACES)).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Time travel" })).toHaveCount(0);
+  await expect(page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Try the demo" })).toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("navigation", { name: "Main" }).getByRole("button", { name: "Sign out" })).toHaveCount(0);
   // A visitor sees the sample chat and starts an owner copy to paste it.
   const paste = page.getByRole("region", { name: "Paste a chat and watch it stitch" });
   await expect(paste.getByLabel("Sample chat")).toHaveValue(/ - Priya Nair: Namaste Anil ji/);
@@ -213,4 +262,109 @@ test("the owner's copy lists the stalled deal at score 82, and Revive puts a dra
   await again.locator("form.autopsy-form").evaluate((f: HTMLFormElement) => f.submit());
   await page.waitForURL(/\/revival\?error=cooldown/);
   await expect(page.locator("main [role=alert]").first()).toBeVisible();
+});
+
+// ---------- W5-03 (CR2-R32.7): /demo for each viewer, and where the Judge Mode panel starts open ----------
+
+test("in a demo copy /demo is part of the app: the member top bar and Sign out, fresh-copy buttons, time travel and paste as before (CR2-R32.7)", async ({ page }) => {
+  await persona(page, "Owner");
+  const today = await nav(page).getByRole("link").allInnerTexts();
+  const copy = await sessionCookie(page);
+  // `next` is ignored in a copy: each button makes a new copy, so the owner sign-in cannot quietly keep this one.
+  await open(page, "/demo?next=%2Fpipeline");
+  await expect(page.getByRole("heading", { level: 1, name: "Demo: Try ActionPotential" })).toBeVisible();
+  // The app's own top bar, as on Today: the same member links, none of them current, and Sign out.
+  expect(await nav(page).getByRole("link").allInnerTexts()).toEqual(today);
+  await expect(nav(page).getByRole("link", { name: "Today" })).not.toHaveAttribute("aria-current", /.*/);
+  await expect(nav(page).getByRole("button", { name: "Sign out" })).toHaveCount(1);
+  for (const name of ["Product", "How it works", "Pricing", "Trust", "Kiro Lab", "Try the demo"]) await expect(nav(page).getByRole("link", { name, exact: true })).toHaveCount(0);
+  await expect(page.locator("header#ap-topbar").getByRole("button", { name: "Simulated demo" })).toBeVisible();
+  await expect(page.getByRole("contentinfo")).toContainText("All contact names, quotes and phones here are sample data.");
+  // The three buttons offer a fresh copy, with one line under them.
+  for (const r of ROLES) await expect(page.getByRole("button", { name: `Start a fresh copy as ${r}`, exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Sign in as / })).toHaveCount(0);
+  await expect(page.getByText(REPLACES, { exact: true })).toHaveCount(1);
+  await expect(page.locator('main form[action="/api/auth/demo"] input[name=next]')).toHaveCount(0);
+  // Time travel and paste-and-stitch stay as they are.
+  const clock = page.getByRole("region", { name: "Time travel" });
+  for (const name of ["+14 days", "+30 days", "Reset"]) await expect(clock.getByRole("button", { name })).toBeVisible();
+  const paste = page.getByRole("region", { name: "Paste a chat and watch it stitch" });
+  await expect(paste.getByRole("button", { name: "Paste and stitch" })).toBeVisible();
+  await expectNoHorizontalScroll(page);
+  await expectNoAxeViolationsInAllThemes(page);
+
+  // A fresh copy replaces the current one: a new session, as booth staff (no owner pages).
+  await page.getByRole("button", { name: "Start a fresh copy as booth staff", exact: true }).click();
+  await page.waitForURL((u) => u.pathname === "/");
+  await settled(page);
+  expect(await sessionCookie(page)).not.toBe(copy);
+  await expect(nav(page).getByRole("link", { name: "Today" })).toHaveAttribute("aria-current", "page");
+  await expect(nav(page).getByRole("link", { name: "Consent" })).toHaveCount(0);
+  await open(page, "/demo");
+  await expect(page.getByRole("button", { name: "Start a fresh copy as owner", exact: true })).toBeVisible();
+});
+
+test("a member of a real workspace sees /demo as before: the showcase nav, Sign in as ..., Paste a chat on Imports, no Judge Mode", async ({ page }) => {
+  await newOwner(page);
+  await open(page, "/demo");
+  for (const name of ["Product", "How it works", "Pricing", "Trust", "Kiro Lab"]) await expect(nav(page).getByRole("link", { name, exact: true })).toHaveCount(1);
+  await expect(nav(page).getByRole("link", { name: "Try the demo" })).toHaveAttribute("aria-current", "page");
+  await expect(nav(page).getByRole("button", { name: "Sign out" })).toHaveCount(0);
+  for (const r of ROLES) await expect(page.getByRole("button", { name: `Sign in as ${r}`, exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Start a fresh copy as / })).toHaveCount(0);
+  await expect(page.getByText(REPLACES)).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Time travel" })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Paste a chat and watch it stitch" }).getByRole("link", { name: "Paste a chat on Imports" })).toHaveAttribute("href", "/imports/new");
+  await expect(page.locator("aside.ap-hud")).toHaveCount(0);
+});
+
+test("the Judge Mode panel starts folded except on /demo and Today, keeps the judge's choice there, and covers no button at 360 px (CR2-R32.7)", async ({ page }) => {
+  const wide = isWide(page);
+  // A visitor with no stored tour state: open on /demo on a wide screen, the header button alone on a phone; folded on the
+  // showcase pages.
+  await page.goto("/demo");
+  await page.evaluate(() => localStorage.removeItem("ap-judge-tour"));
+  await open(page, "/demo");
+  await expectTour(page, wide);
+  for (const path of ["/trust", "/pricing"]) {
+    await open(page, path);
+    await expectTour(page, false);
+  }
+  if (!wide) {
+    // Left open on a phone, it still starts folded on /demo, and no button on the page is under it.
+    await page.evaluate(() => localStorage.setItem("ap-judge-tour", JSON.stringify({ done: [], open: true })));
+    await open(page, "/demo");
+    await expectTour(page, false);
+    expect((await tour(page).boundingBox())?.height ?? 999, "folded to the header").toBeLessThanOrEqual(60);
+    await expectButtonsClear(page);
+  }
+
+  // In a demo copy: open on Today and /demo (wide), folded on every other page even when it was left open.
+  await persona(page, "Owner");
+  await page.evaluate(() => localStorage.removeItem("ap-judge-tour"));
+  await open(page, "/");
+  await expectTour(page, wide);
+  if (!wide) {
+    await tourHead(page).click();
+    await expectTour(page, true);
+  }
+  for (const path of ["/pipeline", "/people", "/revival", "/consent"]) {
+    await open(page, path);
+    await expectTour(page, false);
+  }
+  await open(page, "/demo");
+  await expectTour(page, wide);
+  if (!wide) {
+    await expectButtonsClear(page);
+  } else {
+    // The choice is still remembered: closed on /demo, it stays closed on Today.
+    await tourHead(page).click();
+    await expectTour(page, false);
+    await open(page, "/");
+    await expectTour(page, false);
+    await tourHead(page).click();
+    await expectTour(page, true);
+    await open(page, "/demo");
+    await expectTour(page, true);
+  }
 });

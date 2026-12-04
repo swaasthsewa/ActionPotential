@@ -34,7 +34,19 @@ export interface TopBarView {
  */
 export function isShowcaseView(input: ShellInput): boolean {
   if (input.path === "/") return input.role === null;
+  if (isDemoPageInCopy(input)) return false;
   return isShowcasePath(input.path);
+}
+
+/** `/demo`, with one trailing slash allowed (as `isShowcasePath` allows). */
+const isDemoPath = (path: string | null): boolean => path === "/demo" || path === "/demo/";
+
+/**
+ * CR-02 W5-03 (CR2-R32.7): `/demo` seen by a member of a demo copy is part of the app, so it gets the member nav and Sign out,
+ * as on Today. For a visitor and for a member of a real workspace it stays a showcase page.
+ */
+export function isDemoPageInCopy(input: ShellInput): boolean {
+  return input.demo && input.role !== null && isDemoPath(input.path);
 }
 
 /** True where everything on the page is sample data: a public showcase page, or any page of a demo copy. */
@@ -51,16 +63,32 @@ export function showsJudgeTour(input: ShellInput): boolean {
 }
 
 /**
+ * CR-02 W5-03 (CR2-R32.7): the pages where the Judge_Tour panel may start open: `/demo`, and Today (`/` for a signed-in member
+ * of a demo copy; signed out, `/` is the showcase home). Everywhere else it starts folded to its header button.
+ */
+export function tourMayStartOpen(input: ShellInput): boolean {
+  if (!showsJudgeTour(input)) return false;
+  return isDemoPath(input.path) || (input.path === "/" && input.role !== null);
+}
+
+/**
+ * CR-02 W5-03: whether the panel starts open. Folded unless this page allows it (`here`, from `tourMayStartOpen`) and the screen
+ * is wide (`TOUR_WIDE_QUERY`), so at 360 px it is the header button alone and covers no primary button. Where it may open, it
+ * opens as the judge left it (`asLeft`: `startsOpen` in src/platform/judge-tour.ts, still kept under `ap-judge-tour`).
+ */
+export const tourStartsOpen = (here: boolean, wide: boolean, asLeft: boolean): boolean => here && wide && asLeft;
+
+/**
  * Showcase pages get the showcase nav, whoever is looking, except `/`, which is Today for a member (`isShowcaseView`). Other
  * pages get the member nav when a member is signed in and the
  * page is one with member navigation (`showsNav`). Everyone else (sign-in, the visitor form, the receipt, Expo Mode, the
- * docs, a visitor on a 404) gets the brand and the switches only.
+ * docs, a visitor on a 404) gets the brand and the switches only. `/demo` in a demo copy gets the member nav (W5-03).
  */
 export function topBarView(input: ShellInput): TopBarView {
   const simulated = isSampleContext(input);
   const palette = input.role !== null;
   if (input.path && isShowcaseView(input)) return { nav: { kind: "showcase", links: showcaseLinks(input.path) }, simulated, palette };
-  if (input.path && input.role && showsNav(input.path)) return { nav: { kind: "member", links: navLinks(input.role, input.path) }, simulated, palette };
+  if (input.path && input.role && (showsNav(input.path) || isDemoPageInCopy(input))) return { nav: { kind: "member", links: navLinks(input.role, input.path) }, simulated, palette };
   return { nav: { kind: "none" }, simulated, palette };
 }
 
