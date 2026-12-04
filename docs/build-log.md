@@ -706,3 +706,5 @@ Written on 2026-12-01 during the task status audit. The deploy itself happened o
   and their buttons open the new copy in Expo Mode (the college fair for the admissions officer).
 - **W6-05** (CR2-R21.1): Today's reminder note counts overdue reminders within the due ones ("1 reminder is overdue.",
   "3 reminders are due, 1 of them overdue."), as the morning brief does.
+- **Screens after Wave 6:** the gallery (72 screenshots) and the manual (4 journeys, 40 steps, PDF) were retaken from the
+  live site on 30a0063, so they show the Kiro Lab link, the new staff cards and the new reminder note.
