@@ -834,3 +834,19 @@ the code freeze on 2026-12-04 at 15:30 UTC.
     agreement is read from or written to the phone's storage (the old per-event key is removed on load), and a capture
     with nothing chosen is still saved as not asked with the visitor QR offered.
 
+- [x] W5-07 Live smoke test for the Bedrock text and vision adapters
+  - Verified 2026-12-04 on fix/w5-07-bedrock-smoke: unit 2934 of 2934 with Postgres; bedrock-live 14 of 14 (injected fetch; failed first with the script
+    missing, and the workflow case with the workflow missing), config and bedrock unit green; lint, typecheck, check:copy
+    and scan:secrets clean. The live run on the host is the `bedrock-smoke` workflow after the deploy (docs/build-log.md).
+  - Zone: ZL · Size: S · Source: OD-E Live AI (docs/decisions.md, "the India geo inference profile after a smoke test");
+    W3-L4; modelled on the W3-E10 Transcribe smoke test · Decision: D8 (live adapters behind config, smoke-tested by the
+    owner before they are switched on)
+  - Files: `scripts/smoke/bedrock-live.ts`, `.github/workflows/bedrock-smoke.yml`, `tests/unit/bedrock-live.test.ts`,
+    `docs/aws-setup.md`
+  - _Requirements: CR2-R38.1_
+  - Zone check: unit bedrock-live (injected fetch); the `bedrock-smoke` run on the host
+  - Done when `scripts/smoke/bedrock-live.ts` sends chat_extract over a synthetic Hinglish chat and one sample card through
+    card_read and card_extract with the live adapters and the Gateway's checks, prints the model, latency, tokens, checks,
+    facts and fields without credentials, headers or prompts, exits 0 only when both pass and 2 when not configured, imports
+    nothing under `tests/`, ships in the image, `docs/aws-setup.md` says how to run it, and the `bedrock-smoke` workflow runs
+    it on the host in the web container through SSM.

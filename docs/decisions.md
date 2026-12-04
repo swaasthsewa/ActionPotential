@@ -1733,3 +1733,42 @@ weighed: (a) both exact subjects, chosen; (b) `StringLike` with a wildcard on th
 **Domain (owner, 2026-12-04).** The public address becomes `actionpotential.axontrigger.com` (the plan first named
 `actionpotential.axonstreak.com`). The old `13-234-126-183.sslip.io` stays as a redirect (`PREVIOUS_SITE`), because
 receipts and drafts issued under it carry it in their withdraw links.
+
+**Real AI on the public site during judging (2026-12-04, owner chose A).** The owner has Bedrock access
+(`in.anthropic.claude-haiku-4-5-20251001-v1:0` answers in ap-south-1) and asked that real AI be tested before any deploy,
+so that what the Simulators show matches what real AI does and causes no harm. Facts from the code:
+- The AI choice is site-wide. `selectPorts` (src/platform/ports/index.ts) uses Bedrock when `SANDBOX_MODE=false` and
+  `AI_MODE=live`, for every workspace, demo copies included; the `workspaces.sandbox` column is not read on the AI path.
+  With that setting `allowSimulator` is false (src/live-gateway.ts), so nothing falls back to a Simulator.
+- `load-env.sh` rewrites `/opt/actionpotential/.env` from SSM on every deploy, and `deploy.sh` rolls back the image but not
+  the `.env`. A value that fails config parsing (for example the text `<rupees per 1,000 input tokens>` in
+  `AI_COST_PER_1K_INPUT_INR`, which must match `^\d+(\.\d+)?$`) stops the new release and the rollback alike: the site
+  goes down. The running site is unaffected until the next deploy.
+- Bedrock bills the `in.` profile at the ap-south-1 regional rate, 1.1 times the global one: $1.10 per million input
+  tokens and $5.50 per million output tokens (pydantic/genai-prices PR #780). At ₹90 to the dollar that is ₹0.099 and
+  ₹0.495 per 1,000 tokens.
+
+Options:
+- (A) The site stays on the Simulators for judging (`SANDBOX_MODE=true`, `AI_MODE=simulator`); real AI is proven by the
+  W5-07 smoke test on the host, with the host role, the same adapter and the same Gateway checks, on synthetic data.
+  Pros: the golden path, the *Simulated* labels and the README ("Simulators stand in for Amazon Bedrock in Sandbox_Mode,
+  which is what the demo runs") stay true; no spend per judge; no shared daily token budget to run out. Cons: judges do
+  not see live model output in the app. Impact: no code change beyond W5-07; reversible by two SSM values and a deploy.
+- (B) The site goes live (`SANDBOX_MODE=false`, `AI_MODE=live`). Pros: judges see real model output. Cons: every demo
+  copy calls Bedrock; the demo's synthetic card photos and the 600-message sample chat give model answers, not the ones
+  the golden path and the manual show, so demo-path fails; each judge spends tokens; once the 100,000-token daily budget
+  (`AI_DAILY_TOKEN_BUDGET`) is used, imports fail for everyone, with no Simulator fallback. Impact: README, manual and
+  video no longer match; reversible by SSM and a deploy.
+- (C) A new fix: AI per workspace, so demo copies and sandbox workspaces keep the Simulators and only a workspace that
+  went live uses Bedrock (what the header comment of src/platform/ports/index.ts already says). Pros: correct long term;
+  judges' demo stays as documented. Cons: the ports are chosen once per process, so every AI call must carry the
+  workspace's mode; it touches the Worker, the Gateway and many tests just before the freeze. Impact: high effort and risk.
+
+**Recommended: A** for the submission, with C recorded as post-hackathon work. Mitigations: set both cost parameters to
+numbers before the next deploy; merge W5-07 early, deploy, run the smoke test on the host and record its output in the
+build log; flip to live only for a workspace that has gone live, once C exists.
+
+**Owner: A.** The owner set the cost parameters to 0.099 and 0.495 (`AI_MODE=simulator`, `SANDBOX_MODE=true`) and chose A.
+The `bedrock-smoke` workflow runs the smoke test in the web container on the host through SSM, with the deploy role (no new
+permission). The video says it in one line (docs/video/README.md): the demo's AI is a Simulator, labelled *Simulated*, and
+the same checks pass on Amazon Bedrock, shown by a 3-second cut of the smoke run's result.
