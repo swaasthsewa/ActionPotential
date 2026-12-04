@@ -133,7 +133,7 @@ export function demoNextLookupsFor(client: TxClient, workspaceId: string): DemoN
 }
 
 /**
- * The Event Expo Mode opens on in a demo copy (CR-02 W6-04, CR2-R32.8): the most recent trade show, as demoBoothEvent; in a
+ * The Event Expo Mode opens on in a demo copy (CR-02 W6-04, CR2-R32.9): the most recent trade show, as demoBoothEvent; in a
  * copy without one (the admissions officer's), the most recent college fair, where Expo Mode asks each visitor's age.
  */
 export async function demoExpoEvent(client: TxClient, workspaceId: string): Promise<string | null> {

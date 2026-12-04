@@ -192,7 +192,7 @@ test.describe("Voice note with Chromium's fake microphone", () => {
   });
 
   test("a minor at a college fair gets no voice note: the chip is disabled with its reason, and a recording is dropped (AC-R38.8)", async ({ page }) => {
-    // W6-04 (CR2-R32.8): the admissions officer's copy opens in Expo Mode at its college fair.
+    // W6-04 (CR2-R32.9): the admissions officer's copy opens in Expo Mode at its college fair.
     await persona(page, "Admissions officer");
     await expect(page.getByRole("heading", { level: 1, name: /^Expo Mode/ })).toContainText("BrightFuture College Fair");
     const age = page.getByRole("group", { name: "Ask: Are you 18 or older?" });

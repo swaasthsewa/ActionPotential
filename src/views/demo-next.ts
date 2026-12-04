@@ -62,7 +62,7 @@ export function parseDemoNext(raw: unknown): DemoNext | null {
 
 /** What a target needs from the visitor's copy. Each lookup returns null when the copy does not hold it. */
 export interface DemoNextLookups {
-  /** The Event Expo Mode opens on: the copy's most recent trade show, or else its college fair (CR2-R32.8, demoExpoEvent). */
+  /** The Event Expo Mode opens on: the copy's most recent trade show, or else its college fair (CR2-R32.9, demoExpoEvent). */
   boothEvent(): Promise<string | null>;
   personByName(name: string): Promise<string | null>;
 }

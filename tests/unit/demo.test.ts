@@ -325,8 +325,8 @@ test("W5-03: in a demo copy the persona buttons start a fresh copy, with one lin
   assert.equal(off.replaces, null, "no buttons, so no line under them");
 });
 
-// ---------- W6-04 (CR2-R32.8): the staff cards say what is true, and their buttons open Expo Mode ----------
-test("W6-04: the booth staff and admissions officer buttons start the copy in Expo Mode, as a visitor and in a copy; the owner's carry nothing (CR2-R32.8)", () => {
+// ---------- W6-04 (CR2-R32.9): the staff cards say what is true, and their buttons open Expo Mode ----------
+test("W6-04: the booth staff and admissions officer buttons start the copy in Expo Mode, as a visitor and in a copy; the owner's carry nothing (CR2-R32.9)", () => {
   for (const viewer of ["visitor", "member", "copy"] as const) {
     const view = demoPageView(true, viewer);
     assert.deepEqual(view.personas.map((p) => [p.persona, p.next]), [["owner", null], ["booth_staff", "expo"], ["admissions_officer", "expo"]], viewer);
@@ -342,7 +342,7 @@ test("W6-04: the booth staff and admissions officer buttons start the copy in Ex
   assert.match(page, /\{sent \? <input type="hidden" name="next" value=\{sent\} \/> : null\}/);
 });
 
-test("W6-04: the staff cards name only the pages staff cannot open (CR2-R32.8, AC-R35.2)", () => {
+test("W6-04: the staff cards name only the pages staff cannot open (CR2-R32.9, AC-R35.2)", () => {
   const ending = "Sees the team's people and deals, with no settings, campaigns or consent ledger.";
   assert.equal(PERSONA_HINTS.booth_staff, `Opens Expo Mode to capture cards at the booth. ${ending}`);
   assert.equal(

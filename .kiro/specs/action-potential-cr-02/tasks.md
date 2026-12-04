@@ -945,7 +945,7 @@ request, each test first on its own branch (`fix/w6-0N-<short-name>`).
     `src/views/demo-next.ts`, `docs/demo.md`, tests `tests/unit/demo.test.ts`, `tests/unit/demo-next-pg.test.ts`,
     `tests/e2e/demo-helpers.ts`, `tests/e2e/demo.spec.ts`, `tests/e2e/expo.spec.ts`,
     `tests/e2e/settings.spec.ts`, `tests/e2e/minors.spec.ts`, `tests/e2e/capture-modes.spec.ts`
-  - _Requirements: CR2-R32.8 (W6-04), CR2-R32.7, CR1-R25.4, AC-R46.1, AC-R13.2c, AC-R35.2_
+  - _Requirements: CR2-R32.9 (W6-04), CR2-R32.7, CR1-R25.4, AC-R46.1, AC-R13.2c, AC-R35.2_
   - Zone check: unit demo, demo-paste and demo-next-pg (Postgres); lint; typecheck; check:copy; scan:secrets; e2e demo,
     expo, settings, minors, capture-modes and the specs that sign in as staff through the `persona` helper (Z0)
   - Done when the booth staff and admissions officer buttons on /demo send `next` "expo", as a visitor and in a demo copy,

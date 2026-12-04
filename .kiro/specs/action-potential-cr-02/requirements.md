@@ -543,7 +543,7 @@ ZE. **Wave:** W1.
    "This replaces your current demo copy." under them; a visitor and a member of a real workspace SHALL see `/demo` as
    before. THE Judge_Tour panel SHALL start folded on every page except `/demo` and Today, and at 360 px on every page.
    This replaces "persona buttons unchanged" in CR2-R32.5 for a demo copy.
-8. **CR2-R32.8** (W6-04) WHEN booth staff or the admissions officer is chosen on `/demo`, by a visitor or in a demo
+8. **CR2-R32.9** (W6-04) WHEN booth staff or the admissions officer is chosen on `/demo`, by a visitor or in a demo
    copy, THE App SHALL start the new copy in Expo Mode: booth staff on the copy's latest trade show, the admissions
    officer on its college fair (a `next` carried by a link to `/demo` still wins). Each staff card SHALL name only pages
    staff cannot open. This replaces the first page of these two personas (Today and Events) for the `/demo` buttons,

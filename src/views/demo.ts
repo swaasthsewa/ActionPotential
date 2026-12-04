@@ -7,7 +7,7 @@ import type { Role } from "../platform/auth/roles.ts";
 import type { WorkspaceContext } from "../platform/clock/index.ts";
 import type { PasteViewer } from "./demo-paste.ts";
 
-// CR-02 W6-04 (CR2-R32.8): the staff cards name only what staff cannot open (components/nav-model.ts and the owner-only pages);
+// CR-02 W6-04 (CR2-R32.9): the staff cards name only what staff cannot open (components/nav-model.ts and the owner-only pages);
 // staff open People, Pipeline and Imports like the owner.
 const STAFF_SEES = "Sees the team's people and deals, with no settings, campaigns or consent ledger.";
 
@@ -18,7 +18,7 @@ export const PERSONA_HINTS: Record<DemoPersona, string> = {
 };
 
 /**
- * CR-02 W6-04 (CR2-R32.8): the page each persona's button opens in its new copy (src/views/demo-next.ts), as the showcase's
+ * CR-02 W6-04 (CR2-R32.9): the page each persona's button opens in its new copy (src/views/demo-next.ts), as the showcase's
  * booth staff entry does. The owner sends none, so in a demo copy its button still makes a new copy (reusesCopy).
  */
 export const PERSONA_NEXT: Record<DemoPersona, string | null> = { owner: null, booth_staff: "expo", admissions_officer: "expo" };
@@ -26,7 +26,7 @@ export const PERSONA_NEXT: Record<DemoPersona, string | null> = { owner: null, b
 export interface DemoPageView {
   enabled: boolean;
   sentence: string;
-  /** `next`: the persona's own page to open, sent when the link to /demo carries none (CR2-R32.8). */
+  /** `next`: the persona's own page to open, sent when the link to /demo carries none (CR2-R32.9). */
   personas: { persona: DemoPersona; label: string; hint: string; button: string; next: string | null }[];
   /** CR2-R32.7: the one line under the buttons in a demo copy; null for everyone else. */
   replaces: string | null;

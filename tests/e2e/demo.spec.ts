@@ -14,7 +14,7 @@ import { open, settled } from "./demo-helpers.ts";
 
 test.describe.configure({ timeout: 120_000 });
 
-// W6-04 (CR2-R32.8): booth staff and the admissions officer start in Expo Mode, the owner on Today.
+// W6-04 (CR2-R32.9): booth staff and the admissions officer start in Expo Mode, the owner on Today.
 async function persona(page: Page, label: "Owner" | "Booth staff" | "Admissions officer"): Promise<void> {
   await page.goto("/demo");
   await page.getByRole("button", { name: `Sign in as ${label.toLowerCase()}` }).click();
@@ -79,7 +79,7 @@ test("the demo page offers three roles and the owner lands on Today with the dem
   await expect(page.getByRole("heading", { level: 1, name: "Demo: Try ActionPotential" })).toBeVisible();
   await expect(page.locator("main .ap-page-lede")).toHaveText(/^Pick a role\. Each click makes your own private copy/);
   for (const r of ["owner", "booth staff", "admissions officer"]) await expect(page.getByRole("button", { name: `Sign in as ${r}` })).toBeVisible();
-  // W6-04 (CR2-R32.8): the staff buttons send "expo" unless the link to /demo carries its own `next`; the owner's sends none.
+  // W6-04 (CR2-R32.9): the staff buttons send "expo" unless the link to /demo carries its own `next`; the owner's sends none.
   const sentNext = (p: string): Locator => page.locator(`main form[action="/api/auth/demo"]:has(input[name=persona][value=${p}]) input[name=next]`);
   await expect(sentNext("owner")).toHaveCount(0);
   for (const p of ["booth_staff", "admissions_officer"]) await expect(sentNext(p)).toHaveValue("expo");
@@ -170,7 +170,7 @@ test("two demo sign-ins get two private copies with different signing keys", asy
 });
 
 test("booth staff and the admissions officer are staff: no owner pages, visitor actions only", async ({ page, browser }) => {
-  // W6-04 (CR2-R32.8): each staff card names only the pages staff cannot open, and its button opens Expo Mode.
+  // W6-04 (CR2-R32.9): each staff card names only the pages staff cannot open, and its button opens Expo Mode.
   await page.goto("/demo");
   const card = (name: string): Locator => page.locator("main li.app-card").filter({ has: page.getByRole("heading", { level: 2, name, exact: true }) });
   const STAFF_SEES = "Sees the team's people and deals, with no settings, campaigns or consent ledger.";
@@ -312,7 +312,7 @@ test("in a demo copy /demo is part of the app: the member top bar and Sign out, 
   for (const r of ROLES) await expect(page.getByRole("button", { name: `Start a fresh copy as ${r}`, exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: /^Sign in as / })).toHaveCount(0);
   await expect(page.getByText(REPLACES, { exact: true })).toHaveCount(1);
-  // The link's `next` (/pipeline) is not carried. W6-04 (CR2-R32.8): the owner button sends none, so it makes a new copy;
+  // The link's `next` (/pipeline) is not carried. W6-04 (CR2-R32.9): the owner button sends none, so it makes a new copy;
   // the two staff buttons send their own "expo", so the fresh copy opens in Expo Mode.
   await expect(page.locator('main form[action="/api/auth/demo"]:has(input[name=persona][value=owner]) input[name=next]')).toHaveCount(0);
   for (const p of ["booth_staff", "admissions_officer"]) {
@@ -327,7 +327,7 @@ test("in a demo copy /demo is part of the app: the member top bar and Sign out, 
   await expectNoAxeViolationsInAllThemes(page);
 
   // A fresh copy replaces the current one: a new session, as booth staff (no owner pages).
-  // W6-04 (CR2-R32.8): the new copy opens in Expo Mode at its Delhi expo.
+  // W6-04 (CR2-R32.9): the new copy opens in Expo Mode at its Delhi expo.
   await page.getByRole("button", { name: "Start a fresh copy as booth staff", exact: true }).click();
   await page.waitForURL((u) => /^\/capture\/[0-9a-f-]{36}$/.test(u.pathname));
   await settled(page);

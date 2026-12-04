@@ -24,7 +24,7 @@ export const SAMPLE_REMINDERS = DEMO_SAMPLES.reminders;
 
 /**
  * Signs in as a Demo_Persona from /demo and waits for the landing page: Today for the owner, Expo Mode for booth staff and
- * the admissions officer (CR-02 W6-04, CR2-R32.8; their buttons send `next` "expo").
+ * the admissions officer (CR-02 W6-04, CR2-R32.9; their buttons send `next` "expo").
  */
 export async function persona(page: Page, label: Persona = "Owner"): Promise<void> {
   await page.goto("/demo");

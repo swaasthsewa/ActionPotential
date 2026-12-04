@@ -8,7 +8,7 @@
 // CR-02 W2-K4 (CR2-R31.1): inside a demo copy, the time travel pills (components/showcase/time-travel.tsx).
 // CR-02 W5-03 (CR2-R32.7): inside a demo copy the shell shows the member top bar here (chrome-model.ts), and the persona buttons
 // read "Start a fresh copy as ..." with one line under them; they carry no `next` from the link, so each one makes a new copy.
-// CR-02 W6-04 (CR2-R32.8): the booth staff and admissions officer buttons send their own `next` "expo", in and out of a copy,
+// CR-02 W6-04 (CR2-R32.9): the booth staff and admissions officer buttons send their own `next` "expo", in and out of a copy,
 // so their copy opens in Expo Mode; a staff sign-in never keeps a copy (reusesCopy is for the owner only).
 import { AppPage } from "../../components/shell/app-page.tsx";
 import { PasteStitch } from "../../components/stitch/paste-stitch.tsx";
@@ -87,7 +87,7 @@ export default async function DemoPage({ searchParams }: { searchParams?: Promis
       {view.enabled ? (
         <ul className="app-list">
           {view.personas.map((p) => {
-            // CR-02 W6-04 (CR2-R32.8): a `next` from the link first, else the persona's own (Expo Mode for the two staff roles).
+            // CR-02 W6-04 (CR2-R32.9): a `next` from the link first, else the persona's own (Expo Mode for the two staff roles).
             const sent = next ?? p.next;
             return (
               <li key={p.persona} className="app-card">

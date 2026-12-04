@@ -129,7 +129,7 @@ test("invalid values are refused with fixed words and nothing is saved", async (
 test("staff cannot open the workspace settings: /admin says why, with no fields (CR1-R13.1)", async ({ page }) => {
   await page.goto("/demo");
   await page.getByRole("button", { name: "Sign in as booth staff" }).click();
-  // W6-04 (CR2-R32.8): the booth staff copy opens in Expo Mode.
+  // W6-04 (CR2-R32.9): the booth staff copy opens in Expo Mode.
   await page.waitForURL(/\/capture\/[0-9a-f-]{36}$/);
   for (const path of ["/settings", WORKSPACE]) {
     await open(page, path);

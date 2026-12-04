@@ -47,7 +47,7 @@ test("each copy-only target opens the page in the visitor's own copy, and a copy
     const staffExpo = staff.plan.events.find((e) => e.key === "expo");
     assert.ok(staffExpo);
     assert.equal(await resolveDemoNext(target("expo"), lookups(client, staff.plan.workspace.id)), `/capture/${staffExpo.id}`);
-    // W6-04 (CR2-R32.8): the admissions officer's copy has no trade show, so Expo Mode opens on its college fair.
+    // W6-04 (CR2-R32.9): the admissions officer's copy has no trade show, so Expo Mode opens on its college fair.
     const officer = await signInAsPersona(store, "admissions_officer", { masterKey: MASTER });
     const fair = officer.plan.events.find((e) => e.key === "college_fair");
     assert.ok(fair);
