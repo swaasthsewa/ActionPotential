@@ -9,7 +9,7 @@ import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { chromium } from "@playwright/test";
 import { isMain } from "../lib/files.ts";
-import type { BookFile } from "../../tests/video/book.ts";
+import type { BookFile } from "./book-types.ts";
 
 const STEPS_DIR = "video-out/manual";
 /** The people whose journey runs on a phone (tests/video/journeys.shot.ts opens their browser at PHONE size). */

@@ -7,6 +7,9 @@
 import type { Browser, BrowserContext, Page, TestInfo } from "@playwright/test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import type { BookFile, BookStep, Journey, Person } from "../../scripts/video/book-types.ts";
+
+export type { BookFile, BookStep, Journey, Person };
 
 export const IMG_DIR = "docs/manual/img";
 export const STEPS_DIR = "video-out/manual";
@@ -14,37 +17,6 @@ export const CLIP_DIR = "video-out/journeys";
 
 export const DESKTOP = { width: 1440, height: 900 } as const;
 export const PHONE = { width: 412, height: 915 } as const;
-
-export interface Person {
-  /** Short id for file names, for example "owner". */
-  id: string;
-  /** How the book names them, for example "Sanjay, the owner". */
-  name: string;
-  /** What they do in the product, in one line. */
-  role: string;
-}
-
-export interface Journey {
-  id: string;
-  title: string;
-  /** One paragraph: who, where, and what they want done. */
-  story: string;
-  people: Person[];
-}
-
-export interface BookStep {
-  n: number;
-  person: string;
-  title: string;
-  text: string;
-  image: string | null;
-}
-
-export interface BookFile {
-  journey: Journey;
-  steps: BookStep[];
-  run: number;
-}
 
 /** A visible pointer, the theme, the motion level, and the tour panel hidden, on every page of the context. */
 async function dress(context: BrowserContext): Promise<void> {
