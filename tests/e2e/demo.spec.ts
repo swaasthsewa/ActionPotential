@@ -80,7 +80,8 @@ test("the demo page offers three roles and the owner lands on Today with the dem
   await expect(page.locator("main .ap-page-lede")).toHaveText(/^Pick a role\. Each click makes your own private copy/);
   for (const r of ["owner", "booth staff", "admissions officer"]) await expect(page.getByRole("button", { name: `Sign in as ${r}` })).toBeVisible();
   // W6-04 (CR2-R32.9): the staff buttons send "expo" unless the link to /demo carries its own `next`; the owner's sends none.
-  const sentNext = (p: string): Locator => page.locator(`main form[action="/api/auth/demo"]:has(input[name=persona][value=${p}]) input[name=next]`);
+  // The role cards only: the paste box's own "Start a demo copy to paste" form also posts persona owner, with its own next.
+  const sentNext = (p: string): Locator => page.locator(`main .app-list form[action="/api/auth/demo"]:has(input[name=persona][value=${p}]) input[name=next]`);
   await expect(sentNext("owner")).toHaveCount(0);
   for (const p of ["booth_staff", "admissions_officer"]) await expect(sentNext(p)).toHaveValue("expo");
   await page.goto("/demo?next=%2Fpipeline");

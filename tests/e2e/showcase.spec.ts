@@ -221,7 +221,11 @@ test("Judge Mode: a step link signed out starts one demo copy and opens the step
   await settled(page);
   await expect(page.getByRole("button", { name: "Start a fresh copy as owner", exact: true })).toBeVisible();
   await expect(page.getByText("This replaces your current demo copy.", { exact: true })).toBeVisible();
-  await expect(page.locator('main form[action="/api/auth/demo"] input[name=next]')).toHaveCount(0);
+  // The link's `next` is not carried inside a copy. W6-04 (CR2-R32.9): the owner's button sends none, so it makes a new copy;
+  // the staff buttons send their own "expo".
+  const sent = (p: string) => page.locator(`main .app-list form[action="/api/auth/demo"]:has(input[name=persona][value=${p}]) input[name=next]`);
+  await expect(sent("owner")).toHaveCount(0);
+  for (const p of ["booth_staff", "admissions_officer"]) await expect(sent(p)).toHaveValue("expo");
   expect(await sessionCookie(page), "opening the persona page changes nothing").toBe(copy);
 });
 
