@@ -71,9 +71,10 @@ test("a simulated visitor consents, withdraws, and the tampered export breaks wh
   await expect(page.getByText("You agreed", { exact: true })).toHaveCount(1);
   const receipt = new URL(page.url()).pathname;
 
-  // The follow-up Draft waits on the Approval_Desk (AC-R13.3d).
+  // The follow-up Draft waits on the Approval_Desk (AC-R13.3d), next to the sample campaign's draft the owner copy starts
+  // with (CR2-R31.4).
   await page.goto("/approvals");
-  await expect(page.locator(".app-status").filter({ hasText: /^Waiting for you$/ })).toHaveCount(1);
+  await expect(page.locator(".app-status").filter({ hasText: /^Waiting for you$/ })).toHaveCount(2);
 
   await act(page, "Withdraw as a visitor");
   await page.waitForURL(/withdrawn=/);
