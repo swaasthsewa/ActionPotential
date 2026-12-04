@@ -174,3 +174,12 @@ test("web, worker and scheduler all take AWS credentials from the EC2 instance r
     assert.match(b, /^ {6}AP_CREDENTIALS_SOURCE: ec2$/m, n);
   }
 });
+
+test("the previous address redirects to DOMAIN, so receipt links issued under it keep working", () => {
+  const caddy = read("Caddyfile");
+  assert.match(caddy, /\{\$PREVIOUS_SITE\}\s*\{\s*redir https:\/\/\{\$DOMAIN\}\{uri\} permanent\s*\}/);
+  // Unset, the block is a local-only placeholder, never a second public site.
+  assert.match(read("docker-compose.yml"), /PREVIOUS_SITE: \$\{PREVIOUS_SITE:-http:\/\/localhost\}/);
+  const p = manifest.parameters.find((x) => x.name === "PREVIOUS_SITE");
+  assert.ok(p && !p.required && !p.secret, "PREVIOUS_SITE is an optional, plain parameter");
+});

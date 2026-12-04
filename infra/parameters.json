@@ -5,6 +5,7 @@
     { "name": "NODE_ENV", "secret": false, "required": true, "value": "production", "how": "Always production on the host." },
     { "name": "APP_BASE_URL", "secret": false, "required": true, "value": "https://<your domain>", "how": "Public URL with https and no trailing slash." },
     { "name": "DOMAIN", "secret": false, "required": true, "value": "<your domain>", "how": "Host name only (OWNER DECISION 8). Read by Caddy, not by the app." },
+    { "name": "PREVIOUS_SITE", "secret": false, "required": false, "how": "Optional. The host name the site had before DOMAIN (for example 13-234-126-183.sslip.io); Caddy redirects it to DOMAIN so old receipt links keep working. Read by Caddy, not by the app." },
     { "name": "SANDBOX_MODE", "secret": false, "required": true, "value": "true", "how": "Keep true until the owner decides otherwise (docs/decisions.md, issue 10)." },
     { "name": "DATABASE_URL", "secret": true, "required": true, "how": "postgres://ap_app_login:<password>@<DbEndpoint>:5432/actionpotential?sslmode=require" },
     { "name": "DATABASE_MIGRATION_URL", "secret": true, "required": true, "how": "postgres://ap_admin:<password from Secrets Manager>@<DbEndpoint>:5432/actionpotential?sslmode=require" },

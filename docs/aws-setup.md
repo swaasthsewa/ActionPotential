@@ -256,6 +256,24 @@ Migration 0001 skips creating a role that exists. If a migration still fails on 
 3. Wait until `nslookup app.yourdomain.in` shows that address. Caddy can only get its certificate after this resolves, and ports 80 and 443 are already open.
 4. Make sure the `DOMAIN` and `APP_BASE_URL` parameters match.
 
+### Moving to a new domain
+
+The live site moved from `13-234-126-183.sslip.io` to `actionpotential.axonstreak.com` on 2026-12-04 (OWNER DECISION 8).
+The old address keeps working: Caddy redirects it, so receipt and withdraw links issued under it still open. In order:
+
+1. DNS: an **A record** `actionpotential` in the `axonstreak.com` zone, value `13.234.126.183` (the `ElasticIp` output), TTL
+   300. Wait until `nslookup actionpotential.axonstreak.com` answers with that address.
+2. The stack, with the new host for the upload CORS rule: `npx cdk deploy ... -c domain=actionpotential.axonstreak.com`
+   (the other `-c` values as in section 5).
+3. The parameters:
+   ```
+   aws ssm put-parameter --region ap-south-1 --name /actionpotential/DOMAIN --type String --value 'actionpotential.axonstreak.com' --overwrite
+   aws ssm put-parameter --region ap-south-1 --name /actionpotential/APP_BASE_URL --type String --value 'https://actionpotential.axonstreak.com' --overwrite
+   aws ssm put-parameter --region ap-south-1 --name /actionpotential/PREVIOUS_SITE --type String --value '13-234-126-183.sslip.io' --overwrite
+   ```
+4. Deploy the app (section 9 or 9a). Caddy gets the certificate for the new host on its first request.
+5. In GitHub, change the repository variable `PUBLIC_URL` to `https://actionpotential.axonstreak.com`.
+
 ## 9. First deploy
 
 Do sections 1 to 6 first.
