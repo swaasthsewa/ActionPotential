@@ -103,6 +103,24 @@ test(`CR2-P4: eligible and excluded are disjoint, cover the filter, and every el
       }
       people.push(m);
     }
+    // One fixed person after the random ones (the random stream is unchanged, so earlier seeds replay as before): an adult
+    // with both channels and a receipt for every purpose and channel, whose newest inbound message is a clear no. Every
+    // filter without an event, tag or stage matches them, so each seed's model holds a clear no for the check at the end.
+    // Seed 114098927 had none (every random clear no was withdrawn, a minor, unreachable or later wrote again).
+    {
+      const id = randomUUID();
+      await withWorkspace(s.client, w.ws, async (tx) => {
+        await tx.query("INSERT INTO people (id, workspace_id, display_name, status, minor_flag) VALUES ($1::uuid, $2::uuid, 'P4 clear no', 'active', false)", [id, w.ws]);
+        await tx.query("INSERT INTO identities (workspace_id, person_id, kind, value_normalised) VALUES ($1::uuid, $2::uuid, 'email', $3)", [w.ws, id, `cr2p4-${seed}-clear-no@example.com`]);
+        await tx.query("INSERT INTO identities (workspace_id, person_id, kind, value_normalised) VALUES ($1::uuid, $2::uuid, 'phone', $3)", [w.ws, id, reservedPhone(5000 + PEOPLE)]);
+      });
+      const ticks = PURPOSES.flatMap((purpose) => CHANNELS.map((channel) => ({ purpose, channel })));
+      await s.recorder.recordSelfQr({ personId: id, noticeVersion: "v1", personal: { name: "P4 clear no" }, ticks }, w.ctx);
+      await withWorkspace(s.client, w.ws, async (tx) => {
+        await tx.query("INSERT INTO interactions (workspace_id, person_id, channel, direction, occurred_at, clear_no) VALUES ($1::uuid, $2::uuid, 'whatsapp', 'inbound', now() - interval '1 day', true)", [w.ws, id]);
+      });
+      people.push({ id, events: new Set(), captures: [], stages: new Set() });
+    }
 
     const reader = createPgAudienceReader({ client: s.client, runner: s.tx.runner });
     configureAudience(async () => reader);

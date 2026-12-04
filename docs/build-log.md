@@ -672,5 +672,8 @@ Written on 2026-12-01 during the task status audit. The deploy itself happened o
 - **W5-01** (CR2-R12.6, replaces AC-R3.3b): Expo Mode starts every capture with no agreement chosen and keeps no answer
   on the phone; a device that stored one forgets it on load. A card with nothing chosen is still saved as not asked with
   the visitor QR offered.
+- **W5-07** (CR2-R38.1, D8, OD-E): `scripts/smoke/bedrock-live.ts` checks live Bedrock text (chat_extract) and vision
+  (card_read, card_extract) with the app's adapter and Gateway checks on synthetic data; the `bedrock-smoke` workflow runs
+  it in the web container on the host. The site stays on the Simulators for judging (owner decision A).
 - **W5-02** (CR2-R31.3): Today's "Review revival queue (n)" and its revival sentence read `countRevivalCandidates`, the
   same rows `/revival` lists, so a fresh demo copy shows 1 on both pages and 2 after the clock moves 30 days.

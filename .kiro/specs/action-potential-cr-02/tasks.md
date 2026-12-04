@@ -833,8 +833,25 @@ the code freeze on 2026-12-04 at 15:30 UTC.
   - Done when every capture starts with no agreement chosen, on first load and after every save, nothing about the
     agreement is read from or written to the phone's storage (the old per-event key is removed on load), and a capture
     with nothing chosen is still saved as not asked with the visitor QR offered.
+- [x] W5-07 Live smoke test for the Bedrock text and vision adapters
+  - Verified 2026-12-04 on fix/w5-07-bedrock-smoke: unit 2934 of 2934 with Postgres; bedrock-live 14 of 14 (injected fetch; failed first with the script
+    missing, and the workflow case with the workflow missing), config and bedrock unit green; lint, typecheck, check:copy
+    and scan:secrets clean. The live run on the host is the `bedrock-smoke` workflow after the deploy (docs/build-log.md).
+  - Zone: ZL · Size: S · Source: OD-E Live AI (docs/decisions.md, "the India geo inference profile after a smoke test");
+    W3-L4; modelled on the W3-E10 Transcribe smoke test · Decision: D8 (live adapters behind config, smoke-tested by the
+    owner before they are switched on)
+  - Files: `scripts/smoke/bedrock-live.ts`, `.github/workflows/bedrock-smoke.yml`, `tests/unit/bedrock-live.test.ts`,
+    `docs/aws-setup.md`
+  - _Requirements: CR2-R38.1_
+  - Zone check: unit bedrock-live (injected fetch); the `bedrock-smoke` run on the host
+  - Done when `scripts/smoke/bedrock-live.ts` sends chat_extract over a synthetic Hinglish chat and one sample card through
+    card_read and card_extract with the live adapters and the Gateway's checks, prints the model, latency, tokens, checks,
+    facts and fields without credentials, headers or prompts, exits 0 only when both pass and 2 when not configured, imports
+    nothing under `tests/`, ships in the image, `docs/aws-setup.md` says how to run it, and the `bedrock-smoke` workflow runs
+    it on the host in the web container through SSM.
+
 - [x] W5-02 Today's revival count matches /revival
-  - Verified 2026-12-04 on fix/w5-02-revival-count: Postgres `today-revival-count-pg` failed first (fresh copy: Today 0, /revival 1), then passed (fresh copy 1 = 1, +30 days 2 = 2, 1 protected left out); unit and Postgres today, views-today, today-dashboard, mcp-server, demo-seed-cases, demo-clock, deal-autopsy 30 of 30 with Postgres; lint, typecheck, check:copy, scan:secrets. The e2e case in `time-travel.spec.ts` is written, not run (Z0).
+  - Verified 2026-12-04 on fix/w5-02-revival-count: Postgres `today-revival-count-pg` failed first (fresh copy: Today 0, /revival 1), then passed (fresh copy 1 = 1, +30 days 2 = 2, 1 protected left out); unit and Postgres today, views-today, today-dashboard, mcp-server, demo-seed-cases, demo-clock, deal-autopsy 30 of 30 with Postgres; lint, typecheck, check:copy, scan:secrets; e2e today, time-travel, deal-autopsy and demo-path at 1440, 360 and 320 px, 66 of 66.
   - Zone: ZD · Size: S · Source: pre-submission check (fresh demo copy: Today 0, /revival 1; they drift further after +30 days)
   - Files: `src/modules/today/index.ts`, `src/views/today-store.ts`, `src/views/revival-store.ts`, `tests/unit/today*.test.ts`,
     `tests/unit/views-today.test.ts`, `tests/unit/mcp-server.test.ts` (the fake store), NEW `tests/unit/today-revival-count-pg.test.ts`, `tests/e2e/time-travel.spec.ts`
