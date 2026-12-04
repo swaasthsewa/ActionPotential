@@ -39,7 +39,8 @@ interface Copy {
 
 async function ownerCopy(app: Pool): Promise<{ copy: Copy; ms: number }> {
   const client = createPgTx(app as unknown as PgPool).client;
-  const store = createPgDemoStore(client, as(app, "ap_web_login"), { masterKey: MASTER });
+  // With the copy's address, as the demo route makes it (src/web-data.ts demoStore): the sample campaign's drafts link to it.
+  const store = createPgDemoStore(client, as(app, "ap_web_login"), { masterKey: MASTER, appBaseUrl: "https://demo.example.test" });
   const t0 = performance.now();
   const s = await signInAsPersona(store, "owner", { masterKey: MASTER });
   const ms = performance.now() - t0;
@@ -203,8 +204,9 @@ test("the owner copy holds every dashboard case of CR1-R49.1, written through th
       const delhi = await q("SELECT e.id, count(c.id)::int AS n FROM events e LEFT JOIN captures c ON c.event_id = e.id WHERE e.workspace_id = $1::uuid AND e.name = 'Delhi Stationery Expo' GROUP BY e.id", [ws]);
       assert.equal(delhi[0]?.n, 5);
       assert.equal(await demoBoothEvent(client, ws), String(delhi[0]!.id));
-      // Approvals and Review start empty: no seeded drafts, nothing waiting for review.
-      assert.deepEqual((await q("SELECT count(*)::int AS n FROM drafts WHERE workspace_id = $1::uuid", [ws]))[0], { n: 0 });
+      // Review starts empty. The only seeded draft is the sample campaign's one (CR2-R31.3, W5-04; before it Approvals started
+      // empty), waiting on the Approval desk.
+      assert.deepEqual(await q("SELECT count(*)::int AS n, count(*) FILTER (WHERE origin = 'campaign' AND status = 'waiting')::int AS campaign FROM drafts WHERE workspace_id = $1::uuid", [ws]), [{ n: 1, campaign: 1 }]);
       assert.equal(await countReviewWaiting(client, ws), 0);
     });
   } finally {

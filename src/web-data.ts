@@ -401,7 +401,8 @@ export const voiceNotesOffered = (): boolean => {
 export const isDemoCopy = async (workspaceId: string): Promise<boolean> => readIsDemoCopy(await workspaceClient(), workspaceId);
 
 export async function demoStore(): Promise<DemoStore> {
-  return createPgDemoStore((await workspaceTx()).client, (await demoAuthDeps()).auth, { masterKey: masterKey() });
+  // appBaseUrl: the receipt link in the footer of the sample campaign's drafts (CR2-R31.3).
+  return createPgDemoStore((await workspaceTx()).client, (await demoAuthDeps()).auth, { masterKey: masterKey(), appBaseUrl: appBaseUrl() });
 }
 
 /** The copy-only pages a demo sign-in or a Judge_Tour step opens (src/views/demo-next.ts): Expo Mode and a sample person. */

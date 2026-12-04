@@ -505,6 +505,13 @@ ZE. **Wave:** W1.
 1. **CR2-R31.1** (W2-K4) THE judge bar SHALL offer +14 days, +30 days and Reset, which set `clock_offset_days` on demo
    copies only; anywhere else the action SHALL be refused (CR2-P11).
 2. **CR2-R31.2** (W2-K4) Today, Revival and Reminders SHALL move with the offset.
+3. **CR2-R31.3** (W5-04) WHEN an owner Demo_Copy is created, THE Demo_Service SHALL also write, in the copy's one
+   transaction, two sample Reminders for seeded people through the reminder service (one 2 days overdue, one due
+   tomorrow, dated from the Clock) and one follow-up campaign by email to the Hot cards with its first wave launched
+   through the campaign launch, so the Consent_Gate decides each draft: one waiting draft, labelled Simulated, per person
+   who agreed to that Purpose and channel, none for anyone else, none that starts a revival cooldown (AC-R10.5), and
+   nothing sent. This adds to the seed contents of AC-R13.7 and replaces the empty Approval desk an owner copy started
+   with.
 
 ### Requirement CR2-R32: One shell
 

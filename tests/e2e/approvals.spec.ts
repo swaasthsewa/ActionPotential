@@ -10,7 +10,7 @@
 //     the purposes with a basis are enabled, the disabled ones say why, numbers are checked as the user types.
 import type { Locator, Page } from "@playwright/test";
 import { expect, expectNoAxeViolationsInAllThemes, expectNoHorizontalScroll, test } from "./fixtures.ts";
-import { captureAndRead, demoAction, handOverLink, open, openExpoEvent, persona, settled } from "./demo-helpers.ts";
+import { captureAndRead, demoAction, draftsWaiting, handOverLink, notSampleCampaign, open, openExpoEvent, persona, SAMPLE_CAMPAIGN_DRAFTS, settled } from "./demo-helpers.ts";
 import { COMPOSE_NOTICES } from "../../src/modules/drafts/compose-form.ts";
 import { DESK_KEYS_HINT, DESK_KEY_WORDS, DESK_SHORTCUTS } from "../../components/approvals/desk-keys-model.ts";
 
@@ -18,6 +18,8 @@ test.describe.configure({ timeout: 150_000 });
 
 const BOOTH_LINE = "thanks for stopping by our stall";
 const KABIR = "Kabir Mehta";
+// CR2-R31.3 (W5-04): an owner copy starts with the sample campaign's draft waiting on the desk, so the desk never reads empty.
+const SAMPLE_WAITING = draftsWaiting(SAMPLE_CAMPAIGN_DRAFTS);
 
 /** The desk's status sentence: the title inside AppPage's h1. */
 const sentence = (page: Page) => page.locator("main h1 .ap-page-sentence");
@@ -46,7 +48,7 @@ async function boothDraft(page: Page): Promise<Locator> {
   await demoAction(page, "Simulate a visitor consenting at the booth");
   await page.waitForURL(/\/c\/r\//);
   await open(page, "/approvals");
-  const draft = page.locator("main li.app-card");
+  const draft = notSampleCampaign(page.locator("main li.app-card"));
   await expect(draft).toHaveCount(1);
   return draft;
 }
@@ -77,7 +79,7 @@ test("a waiting draft shows the person, purpose, channel, gate result, evidence 
   await settled(page);
   const approved = page.locator("main li.app-card").filter({ hasText: "Kabir Mehta" });
   await expect(approved.locator(".app-status")).toHaveText("Approved");
-  await expect(sentence(page)).toHaveText("1 is approved and ready to open");
+  await expect(sentence(page)).toHaveText(`${SAMPLE_WAITING}; 1 is approved and ready to open`);
   await expect(approved).toContainText("This opens your own email app with the message filled in, for you to send. Once you have sent it, choose I sent it below. Nothing is sent by ActionPotential.");
 
   const location = await handOverLink(page, approved.getByRole("button", { name: "Open in email" }));
@@ -85,7 +87,7 @@ test("a waiting draft shows the person, purpose, channel, gate result, evidence 
   expect(decodeURIComponent(location)).toContain("Our new term prices start next month.");
   // Handed over: the draft leaves the desk (AC-R11.5).
   await open(page, "/approvals");
-  await expect(sentence(page)).toHaveText("No drafts are waiting for you");
+  await expect(sentence(page)).toHaveText(SAMPLE_WAITING);
 });
 
 test("edit changes the text the person will get, and skip takes the draft off the desk", async ({ page }) => {
@@ -95,25 +97,25 @@ test("edit changes the text the person will get, and skip takes the draft off th
   await draft.getByRole("button", { name: "Save changes" }).click();
   await page.waitForURL((u) => u.pathname === "/approvals");
   await settled(page);
-  await expect(page.locator("main li.app-card pre.app-draft")).toHaveText("Hello, here is the price list you asked for at the booth.");
-  await expect(page.locator("main li.app-card .app-status")).toHaveText("Waiting for you");
+  await expect(draft.locator("pre.app-draft")).toHaveText("Hello, here is the price list you asked for at the booth.");
+  await expect(draft.locator(".app-status")).toHaveText("Waiting for you");
 
   // An empty message is refused with fixed words.
-  await page.locator("main li.app-card").getByText("Edit", { exact: true }).click();
-  await page.locator("main li.app-card textarea[name=body]").evaluate((t: HTMLTextAreaElement) => {
+  await draft.getByText("Edit", { exact: true }).click();
+  await draft.locator("textarea[name=body]").evaluate((t: HTMLTextAreaElement) => {
     t.required = false;
     t.value = "   ";
   });
-  await page.locator("main li.app-card").getByRole("button", { name: "Save changes" }).click();
+  await draft.getByRole("button", { name: "Save changes" }).click();
   await page.waitForURL(/\/approvals\?error=emptyText/);
   await settled(page);
   await expect(page.locator("main [role=alert]").first()).toHaveText("The message needs some text.");
 
-  await page.locator("main li.app-card").getByRole("button", { name: "Skip" }).click();
+  await draft.getByRole("button", { name: "Skip" }).click();
   await page.waitForURL((u) => u.pathname === "/approvals");
   await settled(page);
-  await expect(page.locator("main li.app-card")).toHaveCount(0);
-  await expect(sentence(page)).toHaveText("No drafts are waiting for you");
+  await expect(draft).toHaveCount(0);
+  await expect(sentence(page)).toHaveText(SAMPLE_WAITING);
 });
 
 test("a WhatsApp draft carries the policy reminder and hands over as a wa.me link", async ({ page }) => {
@@ -152,7 +154,7 @@ test("after the visitor withdraws, the waiting draft is blocked with the reason 
   await demoAction(page, "Withdraw as a visitor");
   await page.waitForURL(/withdrawn=/);
   await open(page, "/approvals");
-  const blocked = page.locator("main li.desk-card");
+  const blocked = notSampleCampaign(page.locator("main li.desk-card"));
   await expect(blocked.locator(".app-status")).toHaveText("Blocked");
   await expect(blocked).toContainText("Blocked: this message cannot go out");
   await expect(blocked.getByRole("alert")).not.toBeEmpty();
@@ -160,12 +162,12 @@ test("after the visitor withdraws, the waiting draft is blocked with the reason 
   await expect(blocked.getByRole("heading", { level: 2 })).toHaveText(/^A person who withdrew: /);
   await expect(blocked.locator("pre.app-draft")).toHaveCount(0);
   for (const name of ["Approve", "Skip", "Open in email"]) await expect(blocked.getByRole("button", { name })).toHaveCount(0);
-  await expect(sentence(page)).toHaveText("1 is blocked");
+  await expect(sentence(page)).toHaveText(`${SAMPLE_WAITING}; 1 is blocked`);
 });
 
 test("the desk is on the V1 shell: the h1 names the page, then where things stand", async ({ page }) => {
   await boothDraft(page);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText(/^Approvals:\s?1 draft is waiting for your approval$/);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(new RegExp(`^Approvals:\\s?${draftsWaiting(1 + SAMPLE_CAMPAIGN_DRAFTS)}$`));
   await expect(page.locator("main.ap-wrap.app-page")).toHaveCount(1);
   await expect(page.locator("main .ap-page-lede")).toContainText("nothing is sent by ActionPotential");
   await expectNoHorizontalScroll(page);
@@ -175,7 +177,9 @@ test("keyboard shortcuts: J and K move, E edits, A approves, S skips, with a hin
   await boothDraft(page);
   await kabirDraft(page);
   const cards = page.locator("main li.desk-card");
-  await expect(cards).toHaveCount(2);
+  // The two drafts made here, newest first, then the sample campaign's (CR2-R31.3), made with the copy.
+  const n = 2 + SAMPLE_CAMPAIGN_DRAFTS;
+  await expect(cards).toHaveCount(n);
 
   // The hint and the "Keyboard shortcuts" disclosure (shown once the page runs script).
   await expect(page.getByText(DESK_KEYS_HINT)).toBeVisible();
@@ -189,30 +193,30 @@ test("keyboard shortcuts: J and K move, E edits, A approves, S skips, with a hin
   await expect(kabir.getByRole("button", { name: "Skip" })).toHaveAttribute("aria-keyshortcuts", "S");
 
   // J and K move focus between the drafts and stop at the ends, saying so.
-  await cards.nth(0).getByRole("button", { name: "Skip" }).focus();
+  await cards.nth(n - 2).getByRole("button", { name: "Skip" }).focus();
   await page.keyboard.press("j");
-  await expect(cards.nth(1)).toBeFocused();
+  await expect(cards.nth(n - 1)).toBeFocused();
   await page.keyboard.press("j");
-  await expect(cards.nth(1)).toBeFocused();
+  await expect(cards.nth(n - 1)).toBeFocused();
   await expect(page.locator(".desk-keys > p[aria-live=polite]")).toHaveText(DESK_KEY_WORDS.last);
   await page.keyboard.press("k");
-  await expect(cards.nth(0)).toBeFocused();
+  await expect(cards.nth(n - 2)).toBeFocused();
 
   // E opens the draft's edit box and puts focus in it; letters typed there stay text (no move, no approve).
   await page.keyboard.press("e");
-  const box = cards.nth(0).locator("textarea[name=body]");
+  const box = cards.nth(n - 2).locator("textarea[name=body]");
   await expect(box).toBeFocused();
   await page.keyboard.type(" ajks");
   await expect(box).toHaveValue(/ ajks$/);
   await expect(box).toBeFocused();
-  await expect(cards).toHaveCount(2);
+  await expect(cards).toHaveCount(n);
   await open(page, "/approvals");
 
   // With a modifier held nothing happens; A on Kabir's draft approves it.
   await kabir.focus();
   await page.keyboard.press("Shift+A");
   await page.keyboard.press("Alt+s");
-  await expect(cards).toHaveCount(2);
+  await expect(cards).toHaveCount(n);
   await expect(kabir.locator(".app-status")).toHaveText("Waiting for you");
   await page.keyboard.press("a");
   await page.waitForURL((u) => u.pathname === "/approvals");
@@ -224,7 +228,7 @@ test("keyboard shortcuts: J and K move, E edits, A approves, S skips, with a hin
   await page.keyboard.press("s");
   await page.waitForURL((u) => u.pathname === "/approvals");
   await settled(page);
-  await expect(cards).toHaveCount(1);
+  await expect(cards).toHaveCount(n - 1);
   await expect(cards.first()).toContainText(KABIR);
 });
 

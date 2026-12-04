@@ -265,9 +265,11 @@ test("AC-R46.7 words: the Revival sentence, a WhatsApp revive, a hand-over shown
   await deal.getByRole("button", { name: "Update draft on the Approval Desk" }).click();
   await page.waitForURL((u) => u.pathname === "/approvals", { timeout: 5_000 });
   await settled(page);
-  await page.locator("main li.app-card").getByRole("button", { name: "Approve" }).click();
+  // Kabir's revival draft, not the sample campaign's draft the owner copy starts with (CR2-R31.3).
+  const kabir = page.locator("main li.app-card").filter({ hasText: "Kabir Mehta" });
+  await kabir.getByRole("button", { name: "Approve" }).click();
   await settled(page);
-  await expect(page.locator("main li.app-card .sim-tag").first()).toBeVisible({ timeout: 5_000 });
+  await expect(kabir.locator(".sim-tag").first()).toBeVisible({ timeout: 5_000 });
 
   // "Open in WhatsApp" (CR1-R16.2): the hand-over is a wa.me link to Kabir's number with the approved words, for the user's
   // own WhatsApp; nothing is sent by the App. The browser then follows the link out of the App (as approvals.spec.ts checks).

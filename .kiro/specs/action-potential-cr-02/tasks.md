@@ -817,3 +817,19 @@ It adds to the original and CR-01 plans and does not change them, except that CR
   - Zone check: the judged-branch workflow
   - Done when the repo is public, the category is confirmed, the video is 3 minutes or less, and the `submission` tag
     and the `develop` branch exist.
+
+### Wave 5: pre-submission fixes
+
+- [x] W5-04 Seed sample reminders and a draft campaign in each owner demo copy
+  - Verified 2026-12-04 on fix/w5-04-demo-seed: Postgres slot 3, demo-seed-samples-pg 4 of 4 (failed first with 0 reminders and 0 campaigns), demo-seed-cases-pg 9 of 9 and the other demo-copy Postgres tests green; owner copy median 219-228 ms before, 237-245 ms after; lint, typecheck, check:copy, scan:secrets. e2e written, not run (Z0).
+  - Zone: ZK · Size: S · Source: pre-submission review (Today shows no reminders, /campaigns says "No campaigns yet")
+  - Files: `src/modules/demo/index.ts`, `src/modules/demo/pg-store.ts`, `src/web-data.ts` (the copy's app base URL),
+    NEW `tests/unit/demo-seed-samples-pg.test.ts`, `tests/unit/demo-seed-cases-pg.test.ts`, `tests/e2e/reminders.spec.ts`,
+    `tests/e2e/campaigns.spec.ts` and the e2e specs whose Approval desk counts the seeded drafts change
+  - _Requirements: CR2-R31.3, AC-R13.7, AC-R13.8, AC-R13.1, AC-R10.5, CR2-R11.1, CR2-R11.2, CR2-R21.1, CR2-R27.2, CR2-R27.3, CR2-P4_
+  - Zone check: `node --experimental-strip-types --test tests/unit/demo-seed-samples-pg.test.ts tests/unit/demo-seed-cases-pg.test.ts`
+    through a Postgres slot; e2e `reminders.spec.ts`, `campaigns.spec.ts`, `demo-path.spec.ts`, `approvals.spec.ts` (Z0)
+  - Done when a fresh owner copy holds 2 open reminders (1 overdue by 2 days, 1 due tomorrow) written through the
+    reminder service, and 1 campaign (follow-up by email, Hot cards) whose first wave's drafts all wait on the Approval
+    desk, are labelled Simulated, pass the Consent_Gate and go only to the people who agreed to its purpose and channel;
+    no seeded draft starts a revival cooldown, nothing is sent, and the copy is made less than 300 ms slower.
