@@ -341,3 +341,10 @@ test("every file the app imports from a folder .dockerignore excludes is re-incl
   }
   assert.deepEqual(missing, [], "add a ! line to .dockerignore for each");
 });
+
+test("the image leaves out the screenshots, the manual, the video stills and local recordings", () => {
+  const lines = read(".dockerignore").split("\n").map((l) => l.trim());
+  const docs = lines.indexOf("!docs");
+  for (const p of ["docs/gallery", "docs/manual", "docs/video"]) assert.ok(lines.indexOf(p) > docs, `${p} is excluded after !docs`);
+  for (const p of ["video-out", "tmp", "*.webm", "*.pdf"]) assert.ok(lines.includes(p), p);
+});

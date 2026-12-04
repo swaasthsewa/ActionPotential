@@ -26,6 +26,9 @@ const KEY_PAGES = [
   "event",
   "expo-mode",
   "admin",
+  "demo",
+  "campaigns",
+  "verify",
   "receipt",
   "guardian",
 ];
@@ -50,7 +53,7 @@ test("files are named <page>-<theme>-<width>.png and none repeats", () => {
   assert.equal(shotName("today", "kiroween", "1440"), "today-kiroween-1440.png");
   for (const f of files) assert.match(f, /^[a-z-]+-(light|dark|kiroween)-(1440|360)\.png$/);
   assert.equal(new Set(files).size, files.length);
-  assert.equal(files.length, 18 * 3 + 3 + 6);
+  assert.equal(files.length, 21 * 3 + 3 + 6);
 });
 
 test("the README links every file the gallery writes, and nothing else", () => {

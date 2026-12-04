@@ -31,6 +31,9 @@ it no longer takes and writes this file.
 | Imports (`/imports`) | [imports-light-1440.png](imports-light-1440.png) | [imports-dark-1440.png](imports-dark-1440.png) | [imports-kiroween-1440.png](imports-kiroween-1440.png) |
 | Event page with the post-event recap (`/events/[id]`) | [event-light-1440.png](event-light-1440.png) | [event-dark-1440.png](event-dark-1440.png) | [event-kiroween-1440.png](event-kiroween-1440.png) |
 | Admin (`/admin`) | [admin-light-1440.png](admin-light-1440.png) | [admin-dark-1440.png](admin-dark-1440.png) | [admin-kiroween-1440.png](admin-kiroween-1440.png) |
+| Demo page in a copy: time travel and paste and stitch (`/demo`) | [demo-light-1440.png](demo-light-1440.png) | [demo-dark-1440.png](demo-dark-1440.png) | [demo-kiroween-1440.png](demo-kiroween-1440.png) |
+| Audience builder with live counts (`/campaigns/new`) | [campaigns-light-1440.png](campaigns-light-1440.png) | [campaigns-dark-1440.png](campaigns-dark-1440.png) | [campaigns-kiroween-1440.png](campaigns-kiroween-1440.png) |
+| Verify an export of your workspace (`/verify`) | [verify-light-1440.png](verify-light-1440.png) | [verify-dark-1440.png](verify-dark-1440.png) | [verify-kiroween-1440.png](verify-kiroween-1440.png) |
 | A visitor's passport receipt (`/c/r/[token]`) | [receipt-light-1440.png](receipt-light-1440.png) | [receipt-dark-1440.png](receipt-dark-1440.png) | [receipt-kiroween-1440.png](receipt-kiroween-1440.png) |
 | The guardian page (`/c/g/[token]`) | [guardian-light-1440.png](guardian-light-1440.png) | [guardian-dark-1440.png](guardian-dark-1440.png) | [guardian-kiroween-1440.png](guardian-kiroween-1440.png) |
 

@@ -28,3 +28,13 @@ coverage
 !.kiro/settings/mcp.json
 # The /ops Flags tab names the SSM parameter of each flag (CR1-R54.5). The file lists names and descriptions only, no values.
 !infra/parameters.json
+# Screenshots, the manual, the video stills and local recordings are for GitHub and the submission, not the server: `!docs`
+# above re-includes all of docs/, so these are excluded again here (about 20 MB that would go to ECR three times).
+docs/gallery
+docs/manual
+docs/video
+video-out
+tmp
+*.webm
+*.mp4
+*.pdf
