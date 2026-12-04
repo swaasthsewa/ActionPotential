@@ -1721,3 +1721,11 @@ owner's TOTP.
 
 **Stays with the owner:** making the repository public, the Kiro screen recording, the voice-over, the AI tools list,
 the Devpost entry and choosing the commit for the `submission` tag.
+
+**GitHub deploy role and immutable OIDC subjects (2026-12-04).** The first run of the deploy workflow failed at "configure
+AWS credentials": AWS refused the token because this repository sends GitHub's immutable subject
+(`repo:swaasthsewa@252626859/ActionPotential@1478157522:ref:refs/heads/main`, with the owner and repository ids), while
+the role trusted only `repo:swaasthsewa/ActionPotential:ref:refs/heads/main`. Turning immutable subjects off through the
+API had no effect. The role now trusts both forms, each as an exact `StringEquals` value, still for `main` only. Options
+weighed: (a) both exact subjects, chosen; (b) `StringLike` with a wildcard on the ids, rejected (wider than needed);
+(c) only the immutable form, rejected (a later GitHub change back to the default would break the deploy again).

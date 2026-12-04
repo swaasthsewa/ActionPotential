@@ -140,11 +140,15 @@ test("GitHub deploy role trusts only this repository on refs/heads/main through 
   assert.deepEqual(Object.keys(s.Principal ?? {}), ["Federated"]);
   const providerId = Object.keys(t.findResources("AWS::IAM::OIDCProvider"))[0];
   assert.deepEqual(s.Principal?.Federated, { "Fn::GetAtt": [providerId, "Arn"] });
-  // Exact match only: no StringLike, no wildcards, both audience and subject pinned.
+  // Exact match only: no StringLike, no wildcards, both audience and subject pinned. The subject is this repository on main,
+  // in the classic form or GitHub's immutable form (owner and repository ids), and nothing else.
   assert.deepEqual(s.Condition, {
     StringEquals: {
       "token.actions.githubusercontent.com:aud": "sts.amazonaws.com",
-      "token.actions.githubusercontent.com:sub": "repo:swaasthsewa/ActionPotential:ref:refs/heads/main",
+      "token.actions.githubusercontent.com:sub": [
+        "repo:swaasthsewa/ActionPotential:ref:refs/heads/main",
+        "repo:swaasthsewa@252626859/ActionPotential@1478157522:ref:refs/heads/main",
+      ],
     },
   });
   t.hasOutput("GitHubDeployRoleArn", { Value: { "Fn::GetAtt": [id, "Arn"] } });
@@ -201,7 +205,10 @@ test("an existing GitHub OIDC provider is imported by ARN instead of created", (
   o.resourceCountIs("AWS::IAM::OIDCProvider", 0);
   const trust = trustOf(o, roleLogicalId(o, "actionpotential-github-deployer"));
   assert.equal(trust[0].Principal?.Federated, arn);
-  assert.equal(trust[0].Condition?.StringEquals["token.actions.githubusercontent.com:sub"], "repo:swaasthsewa/ActionPotential:ref:refs/heads/main");
+  assert.deepEqual(trust[0].Condition?.StringEquals["token.actions.githubusercontent.com:sub"], [
+    "repo:swaasthsewa/ActionPotential:ref:refs/heads/main",
+    "repo:swaasthsewa@252626859/ActionPotential@1478157522:ref:refs/heads/main",
+  ]);
   assert.throws(() => build({ githubOidcProviderArn: "arn:aws:iam::111111111111:oidc-provider/example.com" }), /githubOidcProviderArn/);
   assert.throws(() => build({ githubOidcProviderArn: "token.actions.githubusercontent.com" }), /githubOidcProviderArn/);
 });
