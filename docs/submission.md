@@ -112,3 +112,11 @@ What goes to AWS: the Docker build context is trimmed by `.dockerignore`. `.env`
 (except `parameters.json`) never leave the machine. Since this change the screenshots, the manual, the video stills and any
 local recordings (`docs/gallery`, `docs/manual`, `docs/video`, `video-out`, `*.webm`, `*.pdf`) are left out too: about
 20 MB that was going into the image and up to ECR three times. A test (`tests/unit/lab.test.ts`) keeps them out.
+
+## Moving to actionpotential.axonstreak.com (owner decision, 2026-12-04)
+
+- Done: the old address redirects to the new one once `PREVIOUS_SITE` is set (PR #60, merged); every link in the README,
+  the manual and the video docs points at the new address in PR #61, held until the new address serves the site.
+- On 2026-12-04 at about 09:40 UTC, the .com registry did not know `axonstreak.com` yet, so the switch waits for the domain
+  to resolve. Switching before that would send the old address to a name that does not resolve and take the site down.
+- Steps: `docs/aws-setup.md`, "Moving to a new domain".
