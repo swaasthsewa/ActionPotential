@@ -57,7 +57,7 @@ async function expectButtonsClear(page: Page): Promise<void> {
   expect(buttons.length).toBeGreaterThan(0);
   for (const b of buttons) {
     if (!(await b.isVisible())) continue;
-    await b.evaluate((el) => el.scrollIntoView({ block: "center" }));
+    await b.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
     const clear = await b.evaluate((el) => {
       const r = el.getBoundingClientRect();
       const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
