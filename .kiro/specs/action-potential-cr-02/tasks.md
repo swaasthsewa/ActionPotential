@@ -817,3 +817,18 @@ It adds to the original and CR-01 plans and does not change them, except that CR
   - Zone check: the judged-branch workflow
   - Done when the repo is public, the category is confirmed, the video is 3 minutes or less, and the `submission` tag
     and the `develop` branch exist.
+
+### Wave 5: pre-submission fixes
+
+- [x] W5-06 A person's data export includes their reminders
+  - Verified 2026-12-04 on fix/w5-06-export-reminders: views-erasure 11 of 11 and erasure-pg 9 of 9 (both failed first on the missing reminders); Postgres erasure-pg, reminders-pg, receipt-erasure-pg and erasure-property-pg 19 of 19 on slot 4; today-reminders unit green; lint, typecheck, check:copy and scan:secrets clean; no SQL changed; e2e exports.spec.ts written, not run.
+  - Zone: ZD · Size: S · Source: parked item W1-D1 (`docs/parked.md`); the owner's person export (original task 35.2)
+  - Files: `src/modules/erasure/index.ts`, `src/modules/erasure/pg-store.ts`, `src/views/person-export.ts`,
+    `src/views/today-reminders.ts` (exports the existing title rule), `tests/unit/erasure-pg.test.ts`,
+    `tests/unit/views-erasure.test.ts`, `tests/e2e/exports.spec.ts`, `docs/parked.md` (the W1-D1 line)
+  - _Requirements: AC-R12.7, AC-R40.8, CR1-R42.1, CR2-R11.3_
+  - Zone check: unit views-erasure; Postgres erasure-pg
+  - Done when the owner's JSON and printable export list each of the person's reminders (the merged group's too) with
+    its title, kind, note, due day, snooze day, state, created and done times and no reminder, member or actor id; staff
+    are still refused; and erasing the person leaves no reminder row (erase_person, last restated in 0045, already
+    deletes them, so no migration).

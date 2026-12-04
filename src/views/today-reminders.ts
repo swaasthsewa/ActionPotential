@@ -195,7 +195,8 @@ export function reminderDue(dueOn: string, today: string): { due: string; overdu
 
 const cleanName = (s: string): string => s.replace(/\s+/g, " ").trim() || "Someone in your people list";
 
-function titleOf(kind: ReminderKind, name: string): string {
+/** "Call Asha Verma": a reminder's title, as Today and the person export (CR2-R11.3) show it. */
+export function titleOf(kind: ReminderKind, name: string): string {
   switch (kind) {
     case "call":
       return `Call ${name}`;

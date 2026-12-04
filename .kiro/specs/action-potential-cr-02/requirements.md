@@ -241,6 +241,9 @@ ZA. **Wave:** W1. **Decision:** D5.
    number of open Reminders (CR2-P13).
 2. **CR2-R11.2** (W1-D1) `scheduleReminder`, `listReminders`, `snooze` and `done` SHALL write an audit row per change,
    and the engine's single next action SHALL be unchanged.
+3. **CR2-R11.3** (W5-06) WHEN an Owner exports a Person (AC-R40.8), THE export SHALL list the Person's Reminders, and those
+   of everyone merged into them, with title, kind, note, due day, snooze day, state, created and done times and no
+   reminder, member or actor id. New: closes the W1-D1 parked item; AC-R40.8 and CR1-R42.1 are unchanged otherwise.
 
 ### Requirement CR2-R12: Expo Mode reliability
 

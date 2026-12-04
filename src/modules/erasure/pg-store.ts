@@ -8,6 +8,8 @@ import { ledgerLock } from "../../platform/keys/index.ts";
 import { EVENT_COLS, RECEIPT_COLS, toReceipt } from "../consent/ledger/pg-store.ts";
 import { CHECKPOINT_COLS, toCheckpoint } from "../consent/checkpoint/pg-store.ts";
 import type { ConsentEvent } from "../consent/types.ts";
+import type { ReminderKind } from "../next-action/contracts.ts";
+import { titleOf } from "../../views/today-reminders.ts";
 import type { ErasureOutcome, ErasureRequest, ErasureStore, OpenErasureRequest } from "./index.ts";
 
 type Row = Record<string, unknown>;
@@ -178,6 +180,23 @@ export function createPgErasureStore(client: TxClient): ErasureStore {
         const drafts = rowsOf(
           await tx.query("SELECT id, channel, purpose, status, body, created_at, outcome FROM drafts WHERE workspace_id = $1::uuid AND person_id = ANY($2::uuid[]) ORDER BY created_at, id", [ws, people]),
         ).map((r) => ({ id: String(r.id), channel: String(r.channel), purpose: String(r.purpose), status: String(r.status), body: String(r.body), createdAt: iso(r.created_at), outcome: strOrNull(r.outcome) }));
+        // CR2-R11.3 (W5-06): the reminders of the person and everyone merged into them; no reminder, assignee or actor id.
+        const reminders = rowsOf(
+          await tx.query(
+            "SELECT kind, note, due_on::text AS due_on, snoozed_until::text AS snoozed_until, created_at, done_at FROM reminders " +
+              "WHERE workspace_id = $1::uuid AND person_id = ANY($2::uuid[]) ORDER BY due_on, created_at, id",
+            [ws, people],
+          ),
+        ).map((r) => ({
+          title: titleOf(String(r.kind) as ReminderKind, String(p.display_name)),
+          kind: String(r.kind),
+          note: strOrNull(r.note),
+          dueOn: String(r.due_on),
+          snoozedUntil: strOrNull(r.snoozed_until),
+          state: r.done_at == null ? ("open" as const) : ("done" as const),
+          createdAt: iso(r.created_at),
+          doneAt: isoOrNull(r.done_at),
+        }));
         const receipts = rowsOf(
           await tx.query(`SELECT ${RECEIPT_COLS} FROM consent_receipts WHERE workspace_id = $1::uuid AND person_id = ANY($2::uuid[]) ORDER BY captured_at, id`, [ws, people]),
         ).map((r) => {
@@ -206,6 +225,7 @@ export function createPgErasureStore(client: TxClient): ErasureStore {
           facts,
           interactions,
           drafts,
+          reminders,
           receipts,
           events,
           ledger: {
