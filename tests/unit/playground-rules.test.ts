@@ -407,3 +407,15 @@ test("the islands render text only: no HTML insertion, no inline style, and the 
   assert.match(src, /<em>Simulated<\/em> extractor · no network call/);
   assert.match(src, /type="button" className="btn primary sm"/, "a plain button: there is no form that could submit the text");
 });
+
+test("lakh and crore amounts are read the same after the long-run fix, and a run of digits and commas is read once", () => {
+  assert.deepEqual(amountsIn("Quote 5,00,000 L for the order"), ["5,00,000 L"]);
+  assert.deepEqual(amountsIn("about 2.5 lakh, maybe 1 crore"), ["2.5 lakh", "1 crore"]);
+  assert.deepEqual(amountsIn("notebooks,5 lakh total"), ["5 lakh"]);
+  assert.deepEqual(amountsIn("12,50,000 lakhs"), ["12,50,000 lakhs"]);
+  // Found on a Windows laptop: "1,1,1,..." was read once per digit with backtracking, which grows with the square of its length.
+  const run = `${"1,".repeat(2400)}1 lakh`;
+  const t0 = performance.now();
+  assert.equal(amountsIn(run).length, 1);
+  assert.ok(performance.now() - t0 < 50, "a long digit run is read in one pass");
+});
