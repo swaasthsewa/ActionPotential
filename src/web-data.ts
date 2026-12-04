@@ -401,7 +401,7 @@ export const voiceNotesOffered = (): boolean => {
 export const isDemoCopy = async (workspaceId: string): Promise<boolean> => readIsDemoCopy(await workspaceClient(), workspaceId);
 
 export async function demoStore(): Promise<DemoStore> {
-  // appBaseUrl: the receipt link in the footer of the sample campaign's drafts (CR2-R31.3).
+  // appBaseUrl: the receipt link in the footer of the sample campaign's drafts (CR2-R31.4).
   return createPgDemoStore((await workspaceTx()).client, (await demoAuthDeps()).auth, { masterKey: masterKey(), appBaseUrl: appBaseUrl() });
 }
 

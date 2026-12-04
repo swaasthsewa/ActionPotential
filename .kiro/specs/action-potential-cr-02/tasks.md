@@ -826,7 +826,7 @@ It adds to the original and CR-01 plans and does not change them, except that CR
   - Files: `src/modules/demo/index.ts`, `src/modules/demo/pg-store.ts`, `src/web-data.ts` (the copy's app base URL),
     NEW `tests/unit/demo-seed-samples-pg.test.ts`, `tests/unit/demo-seed-cases-pg.test.ts`, `tests/e2e/reminders.spec.ts`,
     `tests/e2e/campaigns.spec.ts` and the e2e specs whose Approval desk counts the seeded drafts change
-  - _Requirements: CR2-R31.3, AC-R13.7, AC-R13.8, AC-R13.1, AC-R10.5, CR2-R11.1, CR2-R11.2, CR2-R21.1, CR2-R27.2, CR2-R27.3, CR2-P4_
+  - _Requirements: CR2-R31.4, AC-R13.7, AC-R13.8, AC-R13.1, AC-R10.5, CR2-R11.1, CR2-R11.2, CR2-R21.1, CR2-R27.2, CR2-R27.3, CR2-P4_
   - Zone check: `node --experimental-strip-types --test tests/unit/demo-seed-samples-pg.test.ts tests/unit/demo-seed-cases-pg.test.ts`
     through a Postgres slot; e2e `reminders.spec.ts`, `campaigns.spec.ts`, `demo-path.spec.ts`, `approvals.spec.ts` (Z0)
   - Done when a fresh owner copy holds 2 open reminders (1 overdue by 2 days, 1 due tomorrow) written through the

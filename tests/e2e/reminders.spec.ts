@@ -37,7 +37,7 @@ async function addReminder(page: Page, personId: string, fields: { kind: string;
 
 const remindersCard = (page: Page) => page.getByRole("region", { name: "Reminders due" });
 
-test("a fresh owner copy shows the sample reminders on Today, the overdue one first, with nothing made by the judge (CR2-R31.3)", async ({ page }) => {
+test("a fresh owner copy shows the sample reminders on Today, the overdue one first, with nothing made by the judge (CR2-R31.4)", async ({ page }) => {
   await persona(page, "Owner");
   await open(page, "/");
   const [overdue, tomorrow] = SAMPLE_REMINDERS;

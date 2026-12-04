@@ -7,7 +7,7 @@
 // The owner's copy also holds the dashboard cases (CR1-R49.1, loadSeedCases). They go through the App's own writers: the
 // PersonWriter (with its audit rows), the BasisRecorder (signed receipts appended to the ledger), the withdrawal service and the
 // pipeline's stage move, all joining the copy's one transaction.
-// CR2-R31.3 (W5-04): then the sample Reminders (the reminder service) and the sample campaign (createCampaign and launchWave,
+// CR2-R31.4 (W5-04): then the sample Reminders (the reminder service) and the sample campaign (createCampaign and launchWave,
 // so the Consent_Gate decides each draft), in the same transaction. The campaign needs `appBaseUrl` for its drafts' receipt
 // link; without it (the Kiro Lab sandbox, most tests) only the Reminders are written.
 import { randomUUID } from "node:crypto";
@@ -428,7 +428,7 @@ async function recordCaseBasis(d: CaseDeps, c: SeedCase, person: string, email: 
   await d.recorder.recordSelfQr({ personId: person, noticeVersion: event.noticeVersion, personal, ticks, evidenceRef: `event:${event.id};form:${randomUUID()}` }, d.ctx);
 }
 
-// ---- The sample Reminders and campaign (CR2-R31.3) ----
+// ---- The sample Reminders and campaign (CR2-R31.4) ----
 
 /** A seeded person of the copy, by the seed's name; the sample is about them, so a missing one is a broken seed. */
 async function samplePerson(app: TxClient, ws: string, name: string): Promise<string> {

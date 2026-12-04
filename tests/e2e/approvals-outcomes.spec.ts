@@ -23,7 +23,7 @@ const KABIR = "Kabir Mehta";
 const REASON_NOW = "Our new term prices start next month.";
 const REPLY = "Thank you, please share the new price list for 200 lab kits.";
 /**
- * CR2-R31.3 (W5-04): an owner copy starts with the sample campaign's draft on the desk and the sample Reminders on Today (for
+ * CR2-R31.4 (W5-04): an owner copy starts with the sample campaign's draft on the desk and the sample Reminders on Today (for
  * other people than Kabir), so a check that Today has no reminder for Kabir looks at his items only.
  */
 const kabirReminders = (page: Page) => page.getByRole("region", { name: "Reminders due" }).locator("li[data-reminder]").filter({ hasText: KABIR });

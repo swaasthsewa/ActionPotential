@@ -265,7 +265,7 @@ test("AC-R46.7 words: the Revival sentence, a WhatsApp revive, a hand-over shown
   await deal.getByRole("button", { name: "Update draft on the Approval Desk" }).click();
   await page.waitForURL((u) => u.pathname === "/approvals", { timeout: 5_000 });
   await settled(page);
-  // Kabir's revival draft, not the sample campaign's draft the owner copy starts with (CR2-R31.3).
+  // Kabir's revival draft, not the sample campaign's draft the owner copy starts with (CR2-R31.4).
   const kabir = page.locator("main li.app-card").filter({ hasText: "Kabir Mehta" });
   await kabir.getByRole("button", { name: "Approve" }).click();
   await settled(page);

@@ -1,4 +1,4 @@
-// Postgres test of the sample Reminders and the sample campaign in a fresh owner Demo_Copy (CR-02 W5-04; CR2-R31.3, with
+// Postgres test of the sample Reminders and the sample campaign in a fresh owner Demo_Copy (CR-02 W5-04; CR2-R31.4, with
 // AC-R13.7, AC-R13.8, AC-R13.1, CR2-R11.1, CR2-R11.2, CR2-R21.1, CR2-R27.2, CR2-R27.3, CR2-P4). SKIPPED unless
 // AP_TEST_DATABASE_URL is set. Each copy is made through signInAsPersona, as the demo route makes it, and read back through the
 // App's own readers: Today's reminder list, the campaign list and waves, the Approval desk, eligibleAudience and the
@@ -37,7 +37,7 @@ async function copyOf(app: Pool, persona: DemoPersona): Promise<{ s: DemoSignIn;
 
 const median = (xs: number[]): number => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)] ?? NaN;
 
-test("a fresh owner copy holds 2 sample reminders (1 overdue) and 1 draft campaign whose drafts all pass the Consent_Gate (CR2-R31.3)", { skip }, async (t) => {
+test("a fresh owner copy holds 2 sample reminders (1 overdue) and 1 draft campaign whose drafts all pass the Consent_Gate (CR2-R31.4)", { skip }, async (t) => {
   const app = await openPool("ap_app");
   try {
     // A warm-up copy first, then five timed copies, as the demo route makes them on a warm process.

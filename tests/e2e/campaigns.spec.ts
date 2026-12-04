@@ -4,7 +4,7 @@
 // double submit makes no second wave), CR2-R27.3 (progress per wave; the desk link filtered by the campaign). axe in four
 // themes and no horizontal scroll in each Playwright project (1440, 360 and 320 px). Data: a Demo_Copy (owner persona; its
 // seed holds follow-up consents by WhatsApp from its booth-form visitors). WRITTEN FOR WAVE 2, NOT RUN (Z0 runs e2e at the gate).
-// CR-02 W5-04 (CR2-R31.3): a fresh owner copy already holds the sample campaign with its first wave launched. WRITTEN, NOT RUN.
+// CR-02 W5-04 (CR2-R31.4): a fresh owner copy already holds the sample campaign with its first wave launched. WRITTEN, NOT RUN.
 import type { Page } from "@playwright/test";
 import { expect, expectNoAxeViolationsInAllThemes, expectNoHorizontalScroll, test, withoutAppScript } from "./fixtures.ts";
 import { open, persona, SAMPLE_CAMPAIGN_DRAFTS, SAMPLE_CAMPAIGN_LINE, settled } from "./demo-helpers.ts";
@@ -34,7 +34,7 @@ async function newCampaign(page: Page, name: string): Promise<string> {
   return new URL(page.url()).pathname;
 }
 
-test("a fresh owner copy lists the sample campaign; its first wave's draft waits on the desk, Simulated, for the consented only (CR2-R31.3)", async ({ page }) => {
+test("a fresh owner copy lists the sample campaign; its first wave's draft waits on the desk, Simulated, for the consented only (CR2-R31.4)", async ({ page }) => {
   const sample = DEMO_SAMPLES.campaign;
   await persona(page, "Owner");
   await open(page, "/campaigns");

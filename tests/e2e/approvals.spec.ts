@@ -18,7 +18,7 @@ test.describe.configure({ timeout: 150_000 });
 
 const BOOTH_LINE = "thanks for stopping by our stall";
 const KABIR = "Kabir Mehta";
-// CR2-R31.3 (W5-04): an owner copy starts with the sample campaign's draft waiting on the desk, so the desk never reads empty.
+// CR2-R31.4 (W5-04): an owner copy starts with the sample campaign's draft waiting on the desk, so the desk never reads empty.
 const SAMPLE_WAITING = draftsWaiting(SAMPLE_CAMPAIGN_DRAFTS);
 
 /** The desk's status sentence: the title inside AppPage's h1. */
@@ -177,7 +177,7 @@ test("keyboard shortcuts: J and K move, E edits, A approves, S skips, with a hin
   await boothDraft(page);
   await kabirDraft(page);
   const cards = page.locator("main li.desk-card");
-  // The two drafts made here, newest first, then the sample campaign's (CR2-R31.3), made with the copy.
+  // The two drafts made here, newest first, then the sample campaign's (CR2-R31.4), made with the copy.
   const n = 2 + SAMPLE_CAMPAIGN_DRAFTS;
   await expect(cards).toHaveCount(n);
 

@@ -71,7 +71,7 @@ export interface DemoCopyPlan {
   stalledDeal: SeedStalledDeal | null;
   /** The dashboard cases (CR1-R49.1): all in the owner's copy, the minor's in the admissions officer's (casesFor). */
   cases: SeedCase[];
-  /** The sample Reminders and campaign (CR2-R31.3): only the owner's copy, which holds the cases they are about. */
+  /** The sample Reminders and campaign (CR2-R31.4): only the owner's copy, which holds the cases they are about. */
   samples: DemoSamples | null;
   createdAt: string;
 }
@@ -100,7 +100,7 @@ export interface DemoSamples {
 }
 
 /**
- * CR2-R31.3: what an owner copy shows on Today's reminder list, on /campaigns and on the Approval desk before the judge makes
+ * CR2-R31.4: what an owner copy shows on Today's reminder list, on /campaigns and on the Approval desk before the judge makes
  * anything. Suresh Kulkarni (seed case owes_reply) asked 2 days ago whether the quote holds for two lots, and his card is a
  * follow-up basis by email; Rohan Mehta (hot_capture) needs drawing instrument boxes. The campaign is a follow-up by email to
  * the people whose card was tagged Hot: follow-up by email is what most seeded people agreed to (Kabir Mehta, Vikram Desai,

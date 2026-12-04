@@ -62,7 +62,7 @@ test("Revival, Approvals (with a waiting and a blocked draft), Consent and Admin
   await check(page, "/revival", /^Revival › Deal autopsy/);
   await demoAction(page, "Simulate a visitor consenting at the booth");
   await page.waitForURL(/\/c\/r\//);
-  // The booth draft and the sample campaign's draft the owner copy starts with (CR2-R31.3).
+  // The booth draft and the sample campaign's draft the owner copy starts with (CR2-R31.4).
   await check(page, "/approvals", new RegExp(`^Approvals:\\s?${draftsWaiting(1 + SAMPLE_CAMPAIGN_DRAFTS)}$`));
   // The shortcut hint and the open "Keyboard shortcuts" list pass too.
   await page.locator("details.desk-keys-list").getByText("Keyboard shortcuts", { exact: true }).click();

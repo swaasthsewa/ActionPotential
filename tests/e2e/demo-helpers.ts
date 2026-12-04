@@ -7,7 +7,7 @@ import { DEMO_SAMPLES } from "../../src/modules/demo/index.ts";
 export type Persona = "Owner" | "Booth staff" | "Admissions officer";
 
 /**
- * CR2-R31.3 (W5-04): an owner copy starts with the sample campaign's first wave on the Approval desk: one waiting email
+ * CR2-R31.4 (W5-04): an owner copy starts with the sample campaign's first wave on the Approval desk: one waiting email
  * follow-up for Rohan Mehta, the one person with a Hot card who agreed to it. A spec that counts the desk adds it; one that
  * reads "the" draft on the desk leaves it out with `notSampleCampaign`.
  */
